@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="assets/css/design.css">
 <link rel="stylesheet" href="assets/css/site.css">
 <link rel="stylesheet" href="assets/css/game-new.css">
+<link rel="stylesheet" href="assets/css/card-skins.css?v=20261202a">
 
 <style>
 .shop-main-tabs{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}
@@ -175,18 +176,25 @@
       <p>게임에서 사용할 아이템을 코인으로 구매할 수 있어요.</p>
       <div class="game-shop-tabs" role="tablist" aria-label="게임 아이템 종류">
         <button type="button" class="btn btn-line" id="game-tab-skins" aria-selected="true">체스 스킨</button>
+        <button type="button" class="btn btn-line" id="game-tab-cards" aria-selected="false">카드 스킨</button>
         <button type="button" class="btn btn-line" id="game-tab-tools" aria-selected="false">게임 도구</button>
       </div>
       <div id="chess-shop-view">
-        <p>모노 잉크는 기본 지급 · 다른 스킨은 각각 <strong>10코인</strong></p>
+        <p>모노 잉크는 기본 지급 · 다른 스킨은 아래 가격으로 구매</p>
         <p>보유 코인 🪙 <strong id="chess-shop-coins">-</strong></p>
         <div id="chess-shop-items" class="shop-grid"></div>
         <p id="chess-shop-status" class="shop-message" role="status"></p>
       </div>
+      <div id="card-shop-view" hidden>
+        <p>클래식 화이트는 기본 지급 · 다른 카드 스킨은 아래 가격으로 구매</p>
+        <p>보유 코인 🪙 <strong id="card-shop-coins">-</strong></p>
+        <div id="card-shop-items" class="shop-grid"></div>
+        <p id="card-shop-status" class="shop-message" role="status"></p>
+      </div>
       <div id="game-tools-view" hidden>
         <h3>↩️ 공용 무르기 도구</h3>
         <p>체스 · 고누 · 오목 솔리테어에서 사용 · 1회 무르기마다 1개 차감</p>
-        <p><strong>5개 묶음 · 🪙 20코인</strong></p>
+        <p><strong>5개 묶음 · 🪙 <span id="undo-shop-price">20</span>코인</strong></p>
         <p>보유 수량: <strong id="undo-shop-quantity">-</strong>개</p>
         <button type="button" class="btn btn-primary" id="undo-shop-buy">5개 구매 (20코인)</button>
         <p id="undo-shop-status" role="status"></p>
@@ -199,7 +207,7 @@
 <script src="assets/js/undo-tool.js"></script>
 <script
   type="module"
-  src="assets/js/pages/account-shop.js">
+  src="assets/js/pages/account-shop.js?v=20261202a">
 </script>
 </body>
 </html>

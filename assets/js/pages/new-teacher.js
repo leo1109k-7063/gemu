@@ -11,6 +11,7 @@ import {
   teacherCreateDeleteChallenge,
   teacherDeleteAccount
 } from '../game-api.js';
+import { initShopPrices } from './teacher-shop-prices.js';
 
 const $ = id => document.getElementById(id);
 
@@ -337,6 +338,9 @@ $('gateform').addEventListener('submit', async event => {
     }
 
     await loadAccounts();
+
+    // 상점 가격 관리 (50번 SQL 이 없으면 안내 문구만 보입니다)
+    initShopPrices(code);
   } catch (error) {
     show(
       'gateStatus',

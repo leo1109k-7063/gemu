@@ -125,6 +125,111 @@
       min-height: 1.4em;
       margin-bottom: 0;
     }
+
+    /* 상점 가격 관리 */
+    .price-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 10px 0;
+    }
+
+    .price-toolbar input[type="search"] {
+      flex: 1 1 200px;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font: inherit;
+    }
+
+    .price-group {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border: 1px solid #e2e8f2;
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .price-group[hidden] {
+      display: none;
+    }
+
+    .price-group summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: baseline;
+      cursor: pointer;
+    }
+
+    .price-count {
+      color: #64748b;
+      font-size: .84rem;
+    }
+
+    .price-hint {
+      color: #94a3b8;
+      font-size: .8rem;
+    }
+
+    .price-rows {
+      display: grid;
+      gap: 4px;
+      margin-top: 10px;
+      max-height: 60vh;
+      overflow: auto;
+    }
+
+    .price-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 96px auto minmax(0, 150px);
+      gap: 8px;
+      align-items: center;
+      padding: 6px 0;
+      border-top: 1px dashed #eef2f8;
+    }
+
+    .price-row[hidden] {
+      display: none;
+    }
+
+    .price-name {
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .price-name small {
+      display: block;
+      color: #94a3b8;
+      font-size: .76rem;
+      font-weight: 500;
+    }
+
+    .price-input {
+      width: 100%;
+      min-height: 40px;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font: inherit;
+    }
+
+    .price-state {
+      color: #64748b;
+      font-size: .82rem;
+    }
+
+    @media (max-width: 520px) {
+      .price-row {
+        grid-template-columns: minmax(0, 1fr) 84px;
+      }
+
+      .price-state {
+        grid-column: 1 / -1;
+      }
+    }
   </style>
 </head>
 <body>
@@ -232,6 +337,35 @@
           type="button"
         >닫기</button>
       </section>
+    </div>
+
+    <!-- 상점 가격 관리 -->
+    <div class="new-card" id="shopPricesCard">
+      <h2>상점 가격 관리</h2>
+
+      <p class="small-note">
+        꾸미기 아이템 · 체스 스킨 · 카드 스킨 · 게임 도구의 가격을 직접 바꿀 수 있어요.
+        저장하면 상점에 보이는 가격과 실제 결제 금액이 함께 바뀝니다.
+      </p>
+
+      <div class="price-toolbar">
+        <input
+          id="shopPriceSearch"
+          type="search"
+          placeholder="아이템 이름이나 id로 찾기"
+          aria-label="상점 품목 찾기"
+        >
+
+        <button
+          id="loadShopPrices"
+          class="btn btn-line"
+          type="button"
+        >가격 목록 새로고침</button>
+      </div>
+
+      <p id="shopPricesStatus" role="status"></p>
+
+      <div id="shopPricesGroups"></div>
     </div>
 
     <!-- 건의사항 관리 -->
@@ -378,6 +512,6 @@
   </section>
 </div>
 
-<script type="module" src="../assets/js/pages/new-teacher.js"></script>
+<script type="module" src="../assets/js/pages/new-teacher.js?v=20261202a"></script>
 </body>
 </html>

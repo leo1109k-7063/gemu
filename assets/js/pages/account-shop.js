@@ -9,6 +9,14 @@ import {
   SLOTS,
   SLOT_NAMES
 } from '../avatar-parts.js';
+import {
+  CARD_SKINS,
+  previewHTML as cardSkinPreview,
+  applyCardSkin,
+  storedCardSkinId,
+  fetchCardSkins as fetchOwnedCardSkins,
+  buyCardSkin
+} from '../card-skins-data.js';
 
 const $ = id => document.getElementById(id);
 const profile = getSession();
@@ -389,7 +397,12 @@ const GAME_SKIN_VISUALS = {
   wood: {light:'#F0D9B5',dark:'#B58863'},
   green: {light:'#EEEED2',dark:'#769656'},
   ink: {light:'#F6F6F4',dark:'#C9C9C4'},
-  neon: {light:'#2B3350',dark:'#1A2038'}
+  neon: {light:'#2B3350',dark:'#1A2038'},
+  candy: {light:'#FFF1F6',dark:'#FFC7DE'},
+  marble: {light:'#F7F5F1',dark:'#C9C6C0'},
+  retro: {light:'#9BBC0F',dark:'#306230'},
+  cosmic: {light:'#2A2F5B',dark:'#161A38'},
+  paper: {light:'#E7DCC4',dark:'#C9B892'}
 };
 function miniChessBoard(id) {
   const c = GAME_SKIN_VISUALS[id] || GAME_SKIN_VISUALS.ink;
@@ -429,16 +442,18 @@ function showCategory(category) {
   $('game-section').hidden = !isGame;
   $('category-decoration').setAttribute('aria-selected', String(!isGame));
   $('category-game').setAttribute('aria-selected', String(isGame));
-  if (isGame) loadChessShop();
+  if (isGame) { loadChessShop(); loadCardShop(); }
 }
 $('game-tab-skins').addEventListener('click', () => showGameTab('skins'));
+$('game-tab-cards').addEventListener('click', () => showGameTab('cards'));
 $('game-tab-tools').addEventListener('click', () => showGameTab('tools'));
 function showGameTab(type) {
-  const isTools = type === 'tools';
-  $('chess-shop-view').hidden = isTools;
-  $('game-tools-view').hidden = !isTools;
-  $('game-tab-skins').setAttribute('aria-selected', String(!isTools));
-  $('game-tab-tools').setAttribute('aria-selected', String(isTools));
+  $('chess-shop-view').hidden = type !== 'skins';
+  $('card-shop-view').hidden = type !== 'cards';
+  $('game-tools-view').hidden = type !== 'tools';
+  $('game-tab-skins').setAttribute('aria-selected', String(type === 'skins'));
+  $('game-tab-cards').setAttribute('aria-selected', String(type === 'cards'));
+  $('game-tab-tools').setAttribute('aria-selected', String(type === 'tools'));
 }
 $('chess-shop-items').addEventListener('click', async event => {
   const button = event.target.closest('[data-chess-skin]');
@@ -476,22 +491,148 @@ $('chess-shop-items').addEventListener('click', async event => {
   }
 });
 
+// 포커 카드 스킨: 게임 아이템 > 카드 스킨
+let cardShopData = null;
+let cardSelectedId = null;
+let cardShopBusy = false;
+
+async function loadCardShop() {
+  try {
+    const data = await fetchOwnedCardSkins(profile.id);
+    if (!data?.ok) throw Error(data?.message || '카드 스킨을 불러오지 못했어요.');
+    cardShopData = data;
+    renderCardShop();
+  } catch (error) {
+    // SQL(50번)이 아직 없어도 기본 카드 안내만 보여 주고 상점은 계속 쓸 수 있게 합니다.
+    cardShopData = null;
+    $('card-shop-coins').textContent = shop ? shop.coins : '-';
+    $('card-shop-items').innerHTML = CARD_SKINS.map(s => `
+      <button type="button" class="shop-item" data-card-skin="${s.id}"
+        aria-pressed="${storedCardSkinId(profile.id) === s.id}">
+        ${cardSkinPreview(s.id, 40)}
+        <strong>${s.name}</strong>
+        <small>${s.isDefault ? '기본 지급' : `${s.price}코인`}</small>
+      </button>`).join('');
+    $('card-shop-status').textContent = `카드 스킨 목록을 서버에서 불러오지 못했어요(${error.message}) · 기본 카드는 그대로 사용할 수 있어요.`;
+    renderCardShop();
+  }
+}
+
+function cardOwned(skinId) {
+  if (!cardShopData) return skinId === 'classic';
+  return skinId === 'classic' || cardShopData.skins.some(s => s.id === skinId && s.owned);
+}
+
+function renderCardShop() {
+  const current = storedCardSkinId(profile.id);
+  $('card-shop-coins').textContent = cardShopData ? cardShopData.coins : (shop ? shop.coins : '-');
+  $('card-shop-items').innerHTML = CARD_SKINS.map(s => {
+    const ownedSkin = cardOwned(s.id);
+    const serverSkin = cardShopData?.skins.find(x => x.id === s.id);
+    const price = serverSkin ? Number(serverSkin.price) : s.price;
+    const foot = current === s.id
+      ? '착용 중'
+      : s.isDefault
+        ? '기본 지급'
+        : ownedSkin
+          ? '구매 완료 · 눌러서 착용'
+          : `${price}코인`;
+    return `<button type="button" class="shop-item" data-card-skin="${s.id}"
+      aria-pressed="${current === s.id}" ${cardShopBusy ? 'disabled' : ''}>
+      ${cardSkinPreview(s.id, 40)}
+      <strong>${s.name}</strong>
+      <small>${foot}</small>
+    </button>`;
+  }).join('');
+}
+
+$('card-shop-items').addEventListener('click', async event => {
+  const button = event.target.closest('[data-card-skin]');
+  if (!button || cardShopBusy) return;
+  const item = CARD_SKINS.find(s => s.id === button.dataset.cardSkin);
+  if (!item) return;
+
+  // 이미 있는 스킨은 바로 착용
+  if (cardOwned(item.id)) {
+    applyCardSkin(item.id, { persist: true, profileId: profile.id });
+    renderCardShop();
+    $('card-shop-status').textContent = `${item.name} 스킨을 착용했어요. 카드게임 4종에 바로 적용됩니다.`;
+    return;
+  }
+
+  if (!cardShopData) {
+    $('card-shop-status').textContent = '카드 스킨 구매는 50번 SQL 적용 후 사용할 수 있어요.';
+    return;
+  }
+
+  const serverSkin = cardShopData.skins.find(x => x.id === item.id);
+  const price = serverSkin ? Number(serverSkin.price) : item.price;
+  if (Number(cardShopData.coins) < price) {
+    $('card-shop-status').textContent = '코인이 부족해요.';
+    return;
+  }
+  if (!confirm(`${item.name} 카드 스킨을 ${price}코인으로 구매할까요?`)) return;
+
+  cardShopBusy = true;
+  renderCardShop();
+  try {
+    const bought = await buyCardSkin(profile.id, item.id);
+    if (!bought?.ok) throw Error(bought?.message || '구매할 수 없어요.');
+    cardShopData.coins = Number(bought.coins);
+    const boughtSkin = cardShopData.skins.find(x => x.id === item.id);
+    if (boughtSkin) boughtSkin.owned = true;
+    shop.coins = Number(bought.coins);
+    $('coins').textContent = shop.coins;
+    profile.coins = shop.coins;
+    localStorage.setItem('arcade-profile', JSON.stringify(profile));
+    applyCardSkin(item.id, { persist: true, profileId: profile.id });
+    $('card-shop-status').textContent = `${item.name} 구매 완료! 바로 착용했어요.`;
+  } catch (error) {
+    $('card-shop-status').textContent = `구매 실패: ${error.message}`;
+    await loadCardShop();
+  } finally {
+    cardShopBusy = false;
+    renderCardShop();
+  }
+});
+
 // 공용 무르기 도구: 게임 아이템 > 게임 도구
+// 가격·수량은 서버(game_shop_tools) 기준, 서버를 못 읽으면 20코인·5개로 동작합니다.
+let undoToolPrice = 20;
+let undoToolQuantity = 5;
+async function loadUndoToolPrice() {
+  try {
+    const data = await rpc('get_shop_tool_prices', {});
+    const tool = (data?.tools || []).find(t => t.id === 'undo5');
+    if (tool) {
+      undoToolPrice = Number(tool.price);
+      undoToolQuantity = Number(tool.quantity) || 5;
+    }
+  } catch {
+    // SQL 미적용 · 오프라인: 기본값 유지
+  }
+  $('undo-shop-price').textContent = undoToolPrice;
+  $('undo-shop-buy').textContent = `${undoToolQuantity}개 구매 (${undoToolPrice}코인)`;
+}
+
 const showUndoQty=async()=>{
   try{$('undo-shop-quantity').textContent=await window.UndoTool.balance();}
   catch(e){$('undo-shop-status').textContent=e.message;}
 };
 $('game-tab-tools').addEventListener('click',showUndoQty);
+$('game-tab-tools').addEventListener('click',loadUndoToolPrice);
 $('undo-shop-buy').addEventListener('click',async()=>{
   const b=$('undo-shop-buy'); if(b.disabled)return;
-  if(!confirm('20코인으로 공용 무르기 도구 5개를 구매할까요?'))return;
+  if(!confirm(`${undoToolPrice}코인으로 공용 무르기 도구 ${undoToolQuantity}개를 구매할까요?`))return;
   b.disabled=true;
   try{
     const v=await window.UndoTool.buy();
     $('undo-shop-quantity').textContent=v.quantity;
-    $('undo-shop-status').textContent='구매 완료! 공용 무르기 도구 5개를 받았어요.';
+    $('undo-shop-status').textContent=`구매 완료! 공용 무르기 도구 ${undoToolQuantity}개를 받았어요.`;
     if(shop){shop.coins=v.coins;$('coins').textContent=v.coins;}
     if(chessShopData){chessShopData.coins=v.coins;renderChessShop();}
+    if(cardShopData){cardShopData.coins=v.coins;renderCardShop();}
+    else{$('card-shop-coins').textContent=v.coins;}
   }catch(e){$('undo-shop-status').textContent='구매 실패: '+e.message;}
   finally{b.disabled=false;}
 });

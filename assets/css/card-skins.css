@@ -1,0 +1,351 @@
+/* =========================================================
+   포커 카드 스킨 (5종 + 기본)
+   ---------------------------------------------------------
+   · 카드게임 4종(솔리테어 · 프리셀 · 원카드 · 블랙잭)과 상점에서 함께 씁니다.
+   · 스킨은 <html> 또는 미리보기 감싸개에 pcskin-<id> 클래스를 붙여 적용합니다.
+   · 기본 스킨(classic)은 아무 클래스도 붙이지 않아 지금까지 모양 그대로입니다.
+     (그래서 이 파일을 못 불러와도 카드게임은 평소처럼 보입니다)
+   · 기존 classic-games.css 의 .cg-card-face / .cg-card-back 모양만 덮어씁니다.
+   ========================================================= */
+
+/* ---------- 미리보기 · 스킨 고르기 창 공통 ---------- */
+.pcs-prev {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #eef4ff;
+  border: 1px solid #dbe3ef;
+}
+.pcs-prev-card {
+  position: relative;
+  display: block;
+  width: var(--cw, 58px);
+  height: calc(var(--cw, 58px) * 1.42);
+  flex: 0 0 auto;
+}
+.pcs-prev-card > .cg-card-back,
+.pcs-prev-card > .cg-card-face { position: absolute; inset: 0; }
+
+.pcs-button { white-space: nowrap; }
+
+.pcs-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(11, 18, 32, .5);
+}
+.pcs-dialog[hidden] { display: none; }
+.pcs-dialog-card {
+  width: min(100%, 680px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 22px;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink, #172033);
+  box-shadow: 0 18px 50px rgba(11, 18, 32, .3);
+}
+.pcs-dialog-card h2 { margin: 0 0 6px; font-size: 1.25rem; }
+.pcs-dialog-card p { margin: 0; color: #64748b; font-size: .9rem; line-height: 1.6; }
+.pcs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.pcs-skin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  padding: 10px;
+  border: 2px solid #dbe3ef;
+  border-radius: 16px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pcs-skin[aria-pressed="true"] {
+  border-color: var(--accent, #2457E6);
+  box-shadow: 0 0 0 3px rgba(36, 87, 230, .15);
+}
+.pcs-skin[data-locked="true"] { cursor: pointer; opacity: .95; }
+.pcs-skin b { display: block; font-size: .98rem; }
+.pcs-skin small { color: #64748b; font-size: .8rem; line-height: 1.5; }
+.pcs-skin .pcs-tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eef2f9;
+  color: #475569;
+  font-size: .74rem;
+  font-weight: 800;
+}
+.pcs-skin .pcs-tag[data-state="owned"] { background: #e8f7ee; color: #157347; }
+.pcs-skin .pcs-tag[data-state="worn"] { background: #2457E6; color: #fff; }
+.pcs-skin .pcs-tag[data-state="shop"] { background: #fff4e5; color: #9a5b00; }
+.pcs-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+
+/* =========================================================
+   1) 로열 골드 — 아이보리 카드 + 금장 이중 테두리
+   ========================================================= */
+.pcskin-royal .cg-table,
+.pcskin-royal .oc-table {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(255, 244, 214, .55), transparent 55%),
+    linear-gradient(160deg, #f6efe0, #e9dcc1);
+  border-color: #d8c18c;
+}
+.pcskin-royal .cg-pile-slot { border-color: #cbb27a; color: #a8905f; background: rgba(255, 253, 244, .7); }
+.pcskin-royal .cg-card-face {
+  background: linear-gradient(150deg, #fffdf4 0%, #fbf1d3 58%, #f5e5b7 100%);
+  border: 2px solid #b8912f;
+  border-radius: 9px;
+  color: #20242c;
+  font-family: "Georgia", "Times New Roman", 'Noto Serif KR', serif;
+  box-shadow:
+    inset 0 0 0 3px #fffdf4,
+    inset 0 0 0 4px #ddc47e,
+    0 2px 7px rgba(120, 88, 15, .22);
+}
+.pcskin-royal .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(184, 145, 47, .5);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.pcskin-royal .cg-card-face.red { color: #a8242b; }
+.pcskin-royal .cg-card-face.black { color: #20242c; }
+.pcskin-royal .cg-card-face .cg-card-center {
+  opacity: .42;
+  font-size: calc(var(--cw, 64px) * .42);
+}
+.pcskin-royal .cg-card-back {
+  background:
+    radial-gradient(circle at 50% 50%, #e8cf8a 0 12%, rgba(232, 207, 138, .35) 13%, transparent 26%),
+    repeating-linear-gradient(45deg, #16305e 0 5px, #1d3f79 5px 10px),
+    repeating-linear-gradient(-45deg, rgba(226, 199, 130, .3) 0 2px, transparent 2px 12px);
+  border: 2px solid #c8a94b;
+  box-shadow: inset 0 0 0 3px #16305e, 0 2px 7px rgba(15, 30, 60, .3);
+}
+
+/* =========================================================
+   2) 벚꽃 파스텔 — 연분홍 그라데이션 + 꽃잎 백
+   ========================================================= */
+.pcskin-sakura .cg-table,
+.pcskin-sakura .oc-table {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(255, 214, 231, .75), transparent 58%),
+    linear-gradient(160deg, #fff5f9, #ffe4ee);
+  border-color: #f6c8da;
+}
+.pcskin-sakura .cg-pile-slot { border-color: #f0b4cc; color: #d98cae; background: rgba(255, 250, 252, .75); }
+.pcskin-sakura .cg-card-face {
+  background: linear-gradient(160deg, #fffafc 0%, #ffe9f1 55%, #ffd9e7 100%);
+  border: 2px solid #f3a9c4;
+  border-radius: 14px;
+  color: #c62a5f;
+  font-family: 'Noto Sans KR', "Apple SD Gothic Neo", system-ui, sans-serif;
+  box-shadow: 0 3px 9px rgba(214, 120, 155, .22);
+}
+.pcskin-sakura .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .95) 0 2px, transparent 3px),
+    radial-gradient(circle at 50% 18%, rgba(255, 150, 190, .95) 0 4px, transparent 4.5px),
+    radial-gradient(circle at 82% 58%, rgba(255, 175, 205, .9) 0 4px, transparent 4.5px),
+    radial-gradient(circle at 18% 58%, rgba(255, 175, 205, .9) 0 4px, transparent 4.5px),
+    radial-gradient(circle at 50% 82%, rgba(255, 190, 215, .85) 0 4px, transparent 4.5px);
+  pointer-events: none;
+}
+.pcskin-sakura .cg-card-face.red { color: #c62a5f; }
+.pcskin-sakura .cg-card-face.black { color: #6b3556; }
+.pcskin-sakura .cg-card-face .cg-card-center { opacity: .38; }
+.pcskin-sakura .cg-card-back {
+  background:
+    radial-gradient(circle at 12px 12px, rgba(255, 255, 255, .85) 0 3px, transparent 4px) 0 0 / 18px 18px,
+    radial-gradient(circle at 6px 6px, rgba(255, 190, 214, .9) 0 2px, transparent 3px) 0 0 / 18px 18px,
+    linear-gradient(150deg, #ff9dc0, #f4709f 60%, #e75c8e);
+  border: 2px solid #ffd1e2;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45), 0 3px 9px rgba(214, 120, 155, .3);
+}
+
+/* =========================================================
+   3) 네온 사이버 — 검정 카드 + 형광 네온
+   ========================================================= */
+.pcskin-cyber .cg-table,
+.pcskin-cyber .oc-table {
+  background:
+    linear-gradient(rgba(45, 226, 255, .07) 1px, transparent 1px) 0 0 / 100% 22px,
+    linear-gradient(90deg, rgba(255, 106, 213, .07) 1px, transparent 1px) 0 0 / 22px 100%,
+    linear-gradient(160deg, #111a2c, #070b14);
+  border-color: #22314f;
+}
+.pcskin-cyber .cg-pile-slot { border-color: #2b4a6b; color: #4e7fa8; background: rgba(10, 16, 28, .6); }
+.pcskin-cyber .cg-card-face {
+  background: radial-gradient(120% 120% at 18% 0%, #1c2740, #080d17 72%);
+  border: 1px solid rgba(45, 226, 255, .45);
+  border-radius: 8px;
+  color: #7df9ff;
+  font-family: ui-monospace, "SFMono-Regular", "Courier New", monospace;
+  box-shadow: inset 0 0 12px rgba(45, 226, 255, .22), 0 0 10px rgba(45, 226, 255, .16);
+  text-shadow: 0 0 6px currentColor;
+}
+.pcskin-cyber .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(45, 226, 255, .18);
+  border-radius: 5px;
+  pointer-events: none;
+}
+.pcskin-cyber .cg-card-face.red { color: #ff6ad5; text-shadow: 0 0 6px #ff6ad5; }
+.pcskin-cyber .cg-card-face.black { color: #7df9ff; }
+.pcskin-cyber .cg-card-face .cg-card-center { opacity: .8; }
+.pcskin-cyber .cg-card-face.sel { outline-color: #ff6ad5; }
+.pcskin-cyber .cg-card-back {
+  background:
+    linear-gradient(rgba(45, 226, 255, .22) 1px, transparent 1px) 0 0 / 100% 7px,
+    linear-gradient(90deg, rgba(45, 226, 255, .22) 1px, transparent 1px) 0 0 / 7px 100%,
+    linear-gradient(160deg, #0d1728, #05080f);
+  border: 1px solid rgba(45, 226, 255, .55);
+  box-shadow: inset 0 0 14px rgba(45, 226, 255, .28), 0 0 12px rgba(45, 226, 255, .2);
+}
+
+/* =========================================================
+   4) 빈티지 카지노 — 크림 종이 + 짙은 녹색 테두리
+   ========================================================= */
+.pcskin-vintage .cg-table,
+.pcskin-vintage .oc-table {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, .35), transparent 55%),
+    linear-gradient(160deg, #2f5a44, #1f3f30);
+  border-color: #14301f;
+}
+.pcskin-vintage .cg-pile-slot { border-color: #9fae90; color: #cfe0c6; background: rgba(255, 250, 235, .12); }
+.pcskin-vintage .cg-card-face {
+  background:
+    radial-gradient(circle at 28% 18%, rgba(255, 255, 255, .85), transparent 62%),
+    linear-gradient(160deg, #f8f1de, #ecdfc0);
+  border: 2px solid #2f4032;
+  border-radius: 6px;
+  color: #22261f;
+  font-family: "Georgia", 'Nanum Myeongjo', 'Noto Serif KR', serif;
+  box-shadow:
+    inset 0 0 0 3px #f8f1de,
+    inset 0 0 0 4px #7c8a6d,
+    0 2px 6px rgba(20, 30, 20, .3);
+}
+.pcskin-vintage .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px dashed rgba(70, 90, 70, .45);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.pcskin-vintage .cg-card-face.red { color: #9c2b1f; }
+.pcskin-vintage .cg-card-face.black { color: #22261f; }
+.pcskin-vintage .cg-card-face .cg-card-center { opacity: .5; }
+.pcskin-vintage .cg-card-back {
+  background:
+    repeating-linear-gradient(90deg, rgba(243, 232, 205, .32) 0 1px, transparent 1px 6px),
+    linear-gradient(160deg, #5d1f28, #3a1117);
+  border: 2px solid #cbb68a;
+  box-shadow: inset 0 0 0 3px #6b2630, 0 2px 6px rgba(20, 10, 10, .35);
+}
+
+/* =========================================================
+   5) 홀로그램 — 무지개 포일 카드
+   ========================================================= */
+.pcskin-holo .cg-table,
+.pcskin-holo .oc-table {
+  background:
+    linear-gradient(135deg, rgba(255, 214, 245, .5), rgba(214, 235, 255, .55) 40%, rgba(214, 255, 236, .5) 70%, rgba(255, 246, 208, .55));
+  border-color: #dfe6f5;
+}
+.pcskin-holo .cg-pile-slot { border-color: #c3cfe8; color: #9aa9c8; background: rgba(255, 255, 255, .62); }
+.pcskin-holo .cg-card-face {
+  background:
+    linear-gradient(125deg, #eef9ff 0%, #f8ecff 18%, #ffeaf4 38%, #eafff4 58%, #fff8e0 76%, #e9f1ff 100%);
+  border: 2px solid #b9c7e6;
+  border-radius: 11px;
+  color: #25324a;
+  box-shadow: 0 3px 10px rgba(120, 120, 190, .25), inset 0 0 12px rgba(255, 255, 255, .85);
+}
+.pcskin-holo .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 34%, rgba(255, 255, 255, .9) 47%, transparent 61%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.pcskin-holo .cg-card-face.red { color: #c02a5a; }
+.pcskin-holo .cg-card-face.black { color: #2b3452; }
+.pcskin-holo .cg-card-face .cg-card-center { opacity: .45; }
+.pcskin-holo .cg-card-back {
+  background: conic-gradient(from 210deg at 50% 50%, #9fd4ff, #d7b8ff, #ffc9e5, #b9ffe6, #fff3bf, #9fd4ff);
+  border: 2px solid #fff;
+  box-shadow: inset 0 0 12px rgba(255, 255, 255, .9), 0 3px 10px rgba(120, 120, 190, .35);
+}
+
+/* ---------- 원카드(색 카드)에도 같은 테마를 입힙니다 ---------- */
+.pcskin-royal .oc-card { border-color: #c8a94b; border-radius: 8px; box-shadow: 0 4px 11px rgba(120, 90, 20, .3); }
+.pcskin-sakura .oc-card { border-color: #f3a9c4; border-radius: 14px; box-shadow: 0 4px 11px rgba(214, 120, 155, .28); }
+.pcskin-cyber .oc-card {
+  border-color: rgba(45, 226, 255, .55);
+  box-shadow: 0 0 12px rgba(45, 226, 255, .25), inset 0 0 10px rgba(0, 0, 0, .35);
+  text-shadow: 0 0 6px rgba(0, 0, 0, .45);
+}
+.pcskin-cyber .oc-card-back {
+  background:
+    linear-gradient(rgba(45, 226, 255, .25) 1px, transparent 1px) 0 0 / 100% 6px,
+    linear-gradient(90deg, rgba(45, 226, 255, .25) 1px, transparent 1px) 0 0 / 6px 100%,
+    linear-gradient(160deg, #0d1728, #05080f);
+  border-color: rgba(45, 226, 255, .55);
+  box-shadow: 0 0 10px rgba(45, 226, 255, .22);
+}
+.pcskin-vintage .oc-card { border-color: #e6d8b4; border-radius: 6px; box-shadow: 0 4px 10px rgba(10, 20, 10, .38); }
+.pcskin-vintage .oc-card-back {
+  background:
+    repeating-linear-gradient(90deg, rgba(243, 232, 205, .35) 0 1px, transparent 1px 5px),
+    linear-gradient(160deg, #5d1f28, #3a1117);
+  border-color: #cbb68a;
+}
+.pcskin-holo .oc-card { border-color: #dfe6f5; border-radius: 11px; box-shadow: 0 4px 12px rgba(120, 120, 190, .3); }
+.pcskin-holo .oc-card-back {
+  background: conic-gradient(from 210deg at 50% 50%, #9fd4ff, #d7b8ff, #ffc9e5, #b9ffe6, #fff3bf, #9fd4ff);
+  border-color: #fff;
+}
+.pcskin-sakura .oc-card-back {
+  background:
+    radial-gradient(circle at 8px 8px, rgba(255, 255, 255, .9) 0 2px, transparent 3px) 0 0 / 14px 14px,
+    linear-gradient(150deg, #ff9dc0, #e75c8e);
+  border-color: #ffd1e2;
+}
+.pcskin-royal .oc-card-back {
+  background:
+    radial-gradient(circle at 50% 50%, #e8cf8a 0 10%, transparent 22%),
+    repeating-linear-gradient(45deg, #16305e 0 4px, #1d3f79 4px 8px),
+    repeating-linear-gradient(-45deg, rgba(226, 199, 130, .32) 0 2px, transparent 2px 10px);
+  border-color: #c8a94b;
+}

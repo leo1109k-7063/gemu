@@ -295,3 +295,21 @@ export async function awardGameWin(gameName, matchId) {
 
   return result;
 }
+
+/* ---------- 교사: 상점 가격 관리 (50번 SQL) ---------- */
+
+export const teacherGetShopPrices = code =>
+  rpc('teacher_get_shop_prices', {
+    p_code: code
+  });
+
+export const teacherSetShopPrice = (code, kind, itemId, price) =>
+  rpc('teacher_set_shop_price', {
+    p_code: code,
+    p_kind: kind,
+    p_item_id: itemId,
+    p_price: price
+  });
+
+export const getShopToolPrices = () =>
+  rpc('get_shop_tool_prices', {});
