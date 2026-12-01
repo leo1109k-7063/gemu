@@ -11,7 +11,7 @@ import {
   teacherCreateDeleteChallenge,
   teacherDeleteAccount
 } from '../game-api.js';
-import { initShopPrices } from './teacher-shop-prices.js';
+import { initShopPrices } from './teacher-shop-prices.js?v=20261202c';
 
 const $ = id => document.getElementById(id);
 

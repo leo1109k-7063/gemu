@@ -6,9 +6,53 @@
      (교사 코드 확인은 기존 teacher_code_valid 를 그대로 씁니다)
    · SQL 을 아직 실행하지 않았으면 안내 문구만 보이고 다른 교사 기능은 그대로 동작합니다.
    ========================================================= */
-import { teacherGetShopPrices, teacherSetShopPrice } from '../game-api.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 
 const $ = id => document.getElementById(id);
+
+const rpcUrl = name => `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${name}`;
+
+/* game-api.js 를 거치지 않고 바로 호출합니다.
+   (예전에 브라우저에 저장된 game-api.js 가 남아 있어도 교사 페이지가 깨지지 않게 하기 위해서입니다) */
+async function rpc(name, body) {
+  let response;
+  try {
+    response = await fetch(rpcUrl(name), {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    throw new Error('서버에 연결하지 못했습니다.');
+  }
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message || data?.details || data?.hint || '서버 요청에 실패했습니다.'
+    );
+  }
+  if (data?.ok === false) {
+    throw new Error(data?.message || '요청에 실패했습니다.');
+  }
+  return data;
+}
+
+const teacherGetShopPrices = code =>
+  rpc('teacher_get_shop_prices', { p_code: code });
+
+const teacherSetShopPrice = (code, kind, itemId, price) =>
+  rpc('teacher_set_shop_price', {
+    p_code: code,
+    p_kind: kind,
+    p_item_id: itemId,
+    p_price: price
+  });
 
 const GROUP_LABEL = {
   avatar: '꾸미기 아이템',

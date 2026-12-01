@@ -14,7 +14,23 @@ import {
   previewHTML,
   fallbackOwned
 } from './card-skins-data.js';
-import { toast } from './classic-rewards.js';
+
+/* 페이지 공통 알림 (classic-rewards.js 를 불러오지 않아 캐시된 예전 파일과 섞이지 않습니다) */
+function toast(message) {
+  let el = document.getElementById('cg-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'cg-toast';
+    el.className = 'cg-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.dataset.kind = 'ok';
+  el.textContent = message;
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.remove(), 3000);
+}
 
 const profile = (() => {
   try {
