@@ -319,6 +319,7 @@ declare
   v_price text;
   v_name text;
   v_slot boolean := false;
+  v_updated boolean := false;
 begin
   -- 실제 상점 함수(get_game_shop)가 어느 표를 읽는지 먼저 확인해 그 표를 가장 먼저 검사합니다.
   -- (48_new_item.sql 과 같은 방식 · 함수 본문 텍스트에서 표 이름을 찾습니다)
@@ -385,11 +386,20 @@ begin
         and column_name = 'slot'
     );
 
+    v_updated := exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = v_table
+        and column_name = 'updated_at'
+    );
+
     return jsonb_build_object(
       'table', v_table,
       'price_column', v_price,
       'name_column', v_name,
-      'has_slot', v_slot
+      'has_slot', v_slot,
+      'has_updated_at', v_updated
     );
   end loop;
 
@@ -563,6 +573,7 @@ declare
   v_layout jsonb;
   v_table text;
   v_price_col text;
+  v_set_extra text;
   v_old integer;
   v_rows integer := 0;
 begin
@@ -587,6 +598,11 @@ begin
 
     v_table := v_layout ->> 'table';
     v_price_col := v_layout ->> 'price_column';
+    v_set_extra := case
+      when coalesce((v_layout ->> 'has_updated_at')::boolean, false)
+        then ', updated_at = now()'
+      else ''
+    end;
 
     execute format(
       'select t.%I from public.%I t where t.id = $1',
@@ -596,14 +612,18 @@ begin
     using p_item_id;
 
     execute format(
-      'update public.%I t set %I = $1 where t.id = $2',
-      v_table, v_price_col
+      'update public.%I t set %I = $1%s where t.id = $2',
+      v_table, v_price_col, v_set_extra
     )
     using p_price, p_item_id;
 
     get diagnostics v_rows = row_count;
 
   elsif v_kind = 'chess_skin' then
+    if to_regclass('public.game_chess_skin_catalog') is null then
+      return jsonb_build_object('ok', false, 'message', '체스 스킨 표가 없습니다. 46번 SQL을 먼저 실행해 주세요.');
+    end if;
+
     select price into v_old
     from public.game_chess_skin_catalog
     where id = p_item_id;
@@ -615,6 +635,10 @@ begin
     get diagnostics v_rows = row_count;
 
   elsif v_kind = 'card_skin' then
+    if to_regclass('public.game_card_skin_catalog') is null then
+      return jsonb_build_object('ok', false, 'message', '카드 스킨 표가 없습니다. 이 파일(50번)을 먼저 실행해 주세요.');
+    end if;
+
     select price into v_old
     from public.game_card_skin_catalog
     where id = p_item_id;
@@ -626,6 +650,10 @@ begin
     get diagnostics v_rows = row_count;
 
   elsif v_kind = 'tool' then
+    if to_regclass('public.game_shop_tools') is null then
+      return jsonb_build_object('ok', false, 'message', '게임 도구 표가 없습니다. 이 파일(50번)을 먼저 실행해 주세요.');
+    end if;
+
     select price into v_old
     from public.game_shop_tools
     where id = p_item_id;
