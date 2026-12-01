@@ -134,7 +134,7 @@ function render() {
   $('stand').disabled = game.phase !== 'player' || ui.busy;
   $('double').disabled = game.phase !== 'player' || ui.busy || game.chips < game.bet || game.player.length !== 2;
   $('deal').disabled = game.phase === 'player' || game.over || ui.busy;
-  $('deal').textContent = game.phase === 'ready' ? '라운드 시작' : '다음 라운드';
+  $('deal').textContent = game.rounds === 0 ? '라운드 시작' : '다음 라운드';
 }
 
 function startRound() {

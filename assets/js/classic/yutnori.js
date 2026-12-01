@@ -241,7 +241,7 @@ function render() {
     board.append(node);
   }
 
-  // 말
+  // 말 (출발 전 말은 판 아래쪽에 모아 둡니다)
   const layer = document.createElement('div');
   layer.className = 'cg-yut-tokens';
   const byNode = {};
@@ -250,24 +250,32 @@ function render() {
     byNode[piece.pos] ||= [];
     byNode[piece.pos].push(piece);
   }
+  const makeToken = (piece, left, top) => {
+    const token = document.createElement('button');
+    token.type = 'button';
+    token.className = `cg-yut-token p${piece.owner}`;
+    token.textContent = piece.count > 1 ? `×${piece.count}` : '';
+    token.style.left = left;
+    token.style.top = top;
+    token.dataset.id = piece.id;
+    const canPick = !!ui.pending && piece.owner === ui.state.turn && isHuman() && canMove(piece, ui.pending.steps);
+    token.disabled = !canPick;
+    if (canPick) token.classList.add('selectable');
+    token.setAttribute('aria-label', `${playerName(piece.owner)} 말 ${piece.count}개${piece.pos === START ? ' (출발 전)' : ''}`);
+    token.title = `${playerName(piece.owner)} 말 ${piece.count}개`;
+    if (canPick) token.addEventListener('click', () => choosePiece(piece.id));
+    layer.append(token);
+  };
   for (const [pos, list] of Object.entries(byNode)) {
     const [x, y] = NODES[pos] || [0, 0];
-    list.forEach((piece, i) => {
-      const token = document.createElement('button');
-      token.type = 'button';
-      token.className = `cg-yut-token p${piece.owner}`;
-      token.textContent = piece.count > 1 ? `×${piece.count}` : '';
-      token.style.left = `calc(${6 + x * 22}% + ${i * 12}px)`;
-      token.style.top = `calc(${94 - y * 22}% - ${i * 12}px)`;
-      token.dataset.id = piece.id;
-      const canPick = ui.pending && piece.owner === ui.state.turn && isHuman() && canMove(piece, ui.pending.steps);
-      token.disabled = !canPick;
-      if (canPick) token.classList.add('selectable');
-      token.title = `${playerName(piece.owner)} 말 ${piece.count}개`;
-      token.addEventListener('click', () => choosePiece(piece.id));
-      layer.append(token);
-    });
+    list.forEach((piece, i) => makeToken(
+      piece,
+      `calc(${6 + x * 22}% + ${i * 12}px)`,
+      `calc(${94 - y * 22}% - ${i * 12}px)`
+    ));
   }
+  const waiting = ui.state.pieces.filter(piece => piece.pos === START);
+  waiting.forEach((piece, i) => makeToken(piece, `calc(${4 + i * 11}%)`, '100%'));
   board.append(layer);
 
   // 완주 표시
