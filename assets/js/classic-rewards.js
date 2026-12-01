@@ -136,8 +136,10 @@ export async function claimClassicReward({ game, mode, outcome, matchId }) {
     return { ...result, loggedIn: true };
   } catch (error) {
     console.error('[classic-rewards] 지급 실패', { game, mode, outcome }, error);
-    toast(`보상 지급 실패: ${error.message}`, 'err');
-    return { ok: false, loggedIn: true, message: error.message };
+    const raw = String(error.message || '');
+    const notReady = /Could not find the function|PGRST202|Failed to fetch|서버에 연결하지 못했어요/i.test(raw);
+    toast(notReady ? '보상 기능이 아직 준비되지 않았어요. 선생님께 알려 주세요.' : `보상 지급 실패: ${raw}`, 'err');
+    return { ok: false, loggedIn: true, message: notReady ? '보상 기능 준비 중' : raw };
   }
 }
 
