@@ -23,8 +23,11 @@
     }
     .cg-yut-tokens { pointer-events: none; }
     .cg-yut-token { pointer-events: auto; cursor: default; border: 2px solid #fff; }
-    .cg-yut-token.selectable { cursor: pointer; box-shadow: 0 0 0 4px #2457e655, 0 3px 8px #1d355733; animation: yut-blink 1s ease-in-out infinite; }
-    @keyframes yut-blink { 0%,100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.12); } }
+    .cg-yut-token.selectable { cursor: pointer; animation: yut-blink 1.3s ease-in-out infinite; }
+    @keyframes yut-blink {
+      0%, 100% { box-shadow: 0 0 0 3px #2457e655, 0 3px 8px #1d355733; }
+      50% { box-shadow: 0 0 0 8px #2457e61f, 0 3px 8px #1d355733; }
+    }
     .cg-yut-node.start-node { border-color: #2457E6; color: #2457E6; }
     .cg-yut-token.p1 { background: #2457E6; }
     .cg-yut-token.p2 { background: #E2683C; }
