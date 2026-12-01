@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>배틀쉽 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    .bs-boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .bs-board-wrap { min-width: 0; }
+    .bs-board-title { margin: 0 0 8px; font-size: .88rem; font-weight: 800; color: #475569; display: flex; justify-content: space-between; gap: 6px; }
+    .bs-grid {
+      display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px;
+      width: 100%; aspect-ratio: 1 / 1; padding: 6px;
+      background: #dfe8f6; border: 1px solid #cfdcee; border-radius: 12px;
+      touch-action: manipulation;
+    }
+    .bs-cell {
+      background: #eef4fd; border: 0; border-radius: 2px; padding: 0; min-width: 0; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .62rem; font-weight: 900; color: #b91c1c;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .bs-cell.ship { background: #a9c0e4; }
+    .bs-cell.hit { background: #f0b4b4; }
+    .bs-cell.hit::after { content: "✕"; }
+    .bs-cell.sunk { background: #dd8f8f; }
+    .bs-cell.miss { background: #dbe7f6; }
+    .bs-cell.miss::after { content: "•"; color: #7c93b3; }
+    .bs-enemy .bs-cell:not(.hit):not(.miss):not(.ship) { cursor: crosshair; }
+    .bs-enemy .bs-cell:not(.hit):not(.miss):not(.ship):hover { background: #d5e6fb; }
+    .bs-ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .bs-ship {
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+      border: 1px solid #dbe3ef; border-radius: 10px; background: #fff;
+      font-size: .84rem; font-weight: 700; color: #334155; cursor: pointer;
+    }
+    .bs-ship.active { border-color: #2457E6; box-shadow: 0 0 0 3px #2457e622; }
+    .bs-ship.placed { background: #f1f6ff; color: #64748b; }
+    .bs-ship-size { color: #2457E6; letter-spacing: -1px; font-size: .72rem; }
+    .bs-ship-ok { margin-left: auto; font-size: .7rem; color: #0f8a5f; }
+    @media (max-width: 720px) {
+      .bs-boards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .bs-cell { font-size: .5rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🚢 배틀쉽</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>숨은 함대를 먼저 격침하세요</h2>
+      <p>
+        10×10 바다에 5척의 배를 배치하고 AI 함대와 번갈아 포격합니다.
+        배를 하나 골라 판을 누르면 놓이고, 회전 버튼으로 가로·세로를 바꿉니다.
+        배치가 번거로우면 자동 배치를 쓰세요. 상대 배 17칸을 모두 맞히면 승리입니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="bs-boards">
+          <div class="bs-board-wrap">
+            <p class="bs-board-title"><span>🛡 내 함대</span><span class="cg-muted">AI 포격</span></p>
+            <div id="my-board" role="grid" aria-label="내 함대 판"></div>
+          </div>
+          <div class="bs-board-wrap">
+            <p class="bs-board-title"><span>🎯 적 함대</span><span class="cg-muted">내 포격</span></p>
+            <div id="enemy-board" role="grid" aria-label="적 함대 판"></div>
+          </div>
+        </div>
+        <div class="cg-legend">
+          <span><i style="background:#a9c0e4"></i>내 배</span>
+          <span><i style="background:#f0b4b4"></i>명중</span>
+          <span><i style="background:#dbe7f6;border:1px solid #c5d5ec"></i>빗나감</span>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">함대를 배치하세요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <div class="cg-stats" aria-label="전과">
+          <p class="cg-stat">격침한 적<b id="enemy-sunk">0 / 5</b></p>
+          <p class="cg-stat">잃은 내 배<b id="my-sunk">0 / 5</b></p>
+          <p class="cg-stat">내 포격<b id="shot-count">0</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">내 함대</p>
+          <ul class="bs-ships" id="ship-list"></ul>
+          <div class="cg-btns" style="margin-top:10px">
+            <button class="btn btn-line cg-btn-sm" id="rotate" type="button">↻ 가로 / 세로 바꾸기</button>
+            <button class="btn btn-line cg-btn-sm" id="auto-place" type="button">자동 배치</button>
+            <button class="btn btn-primary cg-btn-sm" id="start-battle" type="button" disabled>전투 시작</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">AI 난이도</p>
+          <div class="cg-seg" role="group" aria-label="AI 난이도">
+            <button type="button" data-level="easy" aria-pressed="false">쉬움</button>
+            <button type="button" data-level="medium" aria-pressed="true">보통</button>
+            <button type="button" data-level="hard" aria-pressed="false">어려움</button>
+          </div>
+          <p class="cg-note">쉬움은 아무 칸이나, 어려움은 맞힌 칸 주변을 집중 공격합니다.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/battleship.js"></script>
+</body>
+</html>

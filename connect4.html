@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>사목 (Connect Four) | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    #board {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 10px;
+      aspect-ratio: 7 / 6;
+      background: #dbe6f6;
+      border: 1px solid #c5d5ec;
+      border-radius: 16px;
+      touch-action: manipulation;
+    }
+    .c4-cell { background: #eef3fb; border-radius: 8px; min-height: 0; }
+    .c4-cell:not(:disabled) { cursor: pointer; }
+    .c4-cell:not(:disabled):hover { background: #dfeaf9; }
+    .cg-disc.c4-p1 { background: radial-gradient(circle at 34% 30%, #ff8a8a, #d92d2d 72%); box-shadow: inset -1px -2px 5px #7f1010; }
+    .cg-disc.c4-p2 { background: radial-gradient(circle at 34% 30%, #ffe08a, #e0a800 72%); box-shadow: inset -1px -2px 5px #8a6400; }
+    .cg-disc.c4-drop { animation: c4-drop .28s cubic-bezier(.3,.9,.4,1.2); }
+    @keyframes c4-drop { from { transform: translateY(-140%) scale(.9); opacity: .5; } to { transform: none; opacity: 1; } }
+    @media (max-width: 480px) { #board { gap: 4px; padding: 7px; } }
+    @media (prefers-reduced-motion: reduce) { .cg-disc.c4-drop { animation: none; } }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🔴 사목 (Connect Four)</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>네 개를 먼저 이어 붙이세요</h2>
+      <p>
+        열을 누르면 돌이 아래로 떨어집니다. 가로·세로·대각선 어느 방향이든 같은 색 네 개를 먼저 이으면 승리예요.
+        판이 가득 차고 아무도 네 개를 잇지 못하면 무승부입니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div id="board" role="grid" aria-label="사목 게임판"></div>
+        <div class="cg-legend">
+          <span><i style="background:#d92d2d"></i>빨강(나)</span>
+          <span><i style="background:#e0a800"></i>노랑(AI)</span>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">새 게임을 준비하고 있어요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <div class="cg-stats" aria-label="돌 개수">
+          <p class="cg-stat">빨강(나)<b id="red-count">0</b></p>
+          <p class="cg-stat">노랑(AI)<b id="yellow-count">0</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">AI 난이도</p>
+          <div class="cg-seg" role="group" aria-label="AI 난이도">
+            <button type="button" data-level="easy" aria-pressed="false">쉬움</button>
+            <button type="button" data-level="medium" aria-pressed="true">보통</button>
+            <button type="button" data-level="hard" aria-pressed="false">어려움</button>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn btn-line cg-btn-sm" type="button" data-mode="local" aria-pressed="false" style="width:100%">한 기기에서 2인 대전</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">팁</p>
+          <p class="cg-note">가운데 열에 먼저 놓으면 위·아래·양옆으로 이을 자리가 많아 유리해요.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/connect4.js"></script>
+</body>
+</html>

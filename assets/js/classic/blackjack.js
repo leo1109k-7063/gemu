@@ -1,0 +1,288 @@
+// 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
+
+const SUITS = ['S', 'H', 'D', 'C'];
+const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const RANK_CHAR = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+const isRed = s => s === 'H' || s === 'D';
+const rankChar = r => RANK_CHAR[r] || String(r);
+
+export const START_CHIPS = 300;
+export const GOAL_CHIPS = 500;
+export const BET = 50;
+export const MAX_ROUNDS = 5;
+
+/* ---------------- 순수 게임 규칙 ---------------- */
+
+export function makeShoe(rnd = Math.random) {
+  const cards = [];
+  for (let d = 0; d < 2; d++) {
+    for (const s of SUITS) for (let r = 1; r <= 13; r++) cards.push({ r, s });
+  }
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  return cards;
+}
+
+export function handValue(cards) {
+  let total = 0;
+  let aces = 0;
+  for (const card of cards) {
+    if (card.r === 1) { aces++; total += 11; }
+    else total += Math.min(10, card.r);
+  }
+  while (total > 21 && aces > 0) { total -= 10; aces--; }
+  return total;
+}
+
+export function isBlackjack(cards) {
+  return cards.length === 2 && handValue(cards) === 21;
+}
+
+/**
+ * 한 라운드 결과 계산
+ * @returns {{result:'win'|'lose'|'push'|'blackjack', payout:number, player:number, dealer:number}}
+ */
+export function settleRound(playerCards, dealerCards, bet) {
+  const player = handValue(playerCards);
+  const dealer = handValue(dealerCards);
+  const playerBJ = isBlackjack(playerCards);
+  const dealerBJ = isBlackjack(dealerCards);
+  if (player > 21) return { result: 'lose', payout: 0, player, dealer };
+  if (dealerBJ && !playerBJ) return { result: 'lose', payout: 0, player, dealer };
+  if (playerBJ && dealerBJ) return { result: 'push', payout: bet, player, dealer };
+  if (playerBJ) return { result: 'blackjack', payout: Math.floor(bet * 2.5), player, dealer };
+  if (dealer > 21 || player > dealer) return { result: 'win', payout: bet * 2, player, dealer };
+  if (player === dealer) return { result: 'push', payout: bet, player, dealer };
+  return { result: 'lose', payout: 0, player, dealer };
+}
+
+export function createGame(rnd = Math.random) {
+  return {
+    chips: START_CHIPS,
+    bet: BET,
+    rounds: 0,
+    shoe: makeShoe(rnd),
+    player: [],
+    dealer: [],
+    phase: 'ready',
+    history: [],
+    over: false,
+    outcome: null
+  };
+}
+
+/* ---------------- 화면 ---------------- */
+
+let game = null;
+const ui = { matchId: '', busy: false };
+const $ = id => (typeof document === 'undefined' ? null : document.getElementById(id));
+
+function cardEl(card, { hidden = false } = {}) {
+  if (hidden) {
+    const back = document.createElement('div');
+    back.className = 'cg-card-face back';
+    back.style.position = 'relative';
+    back.innerHTML = '<span class="cg-card-back" style="position:absolute;inset:0;border-radius:8px"></span>';
+    return back;
+  }
+  const el = document.createElement('div');
+  el.className = `cg-card-face ${isRed(card.s) ? 'red' : 'black'} up`;
+  el.style.position = 'relative';
+  el.innerHTML =
+    `<span class="cg-card-rank">${rankChar(card.r)}</span>` +
+    `<span class="cg-card-suit">${SUIT_CHAR[card.s]}</span>` +
+    `<span class="cg-card-center">${SUIT_CHAR[card.s]}</span>`;
+  return el;
+}
+
+function draw() {
+  if (game.shoe.length < 15) game.shoe = makeShoe();
+  return game.shoe.pop();
+}
+
+function setStatus(text, tone = '') {
+  const el = $('cg-status');
+  if (!el) return;
+  el.textContent = text;
+  el.dataset.tone = tone;
+}
+
+function render() {
+  if (!$('dealer-cards')) return;
+  const dealerEl = $('dealer-cards');
+  dealerEl.innerHTML = '';
+  game.dealer.forEach((card, i) => {
+    const hide = i === 1 && game.phase === 'player';
+    dealerEl.append(cardEl(card, { hidden: hide }));
+  });
+
+  const playerEl = $('player-cards');
+  playerEl.innerHTML = '';
+  game.player.forEach(card => playerEl.append(cardEl(card)));
+
+  const dealerShown = game.phase === 'player' ? handValue(game.dealer.slice(0, 1)) : handValue(game.dealer);
+  $('dealer-total').textContent = game.dealer.length ? String(dealerShown) : '-';
+  $('player-total').textContent = game.player.length ? String(handValue(game.player)) : '-';
+  $('chips').textContent = String(game.chips);
+  $('bet-amount').textContent = String(game.bet);
+  $('round-count').textContent = `${game.rounds} / ${MAX_ROUNDS}`;
+
+  $('hit').disabled = game.phase !== 'player' || ui.busy;
+  $('stand').disabled = game.phase !== 'player' || ui.busy;
+  $('double').disabled = game.phase !== 'player' || ui.busy || game.chips < game.bet || game.player.length !== 2;
+  $('deal').disabled = game.phase === 'player' || game.over || ui.busy;
+  $('deal').textContent = game.phase === 'ready' ? '라운드 시작' : '다음 라운드';
+}
+
+function startRound() {
+  if (game.over || game.phase === 'player' || ui.busy) return;
+  if (game.rounds >= MAX_ROUNDS) {
+    finishMatch();
+    return;
+  }
+  if (game.chips < BET) {
+    setStatus('칩이 부족해 더 플레이할 수 없어요.', 'err');
+    finishMatch();
+    return;
+  }
+  game.chips -= BET;
+  game.bet = BET;
+  game.rounds += 1;
+  game.player = [draw(), draw()];
+  game.dealer = [draw(), draw()];
+  game.phase = 'player';
+  render();
+
+  if (isBlackjack(game.player) || isBlackjack(game.dealer)) {
+    resolve();
+    return;
+  }
+  setStatus(`${game.rounds}라운드 · 히트 또는 스탠드를 고르세요.`);
+}
+
+function hit() {
+  if (game.phase !== 'player' || ui.busy) return;
+  game.player.push(draw());
+  render();
+  const total = handValue(game.player);
+  if (total > 21) {
+    setStatus('버스트! 21을 넘었어요.', 'err');
+    resolve();
+    return;
+  }
+  if (total === 21) {
+    setStatus('21! 스탠드합니다.');
+    resolve();
+    return;
+  }
+  setStatus(`${total}입니다. 더 받을까요?`);
+}
+
+function stand() {
+  if (game.phase !== 'player' || ui.busy) return;
+  resolve();
+}
+
+function doubleDown() {
+  if (game.phase !== 'player' || ui.busy) return;
+  if (game.chips < game.bet) {
+    toast('더블다운할 칩이 부족해요.', 'err');
+    return;
+  }
+  game.chips -= game.bet;
+  game.bet *= 2;
+  game.player.push(draw());
+  render();
+  setStatus('더블다운! 카드 한 장을 더 받고 스탠드합니다.');
+  resolve();
+}
+
+function resolve() {
+  game.phase = 'dealer';
+  ui.busy = true;
+  render();
+  setTimeout(() => {
+    const playDealer = () => {
+      const dealerTotal = handValue(game.dealer);
+      if (dealerTotal < 17) {
+        game.dealer.push(draw());
+        render();
+        setTimeout(playDealer, 620);
+        return;
+      }
+      const settle = settleRound(game.player, game.dealer, game.bet);
+      game.chips += settle.payout;
+      game.history.push(settle);
+      game.phase = 'ready';
+      ui.busy = false;
+      render();
+      const text = {
+        win: `승리! ${game.bet}칩을 땄어요.`,
+        blackjack: `블랙잭! ${settle.payout}칩을 받았어요.`,
+        lose: '패배… 이번 판은 딜러가 이겼어요.',
+        push: '비겼어요. 판돈을 돌려받았어요.'
+      }[settle.result];
+      setStatus(`${text} (내 ${settle.player} · 딜러 ${settle.dealer})`, settle.result === 'lose' ? 'err' : 'ok');
+      if (game.chips >= GOAL_CHIPS) {
+        finishMatch(true);
+      } else if (game.rounds >= MAX_ROUNDS || game.chips < BET) {
+        setTimeout(() => finishMatch(false), 700);
+      }
+    };
+    playDealer();
+  }, 500);
+}
+
+function finishMatch(goal = false) {
+  if (game.over) return;
+  game.over = true;
+  const win = goal || game.chips > START_CHIPS;
+  const drawMatch = !goal && game.chips === START_CHIPS;
+  game.outcome = goal ? 'win' : drawMatch ? 'draw' : win ? 'win' : 'lose';
+  render();
+  if (game.outcome === 'win') {
+    setStatus(`목표 달성! ${game.chips}칩으로 마쳤어요.`);
+  } else if (game.outcome === 'draw') {
+    setStatus('칩이 그대로예요. 무승부로 마쳤습니다.');
+  } else {
+    setStatus(`아쉬워요. ${game.chips}칩으로 마쳤습니다.`);
+  }
+  showResult({
+    title: game.outcome === 'win' ? '블랙잭 승리! 🎉' : game.outcome === 'draw' ? '무승부' : '아쉬운 패배',
+    sub: `5라운드 결과 · ${game.chips}칩 (시작 ${START_CHIPS}칩 · 목표 ${GOAL_CHIPS}칩)`,
+    icon: game.outcome === 'win' ? '🃏' : game.outcome === 'draw' ? '🤝' : '😢',
+    game: 'blackjack',
+    mode: 'ai_medium',
+    outcome: game.outcome,
+    matchId: ui.matchId,
+    restartLabel: '새 매치',
+    onRestart: newMatch
+  });
+}
+
+function newMatch() {
+  game = createGame();
+  ui.matchId = newMatchId();
+  ui.busy = false;
+  render();
+  setStatus(`새 매치를 시작해요. ${START_CHIPS}칩을 가지고 5라운드 안에 ${GOAL_CHIPS}칩을 모아 보세요.`);
+  mountRewardNote('reward-note', 'blackjack', 'ai_medium');
+}
+
+function init() {
+  if (!$('dealer-cards')) return;
+  $('deal').addEventListener('click', startRound);
+  $('hit').addEventListener('click', hit);
+  $('stand').addEventListener('click', stand);
+  $('double').addEventListener('click', doubleDown);
+  $('new-game').addEventListener('click', newMatch);
+  newMatch();
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+}

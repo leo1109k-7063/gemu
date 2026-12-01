@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>윷놀이 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    .cg-yut-board {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      aspect-ratio: 1 / 1;
+      padding: 4%;
+      background: linear-gradient(160deg, #f7faff, #eaf1fb);
+      border: 1px solid #d7e2f2;
+      border-radius: 18px;
+    }
+    .cg-yut-tokens { pointer-events: none; }
+    .cg-yut-token { pointer-events: auto; cursor: default; border: 2px solid #fff; }
+    .cg-yut-token.selectable { cursor: pointer; box-shadow: 0 0 0 4px #2457e655, 0 3px 8px #1d355733; animation: yut-blink 1s ease-in-out infinite; }
+    @keyframes yut-blink { 0%,100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.12); } }
+    .cg-yut-node.start-node { border-color: #2457E6; color: #2457E6; }
+    .cg-yut-token.p1 { background: #2457E6; }
+    .cg-yut-token.p2 { background: #E2683C; }
+    .yut-stick-area { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; background: #f6f9ff; border: 1px solid #e0e8f5; border-radius: 16px; }
+    .yut-result { font-weight: 800; color: var(--accent, #2457E6); min-height: 1.4em; }
+    @media (prefers-reduced-motion: reduce) { .cg-yut-token.selectable { animation: none; } }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🎋 윷놀이</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 판</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>말 네 개를 먼저 완주시키세요</h2>
+      <p>
+        윷가락 4개를 던져 나온 수만큼 말을 움직입니다. 윷(4)이나 모(5)가 나오면 한 번 더 던지고,
+        상대 말을 잡아도 한 번 더 던질 수 있어요. 같은 자리에 내 말이 오면 업어서 함께 움직입니다.
+        모서리에서 윷이나 모가 나오면 지름길로 건너뛸 수 있습니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="yut-stick-area" style="margin-bottom:14px">
+          <div class="cg-yut-sticks" aria-label="윷가락">
+            <span class="cg-stick"></span>
+            <span class="cg-stick"></span>
+            <span class="cg-stick"></span>
+            <span class="cg-stick"></span>
+          </div>
+          <p class="yut-result" id="turn-label" aria-live="polite">나 차례</p>
+          <button class="btn btn-primary" id="throw" type="button">윷 던지기</button>
+        </div>
+        <div class="cg-yut-board" id="board" role="group" aria-label="윷판"></div>
+        <div class="cg-legend">
+          <span><i style="background:#2457E6"></i>파랑(나)</span>
+          <span><i style="background:#E2683C"></i>주황(AI)</span>
+          <span>×2 = 업은 말</span>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">새 판을 준비하고 있어요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <div class="cg-stats" aria-label="완주 현황">
+          <p class="cg-stat">파랑 완주<b id="p1-done">0 / 4</b></p>
+          <p class="cg-stat">주황 완주<b id="p2-done">0 / 4</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">AI 난이도</p>
+          <div class="cg-seg" role="group" aria-label="AI 난이도">
+            <button type="button" data-level="easy" aria-pressed="false">쉬움</button>
+            <button type="button" data-level="medium" aria-pressed="true">보통</button>
+            <button type="button" data-level="hard" aria-pressed="false">어려움</button>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn btn-line cg-btn-sm" type="button" data-mode="local" aria-pressed="false" style="width:100%">한 기기에서 2인 대전</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">던지기 확률</p>
+          <p class="cg-note">도 약 22% · 개 37.5% · 걸 25% · 윷 6.25% · 모 6.25% · 빽도 약 3%</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/yutnori.js"></script>
+</body>
+</html>

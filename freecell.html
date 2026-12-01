@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>프리셀 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    .cg-table { --cw: 58px; --ch: 82px; }
+    #board { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    #board > .cg-tableau { flex: 1 1 100%; }
+    @media (max-width: 640px) {
+      .cg-table { --cw: 36px; --ch: 52px; padding: 8px; }
+      #board { gap: 5px; }
+      .cg-card-face { padding: 2px 3px; border-radius: 6px; }
+      .cg-card-face .cg-card-center { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🃏 프리셀</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>빈 칸을 써서 카드를 정리하는 카드게임</h2>
+      <p>
+        카드 52장이 모두 앞면으로 8열에 깔려 있어요. 프리셀 4칸과 빈 열을 활용해
+        A부터 K까지 같은 무늬로 기초 더미를 완성하세요. 카드를 고른 뒤 옮길 곳을 누르면 됩니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="cg-toolbar">
+          <button class="btn btn-line cg-btn-sm" id="undo" type="button">↶ 되돌리기</button>
+          <button class="btn btn-line cg-btn-sm" id="to-foundation" type="button">기초로 올리기</button>
+          <span class="cg-muted cg-btn-sm" style="font-size:.84rem">카드를 두 번 누르면 기초로 바로 올라갑니다.</span>
+        </div>
+        <div class="cg-table">
+          <div id="board" role="group" aria-label="프리셀 게임판"></div>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">새 게임을 준비하고 있어요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <div class="cg-stats" aria-label="기록">
+          <p class="cg-stat">이동<b id="move-count">0</b></p>
+          <p class="cg-stat">찬 프리셀<b id="free-count">0</b></p>
+          <p class="cg-stat">기초 카드<b id="foundation-count">0</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">연속 이동 규칙</p>
+          <p class="cg-note">
+            한 번에 옮길 수 있는 카드 수는 (빈 프리셀+1) × 2^(빈 열) 장입니다.
+            이어진 카드가 아니면 한 장씩만 옮길 수 있어요.
+          </p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/freecell.js"></script>
+</body>
+</html>

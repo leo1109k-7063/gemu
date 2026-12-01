@@ -1,0 +1,249 @@
+/* =========================================================
+   클래식 게임 공통 스타일 (카드게임 · 보드게임 9종)
+   design.css / site.css / game-new.css 다음에 불러옵니다.
+   톤: #EDF1F7 · #F5F5F7 배경, 흰 카드, #2457E6 포인트
+   ========================================================= */
+
+.cg-shell {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 16px 56px;
+}
+
+/* ---------- 머리말 ---------- */
+.cg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.cg-head h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 4vw, 2rem);
+  line-height: 1.3;
+  letter-spacing: -.02em;
+  color: var(--ink, #0B1220);
+  overflow-wrap: anywhere;
+}
+.cg-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cg-head-actions .btn { min-height: 44px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+
+/* ---------- 카드 상자 ---------- */
+.cg-card {
+  min-width: 0;
+  padding: 20px;
+  margin: 0 0 14px;
+  background: rgba(255, 255, 255, .9);
+  border: 1px solid #dbe3ef;
+  border-radius: 20px;
+  box-shadow: 0 8px 26px #1d35570f;
+}
+.cg-card h2 { margin: 0 0 8px; font-size: 1.1rem; color: var(--ink, #0B1220); }
+.cg-card p { margin: 0; color: #64748b; line-height: 1.65; }
+.cg-intro p { font-size: .95rem; }
+
+/* ---------- 레이아웃 ---------- */
+.cg-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(228px, 288px);
+  gap: 14px;
+  align-items: start;
+}
+.cg-side { display: grid; gap: 12px; min-width: 0; }
+.cg-board-area { min-width: 0; }
+.cg-board-title { margin: 0 0 12px; font-size: 1rem; color: #475569; font-weight: 700; }
+
+/* ---------- 상태 / 정보 ---------- */
+.cg-status { margin: 0; font-weight: 800; font-size: 1.02rem; line-height: 1.6; color: var(--ink, #0B1220); overflow-wrap: anywhere; }
+.cg-label { margin: 0 0 8px; color: #64748b; font-size: .82rem; font-weight: 700; letter-spacing: .02em; }
+.cg-note { margin: 10px 0 0; color: #64748b; font-size: .82rem; line-height: 1.6; }
+.cg-muted { color: #64748b; }
+
+.cg-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cg-stat {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-width: 0; padding: 12px 6px; text-align: center;
+  background: rgba(255, 255, 255, .88); border: 1px solid #dbe3ef; border-radius: 14px;
+  color: #64748b; font-size: .76rem; font-weight: 700;
+}
+.cg-stat b { color: var(--ink, #0B1220); font-size: 1.25rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* ---------- 버튼 ---------- */
+.cg-btns { display: grid; gap: 8px; }
+.cg-btns .btn { width: 100%; }
+.cg-btns-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cg-btns-row .btn { flex: 1 1 96px; min-width: 0; }
+.cg-btn-sm { min-height: 40px; padding: 0 14px; font-size: .88rem; }
+
+.cg-seg { display: inline-flex; padding: 3px; gap: 2px; background: #eef2f9; border-radius: 999px; }
+.cg-seg button {
+  border: 0; background: transparent; border-radius: 999px; padding: 8px 14px;
+  font: inherit; font-size: .85rem; font-weight: 700; color: #475569; cursor: pointer;
+  min-height: 38px;
+}
+.cg-seg button[aria-pressed="true"] { background: #fff; color: var(--accent, #2457E6); box-shadow: 0 2px 8px #1d355714; }
+
+.cg-select {
+  width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 12px;
+  background: #fff; font: inherit; font-size: .95rem; font-weight: 600; color: #172033;
+}
+.cg-field { display: grid; gap: 6px; margin-bottom: 10px; }
+.cg-field > span { color: #64748b; font-size: .82rem; font-weight: 700; }
+
+/* ---------- 알림 토스트 ---------- */
+.cg-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  z-index: 2147483000; max-width: min(92vw, 420px);
+  padding: 12px 18px; border-radius: 14px;
+  background: #182339; color: #fff; font: 600 14px/1.5 'Noto Sans KR', system-ui, sans-serif;
+  box-shadow: 0 10px 30px #0b122038; text-align: center;
+  animation: cg-toast-in .22s ease both;
+  pointer-events: none;
+}
+.cg-toast[data-kind="ok"] { border: 2px solid #4ade80; }
+.cg-toast[data-kind="err"] { border: 2px solid #f87171; }
+@keyframes cg-toast-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ---------- 결과 창 ---------- */
+.cg-result-overlay {
+  position: fixed; inset: 0; z-index: 2147482000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; background: rgba(11, 18, 32, .45);
+  animation: cg-fade .2s ease both;
+}
+@keyframes cg-fade { from { opacity: 0; } to { opacity: 1; } }
+.cg-result-card {
+  width: 100%; max-width: 400px; padding: 26px 22px 22px; text-align: center;
+  background: #fff; border-radius: 24px; box-shadow: 0 26px 60px rgba(11, 18, 32, .3);
+}
+.cg-result-icon { font-size: 2.6rem; line-height: 1; margin-bottom: 8px; }
+.cg-result-card h2 { margin: 0 0 6px; font-size: 1.35rem; color: var(--ink, #0B1220); }
+.cg-result-card .cg-result-sub { margin: 0 0 4px; color: #64748b; font-size: .92rem; line-height: 1.6; }
+.cg-reward-line {
+  min-height: 1.6em; margin: 12px 0 16px; font-weight: 800; font-size: .98rem;
+  color: var(--accent, #2457E6); line-height: 1.5;
+}
+.cg-result-card .cg-btns { margin-top: 4px; }
+
+/* ---------- 트럼프 카드 (솔리테어 · 프리셀) ---------- */
+.cg-table { padding: 16px; background: linear-gradient(160deg, #eef4ff, #e6edf9); border: 1px solid #d5e0f0; border-radius: 18px; }
+.cg-top-row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.cg-pile { position: relative; width: var(--cw, 64px); height: var(--ch, 90px); }
+.cg-pile-slot {
+  position: absolute; inset: 0; border-radius: 10px;
+  border: 2px dashed #b9c8de; background: rgba(255, 255, 255, .5);
+  display: flex; align-items: center; justify-content: center;
+  color: #9fb1c9; font-weight: 800; font-size: 1.1rem;
+}
+.cg-card-face {
+  position: absolute; inset: 0; border-radius: 10px; background: #fff;
+  border: 1px solid #cbd6e6; box-shadow: 0 2px 6px #1d35571a;
+  display: flex; flex-direction: column; padding: 4px 6px;
+  font-weight: 800; line-height: 1; cursor: pointer; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cg-card-face.red { color: #d81e3f; }
+.cg-card-face.black { color: #1b2432; }
+.cg-card-face .cg-card-rank { font-size: calc(var(--cw, 64px) * .32); }
+.cg-card-face .cg-card-suit { font-size: calc(var(--cw, 64px) * .3); margin-top: 2px; }
+.cg-card-face .cg-card-center { margin: auto; font-size: calc(var(--cw, 64px) * .46); }
+.cg-card-face.sel { outline: 3px solid #2457E6; outline-offset: 1px; }
+.cg-card-face.up { cursor: pointer; }
+.cg-card-back {
+  position: absolute; inset: 0; border-radius: 10px; border: 1px solid #b9c8de;
+  background: repeating-linear-gradient(135deg, #2457E6 0 6px, #3f6ff0 6px 12px);
+  box-shadow: 0 2px 6px #1d35571a;
+}
+.cg-tableau { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
+.cg-col { position: relative; width: var(--cw, 64px); flex: 0 0 auto; }
+.cg-col .cg-card-face, .cg-col .cg-card-back, .cg-col .cg-pile-slot { position: absolute; left: 0; right: 0; }
+.cg-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+.cg-toolbar .btn { min-height: 40px; padding: 0 14px; font-size: .88rem; }
+
+/* ---------- 격자 보드 (오델로 · 사목 · 체커 · 배틀쉽) ---------- */
+.cg-grid-board {
+  display: grid; gap: 2px; margin: 0 auto; padding: 6px;
+  background: #dfe8f5; border: 1px solid #cfdaeb; border-radius: 14px;
+  width: 100%; max-width: 520px; aspect-ratio: 1 / 1;
+  touch-action: manipulation;
+}
+.cg-cell {
+  position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px;
+  background: #eef3fa; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  display: flex; align-items: center; justify-content: center;
+}
+.cg-cell:disabled { cursor: default; }
+.cg-cell:focus-visible { outline: 3px solid var(--accent, #2457E6); outline-offset: -2px; z-index: 2; }
+
+.cg-disc { width: 82%; aspect-ratio: 1; border-radius: 50%; display: block; }
+.cg-disc.p1 { background: radial-gradient(circle at 32% 28%, #4b5563, #14181f 72%); box-shadow: inset -1px -2px 4px #0006; }
+.cg-disc.p2 { background: radial-gradient(circle at 32% 28%, #fff, #e7ecf3 76%); border: 1px solid #b6c1d1; box-shadow: inset -1px -2px 3px #0002; }
+.cg-disc.legal { width: 30%; background: #2457e655; box-shadow: none; }
+
+.cg-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; color: #64748b; font-size: .84rem; font-weight: 700; }
+.cg-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 5px; vertical-align: -2px; }
+
+/* ---------- 윷놀이 ---------- */
+.cg-yut-board { position: relative; width: 100%; max-width: 460px; margin: 0 auto; aspect-ratio: 1 / 1; }
+.cg-yut-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cg-yut-node {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 9%; aspect-ratio: 1; min-width: 24px; border-radius: 50%;
+  border: 2px solid #c2d0e4; background: #fff; color: #64748b;
+  font-size: .6rem; font-weight: 800; cursor: default; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.cg-yut-node.target { border-color: #2457E6; box-shadow: 0 0 0 4px #2457e622; cursor: pointer; }
+.cg-yut-tokens { position: absolute; inset: 0; pointer-events: none; }
+.cg-yut-token {
+  position: absolute; transform: translate(-50%, -50%);
+  min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .72rem; font-weight: 900; color: #fff; border: 2px solid #fff;
+  box-shadow: 0 3px 8px #1d355733;
+}
+.cg-yut-token.p1 { background: #2457E6; }
+.cg-yut-token.p2 { background: #E2683C; }
+.cg-yut-sticks { display: flex; justify-content: center; gap: 10px; margin: 4px 0 12px; min-height: 74px; }
+.cg-stick {
+  width: 16px; height: 66px; border-radius: 8px; background: #f4e3c4;
+  border: 2px solid #c9a86b; transition: transform .45s cubic-bezier(.2,.8,.2,1), background .45s;
+}
+.cg-stick.flat { transform: rotate(90deg) scaleY(.9); background: #fff8ea; border-color: #d9b97e; }
+.cg-stick.edge { background: #f4e3c4; }
+
+/* ---------- 배틀쉽 ---------- */
+.cg-fleet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cg-fleet .cg-grid-board { max-width: 100%; }
+.cg-cell.ship { background: #b6c9e4; }
+.cg-cell.ship-preview { background: #cfe0f7; }
+.cg-cell.hit { background: #f3b8b8; }
+.cg-cell.miss { background: #dbe7f5; }
+.cg-cell.miss::after { content: ""; width: 32%; aspect-ratio: 1; border-radius: 50%; background: #94a3b8; }
+.cg-cell.hit::after { content: "✕"; color: #b91c1c; font-weight: 900; font-size: .9rem; }
+.cg-cell.sunk { background: #e79a9a; }
+
+/* ---------- 반응형 ---------- */
+@media (max-width: 820px) {
+  .cg-layout { grid-template-columns: minmax(0, 1fr); }
+  .cg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cg-side > .cg-card:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .cg-shell { padding: 16px 12px 40px; }
+  .cg-head { gap: 10px; }
+  .cg-head-actions { width: 100%; }
+  .cg-head-actions .btn { flex: 1 1 auto; }
+  .cg-card { padding: 14px; border-radius: 16px; }
+  .cg-side { grid-template-columns: minmax(0, 1fr); }
+  .cg-table { padding: 10px; }
+  .cg-stick { width: 13px; height: 54px; }
+  .cg-btns-row .btn { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cg-toast, .cg-result-overlay { animation: none; }
+  .cg-stick { transition: none; }
+}

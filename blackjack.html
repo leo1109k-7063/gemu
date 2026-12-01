@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>블랙잭 21 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    .bj-table {
+      padding: 18px 16px;
+      background: linear-gradient(160deg, #eef4ff, #e7eef9);
+      border: 1px solid #d5e0f0;
+      border-radius: 18px;
+    }
+    .bj-block + .bj-block { margin-top: 18px; padding-top: 18px; border-top: 1px dashed #cbd8ea; }
+    .bj-block h2 { margin: 0 0 10px; font-size: .95rem; color: #475569; letter-spacing: .02em; }
+    .bj-cards { display: flex; gap: 8px; flex-wrap: wrap; min-height: 104px; }
+    .bj-cards .cg-card-face { position: relative; width: 68px; height: 96px; }
+    .bj-total { font-size: 1.2rem; font-weight: 900; color: var(--ink, #0B1220); margin-left: 6px; }
+    .bj-message { margin-top: 14px; }
+    @media (max-width: 520px) {
+      .bj-cards .cg-card-face { width: 52px; height: 74px; }
+      .bj-cards { gap: 6px; min-height: 80px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🃏 블랙잭 21</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>21에 가까울수록 좋아요</h2>
+      <p>
+        300칩으로 시작해 매 라운드 50칩을 걸고 AI 딜러와 겨룹니다.
+        21을 넘으면 버스트로 바로 지고, 딜러는 17 이상에서 멈춥니다.
+        5라운드 안에 500칩을 모으면 승리, 5라운드 뒤 시작 칩보다 많아도 승리합니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="bj-table">
+          <div class="bj-block">
+            <h2>AI 딜러 <span class="bj-total" id="dealer-total">-</span></h2>
+            <div class="bj-cards" id="dealer-cards" aria-label="딜러 카드"></div>
+          </div>
+          <div class="bj-block">
+            <h2>나 <span class="bj-total" id="player-total">-</span></h2>
+            <div class="bj-cards" id="player-cards" aria-label="내 카드"></div>
+          </div>
+          <p class="cg-status bj-message" id="cg-status" role="status" aria-live="polite">새 매치를 준비하고 있어요.</p>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <div class="cg-stats" aria-label="현재 칩">
+          <p class="cg-stat">내 칩<b id="chips">300</b></p>
+          <p class="cg-stat">이번 판돈<b id="bet-amount">50</b></p>
+          <p class="cg-stat">라운드<b id="round-count">0 / 5</b></p>
+        </div>
+
+        <section class="cg-card">
+          <div class="cg-btns">
+            <button class="btn btn-primary" id="deal" type="button">라운드 시작</button>
+            <div class="cg-btns-row">
+              <button class="btn btn-line" id="hit" type="button" disabled>히트</button>
+              <button class="btn btn-line" id="stand" type="button" disabled>스탠드</button>
+            </div>
+            <button class="btn btn-line" id="double" type="button" disabled>더블다운</button>
+          </div>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">규칙</p>
+          <p class="cg-note">
+            A는 1 또는 11로 계산해 21을 넘지 않게 맞춥니다.<br>
+            블랙잭(첫 두 장 21)은 판돈의 2.5배를 받아요.<br>
+            같은 점수면 무승부로 판돈을 돌려받습니다.
+          </p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/blackjack.js"></script>
+</body>
+</html>

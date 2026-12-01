@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>체커 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 0;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      aspect-ratio: 1 / 1;
+      border: 1px solid #c5d3e6;
+      border-radius: 14px;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    .ck-cell { background: #eef3fb; border-radius: 0; }
+    .ck-cell.dark { background: #c3d3e9; }
+    .ck-cell.dark:not(:disabled) { cursor: pointer; }
+    .ck-cell.dark:not(:disabled):hover { background: #b4c7e2; }
+    .ck-piece {
+      width: 74%; aspect-ratio: 1; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .8rem; font-weight: 900; line-height: 1;
+    }
+    .ck-piece.p1 { background: radial-gradient(circle at 34% 30%, #4b5563, #14181f 74%); color: #fff; box-shadow: 0 2px 5px #0005; }
+    .ck-piece.p2 { background: radial-gradient(circle at 34% 30%, #fff, #e6ecf4 76%); color: #334155; border: 1px solid #a9b7ca; box-shadow: 0 2px 5px #0002; }
+    .ck-piece.king::after { content: "♔"; font-size: .95rem; }
+    .ck-piece.p1.king::after { color: #ffd76a; }
+    .ck-piece.movable { box-shadow: 0 0 0 3px #2457e666; }
+    .ck-piece.sel { box-shadow: 0 0 0 4px #2457E6, 0 0 12px #2457e680; }
+    .ck-dest { width: 34%; aspect-ratio: 1; border-radius: 50%; background: #2457e699; }
+    @media (max-width: 480px) { .ck-piece.king::after { font-size: .8rem; } }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>⚫ 체커</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>뛰어넘어 잡는 보드게임</h2>
+      <p>
+        검은 말은 위로, 흰 말은 아래로 대각선 한 칸씩 움직입니다. 상대 말을 뛰어넘어 빈 칸에 착지하면 그 말을 잡고,
+        이어서 잡을 수 있으면 계속 뛰어야 합니다. 반대편 끝 줄에 닿으면 킹으로 승급해 뒤로도 움직일 수 있어요.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div id="board" role="grid" aria-label="체커 게임판"></div>
+        <div class="cg-legend">
+          <span><i style="background:#14181f"></i>검은 말(나)</span>
+          <span><i style="background:#fff;border:1px solid #a9b7ca"></i>흰 말(AI)</span>
+          <span>♔ = 킹</span>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">새 게임을 준비하고 있어요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <div class="cg-stats" aria-label="남은 말">
+          <p class="cg-stat"><span id="my-label">내 말</span><b id="my-count">12</b></p>
+          <p class="cg-stat"><span id="ai-label">AI 말</span><b id="ai-count">12</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">AI 난이도</p>
+          <div class="cg-seg" role="group" aria-label="AI 난이도">
+            <button type="button" data-level="easy" aria-pressed="false">쉬움</button>
+            <button type="button" data-level="medium" aria-pressed="true">보통</button>
+            <button type="button" data-level="hard" aria-pressed="false">어려움</button>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn btn-line cg-btn-sm" type="button" data-mode="local" aria-pressed="false" style="width:100%">한 기기에서 2인 대전</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">규칙 메모</p>
+          <p class="cg-note">잡을 수 있는 수가 있으면 반드시 잡아야 합니다. 승급하면 그 차례는 끝납니다.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/checkers.js"></script>
+</body>
+</html>

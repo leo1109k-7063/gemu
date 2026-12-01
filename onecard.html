@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>원카드 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    .oc-table {
+      padding: 18px 16px;
+      background: linear-gradient(160deg, #eef4ff, #e7eef9);
+      border: 1px solid #d5e0f0;
+      border-radius: 18px;
+    }
+    .oc-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .oc-row + .oc-row { margin-top: 18px; }
+    .oc-center { display: flex; align-items: center; gap: 16px; justify-content: center; flex: 1; flex-wrap: wrap; }
+    .oc-hand { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; padding: 6px 0; }
+    .oc-card {
+      position: relative; width: 62px; height: 92px; padding: 6px; border: 2px solid #cbd6e6;
+      border-radius: 10px; background: #fff; color: #fff; cursor: default;
+      display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+      font: inherit; box-shadow: 0 3px 8px #1d35571f;
+      transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .oc-hand .oc-card.playable { cursor: pointer; border-color: #2457E6; box-shadow: 0 6px 16px #2457e63d; }
+    .oc-hand .oc-card.playable:hover { transform: translateY(-6px); }
+    .oc-hand .oc-card:not(.playable) { opacity: .55; }
+    .oc-label { font-size: 1.5rem; font-weight: 900; line-height: 1; }
+    .oc-kind { font-size: .62rem; font-weight: 800; letter-spacing: -.02em; opacity: .95; }
+    .oc-c-red { background: linear-gradient(160deg, #ef4444, #c81e1e); }
+    .oc-c-yellow { background: linear-gradient(160deg, #f59e0b, #c47f05); }
+    .oc-c-green { background: linear-gradient(160deg, #16a34a, #0d7a37); }
+    .oc-c-blue { background: linear-gradient(160deg, #3b6ff0, #1c3fb8); }
+    .oc-c-wild { background: linear-gradient(150deg, #ef4444, #f59e0b 35%, #16a34a 65%, #3b6ff0); }
+    .oc-card-back {
+      width: 34px; height: 50px; border-radius: 7px; border: 2px solid #b9c8de;
+      background: repeating-linear-gradient(135deg, #2457E6 0 5px, #3f6ff0 5px 10px);
+      box-shadow: 0 2px 5px #1d35571f; display: inline-block;
+    }
+    .oc-pile { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .oc-pile-label { color: #64748b; font-size: .74rem; font-weight: 700; }
+    .oc-color-tag {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      color: #fff; font-size: .8rem; font-weight: 800;
+    }
+    .oc-bg-red { background: #d92d2d; }
+    .oc-bg-yellow { background: #c98a05; }
+    .oc-bg-green { background: #0d7a37; }
+    .oc-bg-blue { background: #2457E6; }
+    .oc-color-picker {
+      position: fixed; inset: 0; z-index: 2147482500; display: flex; align-items: center; justify-content: center;
+      padding: 18px; background: rgba(11, 18, 32, .5);
+    }
+    .oc-color-picker[hidden] { display: none; }
+    .oc-color-picker .oc-picker-card {
+      background: #fff; border-radius: 20px; padding: 22px; text-align: center; max-width: 320px; width: 100%;
+      box-shadow: 0 24px 60px rgba(11, 18, 32, .3);
+    }
+    .oc-color-picker h2 { margin: 0 0 14px; font-size: 1.1rem; }
+    .oc-color-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .oc-color-btns button {
+      min-height: 52px; border: 0; border-radius: 14px; color: #fff; font: inherit; font-weight: 800;
+      font-size: 1rem; cursor: pointer;
+    }
+    .oc-shake { animation: oc-shake .6s ease infinite; }
+    @keyframes oc-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+    @media (max-width: 520px) {
+      .oc-card { width: 50px; height: 74px; padding: 4px; }
+      .oc-label { font-size: 1.15rem; }
+      .oc-kind { font-size: .54rem; }
+      .oc-card-back { width: 26px; height: 40px; }
+      .oc-table { padding: 12px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🃏 원카드</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>같은 색이나 같은 숫자를 이어 내세요</h2>
+      <p>
+        AI와 5장씩 나눠 가진 뒤, 버려진 카드와 색이나 숫자가 같은 카드를 냅니다.
+        2·A·조커는 다음 사람에게 카드를 몰아주고, J는 점프, Q는 방향 전환, 7은 무늬 변경입니다.
+        한 장이 남으면 <b>원카드!</b> 버튼을 잊지 마세요.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="oc-table">
+          <div class="oc-row">
+            <span class="oc-pile-label">AI 손패</span>
+            <div class="oc-hand" id="ai-hand" aria-label="AI 손패"></div>
+            <span class="cg-muted">(<span id="ai-count">0</span>장)</span>
+          </div>
+
+          <div class="oc-center">
+            <div class="oc-pile">
+              <span class="oc-pile-label">버린 카드</span>
+              <div id="discard"></div>
+            </div>
+            <div class="oc-pile">
+              <span class="oc-pile-label">현재 색</span>
+              <span class="oc-color-tag oc-bg-red" id="current-color">-</span>
+            </div>
+            <div class="oc-pile">
+              <span class="oc-pile-label">남은 카드</span>
+              <b id="deck-count" style="font-size:1.2rem">0</b>
+            </div>
+          </div>
+
+          <div class="oc-row" style="justify-content:center">
+            <span class="oc-pile-label">내 손패 (<span id="my-count">0</span>장)</span>
+          </div>
+          <div class="oc-hand" id="hand" role="group" aria-label="내 손패"></div>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">새 게임을 준비하고 있어요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">난이도</p>
+          <div class="cg-seg" role="group" aria-label="AI 난이도">
+            <button type="button" data-level="easy" aria-pressed="false">쉬움</button>
+            <button type="button" data-level="medium" aria-pressed="true">보통</button>
+            <button type="button" data-level="hard" aria-pressed="false">어려움</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <div class="cg-btns">
+            <button class="btn btn-primary" id="draw" type="button">카드 한 장 받기</button>
+            <button class="btn btn-line" id="declare" type="button" disabled>원카드!</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">카드 효과</p>
+          <p class="cg-note">
+            2 · A · ★ → 다음 사람 카드 2·3·4장<br>
+            J → 점프(한 번 더) · Q → 방향 전환(한 번 더)<br>
+            7 → 무늬 변경
+          </p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <div class="oc-color-picker" id="color-picker" hidden role="dialog" aria-modal="true" aria-label="무늬 선택">
+    <div class="oc-picker-card">
+      <h2>바꿀 색을 고르세요</h2>
+      <div class="oc-color-btns">
+        <button type="button" data-color="red" style="background:#d92d2d">빨강</button>
+        <button type="button" data-color="yellow" style="background:#c98a05">노랑</button>
+        <button type="button" data-color="green" style="background:#0d7a37">초록</button>
+        <button type="button" data-color="blue" style="background:#2457E6">파랑</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/classic/onecard.js"></script>
+</body>
+</html>

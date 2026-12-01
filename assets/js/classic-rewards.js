@@ -1,0 +1,233 @@
+// =========================================================
+// 클래식 게임 9종 공통 보상 모듈
+//  - Supabase RPC `claim_classic_game_reward` 로 코인 · XP 를 함께 지급
+//  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
+//  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
+// =========================================================
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { getSession, saveSession } from './game-api.js';
+
+/** 이 모듈이 담당하는 게임 목록 (서버 화이트리스트와 같아야 합니다) */
+export const CLASSIC_GAMES = {
+  solitaire: '클론다이크 솔리테어',
+  freecell: '프리셀',
+  onecard: '원카드',
+  blackjack: '블랙잭 21',
+  othello: '오델로',
+  connect4: '사목',
+  checkers: '체커',
+  yutnori: '윷놀이',
+  battleship: '배틀쉽'
+};
+
+export const MODE_LABEL = {
+  ai_easy: '쉬움 AI',
+  ai_medium: '보통 AI',
+  ai_hard: '어려움 AI',
+  local: '2인 대전',
+  solo: '혼자 도전',
+  solo_hard: '혼자 도전(어려움)'
+};
+
+/** 화면 안내용 보상표 (실제 지급액은 서버가 정하고 응답으로 돌려줍니다) */
+export const REWARD_TABLE = {
+  win: {
+    ai_easy: { coins: 3, xp: 3 },
+    ai_medium: { coins: 5, xp: 5 },
+    ai_hard: { coins: 7, xp: 7 },
+    local: { coins: 4, xp: 4 },
+    solo: { coins: 5, xp: 5 },
+    solo_hard: { coins: 7, xp: 7 }
+  },
+  lose: {
+    ai_easy: { coins: 0, xp: 1 },
+    ai_medium: { coins: 0, xp: 1 },
+    ai_hard: { coins: 0, xp: 1 },
+    local: { coins: 0, xp: 1 },
+    solo: { coins: 0, xp: 1 },
+    solo_hard: { coins: 0, xp: 1 }
+  },
+  draw: {
+    ai_easy: { coins: 0, xp: 1 },
+    ai_medium: { coins: 0, xp: 1 },
+    ai_hard: { coins: 0, xp: 1 },
+    local: { coins: 0, xp: 1 },
+    solo: { coins: 0, xp: 1 },
+    solo_hard: { coins: 0, xp: 1 }
+  }
+};
+
+const rpcUrl = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/claim_classic_game_reward`;
+
+/** 판 식별값 (서버 중복 지급 방지용) */
+export function newMatchId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+}
+
+/** 화면 아래쪽 알림 */
+export function toast(message, kind = 'ok') {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('cg-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'cg-toast';
+    el.className = 'cg-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.dataset.kind = kind;
+  el.textContent = message;
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.remove(), 4200);
+}
+
+/**
+ * 코인 · XP 지급 요청
+ * @param {{game:string, mode:string, outcome:'win'|'lose'|'draw', matchId:string}} params
+ * @returns {Promise<{ok:boolean, loggedIn:boolean, duplicate?:boolean, coins?:number, xp?:number, granted_coins?:number, granted_xp?:number, message?:string}>}
+ */
+export async function claimClassicReward({ game, mode, outcome, matchId }) {
+  const profile = getSession();
+  if (!profile?.nickname) {
+    toast('로그인하면 코인과 XP를 받을 수 있어요.', 'err');
+    return { ok: false, loggedIn: false, message: '로그인이 필요합니다.' };
+  }
+  if (!CLASSIC_GAMES[game]) {
+    console.warn('[classic-rewards] 지원하지 않는 게임:', game);
+    return { ok: false, loggedIn: true, message: '지원하지 않는 게임입니다.' };
+  }
+  const id = matchId || newMatchId();
+  try {
+    const response = await fetch(rpcUrl, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        p_nickname: profile.nickname,
+        p_game: game,
+        p_mode: mode,
+        p_outcome: outcome,
+        p_match_id: id
+      })
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.ok !== true) {
+      throw new Error(result?.message || result?.details || result?.hint || `HTTP ${response.status}`);
+    }
+
+    const current = getSession();
+    if (current?.nickname === profile.nickname) {
+      current.coins = Math.max(Number(current.coins) || 0, Number(result.coins) || 0);
+      current.xp = Math.max(Number(current.xp) || 0, Number(result.xp) || 0);
+      saveSession(current);
+      window.dispatchEvent?.(new CustomEvent('gemu-xp-updated', { detail: result }));
+    }
+
+    if (result.duplicate) {
+      toast('이미 보상을 받은 판이에요.');
+    } else if (Number(result.granted_coins) > 0 || Number(result.granted_xp) > 0) {
+      toast(`🪙 +${result.granted_coins || 0} 코인 · ⭐ +${result.granted_xp || 0} XP`);
+    }
+    return { ...result, loggedIn: true };
+  } catch (error) {
+    console.error('[classic-rewards] 지급 실패', { game, mode, outcome }, error);
+    toast(`보상 지급 실패: ${error.message}`, 'err');
+    return { ok: false, loggedIn: true, message: error.message };
+  }
+}
+
+function removeResult() {
+  document.getElementById('cg-result-overlay')?.remove();
+}
+
+/**
+ * 결과 창을 띄우고 보상 지급 결과를 그 안에 표시합니다.
+ * @param {{title:string, sub?:string, icon?:string, game?:string, mode?:string,
+ *          outcome?:'win'|'lose'|'draw', matchId?:string, restartLabel?:string, onRestart?:()=>void}} opts
+ */
+export function showResult(opts) {
+  if (typeof document === 'undefined') return;
+  const {
+    title, sub = '', icon = '🎉', game = '', mode = 'solo',
+    outcome = 'win', matchId = '', restartLabel = '다시 하기', onRestart
+  } = opts || {};
+
+  removeResult();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'cg-result-overlay';
+  overlay.className = 'cg-result-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.innerHTML = `
+    <div class="cg-result-card">
+      <div class="cg-result-icon" aria-hidden="true"></div>
+      <h2></h2>
+      <p class="cg-result-sub"></p>
+      <p class="cg-reward-line" role="status" aria-live="polite"></p>
+      <div class="cg-btns">
+        <button class="btn btn-primary" type="button" data-act="restart"></button>
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+      </div>
+    </div>`;
+  overlay.querySelector('.cg-result-icon').textContent = icon;
+  overlay.querySelector('h2').textContent = title;
+  overlay.querySelector('.cg-result-sub').textContent = sub;
+  const rewardLine = overlay.querySelector('.cg-reward-line');
+  const restartBtn = overlay.querySelector('[data-act="restart"]');
+  restartBtn.textContent = restartLabel;
+  restartBtn.addEventListener('click', () => {
+    removeResult();
+    try { onRestart?.(); } catch (error) { console.error(error); }
+  });
+  document.body.append(overlay);
+  restartBtn.focus?.();
+
+  if (!game) {
+    rewardLine.textContent = '';
+    return overlay;
+  }
+
+  const expect = REWARD_TABLE[outcome]?.[mode];
+  rewardLine.textContent = expect
+    ? `예상 보상: 🪙 ${expect.coins} 코인 · ⭐ ${expect.xp} XP`
+    : '';
+
+  claimClassicReward({ game, mode, outcome, matchId }).then(result => {
+    if (!rewardLine.isConnected) return;
+    if (result.loggedIn === false) {
+      rewardLine.textContent = '로그인 후 보상을 받을 수 있어요.';
+      return;
+    }
+    if (result.ok && !result.duplicate) {
+      rewardLine.textContent = `🪙 +${result.granted_coins || 0} 코인 · ⭐ +${result.granted_xp || 0} XP 지급!`;
+    } else if (result.ok && result.duplicate) {
+      rewardLine.textContent = '이미 보상을 받은 판이에요.';
+    } else {
+      rewardLine.textContent = '보상 지급이 되지 않았어요. (SQL 49번 적용 여부를 확인해 주세요)';
+    }
+  });
+
+  return overlay;
+}
+
+/** 결과 창을 직접 닫고 싶을 때 */
+export function closeResult() {
+  if (typeof document !== 'undefined') removeResult();
+}
+
+/** 화면 하단에 보상 안내 문구를 심습니다. */
+export function mountRewardNote(elementId, game, mode) {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  const win = REWARD_TABLE.win[mode] || REWARD_TABLE.win.solo;
+  el.textContent = `이기면 🪙 ${win.coins} 코인 · ⭐ ${win.xp} XP / 지면 ⭐ ${REWARD_TABLE.lose[mode]?.xp || 1} XP`;
+  el.dataset.game = game;
+}

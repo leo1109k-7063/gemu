@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>오델로 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css">
+  <style>
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 2px;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 8px;
+      aspect-ratio: 1 / 1;
+      background: #cfdfd3;
+      border: 1px solid #b9cfc0;
+      border-radius: 14px;
+      touch-action: manipulation;
+    }
+    .ot-cell { background: #e6efe7; border-radius: 3px; }
+    .ot-cell:not(:disabled):hover { background: #d6e6da; }
+    .ot-cell:not(:disabled) { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>⚫ 오델로 (리버시)</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="new-game" type="button">새 게임</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>가운데를 감싸 돌을 뒤집는 보드게임</h2>
+      <p>
+        8×8 판에 흑과 백이 번갈아 돌을 놓습니다. 상대 돌을 가로질러 감싸면 그 돌들이 내 색으로 뒤집혀요.
+        둘 곳이 없으면 차례가 자동으로 넘어가고, 판이 가득 차면 돌이 많은 쪽이 이깁니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div id="board" role="grid" aria-label="오델로 게임판"></div>
+        <div class="cg-legend">
+          <span><i style="background:#14181f"></i>흑(나)</span>
+          <span><i style="background:#fff;border:1px solid #b6c1d1"></i>백(AI)</span>
+          <span><i style="background:#2457e655"></i>둘 수 있는 자리</span>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <section class="cg-card">
+          <p class="cg-label">게임 상태</p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">새 대국을 준비하고 있어요.</p>
+          <p class="cg-note" id="reward-note"></p>
+        </section>
+
+        <div class="cg-stats" aria-label="돌 개수">
+          <p class="cg-stat">흑(나)<b id="black-count">0</b></p>
+          <p class="cg-stat">백(AI)<b id="white-count">0</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">AI 난이도</p>
+          <div class="cg-seg" role="group" aria-label="AI 난이도">
+            <button type="button" data-level="easy" aria-pressed="false">쉬움</button>
+            <button type="button" data-level="medium" aria-pressed="true">보통</button>
+            <button type="button" data-level="hard" aria-pressed="false">어려움</button>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn btn-line cg-btn-sm" type="button" data-mode="local" aria-pressed="false" style="width:100%">한 기기에서 2인 대전</button>
+          </div>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">이렇게 해요</p>
+          <p class="cg-note">초록 점이 표시된 자리에만 돌을 놓을 수 있어요. 놓고 나면 감싼 상대 돌이 모두 내 색으로 바뀝니다.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/classic/othello.js"></script>
+</body>
+</html>
