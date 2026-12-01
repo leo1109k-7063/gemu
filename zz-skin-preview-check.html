@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>카드 스킨 확인용 (임시)</title>
+<link rel="stylesheet" href="assets/css/design.css">
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/game-new.css">
+<link rel="stylesheet" href="assets/css/classic-games.css">
+<link rel="stylesheet" href="assets/css/card-skins.css">
+<style>
+  body { background:#EDF1F7; font-family:'Noto Sans KR', system-ui, sans-serif; }
+  .check-wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+  .check-block { margin: 0 0 18px; padding: 14px; background:#fff; border:1px solid #dbe3ef; border-radius:16px; }
+  .check-block h2 { margin: 0 0 10px; font-size: 1rem; color:#172033; }
+  .cg-table { --cw: 62px; --ch: 88px; }
+  .cg-tableau { display:flex; gap:10px; }
+</style>
+</head>
+<body>
+<div class="check-wrap">
+  <h1>카드 스킨 5종 확인용 페이지 (임시)</h1>
+  <div id="blocks"></div>
+</div>
+<script>
+const skins = [
+  ['royal', '로열 골드'],
+  ['sakura', '벚꽃 파스텔'],
+  ['cyber', '네온 사이버'],
+  ['vintage', '빈티지 카지노'],
+  ['holo', '홀로그램'],
+  ['classic', '클래식 화이트 (기본)']
+];
+const faces = [
+  ['A', '♥', 'red'],
+  ['K', '♠', 'black'],
+  ['10', '♦', 'red'],
+  ['7', '♣', 'black']
+];
+document.getElementById('blocks').innerHTML = skins.map(([id, name]) => `
+  <section class="check-block pcskin-${id}" data-skin="${id}">
+    <h2>${name} <small>pcskin-${id}</small></h2>
+    <div class="cg-table">
+      <div class="cg-tableau">
+        ${faces.map(([rank, suit, color]) => `
+          <div class="cg-pile">
+            <div class="cg-card-face ${color} up">
+              <span class="cg-card-rank">${rank}</span>
+              <span class="cg-card-suit">${suit}</span>
+              <span class="cg-card-center">${suit}</span>
+            </div>
+          </div>`).join('')}
+        <div class="cg-pile"><div class="cg-card-back"></div></div>
+        <div class="cg-pile"><div class="cg-pile-slot">—</div></div>
+      </div>
+    </div>
+  </section>`).join('');
+</script>
+</body>
+</html>

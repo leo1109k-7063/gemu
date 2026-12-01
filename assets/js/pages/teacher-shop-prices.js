@@ -199,5 +199,5 @@ export function initShopPrices(code) {
     $('loadShopPrices')?.addEventListener('click', () => loadShopPrices());
     $('shopPriceSearch')?.addEventListener('input', applyFilter);
   }
-  loadShopPrices();
+  return loadShopPrices();
 }

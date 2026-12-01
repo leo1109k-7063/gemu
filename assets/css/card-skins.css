@@ -79,10 +79,11 @@
 }
 .pcs-skin[data-locked="true"] { cursor: pointer; opacity: .95; }
 .pcs-skin b { display: block; font-size: .98rem; }
-.pcs-skin small { color: #64748b; font-size: .8rem; line-height: 1.5; }
+.pcs-skin small { display: block; color: #64748b; font-size: .8rem; line-height: 1.5; }
 .pcs-skin .pcs-tag {
-  display: inline-block;
-  margin-top: 4px;
+  display: block;
+  width: fit-content;
+  margin-top: 8px;
   padding: 3px 9px;
   border-radius: 999px;
   background: #eef2f9;
