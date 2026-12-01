@@ -228,9 +228,15 @@ function renderShipList() {
   });
 }
 
+function isShipSunk(grid, shots, index, size) {
+  const cells = shipCells(grid, index);
+  if (cells.length !== size) return false;
+  return cells.every(([r, c]) => shots[r][c] === 'hit' || shots[r][c] === 'sunk');
+}
+
 function updateStats() {
-  const mySunk = SHIPS.filter((ship, i) => shipCells(ui.myGrid, i).every(([r, c]) => ui.ai.shots[r][c] === 'hit' || ui.ai.shots[r][c] === 'sunk')).length;
-  const enemySunk = SHIPS.filter((ship, i) => shipCells(ui.aiGrid, i).every(([r, c]) => ui.myShots[r][c] === 'hit' || ui.myShots[r][c] === 'sunk')).length;
+  const mySunk = SHIPS.filter((ship, i) => isShipSunk(ui.myGrid, ui.ai.shots, i, ship.size)).length;
+  const enemySunk = SHIPS.filter((ship, i) => isShipSunk(ui.aiGrid, ui.myShots, i, ship.size)).length;
   $('enemy-sunk').textContent = `${enemySunk} / ${SHIPS.length}`;
   $('my-sunk').textContent = `${mySunk} / ${SHIPS.length}`;
   $('shot-count').textContent = String(ui.myShots.flat().filter(v => v !== null).length);
