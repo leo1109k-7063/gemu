@@ -13,8 +13,8 @@
     .cg-yut-board {
       position: relative;
       width: 100%;
-      max-width: 440px;
-      margin: 0 auto;
+      max-width: 520px;
+      margin: 0 auto 40px;
       aspect-ratio: 1 / 1;
       padding: 4%;
       background: linear-gradient(160deg, #f7faff, #eaf1fb);
@@ -69,6 +69,9 @@
           <button class="btn btn-primary" id="throw" type="button">윷 던지기</button>
         </div>
         <div class="cg-yut-board" id="board" role="group" aria-label="윷판"></div>
+        <p class="cg-note" style="text-align:center;margin:-30px 0 14px">
+          판 아래 색 점은 아직 출발하지 않은 말이에요. 윷을 던진 뒤 색 점을 누르면 말이 나갑니다.
+        </p>
         <div class="cg-legend">
           <span><i style="background:#2457E6"></i>파랑(나)</span>
           <span><i style="background:#E2683C"></i>주황(AI)</span>
