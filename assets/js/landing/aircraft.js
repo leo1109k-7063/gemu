@@ -349,7 +349,7 @@ export function buildCockpit(spec) {
     lower.position.set(side * 1.35, eyeY - 0.35, eyeZ + 1.4); g.add(lower);
     // 옆벽 (카메라 가까이에서 시야를 가리지 않도록 뒤쪽으로)
     const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 1.6), mat('#2b323a'));
-    sideWall.position.set(side * 1.6, eyeY - 0.25, eyeZ + 0.15); g.add(sideWall);
+    sideWall.position.set(side * 1.84, eyeY - 0.2, eyeZ + 0.2); g.add(sideWall);
     // 창문 유리
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
     glass.position.set(side * 1.48, eyeY + 0.22, eyeZ + 0.9);
@@ -381,8 +381,8 @@ export function buildCockpit(spec) {
   floor.position.set(0, eyeY - 1.28, eyeZ + 0.4); g.add(floor);
   // 좌우 콘솔 (아래쪽 시야를 막아 조종실 안처럼)
   for (const side of [-1, 1]) {
-    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 1.8), panelMat);
-    consoleBox.position.set(side * 1.15, eyeY - 0.85, eyeZ + 0.95);
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 1.6), panelMat);
+    consoleBox.position.set(side * 1.72, eyeY - 0.95, eyeZ + 0.9);
     g.add(consoleBox);
   }
   // 좌석 등받이
