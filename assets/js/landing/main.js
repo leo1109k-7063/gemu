@@ -680,7 +680,23 @@ window.__landing = {
   },
   tow() { startTow(); },
   push() { startPush(); },
-  takeoff() { beginTakeoff(); }
+  takeoff() { beginTakeoff(); },
+  takeoffAuto(maxSteps = 20000) {
+    if (!app.sim) return 'no sim';
+    const sim = app.sim;
+    if (sim.phase !== 'takeoff') sim.beginTakeoff();
+    let i = 0;
+    while (i++ < maxSteps && sim.phase !== 'takeoffDone' && sim.phase !== 'over') {
+      const s = sim.state;
+      sim.update(1 / 60, {
+        throttle: 1,
+        pitch: s.V * 1.944 > app.spec.perf.vr - 4 ? 0.55 : 0,
+        bank: 0, rudder: 0, brake: false
+      });
+      if (!s.onGround && s.y > 25) sim.setGear(false);
+    }
+    return { phase: sim.phase, y: Math.round(sim.state.y), V: Math.round(sim.state.V * 1.944), z: Math.round(sim.state.z) };
+  }
 };
 
 boot();
