@@ -248,10 +248,10 @@ export function buildCockpit(spec) {
   const light = mat('#3b424b');
 
   // 글레어실드 + 대시보드
-  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 0.66), trim);
-  glare.position.set(0, eyeY - 0.16, eyeZ + 1.8); g.add(glare);
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.6, 0.6), panelMat);
-  dash.position.set(0, eyeY - 0.58, eyeZ + 1.9); dash.castShadow = true; g.add(dash);
+  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.1, 0.7), trim);
+  glare.position.set(0, eyeY - 0.1, eyeZ + 1.56); g.add(glare);
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.65, 0.55), panelMat);
+  dash.position.set(0, eyeY - 0.6, eyeZ + 1.8); dash.castShadow = true; g.add(dash);
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 1.6), panelMat);
   pedestal.position.set(0, eyeY - 0.98, eyeZ + 0.55); g.add(pedestal);
 
@@ -269,8 +269,8 @@ export function buildCockpit(spec) {
   const screens = [];
   for (const d of screenDefs) {
     const sc = TX.makeScreen(256, 256);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.44), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
-    mesh.position.set(d.x, eyeY - 0.46 + (d.y || 0), eyeZ + 1.56);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.46), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
+    mesh.position.set(d.x, eyeY - 0.4 + (d.y || 0), eyeZ + 1.7);
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
@@ -290,18 +290,18 @@ export function buildCockpit(spec) {
     yoke.add(ring);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.07), light);
     yoke.add(bar);
-    yoke.position.set(0, eyeY - 0.55, eyeZ + 0.92);
+    yoke.position.set(0, eyeY - 0.45, eyeZ + 1.12);
     yoke.rotation.x = -1.1;
     g.add(yoke);
     flightControls.yoke = yoke;
   } else {
     for (const side of [-1, 1]) {
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.2), trim);
-      base.position.set(side * 0.62, eyeY - 0.78, eyeZ + 0.98); g.add(base);
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.28, 6), light);
-      stick.position.set(side * 0.62, eyeY - 0.62, eyeZ + 0.96); stick.rotation.x = 0.15; g.add(stick);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.1), trim);
-      grip.position.set(side * 0.62, eyeY - 0.47, eyeZ + 0.94); g.add(grip);
+      base.position.set(side * 0.62, eyeY - 0.68, eyeZ + 1.12); g.add(base);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 6), light);
+      stick.position.set(side * 0.62, eyeY - 0.52, eyeZ + 1.1); stick.rotation.x = 0.15; g.add(stick);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.11), trim);
+      grip.position.set(side * 0.62, eyeY - 0.36, eyeZ + 1.08); g.add(grip);
       flightControls['stick' + (side < 0 ? 'L' : 'R')] = stick;
     }
   }
@@ -309,36 +309,35 @@ export function buildCockpit(spec) {
   // 스로틀 레버
   const throttleLevers = [];
   const quad = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), trim);
-  quad.position.set(0.55, eyeY - 0.95, eyeZ + 0.5); g.add(quad);
+  quad.position.set(0.52, eyeY - 0.58, eyeZ + 0.78); g.add(quad);
   for (const side of [-1, 1]) {
     const lever = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.42, 0.12), light);
-    arm.position.y = 0.2; lever.add(arm);
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.28), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
-    knob.position.y = 0.42; lever.add(knob);
-    lever.position.set(0.55 + side * 0.14, eyeY - 0.9, eyeZ + 0.34);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.13), light);
+    arm.position.y = 0.24; lever.add(arm);
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.3), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
+    knob.position.y = 0.5; lever.add(knob);
+    lever.position.set(0.52 + side * 0.14, eyeY - 0.56, eyeZ + 0.68);
     lever.rotation.x = -0.5;
     g.add(lever);
     throttleLevers.push(lever);
     // 스로틀 게이트
     const gate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.5), trim);
-    gate.position.set(0.55 + side * 0.14, eyeY - 0.82, eyeZ + 0.36); g.add(gate);
+    gate.position.set(0.52 + side * 0.14, eyeY - 0.48, eyeZ + 0.7); g.add(gate);
   }
   // 플랩/기어 레버
   const flapLever = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.1), mat('#d8b45a'));
-  flapLever.position.set(0.88, eyeY - 0.6, eyeZ + 0.62); flapLever.rotation.x = -0.3; g.add(flapLever);
+  flapLever.position.set(0.9, eyeY - 0.48, eyeZ + 0.84); flapLever.rotation.x = -0.3; g.add(flapLever);
   const gearLever = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.1), mat('#b9c0c4'));
-  gearLever.position.set(-0.88, eyeY - 0.6, eyeZ + 0.62); gearLever.rotation.x = 0.2; g.add(gearLever);
+  gearLever.position.set(-0.9, eyeY - 0.48, eyeZ + 0.84); gearLever.rotation.x = 0.2; g.add(gearLever);
 
   // 창틀
   const frameMat = mat('#1a1f25');
   const z0 = eyeZ + 1.98;
   const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.22), frameMat);
   topBar.position.set(0, eyeY + 0.64, z0); g.add(topBar);
-  const bottomBar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.18), frameMat);
-  bottomBar.position.set(0, eyeY - 0.13, z0); g.add(bottomBar);
-  const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.16), frameMat);
-  centerPost.position.set(0, eyeY + 0.26, z0); g.add(centerPost);
+  // 하단 창틀은 글레어실드가 대신합니다.
+  const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.85, 0.16), frameMat);
+  centerPost.position.set(0, eyeY + 0.3, z0); g.add(centerPost);
   for (const side of [-1, 1]) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.8, 0.2), frameMat);
     pillar.position.set(side * 1.38, eyeY + 0.25, z0); g.add(pillar);
@@ -347,9 +346,11 @@ export function buildCockpit(spec) {
     sideBar.position.set(side * 1.42, eyeY + 0.64, eyeZ + 0.8); g.add(sideBar);
     const lower = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 0.18), frameMat);
     lower.position.set(side * 1.35, eyeY - 0.35, eyeZ + 1.4); g.add(lower);
-    // 옆벽 (카메라 가까이에서 시야를 가리지 않도록 뒤쪽으로)
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 1.6), mat('#2b323a'));
-    sideWall.position.set(side * 1.84, eyeY - 0.2, eyeZ + 0.2); g.add(sideWall);
+    // 옆벽: 아래 패널과 위 천장만 남겨 측면 창을 만듭니다.
+    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 1.8), mat('#2b323a'));
+    lowerWall.position.set(side * 1.84, eyeY - 0.62, eyeZ + 0.2); g.add(lowerWall);
+    const upperWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 1.8), mat('#252b32'));
+    upperWall.position.set(side * 1.84, eyeY + 0.8, eyeZ + 0.2); g.add(upperWall);
     // 창문 유리
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
     glass.position.set(side * 1.48, eyeY + 0.22, eyeZ + 0.9);
