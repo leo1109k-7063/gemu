@@ -40,7 +40,7 @@ export class World {
     const t = TX.grassTexture(this.style.theme).clone();
     t.needsUpdate = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(420, 420);
+    t.repeat.set(220, 220);
     return t;
   }
 
@@ -97,7 +97,7 @@ export class World {
       blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9, fog: false
     }));
     sunSprite.position.copy(sun.position).multiplyScalar(2.6);
-    sunSprite.scale.set(2600, 2600, 1);
+    sunSprite.scale.set(1100, 1100, 1);
     scene.add(sunSprite);
     this.extras.push(sunSprite);
 
@@ -156,18 +156,21 @@ export class World {
 
   buildFields() {
     const rc = this.runwayEnd.center;
-    const colors = ['#6a9a4e', '#7cab57', '#5f8f44', '#85b45f', '#739f4c'];
     for (let i = -3; i <= 3; i++) {
       for (let j = -3; j <= 3; j++) {
         if (Math.abs(i) < 2 && Math.abs(j) < 2) continue;
-        const w = 1300 + rand() * 700, d = 1100 + rand() * 900;
-        const x = rc[0] + i * 1900 + (rand() - 0.5) * 400;
-        const z = rc[1] + j * 1800 + (rand() - 0.5) * 400;
-        if (this.airport.terminals.some(t => Math.hypot(t.x - x, t.z - z) < 900)) continue;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), lambert({ color: colors[Math.floor(rand() * colors.length)] }));
-        m.position.set(x, 0.04, z);
+        const w = 1250 + rand() * 650, d = 1050 + rand() * 800;
+        const x = rc[0] + i * 1750 + (rand() - 0.5) * 350;
+        const z = rc[1] + j * 1650 + (rand() - 0.5) * 350;
+        if (this.airport.terminals.some(t => Math.hypot(t.x - x, t.z - z) < 950)) continue;
+        const kind = Math.abs(i * 7 + j * 3) % 4;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), lambert({ map: TX.fieldTexture(kind) }));
+        m.position.set(x, 0.05, z);
         m.receiveShadow = true;
         this.group.add(m);
+        // 밭 경계 흙길
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(w + 40, 0.12, 34), lambert({ color: '#8b7a55' }));
+        edge.position.set(x, 0.15, z - d / 2 - 18); this.group.add(edge);
       }
     }
   }
@@ -344,6 +347,22 @@ export class World {
           g.add(leg);
         }
       }
+      // 콘크리트 아프론
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(t.depth + 260, 0.18, t.length + 160), lambert({ map: TX.concreteTexture() }));
+      apron.position.set(0, 0.1, 0);
+      apron.receiveShadow = true;
+      g.add(apron);
+      // 파사드 간판 (활주로 쪽)
+      for (const side of [-1, 1]) {
+        const facade = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(220, t.length * 0.7), 16), new THREE.MeshBasicMaterial({ map: TX.signTexture(t.name, '#173b5e', '#ffe9a8'), transparent: true }));
+        facade.position.set(side * (t.depth / 2 + 0.6), h * 0.72, 0);
+        facade.rotation.y = side * Math.PI / 2;
+        g.add(facade);
+      }
+      // 지붕 난간
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(t.depth + 4, 2, t.length + 4), lambert({ color: '#b9c1c2' }));
+      parapet.position.y = h + 1;
+      g.add(parapet);
       this.group.add(g);
     }
   }
@@ -438,6 +457,13 @@ export class World {
     }
     this.group.add(g);
     this.approachLights = g;
+    // 시퀀스 플래시 (움직이는 흰 점)
+    this.rabbit = [];
+    for (let i = 0; i < 2; i++) {
+      const r = new THREE.Mesh(new THREE.SphereGeometry(2.2, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      this.group.add(r); this.rabbit.push(r);
+    }
+    this.rabbitT = 0;
   }
 
   buildPapi() {
@@ -503,19 +529,36 @@ export class World {
         hill.position.set(x, 120, z); this.group.add(hill);
       }
     }
-    // 나무
-    const trunkGeo = new THREE.CylinderGeometry(1.4, 2, 9, 5);
-    const leafGeo = new THREE.ConeGeometry(8, 18, 6);
+    // 나무 (인스턴싱으로 픽셀 숲)
+    const treeCount = 380;
+    const trunkGeo = new THREE.CylinderGeometry(1.0, 1.5, 7, 5);
+    const leafGeo = new THREE.ConeGeometry(7, 15, 6);
+    const leaf2Geo = new THREE.ConeGeometry(5.2, 12, 6);
     const trunkMat = lambert({ color: '#6b4c32' });
     const leafMat = lambert({ color: '#3f7a3b' });
-    for (let i = 0; i < 240; i++) {
-      const ang = rand() * Math.PI * 2, dist = 1400 + rand() * 5200;
+    const leaf2Mat = lambert({ color: '#4f8e46' });
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, treeCount);
+    const leaves2 = new THREE.InstancedMesh(leaf2Geo, leaf2Mat, treeCount);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    let ti = 0;
+    for (let i = 0; i < treeCount * 3 && ti < treeCount; i++) {
+      const ang = rand() * Math.PI * 2, dist = 1200 + rand() * 5200;
       const x = rc[0] + Math.cos(ang) * dist, z = rc[1] + Math.sin(ang) * dist;
-      if (Math.hypot(x - rc[0], z - rc[1]) < 900) continue;
-      const t = new THREE.Mesh(trunkGeo, trunkMat); t.position.set(x, 4.5, z);
-      const l = new THREE.Mesh(leafGeo, leafMat); l.position.set(x, 16, z);
-      this.group.add(t, l);
+      if (Math.hypot(x - rc[0], z - rc[1]) < 1000) continue;
+      if (this.airport.runways.some(r => Math.hypot(x - r.center[0], z - r.center[1]) < r.length * 0.55 + 80)) continue;
+      const s0 = 0.7 + rand() * 0.8;
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28);
+      m4.compose(new THREE.Vector3(x, 3.5 * s0, z), q, sc.set(s0, s0, s0));
+      trunks.setMatrixAt(ti, m4);
+      m4.compose(new THREE.Vector3(x, 11 * s0, z), q, sc.set(s0, s0, s0));
+      leaves.setMatrixAt(ti, m4);
+      m4.compose(new THREE.Vector3(x, 17 * s0, z), q, sc.set(s0, s0, s0));
+      leaves2.setMatrixAt(ti, m4);
+      ti++;
     }
+    trunks.count = leaves.count = leaves2.count = ti;
+    this.group.add(trunks, leaves, leaves2);
     // 공항 울타리
     const fenceMat = new THREE.MeshBasicMaterial({ color: '#9aa3a7', transparent: true, opacity: 0.45 });
     for (const off of [-1, 1]) {
@@ -528,10 +571,11 @@ export class World {
   buildClouds() {
     const rc = this.runwayEnd.center;
     const tex = TX.cloudTexture();
-    for (let i = 0; i < 14; i++) {
-      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.55 + rand() * 0.3, depthWrite: false, fog: false }));
-      m.position.set(rc[0] + (rand() - 0.5) * 14000, 700 + rand() * 900, rc[1] + (rand() - 0.5) * 14000);
-      m.scale.set(900 + rand() * 700, 320 + rand() * 240, 1);
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.38 + rand() * 0.22, depthWrite: false, fog: false }));
+      const ang = rand() * Math.PI * 2, dist = 3800 + rand() * 8000;
+      m.position.set(rc[0] + Math.cos(ang) * dist, 1100 + rand() * 1100, rc[1] + Math.sin(ang) * dist);
+      m.scale.set(420 + rand() * 420, 160 + rand() * 150, 1);
       this.group.add(m);
       this.clouds.push(m);
     }
@@ -582,5 +626,15 @@ export class World {
     }
     for (const r of this.radars) r.rotation.y += dt * 1.4;
     for (const c of this.clouds) c.position.x += dt * 2.5;
+    if (this.rabbit) {
+      this.rabbitT += dt * 3.2;
+      const f = this.frame;
+      this.rabbit.forEach((r, i) => {
+        const z = -1200 + ((this.rabbitT * 30 + i * 160) % 1100);
+        const w = f.toWorld(0, z);
+        r.position.set(w.x, 5, w.z);
+        r.visible = Math.sin(time * 6 + i * 2) > -0.4;
+      });
+    }
   }
 }

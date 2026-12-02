@@ -166,6 +166,7 @@ function startGame(selection = menu.selection()) {
     audio.resume();
     clearPreview();
     clearGame();
+    document.body.classList.remove('in-menu');
     hud.hideResult();
     $('pause-overlay').style.display = 'none';
     app.paused = false;
@@ -456,6 +457,7 @@ function goMenu(force = false) {
   input.setActive(false);
   clearGame();
   app.mode = 'menu';
+  document.body.classList.add('in-menu');
   menu.show();
   buildPreview(app.selection.aircraftId);
   menu.render();
@@ -572,6 +574,7 @@ camera.updateProjectionMatrix();
 
 /* ---------------- 부팅 ---------------- */
 async function boot() {
+  document.body.classList.add('in-menu');
   buildPreview(app.selection.aircraftId);
   menu.render();
   try { await loadHangar(); } catch (e) { console.warn('hangar', e); }

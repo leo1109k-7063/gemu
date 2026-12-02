@@ -51,26 +51,40 @@ export function pixelText(g, text, x, y, size, color, align = 'center', font = '
 /* ---------- 지형 ---------- */
 export function grassTexture(theme = 'coastal') {
   const palettes = {
-    coastal: ['#6aa84f', '#77b45a', '#5d9744', '#83bd63'],
-    city: ['#6f9f55', '#7cae5f', '#628f4a', '#86b96a'],
-    island: ['#6fb35a', '#7fc267', '#5d9c4b', '#8ccb72'],
-    bay: ['#6b9e58', '#78ab62', '#5c8c4c', '#83b76d'],
-    country: ['#7aa95a', '#88b768', '#6a9750', '#94c274'],
-    tropical: ['#4f9e54', '#5dae61', '#438a49', '#6abc6d'],
-    snow: ['#d9e4ea', '#e8f0f4', '#c9d7de', '#f2f7fa'],
+    coastal: ['#5f8f49', '#6da054', '#557f40', '#7cad5e', '#4d7739'],
+    city: ['#628f4d', '#6f9d57', '#577f43', '#7baa60', '#4f763c'],
+    island: ['#5f9f50', '#6eaf5d', '#548d46', '#7cbd6a', '#4a8040'],
+    bay: ['#5d8d4d', '#6a9b58', '#527e44', '#76a862', '#4a753d'],
+    country: ['#6c9950', '#79a65c', '#5f8a46', '#86b368', '#567d40'],
+    tropical: ['#478f4c', '#539f57', '#3f7f44', '#61ac64', '#3a723e'],
+    snow: ['#d5e1e8', '#e4edf2', '#c6d5dd', '#eef5f8', '#bccbd4'],
   };
   const p = palettes[theme] || palettes.coastal;
-  return makeTexture(`grass-${theme}`, 64, 64, (g, w, h) => {
+  return makeTexture(`grass-${theme}`, 128, 128, (g, w, h) => {
     const r = rng(theme.length * 991 + 17);
     g.fillStyle = p[0]; g.fillRect(0, 0, w, h);
+    // 잔디 결 (2px 노이즈)
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
-      if (r() < 0.45) { g.fillStyle = p[1 + Math.floor(r() * 3)]; g.fillRect(x, y, 2, 2); }
+      const v = r();
+      if (v < 0.62) { g.fillStyle = p[1 + Math.floor(r() * 4)]; g.fillRect(x, y, 2, 2); }
     }
-    for (let i = 0; i < 26; i++) {
-      g.fillStyle = r() < 0.5 ? '#a9d183' : '#4c7d3b';
-      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 2);
+    // 잔디 깎은 줄무늬
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,220,.045)' : 'rgba(0,40,0,.05)';
+      g.fillRect(0, i * 32, w, 16);
     }
-  }, { repeat: [90, 90], mip: true });
+    // 작은 꽃/흙
+    for (let i = 0; i < 40; i++) {
+      const x = Math.floor(r() * w), y = Math.floor(r() * h);
+      g.fillStyle = r() < 0.72 ? '#b7d98a' : (r() < 0.6 ? '#e7d86a' : '#6b5136');
+      g.fillRect(x, y, 2, 2);
+    }
+    // 흙길 얼룩
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = 'rgba(110,88,58,.16)';
+      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 10 + r() * 14, 3 + r() * 4);
+    }
+  }, { repeat: [180, 180], mip: true });
 }
 
 export function asphaltTexture() {
@@ -87,6 +101,45 @@ export function asphaltTexture() {
       g.lineTo(r() * w, r() * h); g.stroke();
     }
   }, { repeat: [30, 30] });
+}
+
+export function fieldTexture(kind = 0) {
+  const palettes = [
+    ['#7d9a4a', '#8fa955', '#6d8a3f', '#a3b862'],
+    ['#b6a34e', '#c7b45c', '#a59043', '#d6c46e'],
+    ['#6f8f46', '#7fa052', '#5f7f3c', '#8fae5e'],
+    ['#8a9d55', '#9caf63', '#788b48', '#aebf72'],
+  ];
+  const p = palettes[kind % palettes.length];
+  return makeTexture(`field-${kind}`, 128, 128, (g, w, h) => {
+    const r = rng(300 + kind * 17);
+    g.fillStyle = p[0]; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) {
+      g.fillStyle = y % 12 ? p[1] : p[2];
+      g.fillRect(0, y, w, 2);
+    }
+    for (let i = 0; i < 120; i++) {
+      g.fillStyle = r() < 0.5 ? p[3] : p[2];
+      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 3, 2);
+    }
+    // 이랑
+    g.fillStyle = 'rgba(80,60,30,.18)';
+    for (let x = 6; x < w; x += 18) g.fillRect(x, 0, 2, h);
+  }, { repeat: [2, 2], mip: true });
+}
+
+export function concreteTexture() {
+  return makeTexture('concrete', 64, 64, (g, w, h) => {
+    const r = rng(919);
+    g.fillStyle = '#a7abac'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) {
+      const v = 150 + Math.floor(r() * 28);
+      g.fillStyle = `rgb(${v},${v + 1},${v})`; g.fillRect(x, y, 3, 3);
+    }
+    g.strokeStyle = 'rgba(70,74,76,.45)'; g.lineWidth = 1;
+    for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  }, { repeat: [10, 10], mip: true });
 }
 
 export function waterTexture(theme = 'bay') {
@@ -118,19 +171,19 @@ export function runwayTexture(runway) {
   return makeTexture(key, 256, 2048, (g, w, h) => {
     const r = rng(runway.length + 3);
     // 아스팔트
-    g.fillStyle = '#41464c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3b4046'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
-      const v = 56 + Math.floor(r() * 26);
+      const v = 50 + Math.floor(r() * 24);
       g.fillStyle = `rgb(${v},${v + 2},${v + 5})`; g.fillRect(x, y, 4, 4);
     }
     // 타이어 자국
     g.fillStyle = 'rgba(25,27,30,.20)';
     g.fillRect(w * 0.38, h * 0.12, 10, h * 0.7);
     g.fillRect(w * 0.58, h * 0.12, 10, h * 0.7);
-    const white = '#f1f1e8';
+    const white = '#f7f7ee';
     const edge = Math.max(4, w * 0.035);
     g.fillStyle = white;
-    g.fillRect(edge, 0, 3, h); g.fillRect(w - edge - 3, 0, 3, h);
+    g.fillRect(edge, 0, 4, h); g.fillRect(w - edge - 4, 0, 4, h);
     // 센터라인 (30m dash / 20m gap 비율)
     const dash = h / (runway.length / 50);
     for (let y = h * 0.03; y < h * 0.97; y += dash * 2) g.fillRect(w / 2 - 2, y, 4, dash * 1.1);
@@ -153,11 +206,11 @@ export function runwayTexture(runway) {
     const [a, b] = runway.designator;
     g.save();
     g.translate(w * 0.5, h * 0.905); g.rotate(Math.PI);
-    pixelText(g, a, 0, 0, Math.round(w * 0.30), white);
+    pixelText(g, a, 0, 0, Math.round(w * 0.34), white);
     g.restore();
     g.save();
     g.translate(w * 0.5, h * 0.095);
-    pixelText(g, b, 0, 0, Math.round(w * 0.30), white);
+    pixelText(g, b, 0, 0, Math.round(w * 0.34), white);
     g.restore();
   }, { mip: true });
 }
@@ -195,28 +248,37 @@ export function terminalWallTexture(theme = 'coastal', tone = 0) {
     tropical: ['#e6e3d5', '#c6cbb9', '#93a78f', '#f3f0e3'],
   };
   const p = palettes[theme] || palettes.coastal;
-  return makeTexture(`terminal-${theme}-${tone}`, 128, 128, (g, w, h) => {
+  return makeTexture(`terminal-${theme}-${tone}`, 256, 128, (g, w, h) => {
     const r = rng(70 + tone * 13);
     g.fillStyle = p[0]; g.fillRect(0, 0, w, h);
-    // 패널 이음선
-    g.fillStyle = p[1];
-    for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h);
-    for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 1);
-    // 창문 4줄
-    for (let fy = 0; fy < 4; fy++) {
-      for (let fx = 0; fx < 8; fx++) {
-        const x = 4 + fx * 16, y = 6 + fy * 30;
-        const lit = r() < 0.28;
-        g.fillStyle = lit ? '#f8df9a' : (r() < 0.5 ? '#5c7f92' : '#46697c');
-        g.fillRect(x, y, 10, 14);
-        g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 1, y + 1, 2, 12);
-        g.fillStyle = p[3]; g.fillRect(x - 1, y - 1, 12, 2);
+    // 큰 창문 4줄 + 프레임
+    const floors = 4, floorH = 26;
+    for (let fy = 0; fy < floors; fy++) {
+      const y = 6 + fy * floorH;
+      // 바닥 띠
+      g.fillStyle = p[2]; g.fillRect(0, y + 19, w, 5);
+      for (let fx = 0; fx < 16; fx++) {
+        const x = 4 + fx * 16;
+        const lit = r() < 0.22;
+        g.fillStyle = lit ? '#ffe7a3' : (r() < 0.4 ? '#6f97aa' : '#45697c');
+        g.fillRect(x, y, 12, 17);
+        g.fillStyle = 'rgba(255,255,255,.42)'; g.fillRect(x + 1, y + 1, 3, 15);
+        g.fillStyle = 'rgba(20,40,50,.5)'; g.fillRect(x + 6, y + 1, 1, 15);
+        g.fillStyle = p[3]; g.fillRect(x - 1, y - 1, 14, 2);
+        g.fillRect(x - 1, y + 17, 14, 2);
       }
-      g.fillStyle = p[2]; g.fillRect(0, 24 + fy * 30, w, 4);
     }
-    // 하단 유리
-    g.fillStyle = '#3d5b6c'; g.fillRect(0, h - 16, w, 16);
-    for (let x = 0; x < w; x += 8) { g.fillStyle = '#79a0ae'; g.fillRect(x + 1, h - 14, 2, 12); }
+    // 하단 유리 로비
+    g.fillStyle = '#2f4f60'; g.fillRect(0, h - 18, w, 18);
+    for (let x = 0; x < w; x += 10) {
+      g.fillStyle = '#84b4c4'; g.fillRect(x + 1, h - 16, 3, 14);
+      g.fillStyle = '#d7ecef'; g.fillRect(x + 1, h - 16, 1, 8);
+    }
+    // 수직 기둥
+    g.fillStyle = p[1];
+    for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 3, h);
+    // 옥상 띠
+    g.fillStyle = '#7f8b8e'; g.fillRect(0, 0, w, 5);
   }, { repeat: [1, 1] });
 }
 
@@ -328,14 +390,22 @@ export function cockpitPanelTexture(spec) {
 
 /* ---------- 하늘/구름/불빛 ---------- */
 export function cloudTexture() {
-  return makeTexture('cloud', 64, 64, (g, w, h) => {
+  return makeTexture('cloud', 96, 64, (g, w, h) => {
     const r = rng(909);
     g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 26; i++) {
-      const x = w / 2 + (r() - 0.5) * 40, y = h / 2 + (r() - 0.5) * 22;
-      g.fillStyle = `rgba(255,255,255,${0.10 + r() * 0.12})`;
-      g.beginPath(); g.arc(x, y, 6 + r() * 8, 0, 7); g.fill();
+    const blobs = 30;
+    for (let i = 0; i < blobs; i++) {
+      const x = w / 2 + (r() - 0.5) * 62, y = h / 2 + (r() - 0.5) * 26;
+      const rad = 4 + r() * 9;
+      g.fillStyle = `rgba(255,255,255,${0.10 + r() * 0.14})`;
+      for (let yy = -rad; yy <= rad; yy += 3) {
+        for (let xx = -rad; xx <= rad; xx += 3) {
+          if (xx * xx + yy * yy < rad * rad) g.fillRect(Math.round(x + xx), Math.round(y + yy), 3, 3);
+        }
+      }
     }
+    g.fillStyle = 'rgba(210,228,240,.10)';
+    for (let i = 0; i < 24; i++) g.fillRect(r() * w, h * 0.62 + r() * 12, 8, 3);
   });
 }
 

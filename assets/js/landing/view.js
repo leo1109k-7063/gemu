@@ -14,8 +14,8 @@ export class ViewController {
     this.yaw = 0;
     this.pitch = 0;
     this.chaseYaw = 0;
-    this.chasePitch = 0.16;
-    this.chaseDist = 90;
+    this.chasePitch = 0.13;
+    this.chaseDist = 72;
     this.dragging = false;
     this.lastX = 0; this.lastY = 0;
     this.pointerId = null;
@@ -71,7 +71,7 @@ export class ViewController {
 
   toggle() { this.setMode(this.mode === 'cockpit' ? 'chase' : 'cockpit'); return this.mode; }
 
-  resetLook() { this.yaw = 0; this.pitch = 0; this.chaseYaw = 0; this.chasePitch = 0.16; }
+  resetLook() { this.yaw = 0; this.pitch = 0; this.chaseYaw = 0; this.chasePitch = 0.13; }
 
   update(dt, group, spec, state) {
     const cam = this.camera;
