@@ -613,6 +613,9 @@ window.__landing = {
   autoland(maxSteps = 22000) {
     if (!app.sim) return 'no sim';
     const sim = app.sim;
+    sim.eventsEnabled = false;
+    sim.traffic = null;
+    sim.state.gaStarted = false;
     sim.setGear(true); sim.setFlaps(3);
     const s0 = sim.state;
     s0.gear = 1; s0.gearTarget = 1; s0.flaps = 3; s0.flapTarget = 3;
