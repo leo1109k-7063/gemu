@@ -230,15 +230,18 @@ export class World {
       }
       inst.count = n;
       g.add(inst);
-      // 문턱 등 (초록/빨강)
+      // 문턱 등 (초록/빨강) — 인스턴싱
+      const thGeo = new THREE.BoxGeometry(2, 0.8, 2);
+      const ths = new THREE.InstancedMesh(thGeo, new THREE.MeshBasicMaterial({ color: '#5eff8a' }), 11);
+      const ends = new THREE.InstancedMesh(thGeo, new THREE.MeshBasicMaterial({ color: '#ff5e5e' }), 11);
+      const tm = new THREE.Matrix4();
+      let ti2 = 0;
       for (let i = -10; i <= 10; i += 2) {
-        const th = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 2), new THREE.MeshBasicMaterial({ color: '#5eff8a' }));
-        th.position.set(i * (r.width / 22), 0.8, -r.length / 2 + 2);
-        g.add(th);
-        const end = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 2), new THREE.MeshBasicMaterial({ color: '#ff5e5e' }));
-        end.position.set(i * (r.width / 22), 0.8, r.length / 2 - 2);
-        g.add(end);
+        tm.makeTranslation(i * (r.width / 22), 0.8, -r.length / 2 + 2); ths.setMatrixAt(ti2, tm);
+        tm.makeTranslation(i * (r.width / 22), 0.8, r.length / 2 - 2); ends.setMatrixAt(ti2, tm);
+        ti2++;
       }
+      g.add(ths, ends);
       // 활주로 번호 표지 (3D 텍스트 대신 표지판)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshBasicMaterial({ map: TX.signTexture(r.designator[0], '#2f3438', '#f2f2e8'), transparent: true }));
       sign.position.set(0, 0.35, -r.length / 2 + 45);
@@ -445,16 +448,23 @@ export class World {
     const f = this.frame;
     const g = new THREE.Group();
     const barMat = new THREE.MeshBasicMaterial({ color: '#fff2c4' });
-    for (let z = -1200; z < -60; z += 40) {
+    const zs = [];
+    for (let z = -1200; z < -60; z += 40) zs.push(z);
+    const poleGeo = new THREE.CylinderGeometry(0.4, 0.6, 4, 4);
+    const barGeo = new THREE.BoxGeometry(1.2, 0.5, 1.2);
+    const poles = new THREE.InstancedMesh(poleGeo, lambert({ color: '#7d878c' }), zs.length);
+    const bars = new THREE.InstancedMesh(barGeo, barMat, zs.length * 5);
+    const m4 = new THREE.Matrix4();
+    let bi = 0;
+    zs.forEach((z, i) => {
       const world = f.toWorld(0, z);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 4, 4), lambert({ color: '#7d878c' }));
-      pole.position.set(world.x, 2, world.z); g.add(pole);
+      m4.makeTranslation(world.x, 2, world.z); poles.setMatrixAt(i, m4);
       for (let k = -2; k <= 2; k++) {
-        const l = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), barMat);
         const w2 = f.toWorld(k * 5, z);
-        l.position.set(w2.x, 4, w2.z); g.add(l);
+        m4.makeTranslation(w2.x, 4, w2.z); bars.setMatrixAt(bi++, m4);
       }
-    }
+    });
+    g.add(poles, bars);
     this.group.add(g);
     this.approachLights = g;
     // 시퀀스 플래시 (움직이는 흰 점)
