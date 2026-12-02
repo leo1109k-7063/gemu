@@ -259,7 +259,7 @@ export function buildCockpit(spec) {
   const screenDefs = [];
   const n = c.screens;
   if (n <= 3) {
-    screenDefs.push({ key: 'pfd', x: -0.78 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.78 });
+    screenDefs.push({ key: 'pfd', x: -0.74 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.74 });
   } else if (n === 4) {
     screenDefs.push({ key: 'pfd', x: -0.9, y: 0.14 }, { key: 'nd', x: -0.3, y: 0.14 }, { key: 'eicas', x: 0.3, y: -0.12 }, { key: 'map', x: 0.9, y: -0.12 });
   } else {
@@ -269,13 +269,13 @@ export function buildCockpit(spec) {
   const screens = [];
   for (const d of screenDefs) {
     const sc = TX.makeScreen(256, 256);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.5), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
-    mesh.position.set(d.x, eyeY - 0.38 + (d.y || 0), eyeZ + 1.53);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.56), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
+    mesh.position.set(d.x, eyeY - 0.36 + (d.y || 0), eyeZ + 1.4);
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
     screens.push(mesh);
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.56, 0.05), trim);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.62, 0.05), trim);
     bezel.position.copy(mesh.position); bezel.position.z += 0.035;
     g.add(bezel);
   }
@@ -314,9 +314,9 @@ export function buildCockpit(spec) {
     const lever = new THREE.Group();
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.09), light);
     arm.position.y = 0.13; lever.add(arm);
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.2), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.14), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
     knob.position.y = 0.26; lever.add(knob);
-    lever.position.set(0.62 + side * 0.11, eyeY - 0.94, eyeZ + 0.98);
+    lever.position.set(0.62 + side * 0.11, eyeY - 0.98, eyeZ + 1.08);
     lever.rotation.x = -0.5;
     g.add(lever);
     throttleLevers.push(lever);
@@ -331,7 +331,7 @@ export function buildCockpit(spec) {
   gearLever.position.set(-0.84, eyeY - 0.74, eyeZ + 1.02); gearLever.rotation.x = 0.2; g.add(gearLever);
 
   // 창틀
-  const frameMat = mat('#1a1f25');
+  const frameMat = mat('#2b3540');
   const z0 = eyeZ + 1.98;
   const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.22), frameMat);
   topBar.position.set(0, eyeY + 0.64, z0); g.add(topBar);
@@ -348,9 +348,9 @@ export function buildCockpit(spec) {
     lower.position.set(side * 1.35, eyeY - 0.35, eyeZ + 1.4); g.add(lower);
     // 옆벽: 아래 패널과 위 천장만 남겨 측면 창을 만듭니다.
     const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 1.8), mat('#2b323a'));
-    lowerWall.position.set(side * 1.84, eyeY - 0.62, eyeZ + 0.2); g.add(lowerWall);
+    lowerWall.position.set(side * 2.0, eyeY - 0.62, eyeZ + 0.2); g.add(lowerWall);
     const upperWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 1.8), mat('#252b32'));
-    upperWall.position.set(side * 1.84, eyeY + 0.8, eyeZ + 0.2); g.add(upperWall);
+    upperWall.position.set(side * 2.0, eyeY + 0.8, eyeZ + 0.2); g.add(upperWall);
     // 창문 유리
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
     glass.position.set(side * 1.48, eyeY + 0.22, eyeZ + 0.9);
