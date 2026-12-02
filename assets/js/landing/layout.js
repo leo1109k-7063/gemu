@@ -62,19 +62,23 @@ export function pickGate(airport, runwayEnd) {
   return gate;
 }
 
-/** 착륙 후 게이트까지 유도로 경로 (활주로 로컬 좌표) */
+/** 착륙 후 게이트까지 유도로·주기장 유도선을 따르는 경로 (활주로 로컬 좌표) */
 export function buildTaxiPath(frame, state, gate) {
   const gl = gate ? frame.toLocal(gate.x, gate.z) : { x: 60, z: 1100 };
   const side = gl.x >= 0 ? 1 : -1;
   const half = frame.runwayEnd.width / 2;
   const offset = half + 48;
   const stopZ = state.stoppedAt?.z ?? state.z ?? 500;
-  const exitZ = clamp(Math.max(stopZ + 210, 260), 260, frame.runwayEnd.length - 70);
+  // 가장 가까운 유도로 연결로 (활주로 옆 210m 간격)
+  const exitZ = clamp(Math.max(stopZ + 180, 240), 240, frame.runwayEnd.length - 70);
   const gz = clamp(gl.z, 120, frame.runwayEnd.length + 900);
   const path = [];
   path.push({ x: state.x, z: stopZ });
   path.push({ x: side * offset, z: exitZ });
-  if (Math.abs(gz - exitZ) > 30) path.push({ x: side * offset, z: gz });
+  if (Math.abs(gz - exitZ) > 25) path.push({ x: side * offset, z: gz });
+  // 마지막 진입은 게이트 정면으로 긴 직선 (게이트 정렬 연출)
+  const lead = Math.max(50, Math.min(160, Math.abs(gl.x - side * offset) * 0.45));
+  path.push({ x: gl.x - side * lead, z: gz });
   path.push({ x: gl.x, z: gz });
   return { path, gateLocal: gl, side };
 }

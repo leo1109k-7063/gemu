@@ -340,6 +340,141 @@ export function signTexture(text, bg = '#173b5e', fg = '#ffffff') {
   });
 }
 
+/** 게이트 번호 표지 (제트브리지 위 간판) */
+export function gateSignTexture(number, terminal = '') {
+  const key = `gatesign-${number}-${terminal}`;
+  return makeTexture(key, 128, 64, (g, w, h) => {
+    g.fillStyle = '#0e2c48'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd447'; g.fillRect(0, 0, w, 8); g.fillRect(0, h - 8, w, 8);
+    pixelText(g, String(number), w / 2, h / 2 + 1, 34, '#ffffff');
+    if (terminal) pixelText(g, terminal, w - 8, 14, 9, '#9fd8ff', 'right');
+  });
+}
+
+/** 유도로 방향 표지 (노란 바탕 · 검은 글자, 실제 ICAO 스타일) */
+export function taxiSignTexture(letter, kind = 'dir') {
+  const bg = kind === 'hold' ? '#c9342e' : '#f2c235';
+  const fg = kind === 'hold' ? '#ffffff' : '#161616';
+  return makeTexture(`taxisign-${letter}-${kind}`, 64, 64, (g, w, h) => {
+    g.fillStyle = '#101010'; g.fillRect(0, 0, w, h);
+    g.fillStyle = bg; g.fillRect(4, 4, w - 8, h - 8);
+    g.strokeStyle = '#101010'; g.lineWidth = 3; g.strokeRect(4, 4, w - 8, h - 8);
+    pixelText(g, letter, w / 2, h / 2 + 1, 34, fg);
+    // 가장자리 화살표
+    g.fillStyle = fg;
+    g.fillRect(6, h / 2 - 1, 6, 2); g.fillRect(w - 12, h / 2 - 1, 6, 2);
+  });
+}
+
+/** 활주로 잔여거리 표지판 (검은 바탕 · 흰 숫자) */
+export function distanceSignTexture(meters) {
+  const key = `distsign-${meters}`;
+  return makeTexture(key, 64, 96, (g, w, h) => {
+    g.fillStyle = '#111417'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#e8e8e0'; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6);
+    const s = String(meters);
+    pixelText(g, s[0] || '0', w / 2, h * 0.3, 30, '#f4f4ec');
+    pixelText(g, s.slice(1) || '', w / 2, h * 0.66, 30, '#f4f4ec');
+    pixelText(g, 'm', w / 2, h * 0.9, 11, '#9aa3a8');
+  });
+}
+
+/** 기체 꼬리날개 도장 (기체별 픽셀 로고) */
+export function tailTexture(spec) {
+  const key = `tail-${spec.id}`;
+  return makeTexture(key, 128, 128, (g, w, h) => {
+    const { stripe, accent } = spec.livery;
+    g.fillStyle = stripe; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.10)';
+    for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 1);
+    g.imageSmoothingEnabled = false;
+    const id = spec.id;
+    if (id === 'a220') {
+      // 청록 스우시
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle = i % 3 ? accent : '#d7f6ff';
+        g.fillRect(8 + i * 4, 92 - i * 2.4, 6, 10 + i * 1.2);
+      }
+      pixelText(g, 'A220', 64, 26, 17, '#f4fbff');
+    } else if (id === 'b737') {
+      g.fillStyle = '#c9323b';
+      g.beginPath(); g.moveTo(0, 96); g.lineTo(128, 34); g.lineTo(128, 58); g.lineTo(0, 120); g.fill();
+      g.fillStyle = '#f4f7fb';
+      g.beginPath(); g.moveTo(0, 108); g.lineTo(128, 46); g.lineTo(128, 52); g.lineTo(0, 114); g.fill();
+      pixelText(g, '737', 64, 26, 20, '#ffffff');
+    } else if (id === 'a320') {
+      for (let i = 0; i < 3; i++) {
+        g.strokeStyle = [accent, '#e8fbff', '#1b3a6b'][i];
+        g.lineWidth = 5; g.beginPath(); g.arc(64, 118, 40 + i * 9, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+      }
+      pixelText(g, 'A320', 64, 24, 18, '#f4fbff');
+    } else if (id === 'b787') {
+      g.fillStyle = '#eaf6ff';
+      for (let i = 0; i < 5; i++) g.fillRect(24 - i * 3, 40 + i * 9, 80 + i * 6, 4);
+      g.fillStyle = accent;
+      for (let i = 0; i < 5; i++) g.fillRect(28 - i * 3, 44 + i * 9, 70 + i * 5, 2);
+      pixelText(g, '787', 64, 22, 20, '#0e4d92');
+    } else {
+      g.strokeStyle = '#e8cf8a'; g.lineWidth = 4;
+      g.beginPath(); g.arc(64, 76, 34, 0, 7); g.stroke();
+      g.beginPath(); g.arc(64, 76, 22, 0.4, 5.9); g.stroke();
+      pixelText(g, '777', 64, 24, 19, '#f8f9f7');
+    }
+    // 등록기호
+    pixelText(g, spec.id === 'b787' ? 'HL8087' : spec.id === 'b777' ? 'HL7773' : 'HL' + (2000 + (spec.seats || 0)), 64, 122, 9, 'rgba(255,255,255,.8)');
+  });
+}
+
+/** 787 스타일 HUD 컴바이너 유리 */
+export function hudGlassTexture() {
+  return makeTexture('hudglass', 128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(24,58,42,.20)'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(125,255,154,.92)'; g.lineWidth = 2;
+    // 수평 리더
+    g.beginPath(); g.moveTo(10, 64); g.lineTo(42, 64); g.moveTo(86, 64); g.lineTo(118, 64); g.stroke();
+    g.beginPath(); g.moveTo(64, 54); g.lineTo(64, 62); g.stroke();
+    // 비행경로 기호
+    g.beginPath(); g.arc(64, 64, 6, 0, 7); g.stroke();
+    // 속도 테이프
+    g.strokeStyle = 'rgba(125,255,154,.65)'; g.lineWidth = 1;
+    for (let y = 20; y < 108; y += 8) { g.beginPath(); g.moveTo(6, y); g.lineTo(14, y); g.stroke(); }
+    for (let y = 20; y < 108; y += 8) { g.beginPath(); g.moveTo(w - 14, y); g.lineTo(w - 6, y); g.stroke(); }
+    g.fillStyle = 'rgba(125,255,154,.9)';
+    g.fillRect(58, 96, 12, 2);
+  });
+}
+
+/** 타이어 연기 스프라이트 */
+export function smokeTexture() {
+  return makeTexture('tire-smoke', 64, 64, (g, w, h) => {
+    const r = rng(4242);
+    for (let i = 0; i < 46; i++) {
+      const x = w / 2 + (r() - 0.5) * 52, y = h / 2 + (r() - 0.5) * 46;
+      const rad = 5 + r() * 13;
+      g.fillStyle = `rgba(232,232,226,${0.06 + r() * 0.09})`;
+      for (let yy = -rad; yy <= rad; yy += 2) for (let xx = -rad; xx <= rad; xx += 2) {
+        if (xx * xx + yy * yy < rad * rad) g.fillRect(Math.round(x + xx), Math.round(y + yy), 2, 2);
+      }
+    }
+  });
+}
+
+/** 아프론 유도선 · 정지바 (게이트 정렬용) */
+export function leadInTexture() {
+  return makeTexture('leadin', 128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#ffd447';
+    g.fillRect(w / 2 - 4, 0, 8, h);
+    // 정지바
+    g.fillRect(w * 0.2, h - 16, w * 0.6, 6);
+    g.fillRect(w * 0.2, h - 40, w * 0.6, 4);
+    // 항공기 정면 정렬 마커
+    g.fillRect(w / 2 - 22, h - 90, 8, 52);
+    g.fillRect(w / 2 + 14, h - 90, 8, 52);
+  });
+}
+
 /* ---------- 기체 ---------- */
 export function fuselageTexture(spec) {
   const key = `fus-${spec.id}`;

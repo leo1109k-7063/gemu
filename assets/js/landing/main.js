@@ -14,7 +14,7 @@ import { HUD } from './hud.js';
 import { Menu } from './menu.js';
 import { AudioEngine } from './audio.js';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath } from './layout.js';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js';
 import * as TX from './textures.js';
 
 const $ = id => document.getElementById(id);
@@ -214,7 +214,16 @@ function startGame(selection = menu.selection()) {
 
     app.sim.on('touchdown', d => {
       audio.thump(Math.min(1, Math.abs(d.vs) / 5));
-      hud.push(`접지! ${Math.round(-d.vs * 196.85)} fpm · ${Math.round(d.V * 1.944)} kt`, 'atc');
+      const strength = Math.min(1, d.smoke ?? Math.abs(d.vs) / 4);
+      if (app.world && app.aircraft) {
+        const grp = app.aircraft.group;
+        for (const s of [-1, 1]) {
+          const wp = new THREE.Vector3(s * app.spec.gearX, 0, app.spec.gearZ).applyMatrix4(grp.matrixWorld);
+          app.world.spawnTireSmoke(wp.x, wp.z, strength * 0.85);
+        }
+        if (strength > 0.5) audio.tireSqueal(strength);
+      }
+      hud.push(`접지! ${Math.round(-d.vs * 196.85)} fpm · ${Math.round(d.V * 1.944)} kt${d.hard ? ' · 경고: 경착륙' : ''}`, d.hard ? 'warn' : 'atc');
     });
     app.sim.on('phase', p => hud.setPhase(phaseLabel(p.phase)));
 
@@ -288,6 +297,11 @@ function placeAircraft() {
 /* ---------------- 이벤트 ---------------- */
 function handleSimEvent(type, data) {
   switch (type) {
+    case 'callout':
+      audio.callout(data.key);
+      hud.setCalloutKind(data.key === 'goaround' ? 'emergency' : 'atc');
+      if (data.key === 'goaround') hud.flash('복행! 복행! 스로틀 TOGA · 기수 올림', 'emergency');
+      break;
     case 'goAround':
       audio.beep(980, 0.25, 0.09); hud.flash('복행! 활주로에 항공기가 있습니다 — 스로틀 TOGA, 기수 올림', 'emergency'); break;
     case 'brakeFail':
@@ -430,7 +444,7 @@ function startTow() {
   app.sim.startTow(built.path, app.gate);
   $('btn-skip').classList.remove('hidden');
   hud.setPhase('토잉 — 게이트로 이동');
-  hud.flash(`${app.gate?.terminal || '터미널'} 게이트로 견인합니다. 유도로를 따라 이동하세요.`, 'atc');
+  hud.flash(`${taxiName(app.world.frame, app.gate, built.side)} · ${app.gate?.name || '게이트'}까지 유도합니다.`, 'atc');
   view.setMode('chase');
   hud.setView('외부 시점');
   snapChase();
@@ -643,6 +657,25 @@ window.__landing = {
   get scene() { return scene; },
   get app() { return app; },
   get state() { return app.sim?.snapshot() || null; },
+  get world() { return app.world; },
+  facilities() {
+    const w = app.world;
+    if (!w) return null;
+    const count = o => { let n = 0; w.group?.traverse?.(x => { if (x.isMesh || x.isSprite) n++; }); return n; };
+    return {
+      meshes: count(), signs: w.signs?.length || 0, staticAircraft: w.staticAircraft?.length || 0,
+      taxiLights: w.taxiLights?.count || 0, smoke: w.smoke?.length || 0,
+      hasLocalizer: !!w.localizer, hasTaxiGroup: !!w.taxiGroup, gate: w.gate?.name || null
+    };
+  },
+  spawnSmoke(strength = 1) {
+    if (!app.world || !app.aircraft) return;
+    const grp = app.aircraft.group;
+    for (const s of [-1, 1]) {
+      const wp = new THREE.Vector3(s * app.spec.gearX, 0, app.spec.gearZ).applyMatrix4(grp.matrixWorld);
+      app.world.spawnTireSmoke(wp.x, wp.z, strength);
+    }
+  },
   airports: AIRPORTS, aircraft: AIRCRAFT,
   start: sel => startGame(sel),
   press: act,

@@ -15,7 +15,9 @@ export class HUD {
       warnings: $('warnings'), callout: $('callout'), message: $('hud-message'),
       atcLog: $('atc-log'), papi: $('papi'), dist: $('hud-dist'), center: $('hud-center'),
       view: $('hud-view'), result: $('result-overlay'), resultBox: $('result-box'),
-      score: $('hud-score'), reward: $('hud-reward'), gate: $('hud-gate')
+      score: $('hud-score'), reward: $('hud-reward'), gate: $('hud-gate'),
+      vspeeds: $('vspeeds'), flare: $('flare-cue'), events: $('event-panel'),
+      windArrow: $('wind-arrow'), windLabel: $('wind-label'), throttle: $('throttle-bar')
     };
   }
 
@@ -25,6 +27,7 @@ export class HUD {
   }
 
   setPhase(text) { if (this.el.phase) this.el.phase.textContent = text; }
+  setCalloutKind(kind = '') { if (this.el.callout) this.el.callout.dataset.kind = kind; }
   setView(text) { if (this.el.view) this.el.view.textContent = text; }
   setGate(gate) { if (this.el.gate) this.el.gate.textContent = gate ? gate.name : ''; }
 
@@ -84,6 +87,10 @@ export class HUD {
     if (this.el.center) this.el.center.textContent = `중심선 ${state.x >= 0 ? '우' : '좌'} ${Math.abs(state.x).toFixed(0)} m`;
     this.updatePapi(state);
     this.updateWarnings(state, runwayEnd);
+    this.updateVspeeds(state);
+    this.updateFlare(state);
+    this.updateEvents(state, runwayEnd);
+    this.updateWind(state);
     if (state.calloutT > 0 && state.callout) {
       this.el.callout.textContent = state.callout;
       this.el.callout.classList.add('show');
@@ -117,6 +124,89 @@ export class HUD {
     if (state.brakeFail) list.push(['BRAKE', '브레이크 고장 — 역추진·스포일러']);
     if (this.el.warnings) {
       this.el.warnings.innerHTML = list.map(([a, b]) => `<div class="warn-line"><b>${a}</b> ${b}</div>`).join('');
+    }
+  }
+
+  /** V1 / VR / VREF 속도 띠 (이륙·롤아웃에서 현재 속도 위치) */
+  updateVspeeds(state) {
+    const el = this.el.vspeeds;
+    if (!el) return;
+    const kt = Math.round((state.V || 0) * 1.944);
+    if (!this._vsBuilt) {
+      el.innerHTML = `<div class="vs-track">
+        <i class="vs-mark v1" data-k="v1">V1</i>
+        <i class="vs-mark vr" data-k="vr">VR</i>
+        <i class="vs-mark vref" data-k="vref">VREF</i>
+        <span class="vs-needle"></span><span class="vs-now">0</span>
+      </div>`;
+      this._vsBuilt = true;
+      this._vsEls = {
+        v1: el.querySelector('[data-k="v1"]'), vr: el.querySelector('[data-k="vr"]'),
+        vref: el.querySelector('[data-k="vref"]'), needle: el.querySelector('.vs-needle'),
+        now: el.querySelector('.vs-now')
+      };
+    }
+    const max = 200;
+    const pos = v => Math.max(2, Math.min(98, (v || 0) / max * 100));
+    this._vsEls.v1.style.left = pos(state.v1) + '%';
+    this._vsEls.vr.style.left = pos(state.vr) + '%';
+    this._vsEls.vref.style.left = pos(state.vref) + '%';
+    this._vsEls.needle.style.left = Math.max(0, Math.min(100, kt / max * 100)) + '%';
+    this._vsEls.now.textContent = kt;
+    el.classList.toggle('hidden', !(state.phase === 'takeoff' || state.phase === 'rollout' || state.phase === 'approach'));
+  }
+
+  /** 플레어 타이밍 안내 */
+  updateFlare(state) {
+    const el = this.el.flare;
+    if (!el) return;
+    const f = state.flareCue;
+    if (!f || !f.active) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const fill = el.querySelector('.flare-fill');
+    if (fill) fill.style.width = Math.max(0, Math.min(100, (f.ra / 160) * 100)) + '%';
+    const ra = el.querySelector('.flare-ra');
+    if (ra) ra.textContent = f.ra + ' ft';
+    const txt = el.querySelector('.flare-text');
+    if (txt) txt.textContent = f.hint || '플레어 준비';
+    el.classList.toggle('good', /좋아요/.test(f.hint || ''));
+    el.classList.toggle('warn', /기수를 살짝/.test(f.hint || ''));
+  }
+
+  /** 진행 중인 이벤트 패널 (강풍·복행·브레이크 고장·엔진 고장) */
+  updateEvents(state) {
+    const el = this.el.events;
+    if (!el) return;
+    const list = [];
+    if (state.wind && state.wind.strong) {
+      const cross = Math.round(Math.abs(state.wind.cross || 0) * 1.944);
+      const head = Math.round((state.wind.head || 0) * 1.944);
+      list.push(['wind', '강풍', `${String(Math.round(state.wind.from)).padStart(3, '0')}° ${Math.round(state.wind.speed * 1.944)} kt · 정풍 ${head} · 횡풍 ${cross}`]);
+    }
+    if (state.gaStarted) list.push(['go', '복행 GO AROUND', '스로틀 TOGA · 기수 올림 · 재접근']);
+    if (state.brakeFail) list.push(['brake', '브레이크 고장', state.brakeLeft != null
+      ? `남은 활주로 ${Math.round(state.brakeLeft)} m · 필요 ${Math.round(state.brakeNeed)} m`
+      : '역추진(R) · 스포일러(X)로 감속']);
+    if (state.engineOut) list.push(['engine', '엔진 1번 고장', state.engineFailBeforeV1 ? 'V1 이전 — 이륙 중단 (RTO)' : 'V1 이후 — 이륙 계속, 방향타 유지']);
+    const sig = JSON.stringify(list);
+    if (sig === this._evSig) return;
+    this._evSig = sig;
+    el.innerHTML = list.map(([k, a, b]) => `<div class="event-chip ${k}"><b>${a}</b><span>${b}</span></div>`).join('');
+    el.classList.toggle('hidden', !list.length);
+  }
+
+  /** 활주로 기준 바람 화살표 */
+  updateWind(state) {
+    const arrow = this.el.windArrow;
+    if (!arrow) return;
+    if (!state.wind) { arrow.classList.add('hidden'); return; }
+    arrow.classList.remove('hidden');
+    const rel = ((state.wind.from - (state.runway?.heading || 0)) + 360) % 360;
+    const a = arrow.querySelector('i');
+    if (a) a.style.transform = `rotate(${rel - 90}deg)`;
+    if (this.el.windLabel) {
+      const cross = Math.round(-(state.wind.cross || 0) * 1.944);
+      this.el.windLabel.textContent = `${Math.round(state.wind.speed * 1.944)} kt ${cross >= 0 ? '우측' : '좌측'} ${Math.abs(cross)}`;
     }
   }
 

@@ -126,6 +126,19 @@ export function buildAircraft(spec) {
       winglet.position.set(side * half * 0.98, wingY + spec.dihedral * half + 0.8, -0.8 - spec.wingSweep + 0.4);
       winglet.rotation.x = -0.12;
       g.add(winglet);
+      // 윙렛 액센트
+      const tipPaint = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 2.2), mat(spec.livery.accent));
+      tipPaint.position.set(side * half * 0.985, wingY + spec.dihedral * half + 1.35, -0.8 - spec.wingSweep + 0.4);
+      g.add(tipPaint);
+    } else if (spec.raked) {
+      // 787/777 레이크드 윙팁 (위로 살짝 젖혀진 날개 끝)
+      const tip = new THREE.Mesh(wingGeometry(spec.wingTipChord, spec.wingTipChord * 0.45, half * 0.2, 0.3, spec.wingSweep * 0.6, spec.dihedral * half * 0.5, side), plain);
+      tip.position.set(side * half * 0.8, wingY + spec.dihedral * half * 0.8, -0.8 - spec.wingSweep * 0.75);
+      tip.rotation.z = side * -0.12;
+      g.add(tip);
+      const tipStripe = new THREE.Mesh(new THREE.BoxGeometry(half * 0.2, 0.06, 0.5), mat(spec.livery.stripe));
+      tipStripe.position.set(side * half * 0.9, wingY + spec.dihedral * half + 0.35, -0.8 - spec.wingSweep * 0.9);
+      g.add(tipStripe);
     }
   }
 
@@ -155,6 +168,20 @@ export function buildAircraft(spec) {
     const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, spec.engineLen * 0.7), plain);
     pylon.position.set(0, spec.engineR * 0.9, -0.4);
     eg.add(pylon);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(spec.engineR * 0.55, spec.engineR * 0.4, 1.2, 10), mat('#3c464e'));
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.z = -spec.engineLen / 2 - 0.5;
+    eg.add(exhaust);
+    if (spec.raked) {
+      // 787/777 엔진 셰브런 (톱니 배기)
+      for (let ch = 0; ch < 8; ch++) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 3), mat('#2f3a43'));
+        const a = (ch / 8) * Math.PI * 2;
+        tooth.position.set(Math.cos(a) * spec.engineR * 0.52, Math.sin(a) * spec.engineR * 0.52, -spec.engineLen / 2 - 1.0);
+        tooth.rotation.x = -Math.PI / 2;
+        eg.add(tooth);
+      }
+    }
     eg.position.set(side * spec.engineX, spec.engineY, -1.6);
     g.add(eg);
     parts.engines.push(eg);
@@ -165,6 +192,24 @@ export function buildAircraft(spec) {
   fin.position.set(0, R * 0.6, -L / 2 + spec.tailLen * 0.55);
   fin.castShadow = true;
   g.add(fin);
+  // 꼬리날개 픽셀 로고 (양면)
+  const tailTex = TX.tailTexture(spec);
+  for (const s of [-1, 1]) {
+    const logo = new THREE.Mesh(new THREE.PlaneGeometry(spec.length * 0.12, spec.tailH * 0.82),
+      new THREE.MeshBasicMaterial({ map: tailTex, transparent: true, side: THREE.DoubleSide }));
+    logo.position.set(s * 0.29, R * 0.6 + spec.tailH * 0.46, -L / 2 + spec.tailLen * 0.55 - spec.length * 0.03);
+    logo.rotation.y = s * Math.PI / 2;
+    g.add(logo);
+  }
+  // APU 배기구 + 등록기호
+  const apu = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.65, 0.9, 8), mat('#3a444c'));
+  apu.rotation.x = Math.PI / 2;
+  apu.position.set(0, R * 0.25, -L / 2 - 0.15);
+  g.add(apu);
+  const reg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), new THREE.MeshBasicMaterial({ map: TX.signTexture('HL' + (2000 + (spec.seats || 0)), spec.livery.body, spec.livery.stripe), transparent: true }));
+  reg.position.set(-(R + 0.02), -R * 0.25, -L / 2 + spec.tailLen * 0.9);
+  reg.rotation.y = -Math.PI / 2;
+  g.add(reg);
   const hstab = new THREE.Mesh(wingGeometry(spec.wingChord * 0.55, spec.wingChord * 0.25, spec.span * 0.17, 0.3, spec.wingSweep * 0.4, 0.06 * spec.span * 0.17, 1), plain);
   hstab.position.set(0, R * 0.55, -L / 2 + spec.tailLen * 0.75);
   hstab.castShadow = true;
@@ -217,6 +262,16 @@ export function buildAircraft(spec) {
   makeGear(0, L / 2 - spec.noseLen - 1.6, 0.62);
   makeGear(-spec.gearX, spec.gearZ, 0.86);
   makeGear(spec.gearX, spec.gearZ, 0.86);
+  // 대형 기체(787·777) 6륜 보기
+  if (L > 50) {
+    for (const s of [-1, 1]) {
+      const bogie = parts.gearGroups.find(gg => Math.sign(gg.position.x) === s);
+      if (bogie) {
+        addWheel(bogie, 0, -(gearH - R * 0.55), -1.6, 0.8, 0.5);
+        addWheel(bogie, 0, -(gearH - R * 0.55), 1.6, 0.8, 0.5);
+      }
+    }
+  }
 
   /* 항공사 표시 */
   const name = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.8), new THREE.MeshBasicMaterial({ map: TX.signTexture('GEMU AIR', '#ffffff', spec.livery.stripe), transparent: true }));
@@ -246,164 +301,359 @@ export function buildAircraft(spec) {
 }
 
 /* ---------------- 조종실 ---------------- */
+const COCKPIT_VARIANT = {
+  a220: { window: 'airbus', eyebrow: false, hud: false, accent: '#4b5f72', standby: 'digital', rows: 2 },
+  b737: { window: 'boeing', eyebrow: true, hud: false, accent: '#6b6f5a', standby: 'analog', rows: 3 },
+  a320: { window: 'airbus', eyebrow: false, hud: false, accent: '#4a5e70', standby: 'digital', rows: 2 },
+  b787: { window: 'dreamliner', eyebrow: false, hud: true, accent: '#4fb4e0', standby: 'digital', rows: 3 },
+  b777: { window: 'boeing', eyebrow: false, hud: false, accent: '#7a6c4f', standby: 'analog', rows: 3 }
+};
+
+function screenLayout(n) {
+  if (n <= 3) {
+    return [
+      { key: 'pfd', x: 0.60, y: 0.0, w: 0.42, h: 0.34 },
+      { key: 'nd', x: 0.0, y: 0.0, w: 0.42, h: 0.34 },
+      { key: 'eicas', x: -0.60, y: 0.0, w: 0.42, h: 0.34 }
+    ];
+  }
+  if (n === 4) {
+    return [
+      { key: 'pfd', x: 0.98, y: 0.10, w: 0.36, h: 0.30 },
+      { key: 'nd', x: 0.34, y: 0.10, w: 0.36, h: 0.30 },
+      { key: 'eicas', x: -0.34, y: 0.10, w: 0.36, h: 0.30 },
+      { key: 'map', x: -0.98, y: 0.10, w: 0.36, h: 0.30 }
+    ];
+  }
+  return [
+    { key: 'pfd', x: 0.98, y: 0.18, w: 0.34, h: 0.27 },
+    { key: 'nd', x: 0.33, y: 0.18, w: 0.34, h: 0.27 },
+    { key: 'eicas', x: -0.33, y: 0.18, w: 0.34, h: 0.27 },
+    { key: 'map', x: -0.98, y: 0.18, w: 0.34, h: 0.27 },
+    { key: 'pfd2', x: 0.65, y: -0.18, w: 0.30, h: 0.23 },
+    { key: 'eicas2', x: -0.65, y: -0.18, w: 0.30, h: 0.23 }
+  ];
+}
+
 export function buildCockpit(spec) {
   const c = spec.cockpit;
+  const v = COCKPIT_VARIANT[spec.id] || COCKPIT_VARIANT.a220;
   const g = new THREE.Group();
   const eyeZ = spec.length * c.eyeZ;
   const eyeY = c.eyeY;
-  g.position.set(0, 0, 0);
-  const dashboard = new THREE.Group();
+  const z0 = eyeZ + 1.98;
   const panelMat = mat({ map: TX.cockpitPanelTexture(spec) });
-  const trim = mat('#20242a');
-  const light = mat('#3b424b');
+  const trim = mat('#1d2228');
+  const light = mat('#39424b');
+  const frameMat = mat(v.window === 'dreamliner' ? '#1b242c' : v.window === 'boeing' ? '#242a30' : '#2b3540');
+  const accentMat = new THREE.MeshBasicMaterial({ color: v.accent });
 
-  // 글레어실드 + 대시보드
-  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.08, 0.5), trim);
-  glare.position.set(0, eyeY - 0.12, eyeZ + 1.5); g.add(glare);
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.55, 0.5), panelMat);
-  dash.position.set(0, eyeY - 0.65, eyeZ + 1.85); dash.castShadow = true; g.add(dash);
-  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 1.6), panelMat);
-  pedestal.position.set(0, eyeY - 0.98, eyeZ + 0.55); g.add(pedestal);
+  /* 글레어실드 + 대시보드 */
+  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.1, v.window === 'dreamliner' ? 0.66 : 0.52), trim);
+  glare.position.set(0, eyeY - 0.12, eyeZ + 1.5);
+  g.add(glare);
+  const glareLip = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.05, 0.08), accentMat);
+  glareLip.position.set(0, eyeY - 0.16, eyeZ + 1.79);
+  glareLip.material = new THREE.MeshBasicMaterial({ color: v.accent, transparent: true, opacity: 0.55 });
+  g.add(glareLip);
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.56, 0.5), panelMat);
+  dash.position.set(0, eyeY - 0.66, eyeZ + 1.85);
+  dash.castShadow = true;
+  g.add(dash);
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 1.7), panelMat);
+  pedestal.position.set(0, eyeY - 1.0, eyeZ + 0.55);
+  g.add(pedestal);
 
-  // 스크린
-  const screenDefs = [];
-  const n = c.screens;
-  if (n <= 3) {
-    screenDefs.push({ key: 'pfd', x: 0.52 }, { key: 'nd', x: 0 }, { key: 'eicas', x: -0.52 });
-  } else if (n === 4) {
-    screenDefs.push({ key: 'pfd', x: 0.9, y: 0.14 }, { key: 'nd', x: 0.3, y: 0.14 }, { key: 'eicas', x: -0.3, y: -0.12 }, { key: 'map', x: -0.9, y: -0.12 });
-  } else {
-    screenDefs.push({ key: 'pfd', x: 0.95, y: 0.2 }, { key: 'nd', x: 0.32, y: 0.2 }, { key: 'eicas', x: -0.32, y: 0.2 }, { key: 'map', x: -0.95, y: 0.2 },
-      { key: 'pfd2', x: 0.95, y: -0.22 }, { key: 'eicas2', x: 0, y: -0.22 });
-  }
+  /* 계기 스크린 */
   const screens = [];
-  for (const d of screenDefs) {
+  const layout = screenLayout(c.screens);
+  for (const d of layout) {
     const sc = TX.makeScreen(256, 256);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.3), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
-    mesh.position.set(d.x, eyeY - 0.34 + (d.y || 0), eyeZ + 1.45);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
+    mesh.position.set(d.x, eyeY - 0.36 + d.y, eyeZ + 1.48);
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
     screens.push(mesh);
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.05), trim);
-    bezel.position.copy(mesh.position); bezel.position.z += 0.035;
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(d.w + 0.07, d.h + 0.07, 0.05), trim);
+    bezel.position.copy(mesh.position);
+    bezel.position.z += 0.04;
     g.add(bezel);
+    // 화면 테두리 액센트 (기체별 색)
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 0.03, 0.012), new THREE.MeshBasicMaterial({ color: v.accent }));
+    edge.position.set(d.x, eyeY - 0.36 + d.y + d.h / 2 + 0.02, eyeZ + 1.455);
+    g.add(edge);
+  }
+  // 스탠바이 계기 (보잉: 아날로그 3침 / 에어버스: 디지털)
+  for (let i = 0; i < 3; i++) {
+    const x = 0.06 + i * 0.17;
+    if (v.standby === 'analog') {
+      const bez = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 12), trim);
+      bez.rotation.x = Math.PI / 2;
+      bez.position.set(x, eyeY - 0.62, eyeZ + 1.5);
+      g.add(bez);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), new THREE.MeshBasicMaterial({ color: '#0d1418' }));
+      face.position.set(x, eyeY - 0.62, eyeZ + 1.485);
+      g.add(face);
+      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.045, 0.005), new THREE.MeshBasicMaterial({ color: '#f4f4ea' }));
+      needle.position.set(x, eyeY - 0.60, eyeZ + 1.48);
+      needle.rotation.z = -0.6 + i * 0.6;
+      g.add(needle);
+    } else {
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.09), new THREE.MeshBasicMaterial({ color: '#10282e' }));
+      sm.position.set(x, eyeY - 0.62, eyeZ + 1.49);
+      g.add(sm);
+    }
   }
 
-  // 요크 / 사이드스틱
+  /* 조종 입력: 요크(보잉) vs 사이드스틱(에어버스) */
   const flightControls = {};
   if (c.type === 'yoke') {
-    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.65, 6), light);
-    column.position.set(0, eyeY - 0.72, eyeZ + 1.02); column.rotation.x = 0.25; g.add(column);
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.7, 7), light);
+    column.position.set(0, eyeY - 0.74, eyeZ + 1.02);
+    column.rotation.x = 0.22;
+    g.add(column);
     const yoke = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 6, 12), trim);
-    yoke.add(ring);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.07), light);
-    yoke.add(bar);
-    yoke.position.set(0, eyeY - 0.45, eyeZ + 1.12);
-    yoke.rotation.x = -1.1;
+    const hub = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.12), trim);
+    yoke.add(hub);
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.04, 6, 10, Math.PI * 1.1), light);
+      horn.rotation.z = s > 0 ? 0 : Math.PI;
+      horn.position.set(s * 0.16, 0.03, 0);
+      yoke.add(horn);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.17, 0.12), trim);
+      grip.position.set(s * 0.33, 0.02, 0);
+      yoke.add(grip);
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.03), new THREE.MeshBasicMaterial({ color: '#d8b45a' }));
+      btn.position.set(s * 0.33, 0.1, 0.06);
+      yoke.add(btn);
+    }
+    yoke.position.set(0, eyeY - 0.45, eyeZ + 1.14);
+    yoke.rotation.x = -1.12;
     g.add(yoke);
     flightControls.yoke = yoke;
   } else {
     for (const side of [-1, 1]) {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.2), trim);
-      base.position.set(side * 0.62, eyeY - 0.68, eyeZ + 1.12); g.add(base);
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 6), light);
-      stick.position.set(side * 0.62, eyeY - 0.52, eyeZ + 1.1); stick.rotation.x = 0.15; g.add(stick);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.11), trim);
-      grip.position.set(side * 0.62, eyeY - 0.36, eyeZ + 1.08); g.add(grip);
+      // 사이드 콘솔 선반
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.72), light);
+      shelf.position.set(side * 1.42, eyeY - 0.72, eyeZ + 0.86);
+      g.add(shelf);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.24), trim);
+      base.position.set(side * 1.36, eyeY - 0.66, eyeZ + 1.06);
+      g.add(base);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.32, 7), light);
+      stick.position.set(side * 1.36, eyeY - 0.5, eyeZ + 1.04);
+      stick.rotation.x = 0.12;
+      g.add(stick);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.1), trim);
+      grip.position.set(side * 1.36, eyeY - 0.33, eyeZ + 1.02);
+      g.add(grip);
+      const trig = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: '#e0584a' }));
+      trig.position.set(side * 1.36, eyeY - 0.26, eyeZ + 1.0);
+      g.add(trig);
       flightControls['stick' + (side < 0 ? 'L' : 'R')] = stick;
     }
   }
 
-  // 스로틀 레버
+  /* 스로틀 쿼드런트 (3D 레버 · 게이트 눈금) */
   const throttleLevers = [];
-  const quad = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.45), trim);
-  quad.position.set(-0.92, eyeY - 0.9, eyeZ + 1.12); g.add(quad);
-  for (const side of [-1, 1]) {
+  const quadBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.6), trim);
+  quadBase.position.set(-0.92, eyeY - 0.9, eyeZ + 1.1);
+  g.add(quadBase);
+  const gatePlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.16), new THREE.MeshBasicMaterial({ map: TX.signTexture('TOGA', '#151a1f', '#cfd8dd'), transparent: true }));
+  gatePlate.rotation.x = -Math.PI / 2;
+  gatePlate.position.set(-0.92, eyeY - 0.855, eyeZ + 1.06);
+  g.add(gatePlate);
+  for (let i = 0; i < 2; i++) {
     const lever = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.09), light);
-    arm.position.y = 0.13; lever.add(arm);
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.14), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
-    knob.position.y = 0.26; lever.add(knob);
-    lever.position.set(-0.92 + side * 0.11, eyeY - 0.84, eyeZ + 1.06);
-    lever.rotation.x = -0.5;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.3, 0.09), light);
+    arm.position.y = 0.15;
+    lever.add(arm);
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.19), mat(i ? '#8fb4d8' : '#d8b45a'));
+    knob.position.y = 0.31;
+    lever.add(knob);
+    const indent = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.02, 0.05), new THREE.MeshBasicMaterial({ color: '#0f1418' }));
+    indent.position.set(0, 0.36, 0);
+    lever.add(indent);
+    lever.position.set(-0.98 + i * 0.14, eyeY - 0.86, eyeZ + 1.1);
+    lever.rotation.x = -0.9;
     g.add(lever);
     throttleLevers.push(lever);
-    // 스로틀 게이트
-    const gate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.5), trim);
-    gate.position.set(-0.92 + side * 0.11, eyeY - 0.76, eyeZ + 1.08); g.add(gate);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.45), new THREE.MeshBasicMaterial({ color: '#12171c' }));
+    slot.position.set(-0.98 + i * 0.14, eyeY - 0.79, eyeZ + 1.1);
+    g.add(slot);
   }
-  // 플랩/기어 레버
-  const flapLever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.08), mat('#d8b45a'));
-  flapLever.position.set(-1.02, eyeY - 0.86, eyeZ + 1.22); flapLever.rotation.x = -0.3; g.add(flapLever);
-  const gearLever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.08), mat('#b9c0c4'));
-  gearLever.position.set(1.02, eyeY - 0.86, eyeZ + 1.22); gearLever.rotation.x = 0.2; g.add(gearLever);
+  // 플랩 / 스피드브레이크 / 기어 레버
+  const flapLever = new THREE.Group();
+  const flArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.07), mat('#d8b45a'));
+  flArm.position.y = 0.1; flapLever.add(flArm);
+  const flGate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.24), trim);
+  flGate.position.y = 0.02; flapLever.add(flGate);
+  flapLever.position.set(-1.18, eyeY - 0.88, eyeZ + 1.24);
+  flapLever.rotation.x = -0.3;
+  g.add(flapLever);
+  const gearLever = new THREE.Group();
+  const glArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.07), mat('#b9c0c4'));
+  glArm.position.y = 0.1; gearLever.add(glArm);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.022, 6, 10), trim);
+  wheel.position.y = 0.21; gearLever.add(wheel);
+  gearLever.position.set(1.18, eyeY - 0.88, eyeZ + 1.24);
+  gearLever.rotation.x = 0.2;
+  g.add(gearLever);
+  const spoilerLever = new THREE.Group();
+  const spArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.07), mat('#c47b4a'));
+  spArm.position.y = 0.08; spoilerLever.add(spArm);
+  spoilerLever.position.set(-0.62, eyeY - 0.88, eyeZ + 1.3);
+  spoilerLever.rotation.x = 0.1;
+  g.add(spoilerLever);
 
-  // 창틀
-  const frameMat = mat('#2b3540');
-  const z0 = eyeZ + 1.98;
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.22), frameMat);
-  topBar.position.set(0, eyeY + 0.64, z0); g.add(topBar);
-  // 하단 창틀은 글레어실드가 대신합니다.
-  const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.85, 0.16), frameMat);
-  centerPost.position.set(0, eyeY + 0.3, z0); g.add(centerPost);
-  for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.8, 0.2), frameMat);
-    pillar.position.set(side * 1.38, eyeY + 0.25, z0); g.add(pillar);
-    // 측면 창틀
-    const sideBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.2), frameMat);
-    sideBar.position.set(side * 1.42, eyeY + 0.64, eyeZ + 0.8); g.add(sideBar);
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 0.18), frameMat);
-    lower.position.set(side * 1.35, eyeY - 0.35, eyeZ + 1.4); g.add(lower);
-    // 옆벽: 아래 패널과 위 천장만 남겨 측면 창을 만듭니다.
-    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 1.8), mat('#2b323a'));
-    lowerWall.position.set(side * 2.0, eyeY - 0.62, eyeZ + 0.2); g.add(lowerWall);
-    const upperWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 1.8), mat('#252b32'));
-    upperWall.position.set(side * 2.0, eyeY + 0.8, eyeZ + 0.2); g.add(upperWall);
-    // 창문 유리
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
-    glass.position.set(side * 1.48, eyeY + 0.22, eyeZ + 0.9);
-    glass.rotation.y = -side * Math.PI / 2;
-    g.add(glass);
+  /* 조종석 창틀 (기체별 형태) */
+  const glassMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false });
+  if (v.window === 'boeing') {
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.16), frameMat);
+      post.position.set(side * 0.42, eyeY + 0.28, z0);
+      post.rotation.z = side * 0.12;
+      g.add(post);
+    }
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 0.24), frameMat);
+    topBar.position.set(0, eyeY + 0.66, z0);
+    g.add(topBar);
+    if (v.eyebrow) {
+      for (const x of [-0.62, 0.62]) {
+        const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.13), new THREE.MeshBasicMaterial({ color: '#243a4a', transparent: true, opacity: 0.85 }));
+        eye.position.set(x, eyeY + 0.78, z0 + 0.06);
+        g.add(eye);
+      }
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.16), frameMat);
+      brow.position.set(0, eyeY + 0.87, z0);
+      g.add(brow);
+    }
+  } else if (v.window === 'dreamliner') {
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.2), frameMat);
+    topBar.position.set(0, eyeY + 0.72, z0);
+    g.add(topBar);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.14), frameMat);
+      post.position.set(side * 0.66, eyeY + 0.28, z0);
+      post.rotation.z = side * 0.2;
+      g.add(post);
+      const corner = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.14), frameMat);
+      corner.position.set(side * 1.06, eyeY + 0.64, z0);
+      corner.rotation.z = side * -0.35;
+      g.add(corner);
+    }
+    const tint = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.1), new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
+    tint.position.set(0, eyeY + 0.2, z0 + 0.005);
+    g.add(tint);
+  } else {
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.13, 0.22), frameMat);
+    topBar.position.set(0, eyeY + 0.62, z0);
+    g.add(topBar);
+    const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.8, 0.14), frameMat);
+    centerPost.position.set(0, eyeY + 0.24, z0);
+    g.add(centerPost);
   }
-  // 앞 유리
-  const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false }));
-  frontGlass.position.set(0, eyeY + 0.25, z0 + 0.01);
+  const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(v.window === 'dreamliner' ? 3.0 : 2.6, v.window === 'boeing' ? 0.98 : 0.9), glassMat);
+  frontGlass.position.set(0, eyeY + 0.24, z0 + 0.01);
   g.add(frontGlass);
 
-  // 천장/오버헤드
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 2.4), mat('#20262d'));
-  roof.position.set(0, eyeY + 0.8, eyeZ + 0.5); g.add(roof);
-  for (let i = 0; i < 12; i++) {
-    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.1), new THREE.MeshBasicMaterial({ color: i % 3 ? '#51606c' : '#e0b23c' }));
-    btn.position.set(-0.9 + (i % 6) * 0.36, eyeY + 0.69, eyeZ + (i < 6 ? -0.1 : 0.35));
-    g.add(btn);
-  }
-  // 조종석 조명 (내부가 너무 어둡지 않게)
-  const cabinLight = new THREE.PointLight(0xffe9c8, 0.75, 9, 1.6);
-  cabinLight.position.set(0, eyeY + 0.55, eyeZ + 1.1);
-  g.add(cabinLight);
-  const panelGlow = new THREE.PointLight(0x7fc8ff, 0.35, 5, 2);
-  panelGlow.position.set(0, eyeY - 0.4, eyeZ + 1.2);
-  g.add(panelGlow);
-  // 조종석 바닥
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 3.4), mat('#1b2025'));
-  floor.position.set(0, eyeY - 1.28, eyeZ + 0.4); g.add(floor);
-
-  // 좌석 등받이
+  /* 측면 창 + 벽 */
   for (const side of [-1, 1]) {
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.18), mat('#3b4a58'));
-    seat.position.set(side * 0.55, eyeY - 0.55, eyeZ - 0.75); seat.rotation.x = 0.12; g.add(seat);
-  }
-  // HUD
-  if (c.hud) {
-    const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.45), new THREE.MeshBasicMaterial({ color: '#7dff9a', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
-    hud.position.set(0, eyeY + 0.18, z0 - 0.35);
-    g.add(hud);
+    const sideBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.2), frameMat);
+    sideBar.position.set(side * 1.42, eyeY + 0.62, eyeZ + 0.8);
+    g.add(sideBar);
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 0.16), frameMat);
+    lower.position.set(side * 1.35, eyeY - 0.34, eyeZ + 1.4);
+    g.add(lower);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.85, 0.18), frameMat);
+    pillar.position.set(side * 1.4, eyeY + 0.22, z0);
+    g.add(pillar);
+    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 1.8), mat('#2b323a'));
+    lowerWall.position.set(side * 2.0, eyeY - 0.62, eyeZ + 0.2);
+    g.add(lowerWall);
+    const upperWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 1.8), mat('#232930'));
+    upperWall.position.set(side * 2.0, eyeY + 0.8, eyeZ + 0.2);
+    g.add(upperWall);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), glassMat);
+    glass.position.set(side * 1.48, eyeY + 0.2, eyeZ + 0.9);
+    glass.rotation.y = -side * Math.PI / 2;
+    g.add(glass);
+    // 창틀 액센트 (787 파란 글로우)
+    if (v.window === 'dreamliner') {
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 1.5), new THREE.MeshBasicMaterial({ color: v.accent }));
+      glow.position.set(side * 1.43, eyeY + 0.58, eyeZ + 0.9);
+      g.add(glow);
+    }
   }
 
-  return { group: g, screens, throttleLevers, flightControls, flapLever, gearLever, eyeY, eyeZ };
+  /* 오버헤드 패널 */
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 2.4), mat('#1c2228'));
+  roof.position.set(0, eyeY + 0.82, eyeZ + 0.5);
+  g.add(roof);
+  const ohp = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.5), panelMat);
+  ohp.position.set(0, eyeY + 0.74, eyeZ + 0.22);
+  ohp.rotation.x = 0.12;
+  g.add(ohp);
+  for (let r = 0; r < v.rows; r++) {
+    for (let i = 0; i < 10; i++) {
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.07), new THREE.MeshBasicMaterial({ color: (i + r) % 4 === 0 ? '#e0b23c' : (i + r) % 5 === 0 ? '#5ee08a' : '#51606c' }));
+      btn.position.set(-0.72 + i * 0.16, eyeY + 0.79, eyeZ + (r - 1) * 0.3);
+      g.add(btn);
+    }
+  }
+  // 오버헤드 조명
+  const cabinLight = new THREE.PointLight(0xffe9c8, 0.8, 10, 1.5);
+  cabinLight.position.set(0, eyeY + 0.5, eyeZ + 1.1);
+  g.add(cabinLight);
+  const panelGlow = new THREE.PointLight(v.window === 'dreamliner' ? 0x7fd8ff : 0x9ec8ff, 0.4, 5.5, 2);
+  panelGlow.position.set(0, eyeY - 0.4, eyeZ + 1.25);
+  g.add(panelGlow);
+
+  /* 센터 페데스탈: FMS · 라디오 */
+  for (let i = 0; i < 2; i++) {
+    const fms = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.18), new THREE.MeshBasicMaterial({ color: '#0d2430' }));
+    fms.rotation.x = -Math.PI / 2;
+    fms.position.set(-0.24 + i * 0.48, eyeY - 0.735, eyeZ + 0.42);
+    g.add(fms);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.012), new THREE.MeshBasicMaterial({ color: '#7fd8e8' }));
+    line.rotation.x = -Math.PI / 2;
+    line.position.set(-0.24 + i * 0.48, eyeY - 0.73, eyeZ + 0.38);
+    g.add(line);
+  }
+  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.28), trim);
+  radio.position.set(0, eyeY - 0.73, eyeZ + 0.08);
+  g.add(radio);
+
+  /* 787 HUD 컴바이너 유리 */
+  if (v.hud || c.hud) {
+    const combiner = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.52), new THREE.MeshBasicMaterial({ map: TX.hudGlassTexture(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
+    combiner.position.set(0.42, eyeY + 0.24, z0 - 0.36);
+    combiner.rotation.x = -0.12;
+    g.add(combiner);
+    const proj = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.24), trim);
+    proj.position.set(0.42, eyeY - 0.12, z0 - 0.52);
+    g.add(proj);
+    const hGlow = new THREE.PointLight(0x7dff9a, 0.25, 2.2, 2);
+    hGlow.position.set(0.42, eyeY + 0.2, z0 - 0.3);
+    g.add(hGlow);
+  }
+
+  /* 바닥 · 좌석 */
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 3.4), mat('#1a1f24'));
+  floor.position.set(0, eyeY - 1.28, eyeZ + 0.4);
+  g.add(floor);
+  for (const side of [-1, 1]) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.18), mat(side < 0 ? '#3b4a58' : '#41505e'));
+    seat.position.set(side * 0.55, eyeY - 0.55, eyeZ - 0.75);
+    seat.rotation.x = 0.12;
+    g.add(seat);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.1), mat('#2b3540'));
+    head.position.set(side * 0.55, eyeY - 0.08, eyeZ - 0.8);
+    g.add(head);
+  }
+
+  return { group: g, screens, throttleLevers, flightControls, flapLever, gearLever, spoilerLever, eyeY, eyeZ, variant: v };
 }
 
 /* ---------------- 토잉 카 ---------------- */
@@ -440,29 +690,42 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
     gg.position.y = (gg.userData.baseY ?? 0) + (1 - gear) * ((gg.userData.gearH ?? 2.5) - 0.3);
   }
   const flap = (state.flaps ?? 0) / 3;
-  if (p.flapL) p.flapL.rotation.x = flap * 0.62;
-  if (p.flapR) p.flapR.rotation.x = flap * 0.62;
-  if (p.spoilerL) p.spoilerL.rotation.x = (state.spoiler ?? 0) * -0.85;
-  if (p.spoilerR) p.spoilerR.rotation.x = (state.spoiler ?? 0) * -0.85;
+  if (p.flapL) { p.flapL.rotation.x = flap * 0.78; p.flapL.position.z = -0.8 - (p.flapBaseChord || 0); }
+  if (p.flapR) p.flapR.rotation.x = flap * 0.78;
+  // 플랩 트랙 페어링 (플랩이 내려간 만큼 뒤로 보이는 판)
+  if (p.flapL) p.flapL.children[0].scale.z = 1 + flap * 0.12;
+  if (p.flapR) p.flapR.children[0].scale.z = 1 + flap * 0.12;
+  if (p.spoilerL) p.spoilerL.rotation.x = (state.spoiler ?? 0) * -1.05;
+  if (p.spoilerR) p.spoilerR.rotation.x = (state.spoiler ?? 0) * -1.05;
   const bank = controls?.bank || 0;
-  if (p.aileronL) p.aileronL.rotation.x = bank * 0.35;
-  if (p.aileronR) p.aileronR.rotation.x = -bank * 0.35;
+  if (p.aileronL) p.aileronL.rotation.x = bank * 0.5;
+  if (p.aileronR) p.aileronR.rotation.x = -bank * 0.5;
   const pitch = controls?.pitch || 0;
-  if (p.elevatorL) p.elevatorL.rotation.x = -pitch * 0.35;
-  if (p.elevatorR) p.elevatorR.rotation.x = -pitch * 0.35;
-  if (p.rudder) p.rudder.rotation.y = (controls?.rudder || 0) * 0.35;
+  if (p.elevatorL) p.elevatorL.rotation.x = -pitch * 0.45;
+  if (p.elevatorR) p.elevatorR.rotation.x = -pitch * 0.45;
+  if (p.rudder) p.rudder.rotation.y = (controls?.rudder || 0) * 0.5;
   // 조종실
   for (const h of (p.hull || [])) h.visible = !state.cockpitVisible;
   const c = aircraft.cockpit;
   if (c) {
     c.group.visible = !!state.cockpitVisible;
     const thr = state.thr ?? 0;
-    c.throttleLevers.forEach((lever, i) => { lever.rotation.x = -0.65 + thr * 1.15 + (i ? 0.03 : 0); });
-    if (c.flapLever) c.flapLever.rotation.x = -0.3 - flap * 0.35;
-    if (c.gearLever) c.gearLever.rotation.x = 0.2 - gear * 0.4;
-    if (c.flightControls?.yoke) { c.flightControls.yoke.rotation.x = -1.1 + pitch * 0.18; c.flightControls.yoke.rotation.z = bank * 0.35; }
-    if (c.flightControls?.stickL) { c.flightControls.stickL.rotation.x = 0.15 + pitch * 0.25; c.flightControls.stickL.rotation.z = bank * 0.3; }
-    if (c.flightControls?.stickR) { c.flightControls.stickR.rotation.x = 0.15 + pitch * 0.25; c.flightControls.stickR.rotation.z = bank * 0.3; }
+    c.throttleLevers.forEach((lever, i) => {
+      // 유휴(-0.9 rad) → TOGA(+0.5 rad) 사이를 크게 움직입니다.
+      lever.rotation.x = -0.9 + thr * 1.4 + (i ? 0.025 : 0);
+      const knob = lever.children[1];
+      if (knob) knob.scale.setScalar(1 + Math.max(0, thr - 0.85) * 1.6);
+    });
+    if (c.flapLever) c.flapLever.rotation.x = -0.3 - flap * 0.5;
+    if (c.gearLever) {
+      c.gearLever.rotation.x = 0.2 - gear * 0.45;
+      const wheel = c.gearLever.children[1];
+      if (wheel) wheel.rotation.z = gear * 2.2;
+    }
+    if (c.spoilerLever) c.spoilerLever.rotation.x = 0.1 + (state.spoiler ?? 0) * 0.55;
+    if (c.flightControls?.yoke) { c.flightControls.yoke.rotation.x = -1.12 + pitch * 0.24; c.flightControls.yoke.rotation.z = bank * 0.5; }
+    if (c.flightControls?.stickL) { c.flightControls.stickL.rotation.x = 0.15 + pitch * 0.3; c.flightControls.stickL.rotation.z = bank * 0.4; }
+    if (c.flightControls?.stickR) { c.flightControls.stickR.rotation.x = 0.15 + pitch * 0.3; c.flightControls.stickR.rotation.z = bank * 0.4; }
     c._screenT = (c._screenT ?? 0) + dt;
     if (state.screensDirty !== false && c._screenT > 0.07) {
       c._screenT = 0;

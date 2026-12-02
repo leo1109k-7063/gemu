@@ -42,6 +42,17 @@ export class FlightSim {
     if (all) for (const fn of all) fn(type, data);
   }
   say(text, kind = 'info') { this.messages.push({ text, kind, t: this.T }); this.emit('message', { text, kind }); }
+  /** 한 번만 나가는 콜아웃 (V1 · ROTATE · MINIMUMS · FLARE 등) */
+  calloutOnce(key, text, kind = 'atc') {
+    if (!this._called) this._called = new Set();
+    if (this._called.has(key)) return false;
+    this._called.add(key);
+    this.callout = text;
+    this.calloutT = 1.5;
+    this.say(text, kind);
+    this.emit('callout', { key, text });
+    return true;
+  }
   drainMessages() { const m = this.messages; this.messages = []; return m; }
 
   rand() {
@@ -51,6 +62,7 @@ export class FlightSim {
 
   resetApproach(wind = null) {
     this._seed = (this.seed + this.attempt * 7919) >>> 0;
+    this._called = new Set();
     this.callout = '';
     this.calloutT = 0;
     this.lastRadioAlt = 999;
@@ -160,6 +172,9 @@ export class FlightSim {
     this.phase = 'takeoff';
     this.outcome = null;
     this.T = 0;
+    this._called = new Set();
+    this.callout = '';
+    this.calloutT = 0;
     this.wind = this.makeWind();
     s.headwind = this.wind.head;
     s.windX = this.wind.cross;
@@ -256,6 +271,7 @@ export class FlightSim {
     // 복행 트래픽
     if (this.traffic && !s.gaStarted && s.z >= this.gaZ && !this.gaDone) {
       s.gaStarted = true;
+      this.calloutOnce('goaround', 'GO AROUND', 'emergency');
       this.say('게무 타워: 복행! 복행! 활주로 점유 — 스로틀 TOGA, 기수 올림', 'atc');
       this.emit('goAround', { traffic: this.traffic });
     }
@@ -278,8 +294,27 @@ export class FlightSim {
 
     // 착륙 후 지상 활주로 이탈
     const ra = s.y * 3.281;
-    if (!s.onGround && s.gear > 0.9) {
-      for (const t of [100, 50, 30, 20, 10]) if (this.lastRadioAlt > t && ra <= t) { this.callout = String(t); this.calloutT = 1.1; }
+    if (!s.onGround && s.gear > 0.9 && this.phase === 'approach') {
+      if (ra <= 200 && ra > 40) this.calloutOnce('minimums', 'MINIMUMS');
+      if (ra <= 40) this.calloutOnce('flare', 'FLARE');
+      if (ra <= 22 && s.thr > 0.12) this.calloutOnce('retard', 'RETARD');
+      for (const t of [100, 50, 30, 20, 10]) if (this.lastRadioAlt > t && ra <= t) this.calloutOnce('ra' + t, String(t));
+    }
+    // 플레어 타이밍 안내
+    if (this.phase === 'approach' && !s.onGround) {
+      const active = ra < 160 && s.z > -2600;
+      const targetDeg = ra < 45 ? 5.2 : ra < 90 ? 4.2 : 3.4;
+      const pitchDeg = s.th / D;
+      let hint = '';
+      if (active) {
+        if (ra < 35 && pitchDeg < targetDeg - 1.5) hint = '지금 기수를 살짝 들어올리세요 (FLARE)';
+        else if (pitchDeg > targetDeg + 3) hint = '기수가 높습니다 — 조금 내리세요';
+        else if (Math.abs(pitchDeg - targetDeg) <= 1.5) hint = '좋아요 — 이 자세 유지';
+        else hint = '플레어 준비 — 30 ft에서 기수 올림';
+      }
+      s.flareCue = { active, ra: Math.round(ra), targetDeg, pitchDeg, hint };
+    } else {
+      s.flareCue = { active: false, ra: 0, targetDeg: 5, pitchDeg: s.th / D, hint: '' };
     }
     this.lastRadioAlt = ra;
   }
@@ -304,6 +339,7 @@ export class FlightSim {
     s.gear = move(s.gear, s.gearTarget, 0.25, dt);
     s.flaps = move(s.flaps, s.flapTarget, 0.5, dt);
     s.spoiler = move(s.spoiler, s.spoilerTarget, 2.4, dt);
+    s.flareCue = { active: false, ra: 0, targetDeg: 5, pitchDeg: s.th / D, hint: '' };
     const pi = clamp(input.pitch || 0, -1, 1);
     const ri = clamp(input.bank || 0, -1, 1);
     const ru = clamp(input.rudder || 0, -1, 1);
@@ -322,8 +358,9 @@ export class FlightSim {
         this.say(s.engineFailBeforeV1 ? '엔진 1번 고장! V1 이전 — 이륙 중단하세요 (스로틀 0 · 브레이크)' : '엔진 1번 고장! V1 이후 — 이륙 계속, 방향타로 직진 유지', 'emergency');
         this.emit('engineFail', { beforeV1: this.engineFailBeforeV1, speed: s.V });
       }
-      if (!s.v1Called && s.V * 1.944 >= spec.perf.v1) { s.v1Called = true; this.say('V1', 'atc'); this.emit('v1', {}); }
-      if (!s.vrCalled && s.V * 1.944 >= spec.perf.vr) { s.vrCalled = true; this.say('VR — 기수를 올리세요', 'atc'); this.emit('vr', {}); }
+      if (!s.v1Called && s.V * 1.944 >= spec.perf.v1) { s.v1Called = true; this.calloutOnce('v1', 'V1', 'atc'); this.emit('v1', { speed: s.V }); }
+      if (!s.vrCalled && s.V * 1.944 >= spec.perf.vr) { s.vrCalled = true; this.calloutOnce('rotate', 'ROTATE', 'atc'); this.emit('vr', { speed: s.V }); }
+      if (!this._called?.has('eighty') && s.V * 1.944 >= 80) this.calloutOnce('eighty', '80', 'atc');
     }
     const brakeForce = (!s.brakeFail && s.brake) ? 2.9 * (0.6 + 0.4 * s.spoiler) : 0;
     const fr = (grass ? 1.8 : 0.16) + brakeForce + 0.9 * s.spoiler;
@@ -344,6 +381,7 @@ export class FlightSim {
         s.y = 0.2;
         s.reverse = false;
         s.V = Math.max(20, s.V);
+        this.calloutOnce('positive', 'POSITIVE RATE', 'atc');
         this.say('이륙! 랜딩기어를 올리세요 (G)', 'atc');
         this.emit('liftoff', { V: s.V, z: s.z });
       }
@@ -368,6 +406,11 @@ export class FlightSim {
     if (grass && s.V > 8) return this.fail('활주로를 이탈했습니다');
     if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (활주로 끝)');
     if (Math.abs(s.x) > this.runway.width / 2 + 12) return this.fail('활주로 밖으로 벗어났습니다');
+    // 브레이크 고장 시 남은 활주로와 필요한 정지거리 안내
+    if (s.brakeFail && this.phase === 'rollout') {
+      s.brakeLeft = Math.max(0, this.runway.length - s.z);
+      s.brakeNeed = s.V * s.V / (2 * 1.55);
+    }
     if (s.V <= 0.35 && s.thr < 0.35) this.finishLanding();
   }
 
@@ -388,7 +431,7 @@ export class FlightSim {
     if (reason) return this.fail(reason);
 
     s.onGround = true; s.y = 0; s.gam = 0; s.reverse = false;
-    s.touchdown = { vs, x: s.x, z: s.z, pit: s.th, V: s.V, psi: s.psi };
+    s.touchdown = { vs, x: s.x, z: s.z, pit: s.th, V: s.V, psi: s.psi, hard: vs < -2.5, smoke: clamp((-vs - 0.4) / 3.6, 0, 1) };
     this.phase = 'rollout';
     this.say(vs > -1.2 ? '부드러운 착지! 스포일러·역추진·브레이크로 감속하세요' : vs > -3 ? '착지! 감속하세요' : '쿵! 거친 착지', vs > -3 ? 'atc' : 'warn');
     this.emit('touchdown', s.touchdown);
@@ -475,6 +518,9 @@ export class FlightSim {
       engineOut: s.engineOut, gaStarted: s.gaStarted, traffic: this.traffic,
       touchdown: s.touchdown, score: this.score, outcome: this.outcome,
       callout: this.callout, calloutT: this.calloutT, T: this.T,
+      flareCue: s.flareCue || null, gust: this.wind ? (this.wind.strong ? 1 : 0.4) : 0,
+      brakeLeft: s.brakeLeft ?? null, brakeNeed: s.brakeNeed ?? null,
+      v1: this.spec.perf.v1, vr: this.spec.perf.vr, vref: this.spec.perf.vref,
       runway: this.runway, attempt: this.attempt, towTruck: s.towTruck,
       towIndex: s.towIndex, towPath: s.towPath, gate: s.gate
     };

@@ -75,6 +75,37 @@ button{font-family:inherit}
 @keyframes blinkwarn{0%,100%{opacity:1}50%{opacity:.62}}
 #callout{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-family:ui-monospace,monospace;font-size:clamp(34px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 2px 18px #000,0 0 20px #7fd8ff;opacity:0;transition:opacity .15s}
 #callout.show{opacity:.95}
+#callout[data-kind="emergency"]{color:#ff8f8f;text-shadow:0 2px 18px #000,0 0 22px #ff5b5b}
+#callout[data-kind="atc"]{color:#d9f2ff}
+
+/* ---------- 2차: 속도 띠 · 플레어 · 이벤트 ---------- */
+#vspeeds{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(320px,70vw);pointer-events:none}
+#vspeeds.hidden{display:none}
+.vs-track{position:relative;height:22px;border-radius:11px;background:rgba(6,14,22,.8);border:1px solid #3a5a72;overflow:visible}
+.vs-mark{position:absolute;top:-13px;font:700 9px/1 ui-monospace,monospace;color:#8fb4d8;transform:translateX(-50%)}
+.vs-mark.v1{color:#ffcf40}.vs-mark.vr{color:#5ee08a}.vs-mark.vref{color:#9fe7ff}
+.vs-needle{position:absolute;top:-3px;width:2px;height:26px;background:#fff;box-shadow:0 0 8px #7fd8ff;transform:translateX(-50%);border-radius:1px}
+.vs-now{position:absolute;right:-4px;top:-24px;font:800 11px/1 ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000}
+#flare-cue{position:absolute;left:50%;bottom:calc(196px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(360px,80vw);padding:7px 10px 8px;border-radius:10px;background:rgba(7,15,24,.82);border:1px solid #3a5a72;pointer-events:none}
+#flare-cue.hidden{display:none}
+#flare-cue.warn{border-color:#ffcf40;box-shadow:0 0 16px #ffcf4055}
+#flare-cue.good{border-color:#5ee08a;box-shadow:0 0 16px #5ee08a44}
+.flare-head{display:flex;justify-content:space-between;font:800 10px/1.2 ui-monospace,monospace;color:#9fe7ff;letter-spacing:.08em}
+.flare-bar{height:5px;border-radius:3px;background:#132434;margin:5px 0 4px;overflow:hidden}
+.flare-fill{display:block;height:100%;background:linear-gradient(90deg,#5aa9e6,#7dff9a);transition:width .12s}
+.flare-text{font-size:10px;font-weight:700;color:#cfe6f4}
+#event-panel{position:absolute;left:12px;top:calc(150px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;max-width:min(330px,72vw);pointer-events:none}
+#event-panel.hidden{display:none}
+.event-chip{display:flex;flex-direction:column;gap:1px;padding:5px 9px;border-radius:8px;background:rgba(8,16,26,.85);border-left:3px solid #ffcf40;box-shadow:0 2px 8px #0006}
+.event-chip b{font-size:11px;color:#ffe8a6}
+.event-chip span{font-size:9px;color:#bcd8ec}
+.event-chip.go{border-color:#ff5b5b}.event-chip.go b{color:#ffb3b3}
+.event-chip.brake{border-color:#ff8c3a}.event-chip.brake b{color:#ffc48a}
+.event-chip.engine{border-color:#ff5b5b}.event-chip.engine b{color:#ffb3b3}
+.event-chip.wind{border-color:#5aa9e6}.event-chip.wind b{color:#bfe6ff}
+#wind-arrow{position:absolute;right:14px;bottom:calc(120px + env(safe-area-inset-bottom));width:62px;text-align:center;color:#cfe6f4;font:700 9px/1.3 ui-monospace,monospace;pointer-events:none;text-shadow:0 1px 3px #000}
+#wind-arrow.hidden{display:none}
+#wind-arrow i{display:block;font-style:normal;font-size:20px;color:#9fe7ff;transition:transform .3s;transform-origin:50% 50%}
 #hud-message{position:absolute;left:50%;bottom:112px;transform:translateX(-50%) translateY(8px);max-width:min(760px,88vw);padding:8px 16px;border-radius:999px;background:rgba(8,16,26,.88);border:1px solid #3a5a72;color:#eaf6ff;font-size:13px;font-weight:700;text-align:center;opacity:0;transition:.25s;pointer-events:none}
 #hud-message.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #hud-message[data-kind="emergency"]{border-color:#ff5b5b;background:rgba(50,7,10,.9);color:#ffdede}
@@ -126,6 +157,10 @@ button{font-family:inherit}
   #warnings{top:calc(84px + env(safe-area-inset-top));max-width:88vw}
   .warn-line{font-size:11px;padding:4px 9px}
   #callout{font-size:clamp(30px,10vw,52px)}
+  #vspeeds{bottom:calc(152px + env(safe-area-inset-bottom));width:min(250px,64vw)}
+  #flare-cue{bottom:calc(190px + env(safe-area-inset-bottom));width:min(270px,76vw)}
+  #event-panel{top:calc(96px + env(safe-area-inset-top));max-width:68vw}
+  #wind-arrow{display:none}
 }
 @media (max-width:760px){
   #flight-data{display:none}
@@ -265,6 +300,13 @@ button{font-family:inherit}
   <div id="warnings" aria-live="assertive"></div>
   <div id="callout"></div>
   <div id="hud-message" role="status"></div>
+  <div id="event-panel" class="hidden" aria-live="polite"></div>
+  <div id="flare-cue" class="hidden">
+    <div class="flare-head"><span>FLARE</span><b class="flare-ra">0 ft</b></div>
+    <div class="flare-bar"><i class="flare-fill"></i></div>
+    <div class="flare-text">플레어 준비</div>
+  </div>
+  <div id="vspeeds" class="hidden"></div>
 
   <div id="hud-gauges">
     <div id="papi" aria-label="PAPI 활공각 표시"><i class="papi-light red"></i><i class="papi-light red"></i><i class="papi-light white"></i><i class="papi-light white"></i></div>
@@ -289,6 +331,7 @@ button{font-family:inherit}
     <div id="hud-center">중심선 우 0 m</div>
     <div id="hud-gate"></div>
   </div>
+  <div id="wind-arrow" class="hidden"><i>➤</i><span id="wind-label">0 kt</span></div>
   <div id="quick-help"><b>W/S</b> 스로틀 · <b>↓/↑</b> 기수 · <b>←/→</b> 기울기 · <b>G</b> 기어 · <b>F/V</b> 플랩 · <b>X</b> 스포일러 · <b>B</b> 브레이크 · <b>C</b> 시점</div>
 </div>
 
@@ -421,6 +464,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261202i"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261202j"></script>
 </body>
 </html>
