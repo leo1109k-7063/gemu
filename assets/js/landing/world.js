@@ -111,7 +111,8 @@ export class World {
       const water = new THREE.Mesh(new THREE.BoxGeometry(80000, 1.2, 80000), lambert({ map: waterTex() }));
       water.position.set(rc[0], -2.4, rc[1]);
       this.group.add(water);
-      const radius = style.theme === 'tropical' ? 13000 : 10500;
+      const radius = style.theme === 'tropical' ? 9000 : style.theme === 'island' ? 8000 : 4800;
+      this.waterRadius = radius;
       const beach = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 650, 64), lambert({ map: (() => {
         const t = TX.sandTexture().clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(50, 50); return t;
       })() }));
@@ -171,6 +172,7 @@ export class World {
         const x = rc[0] + i * 1750 + (rand() - 0.5) * 350;
         const z = rc[1] + j * 1650 + (rand() - 0.5) * 350;
         if (this.airport.terminals.some(t => Math.hypot(t.x - x, t.z - z) < 950)) continue;
+        if (this.waterRadius && Math.hypot(x - rc[0], z - rc[1]) > this.waterRadius - 250) continue;
         const kind = Math.abs(i * 7 + j * 3) % 4;
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), lambert({ map: TX.fieldTexture(kind) }));
         m.position.set(x, 0.05, z);
@@ -565,6 +567,7 @@ export class World {
       const x = rc[0] + Math.cos(ang) * dist, z = rc[1] + Math.sin(ang) * dist;
       if (Math.hypot(x - rc[0], z - rc[1]) < 1000) continue;
       if (this.airport.runways.some(r => Math.hypot(x - r.center[0], z - r.center[1]) < r.length * 0.55 + 80)) continue;
+      if (this.waterRadius && Math.hypot(x - rc[0], z - rc[1]) > this.waterRadius - 120) continue;
       const s0 = 0.7 + rand() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28);
       m4.compose(new THREE.Vector3(x, 3.5 * s0, z), q, sc.set(s0, s0, s0));
