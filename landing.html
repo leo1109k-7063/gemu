@@ -27,7 +27,7 @@ button{font-family:inherit}
 
 /* ---------- 로딩/오류 ---------- */
 #loading{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:radial-gradient(circle at 50% 35%,#16324a,#070e17 70%);transition:opacity .4s}
-#loading.done{opacity:0;pointer-events:none}
+#loading.done{opacity:0;pointer-events:none;visibility:hidden}
 .load-plane{font-size:54px;animation:floatplane 1.8s ease-in-out infinite}
 @keyframes floatplane{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-12px) rotate(3deg)}}
 #loading h1{font-size:clamp(20px,4vw,30px);margin:0;letter-spacing:.02em}
@@ -256,6 +256,7 @@ button{font-family:inherit}
       <button class="chip" id="btn-pause" type="button">⏸ 일시정지</button>
       <button class="chip" id="btn-mute" type="button">🔊 소리</button>
       <button class="chip" id="btn-help" type="button">❔ 조작</button>
+      <button class="chip hidden" id="btn-skip" type="button">⏩ 건너뛰기</button>
       <button class="chip" id="btn-restart" type="button">↻ 다시</button>
       <button class="chip" id="btn-menu" type="button">≡ 메뉴</button>
     </div>

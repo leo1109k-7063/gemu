@@ -207,6 +207,7 @@ function startGame(selection = menu.selection()) {
     });
     app.sim.on('phase', p => hud.setPhase(phaseLabel(p.phase)));
 
+    $('btn-skip').classList.add('hidden');
     app.matchId = newMatchId();
     app.claimed = false;
     hud.setAirport(app.airport, runwayEnd);
@@ -411,6 +412,7 @@ function startTow() {
   const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate);
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.startTow(built.path, app.gate);
+  $('btn-skip').classList.remove('hidden');
   hud.setPhase('토잉 — 게이트로 이동');
   hud.flash(`${app.gate?.terminal || '터미널'} 게이트로 견인합니다. 유도로를 따라 이동하세요.`, 'atc');
   view.setMode('chase');
@@ -427,6 +429,7 @@ function startPush() {
   const path = buildPushPath(app.world.frame, app.gate);
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.startPush(path, app.gate);
+  $('btn-skip').classList.remove('hidden');
   hud.setPhase('푸시백');
   hud.flash('푸시백 후 활주로 시작점으로 이동합니다.', 'atc');
   input.setActive(false);
@@ -438,6 +441,7 @@ function beginTakeoff() {
   app.mode = 'playing';
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.beginTakeoff();
+  $('btn-skip').classList.add('hidden');
   hud.setPhase('이륙 활주');
   hud.flash('스로틀 100% (W) · 플랩 10° (F) · VR에서 기수 올림', 'atc');
   input.setActive(true);
@@ -457,6 +461,7 @@ function goMenu(force = false) {
   input.setActive(false);
   clearGame();
   app.mode = 'menu';
+  $('btn-skip').classList.add('hidden');
   document.body.classList.add('in-menu');
   menu.show();
   buildPreview(app.selection.aircraftId);
@@ -472,6 +477,16 @@ function snapChase() {
 
 /* ---------------- 버튼/키 ---------------- */
 function act(a) {
+  if (a === 'skip' && app.sim && (app.sim.phase === 'tow' || app.sim.phase === 'push')) {
+    const p = app.sim.state.towPath;
+    if (p && p.length) {
+      const last = p[p.length - 1];
+      app.sim.state.x = last.x; app.sim.state.z = last.z;
+      app.sim.state.towIndex = p.length;
+      app.sim.finishTow();
+    }
+    return;
+  }
   if (a === 'enter') {
     if (app.mode === 'menu') { startGame(menu.selection()); return; }
     const primary = document.querySelector('#result-box [data-result-act]');
@@ -513,6 +528,7 @@ function toggleHelp() {
   el.style.display = el.style.display === 'flex' ? 'none' : 'flex';
 }
 
+$('btn-skip').addEventListener('click', () => act('skip'));
 $('btn-view').addEventListener('click', toggleView);
 $('btn-pause').addEventListener('click', togglePause);
 $('btn-mute').addEventListener('click', () => act('mute'));
