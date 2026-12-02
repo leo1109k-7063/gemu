@@ -123,16 +123,26 @@ export class FlightSim {
   setThrottle(v) { this.state.thr = clamp(v, 0, 1); }
   setGear(down) {
     if (this.state.onGround && !down) { this.say('지상에서는 랜딩기어를 올릴 수 없습니다.', 'warn'); return; }
-    this.state.gearTarget = down ? 1 : 0;
+    const target = down ? 1 : 0;
+    if (this.state.gearTarget === target) return;
+    this.state.gearTarget = target;
     this.say(down ? '랜딩기어 내림' : '랜딩기어 올림', 'action');
   }
   setFlaps(n) {
-    this.state.flapTarget = clamp(Math.round(n), 0, 3);
-    this.say('플랩 ' + ['0°', '10°', '20°', '30°'][this.state.flapTarget], 'action');
+    const target = clamp(Math.round(n), 0, 3);
+    if (this.state.flapTarget === target) return;
+    this.state.flapTarget = target;
+    this.say('플랩 ' + ['0°', '10°', '20°', '30°'][target], 'action');
   }
-  setSpoiler(on) { this.state.spoilerTarget = on ? 1 : 0; this.say(on ? '스포일러 전개' : '스포일러 닫음', 'action'); }
+  setSpoiler(on) {
+    const target = on ? 1 : 0;
+    if (this.state.spoilerTarget === target) return;
+    this.state.spoilerTarget = target;
+    this.say(on ? '스포일러 전개' : '스포일러 닫음', 'action');
+  }
   setReverse(on) {
     if (!this.state.onGround) { this.say('역추진은 착지 후에만 사용할 수 있습니다.', 'warn'); return; }
+    if (this.state.reverse === !!on) return;
     this.state.reverse = !!on;
     this.say(on ? '역추진 작동 — 스로틀을 올리세요' : '역추진 해제', 'action');
   }
