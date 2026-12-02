@@ -8,7 +8,7 @@ export const AIRCRAFT = [
     wingY: -0.65, wingChord: 6.4, wingTipChord: 1.7, wingSweep: 7.4, dihedral: 0.12,
     engineR: 1.42, engineLen: 4.2, engineX: 5.1, engineY: -1.5, gearH: 2.5, gearX: 3.1, gearZ: -1.4,
     livery: { body: '#f4f7fb', stripe: '#155e9e', accent: '#1cb4c4' }, kFactor: 1.0,
-    cockpit: { type: 'sidestick', screens: 3, window: 'airbus', eyeY: 1.62, eyeZ: 0.34, panelColor: '#2a3038', hud: false },
+    cockpit: { type: 'sidestick', screens: 3, window: 'airbus', eyeY: 1.62, eyeZ: 0.34, panelColor: '#414b57', hud: false },
     perf: { vref: 125, vr: 136, v1: 124, flapLanding: 3, flapTakeoff: 1 }
   },
   {
@@ -17,7 +17,7 @@ export const AIRCRAFT = [
     wingY: -0.6, wingChord: 6.6, wingTipChord: 1.8, wingSweep: 7.8, dihedral: 0.10, winglet: true,
     engineR: 1.35, engineLen: 3.6, engineX: 4.9, engineY: -1.55, gearH: 2.4, gearX: 3.0, gearZ: -1.2,
     livery: { body: '#f7f8f6', stripe: '#12457e', accent: '#c9323b' }, kFactor: 0.97,
-    cockpit: { type: 'yoke', screens: 4, window: 'boeing', eyeY: 1.58, eyeZ: 0.345, panelColor: '#343a42', hud: false },
+    cockpit: { type: 'yoke', screens: 4, window: 'boeing', eyeY: 1.58, eyeZ: 0.345, panelColor: '#4a5360', hud: false },
     perf: { vref: 130, vr: 141, v1: 128, flapLanding: 3, flapTakeoff: 1 }
   },
   {
@@ -26,7 +26,7 @@ export const AIRCRAFT = [
     wingY: -0.6, wingChord: 6.5, wingTipChord: 1.6, wingSweep: 7.6, dihedral: 0.11, winglet: true,
     engineR: 1.55, engineLen: 4.0, engineX: 5.0, engineY: -1.5, gearH: 2.5, gearX: 3.05, gearZ: -1.3,
     livery: { body: '#f6f8fa', stripe: '#1b3a6b', accent: '#20b7b0' }, kFactor: 0.96,
-    cockpit: { type: 'sidestick', screens: 4, window: 'airbus', eyeY: 1.6, eyeZ: 0.34, panelColor: '#2d333b', hud: false },
+    cockpit: { type: 'sidestick', screens: 4, window: 'airbus', eyeY: 1.6, eyeZ: 0.34, panelColor: '#434d59', hud: false },
     perf: { vref: 128, vr: 139, v1: 126, flapLanding: 3, flapTakeoff: 1 }
   },
   {
@@ -35,7 +35,7 @@ export const AIRCRAFT = [
     wingY: -0.9, wingChord: 10.2, wingTipChord: 2.4, wingSweep: 13.5, dihedral: 0.10, raked: true,
     engineR: 2.1, engineLen: 6.2, engineX: 8.2, engineY: -2.2, gearH: 3.4, gearX: 4.4, gearZ: -2.2,
     livery: { body: '#f7f9fc', stripe: '#0e4d92', accent: '#6ec6ff' }, kFactor: 0.88,
-    cockpit: { type: 'sidestick', screens: 4, window: 'boeing', eyeY: 2.0, eyeZ: 0.36, panelColor: '#2b3138', hud: true },
+    cockpit: { type: 'sidestick', screens: 4, window: 'boeing', eyeY: 2.0, eyeZ: 0.36, panelColor: '#46515f', hud: true },
     perf: { vref: 141, vr: 152, v1: 140, flapLanding: 3, flapTakeoff: 1 }
   },
   {
@@ -44,7 +44,7 @@ export const AIRCRAFT = [
     wingY: -1.0, wingChord: 11.6, wingTipChord: 2.8, wingSweep: 14.4, dihedral: 0.09, raked: true,
     engineR: 2.45, engineLen: 7.0, engineX: 8.8, engineY: -2.4, gearH: 3.7, gearX: 4.6, gearZ: -2.4,
     livery: { body: '#f8f9f7', stripe: '#123a70', accent: '#d8b45a' }, kFactor: 0.82,
-    cockpit: { type: 'yoke', screens: 6, window: 'boeing', eyeY: 2.1, eyeZ: 0.36, panelColor: '#313841', hud: false },
+    cockpit: { type: 'yoke', screens: 6, window: 'boeing', eyeY: 2.1, eyeZ: 0.36, panelColor: '#4a5563', hud: false },
     perf: { vref: 146, vr: 158, v1: 146, flapLanding: 3, flapTakeoff: 1 }
   }
 ];

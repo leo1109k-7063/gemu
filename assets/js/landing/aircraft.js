@@ -269,15 +269,15 @@ export function buildCockpit(spec) {
   const screens = [];
   for (const d of screenDefs) {
     const sc = TX.makeScreen(256, 256);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.44), new THREE.MeshBasicMaterial({ map: sc.texture }));
-    mesh.position.set(d.x, eyeY - 0.32 + (d.y || 0), eyeZ + 1.66);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
+    mesh.position.set(d.x, eyeY - 0.3 + (d.y || 0), eyeZ + 1.56);
     mesh.rotation.y = Math.PI;
     mesh.scale.x = -1;
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
     screens.push(mesh);
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.05), trim);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.56, 0.05), trim);
     bezel.position.copy(mesh.position); bezel.position.z -= 0.03;
     g.add(bezel);
   }
@@ -379,8 +379,14 @@ export function buildCockpit(spec) {
   panelGlow.position.set(0, eyeY - 0.4, eyeZ + 1.2);
   g.add(panelGlow);
   // 조종석 바닥
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 3.0), mat('#1b2025'));
-  floor.position.set(0, eyeY - 1.15, eyeZ + 0.2); g.add(floor);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 3.4), mat('#1b2025'));
+  floor.position.set(0, eyeY - 1.28, eyeZ + 0.4); g.add(floor);
+  // 좌우 콘솔 (아래쪽 시야를 막아 조종실 안처럼)
+  for (const side of [-1, 1]) {
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 1.8), panelMat);
+    consoleBox.position.set(side * 1.15, eyeY - 0.85, eyeZ + 0.95);
+    g.add(consoleBox);
+  }
   // 좌석 등받이
   for (const side of [-1, 1]) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.18), mat('#3b4a58'));
