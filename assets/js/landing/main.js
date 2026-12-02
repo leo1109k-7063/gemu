@@ -325,7 +325,7 @@ function showLandingResult(data) {
   const rows = [['착륙 점수', `${score} / 100`, score >= 75 ? 'good' : score >= 60 ? 'warn' : 'bad'], ...touchdownRows(t),
     ['정지 위치', `${Math.round(data.stop.z)} m`, data.stop.z <= app.runwayEnd.length ? 'good' : 'bad']];
   const actions = [];
-  if (score >= 60 && app.gate) actions.push({ act: 'tow', label: '견인 시작 → 게이트', primary: true });
+  if (score >= 50 && app.gate) actions.push({ act: 'tow', label: '견인 시작 → 게이트', primary: true });
   actions.push({ act: 'retry', label: '다시 도전' });
   actions.push({ act: 'menu', label: '메뉴' });
   showResultOverlay({
@@ -616,6 +616,8 @@ window.__landing = {
     sim.eventsEnabled = false;
     sim.traffic = null;
     sim.state.gaStarted = false;
+    sim.wind = { from: app.runwayEnd.heading, speed: 0, head: 0, cross: 0 };
+    sim.state.windX = 0; sim.state.headwind = 0;
     sim.setGear(true); sim.setFlaps(3);
     const s0 = sim.state;
     s0.gear = 1; s0.gearTarget = 1; s0.flaps = 3; s0.flapTarget = 3;
