@@ -138,15 +138,20 @@ async function loadHangar() {
 async function purchaseAircraft(id) {
   const spec = AIRCRAFT_BY_ID[id];
   if (!spec) return;
+  const status = $('menu-purchase-status');
+  const say = t => { if (status) status.textContent = t; };
   if (!getProfile()) {
-    hud.flash('로그인하면 상점에서 기체를 구매할 수 있어요.', 'warn');
+    say('로그인하면 코인으로 기체를 구매할 수 있어요. (로그인 후 상점 > 게임 아이템 > 항공기)');
     return;
   }
   const price = menu.price(id);
   if (!confirm(`${spec.name} 기체를 🪙 ${price}코인에 구매할까요?`)) return;
   const res = await buyAircraft(id);
-  if (!res?.ok) { hud.flash(`구매 실패: ${res?.message || '서버 오류'}`, 'warn'); return; }
-  hud.flash(`${spec.name} 구매 완료! 이제 선택할 수 있어요.`, 'atc');
+  if (!res?.ok) {
+    say(res?.missing ? '51번 SQL을 Supabase에서 실행하면 기체 구매가 켜집니다.' : `구매 실패: ${res?.message || '서버 오류'}`);
+    return;
+  }
+  say(`${spec.name} 구매 완료! 이제 선택할 수 있어요.`);
   await loadHangar();
   menu.aircraftId = id;
   menu.render();
