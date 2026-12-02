@@ -2,9 +2,9 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r10';
-import { airportStyle } from './data.js?v=20261202r10';
-import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261202r10';
+import * as TX from './textures.js?v=20261202r11';
+import { airportStyle } from './data.js?v=20261202r11';
+import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261202r11';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -402,11 +402,11 @@ export class World {
       taxi.add(mark);
       this.gateMarker = mark;
       // 게이트 번호 간판 (기둥)
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 9, 5), lambert({ color: '#c9d2d6' }));
-      pole.position.set(gl.x + side * 22, 4.5, gl.z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 7, 5), lambert({ color: '#c9d2d6' }));
+      pole.position.set(gl.x + side * 24, 3.5, gl.z);
       taxi.add(pole);
-      const num = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshBasicMaterial({ map: TX.gateSignTexture(this.gate.number, this.gate.terminal), transparent: true, side: THREE.DoubleSide }));
-      num.position.set(gl.x + side * 22, 9.4, gl.z);
+      const num = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 3.6), new THREE.MeshBasicMaterial({ map: TX.gateSignTexture(this.gate.number, this.gate.terminal), transparent: true, side: THREE.DoubleSide }));
+      num.position.set(gl.x + side * 24, 7.4, gl.z);
       num.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       taxi.add(num);
       // 바닥에 그린 GATE 번호
