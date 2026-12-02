@@ -2,7 +2,7 @@
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r2';
+import * as TX from './textures.js?v=20261202r3';
 
 const D = Math.PI / 180;
 
@@ -319,19 +319,19 @@ function screenLayout(n) {
   }
   if (n === 4) {
     return [
-      { key: 'pfd', x: 0.98, y: 0.10, w: 0.36, h: 0.30 },
-      { key: 'nd', x: 0.34, y: 0.10, w: 0.36, h: 0.30 },
-      { key: 'eicas', x: -0.34, y: 0.10, w: 0.36, h: 0.30 },
-      { key: 'map', x: -0.98, y: 0.10, w: 0.36, h: 0.30 }
+      { key: 'pfd', x: 0.84, y: 0.12, w: 0.33, h: 0.28 },
+      { key: 'nd', x: 0.28, y: 0.12, w: 0.33, h: 0.28 },
+      { key: 'eicas', x: -0.28, y: 0.12, w: 0.33, h: 0.28 },
+      { key: 'map', x: -0.84, y: 0.12, w: 0.33, h: 0.28 }
     ];
   }
   return [
-    { key: 'pfd', x: 0.98, y: 0.18, w: 0.34, h: 0.27 },
-    { key: 'nd', x: 0.33, y: 0.18, w: 0.34, h: 0.27 },
-    { key: 'eicas', x: -0.33, y: 0.18, w: 0.34, h: 0.27 },
-    { key: 'map', x: -0.98, y: 0.18, w: 0.34, h: 0.27 },
-    { key: 'pfd2', x: 0.65, y: -0.18, w: 0.30, h: 0.23 },
-    { key: 'eicas2', x: -0.65, y: -0.18, w: 0.30, h: 0.23 }
+    { key: 'pfd', x: 0.84, y: 0.2, w: 0.31, h: 0.25 },
+    { key: 'nd', x: 0.28, y: 0.2, w: 0.31, h: 0.25 },
+    { key: 'eicas', x: -0.28, y: 0.2, w: 0.31, h: 0.25 },
+    { key: 'map', x: -0.84, y: 0.2, w: 0.31, h: 0.25 },
+    { key: 'pfd2', x: 0.56, y: -0.16, w: 0.28, h: 0.21 },
+    { key: 'eicas2', x: -0.56, y: -0.16, w: 0.28, h: 0.21 }
   ];
 }
 
@@ -534,13 +534,9 @@ export function buildCockpit(spec) {
     g.add(topBar);
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.14), frameMat);
-      post.position.set(side * 0.66, eyeY + 0.28, z0);
-      post.rotation.z = side * 0.2;
+      post.position.set(side * 1.2, eyeY + 0.26, z0);
+      post.rotation.z = side * 0.12;
       g.add(post);
-      const corner = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.14), frameMat);
-      corner.position.set(side * 1.06, eyeY + 0.64, z0);
-      corner.rotation.z = side * -0.35;
-      g.add(corner);
     }
     const tint = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.1), new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
     tint.position.set(0, eyeY + 0.2, z0 + 0.005);
@@ -626,15 +622,15 @@ export function buildCockpit(spec) {
 
   /* 787 HUD 컴바이너 유리 */
   if (v.hud || c.hud) {
-    const combiner = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.52), new THREE.MeshBasicMaterial({ map: TX.hudGlassTexture(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
-    combiner.position.set(0.42, eyeY + 0.24, z0 - 0.36);
+    const combiner = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.42), new THREE.MeshBasicMaterial({ map: TX.hudGlassTexture(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
+    combiner.position.set(0.56, eyeY + 0.22, z0 - 0.36);
     combiner.rotation.x = -0.12;
     g.add(combiner);
-    const proj = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.24), trim);
-    proj.position.set(0.42, eyeY - 0.12, z0 - 0.52);
+    const proj = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.22), trim);
+    proj.position.set(0.56, eyeY - 0.14, z0 - 0.52);
     g.add(proj);
     const hGlow = new THREE.PointLight(0x7dff9a, 0.25, 2.2, 2);
-    hGlow.position.set(0.42, eyeY + 0.2, z0 - 0.3);
+    hGlow.position.set(0.56, eyeY + 0.18, z0 - 0.3);
     g.add(hGlow);
   }
 

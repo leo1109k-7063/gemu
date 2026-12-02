@@ -2,9 +2,9 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r2';
-import { airportStyle } from './data.js?v=20261202r2';
-import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r2';
+import * as TX from './textures.js?v=20261202r3';
+import { airportStyle } from './data.js?v=20261202r3';
+import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r3';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
