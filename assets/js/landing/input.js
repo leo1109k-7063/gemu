@@ -1,5 +1,5 @@
 /* =========================================================
-   landing/input.js — 키보드 · 모바일 조이스틱 · 스로틀 슬라이더
+   landing/input.js — 키보드 · 모바일 조이스틱 · 십자 스로틀 패드
    ========================================================= */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -9,9 +9,10 @@ export class Input {
     this.onAction = onAction || (() => {});
     this.throttle = 0.35;
     this.invert = false;
-    this.brake = false;
     this.joy = { x: 0, y: 0 };
     this.active = true;
+    // 화면 버튼으로 누르고 있는 키 (실제 키보드와 섞이지 않게 따로 보관)
+    this.touchKeys = new Set();
     this.bindKeyboard();
     this.bindTouch();
   }
@@ -23,7 +24,7 @@ export class Input {
       if (!e.repeat) this.press(e.code);
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.brake = false; this.joy = { x: 0, y: 0 }; this.resetKnob(); });
+    addEventListener('blur', () => this.releaseAll());
   }
 
   press(code) {
@@ -35,33 +36,35 @@ export class Input {
     if (map[code]) this.onAction(map[code]);
   }
 
+  /** 키보드와 화면 버튼 중 하나라도 누르고 있는지 */
+  held(code) { return this.keys.has(code) || this.touchKeys.has(code); }
+
   bindTouch() {
     const root = document.getElementById('mobile-controls');
     if (!root) return;
-    // 누르는 동안 유지되는 버튼
-    root.querySelectorAll('[data-act]').forEach(btn => {
-      const act = btn.dataset.act;
+    // 화면 버튼: data-hold="true"는 누르고 있는 동안 키 입력처럼, 나머지는 한 번 누를 때 동작
+    root.querySelectorAll('[data-key],[data-act]').forEach(btn => {
+      const code = btn.dataset.key || '';
+      const act = btn.dataset.act || '';
       const hold = btn.dataset.hold === 'true';
       let pid = null;
-      btn.addEventListener('pointerdown', e => {
+      const down = e => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         if (pid !== null) return;
         pid = e.pointerId;
         btn.setPointerCapture?.(e.pointerId);
         btn.classList.add('is-down');
-        if (act === 'brake') { this.brake = true; return; }
-        if (act === 'throttleUp') { this.throttle = clamp(this.throttle + 0.12, 0, 1); this.updateThrottleUI(); return; }
-        if (act === 'throttleDown') { this.throttle = clamp(this.throttle - 0.12, 0, 1); this.updateThrottleUI(); return; }
-        if (hold) this.keys.add(act);
-        else this.onAction(act);
-      });
+        if (hold && code) { this.touchKeys.add(code); return; }
+        if (act) this.onAction(act);
+      };
       const up = e => {
         if (pid !== e.pointerId) return;
-        pid = null; btn.classList.remove('is-down');
-        if (act === 'brake') this.brake = false;
-        if (hold) this.keys.delete(act);
+        pid = null;
+        btn.classList.remove('is-down');
+        if (hold && code) this.touchKeys.delete(code);
       };
+      btn.addEventListener('pointerdown', down);
       btn.addEventListener('pointerup', up);
       btn.addEventListener('pointercancel', up);
       btn.addEventListener('lostpointercapture', up);
@@ -98,40 +101,16 @@ export class Input {
       stick.addEventListener('lostpointercapture', end);
       stick.addEventListener('contextmenu', e => e.preventDefault());
     }
-    // 스로틀 슬라이더
-    const slider = document.getElementById('mc-throttle');
-    const fill = document.getElementById('mc-throttle-fill');
-    const thumb = document.getElementById('mc-throttle-thumb');
-    if (slider) {
-      let pid = null;
-      const set = e => {
-        const r = slider.getBoundingClientRect();
-        const v = 1 - clamp((e.clientY - r.top) / r.height, 0, 1);
-        this.throttle = v;
-        this.updateThrottleUI();
-      };
-      slider.addEventListener('pointerdown', e => {
-        if (pid !== null) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        e.preventDefault(); pid = e.pointerId; slider.setPointerCapture?.(e.pointerId); set(e);
-      });
-      slider.addEventListener('pointermove', e => { if (pid === e.pointerId) { e.preventDefault(); set(e); } });
-      const end = e => { if (pid === e.pointerId) pid = null; };
-      slider.addEventListener('pointerup', end);
-      slider.addEventListener('pointercancel', end);
-      slider.addEventListener('lostpointercapture', end);
-      slider.addEventListener('contextmenu', e => e.preventDefault());
-    }
-    this._slider = slider; this._fill = fill; this._thumb = thumb;
-    this.updateThrottleUI();
+    // 화면이 가려지면 눌린 상태를 모두 놓습니다.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
   }
 
-  updateThrottleUI() {
-    const v = clamp(this.throttle, 0, 1);
-    if (this._fill) this._fill.style.height = `${v * 100}%`;
-    if (this._thumb) this._thumb.style.bottom = `calc(${v * 100}% - 12px)`;
-    const label = document.getElementById('mc-throttle-value');
-    if (label) label.textContent = `${Math.round(v * 100)}%`;
+  releaseAll() {
+    this.keys.clear();
+    this.touchKeys.clear();
+    this.joy = { x: 0, y: 0 };
+    this.resetKnob();
+    document.querySelectorAll('#mobile-controls .is-down').forEach(b => b.classList.remove('is-down'));
   }
 
   resetKnob() {
@@ -139,7 +118,7 @@ export class Input {
     if (knob) knob.style.transform = 'translate(-50%,-50%)';
   }
 
-  setThrottle(v) { this.throttle = clamp(v, 0, 1); this.updateThrottleUI(); }
+  setThrottle(v) { this.throttle = clamp(v, 0, 1); }
   setActive(v) { this.active = v; }
 
   /** 매 프레임 비행 입력 */
@@ -147,15 +126,15 @@ export class Input {
     let pitch = 0, bank = 0;
     if (this.active) {
       const inv = this.invert ? -1 : 1;
-      pitch += ((this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0)) * inv;
-      bank += (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0);
+      pitch += ((this.held('ArrowDown') ? 1 : 0) - (this.held('ArrowUp') ? 1 : 0)) * inv;
+      bank += (this.held('ArrowRight') ? 1 : 0) - (this.held('ArrowLeft') ? 1 : 0);
       if (Math.abs(this.joy.y) > 0.08) pitch += this.joy.y * inv;
       if (Math.abs(this.joy.x) > 0.08) bank += this.joy.x;
-      if (this.keys.has('KeyW')) { this.throttle = clamp(this.throttle + 0.45 * dt, 0, 1); this.updateThrottleUI(); }
-      if (this.keys.has('KeyS')) { this.throttle = clamp(this.throttle - 0.45 * dt, 0, 1); this.updateThrottleUI(); }
+      if (this.held('KeyW')) this.throttle = clamp(this.throttle + 0.45 * dt, 0, 1);
+      if (this.held('KeyS')) this.throttle = clamp(this.throttle - 0.45 * dt, 0, 1);
     }
-    const rudder = (this.keys.has('KeyE') ? 1 : 0) - (this.keys.has('KeyQ') ? 1 : 0);
-    const brake = this.brake || this.keys.has('KeyB');
+    const rudder = (this.held('KeyE') ? 1 : 0) - (this.held('KeyQ') ? 1 : 0);
+    const brake = this.held('KeyB');
     return {
       pitch: clamp(pitch, -1, 1),
       bank: clamp(bank, -1, 1),

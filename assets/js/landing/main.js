@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261202r11';
-import { AIRPORTS } from './airports-data.js?v=20261202r11';
-import { FlightSim } from './physics.js?v=20261202r11';
-import { ATC } from './atc.js?v=20261202r11';
-import { World } from './world.js?v=20261202r11';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261202r11';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261202r11';
-import { Input } from './input.js?v=20261202r11';
-import { HUD } from './hud.js?v=20261202r11';
-import { Menu } from './menu.js?v=20261202r11';
-import { AudioEngine } from './audio.js?v=20261202r11';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261202r11';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261202r11';
-import * as TX from './textures.js?v=20261202r11';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r1';
+import { AIRPORTS } from './airports-data.js?v=20261203r1';
+import { FlightSim } from './physics.js?v=20261203r1';
+import { ATC } from './atc.js?v=20261203r1';
+import { World } from './world.js?v=20261203r1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r1';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r1';
+import { Input } from './input.js?v=20261203r1';
+import { HUD } from './hud.js?v=20261203r1';
+import { Menu } from './menu.js?v=20261203r1';
+import { AudioEngine } from './audio.js?v=20261203r1';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r1';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r1';
+import * as TX from './textures.js?v=20261203r1';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -593,6 +593,9 @@ function togglePause() {
   app.sim.setPaused(app.paused);
   $('pause-overlay').style.display = app.paused ? 'flex' : 'none';
   $('btn-pause').textContent = app.paused ? '▶ 계속' : '⏸ 일시정지';
+  // 터치로 일시정지 버튼을 누를 때, 뒤이어 발생하는 click이 방금 켜진 오버레이에 닿아
+  // 곧바로 해제되는 것을 막습니다.
+  app.pausedAt = app.paused ? performance.now() : 0;
 }
 
 function toggleHelp() {
@@ -608,7 +611,10 @@ $('btn-help').addEventListener('click', toggleHelp);
 $('help-close').addEventListener('click', toggleHelp);
 $('btn-restart').addEventListener('click', () => { if (app.sim) startGame(app.selection); });
 $('btn-menu').addEventListener('click', () => goMenu());
-$('pause-overlay').addEventListener('click', () => { if (app.paused) togglePause(); });
+$('pause-overlay').addEventListener('pointerdown', () => {
+  // 일시정지 버튼을 누를 때 뒤따르는 click이 아니라, 오버레이를 직접 누른 경우에만 재개합니다.
+  if (app.paused && performance.now() - (app.pausedAt || 0) > 350) togglePause();
+});
 
 $('result-overlay').addEventListener('click', e => {
   const btn = e.target.closest('[data-result-act]');
@@ -715,6 +721,7 @@ window.__landing = {
   get scene() { return scene; },
   get app() { return app; },
   get state() { return app.sim?.snapshot() || null; },
+  get input() { return input; },
   get world() { return app.world; },
   showSupport() { app.world?.showGateSupport(); return !!app.world?.supportShown; },
   facilities() {
