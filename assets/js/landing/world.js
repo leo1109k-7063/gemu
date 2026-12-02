@@ -111,19 +111,51 @@ export class World {
       const water = new THREE.Mesh(new THREE.BoxGeometry(80000, 1.2, 80000), lambert({ map: waterTex() }));
       water.position.set(rc[0], -2.4, rc[1]);
       this.group.add(water);
-      const radius = style.theme === 'tropical' ? 9000 : style.theme === 'island' ? 8000 : 4800;
-      this.waterRadius = radius;
-      const beach = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 650, 64), lambert({ map: (() => {
-        const t = TX.sandTexture().clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(50, 50); return t;
-      })() }));
-      beach.rotation.x = -Math.PI / 2;
-      beach.position.set(rc[0], 0.03, rc[1]);
-      this.group.add(beach);
-      const island = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), lambert({ map: this.texGround() }));
-      island.rotation.x = -Math.PI / 2;
-      island.position.set(rc[0], 0.06, rc[1]);
-      island.receiveShadow = true;
-      this.group.add(island);
+      let w, d, cx, cz;
+      if (style.theme === 'island') {
+        const radius = 8000;
+        this.waterRadius = radius;
+        const beach = new THREE.Mesh(new THREE.CircleGeometry(radius + 650, 64), lambert({ map: (() => {
+          const t = TX.sandTexture().clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(50, 50); return t;
+        })() }));
+        beach.rotation.x = -Math.PI / 2;
+        beach.position.set(rc[0], 0.03, rc[1]);
+        this.group.add(beach);
+        const island = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), lambert({ map: this.texGround() }));
+        island.rotation.x = -Math.PI / 2;
+        island.position.set(rc[0], 0.06, rc[1]);
+        island.receiveShadow = true;
+        this.group.add(island);
+      } else {
+        // 매립지: 실제 공항 시설 경계를 감싸는 직사각형 섬
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const r of this.airport.runways) {
+          minX = Math.min(minX, r.center[0] - r.length / 2);
+          maxX = Math.max(maxX, r.center[0] + r.length / 2);
+          minZ = Math.min(minZ, r.center[1] - r.length / 2);
+          maxZ = Math.max(maxZ, r.center[1] + r.length / 2);
+        }
+        for (const t of this.airport.terminals) {
+          minX = Math.min(minX, t.x - t.length / 2);
+          maxX = Math.max(maxX, t.x + t.length / 2);
+          minZ = Math.min(minZ, t.z - t.length / 2);
+          maxZ = Math.max(maxZ, t.z + t.length / 2);
+        }
+        w = maxX - minX + 900; d = maxZ - minZ + 900;
+        cx = (minX + maxX) / 2; cz = (minZ + maxZ) / 2;
+        this.waterRadius = Math.max(w, d) / 2 + 300;
+        const sandTex = TX.sandTexture().clone(); sandTex.needsUpdate = true;
+        sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping; sandTex.repeat.set(Math.round(w / 180), Math.round(d / 180));
+        const beach = new THREE.Mesh(new THREE.BoxGeometry(w + 500, 0.18, d + 500), lambert({ map: sandTex }));
+        beach.position.set(cx, 0.02, cz);
+        this.group.add(beach);
+        const gt = this.texGround().clone(); gt.needsUpdate = true;
+        gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(Math.round(w / 180), Math.round(d / 180));
+        const island = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), lambert({ map: gt }));
+        island.position.set(cx, 0.07, cz);
+        island.receiveShadow = true;
+        this.group.add(island);
+      }
     } else if (style.theme === 'coastal') {
       // 해안선: 활주로 서쪽 끝보다 1.6km 바깥부터 바다
       let minX = Infinity;
