@@ -1,0 +1,655 @@
+/* =========================================================
+   landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
+   ========================================================= */
+import * as THREE from './vendor/three.module.min.js';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js';
+import { AIRPORTS } from './airports-data.js';
+import { FlightSim } from './physics.js';
+import { ATC } from './atc.js';
+import { World } from './world.js';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js';
+import { ViewController, makeCamera, MenuOrbit } from './view.js';
+import { Input } from './input.js';
+import { HUD } from './hud.js';
+import { Menu } from './menu.js';
+import { AudioEngine } from './audio.js';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath } from './layout.js';
+import * as TX from './textures.js';
+
+const $ = id => document.getElementById(id);
+const D = Math.PI / 180;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = n => Number(n || 0).toLocaleString('ko-KR');
+
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = !matchMedia('(pointer:coarse)').matches;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x0b1724);
+
+const scene = new THREE.Scene();
+const camera = makeCamera();
+const view = new ViewController(camera, canvas);
+const hud = new HUD();
+const audio = new AudioEngine();
+const input = new Input({ onAction: act });
+
+const app = {
+  mode: 'menu', airport: null, runwayEnd: null, sim: null, atc: null, world: null,
+  aircraft: null, spec: null, towTruck: null, gate: null, paused: false,
+  matchId: null, claimed: false, selection: { aircraftId: 'a220', airportId: 'ICN', difficulty: 1, view: 'cockpit' },
+  hangar: null, preview: null, last: 0, ready: false
+};
+
+/* ---------------- 시작 메뉴 미리보기 ---------------- */
+const preview = { group: null, model: null, core: null, orbit: new MenuOrbit(camera), t: 0 };
+
+function disposeGroup(g) {
+  if (!g) return;
+  g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+}
+
+function clearPreview() {
+  if (preview.group) { scene.remove(preview.group); disposeGroup(preview.group); preview.group = null; }
+  if (preview.model) { scene.remove(preview.model.group); disposeGroup(preview.model.group); preview.model = null; }
+  if (preview.core) { for (const o of preview.core) scene.remove(o); preview.core = null; }
+}
+
+function buildPreview(aircraftId) {
+  clearPreview();
+  const spec = AIRCRAFT_BY_ID[aircraftId] || AIRCRAFT[0];
+  const style = airportStyle(app.selection.airportId);
+  scene.fog = new THREE.Fog(style.haze, 220, 2400);
+  scene.background = new THREE.Color(style.skyBottom);
+  const g = new THREE.Group();
+  // 잔디
+  const gt = TX.grassTexture(style.theme).clone(); gt.needsUpdate = true;
+  gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(30, 30);
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(5000, 3, 5000), new THREE.MeshLambertMaterial({ map: gt }));
+  ground.position.y = -1.6; ground.receiveShadow = true; g.add(ground);
+  // 활주로
+  const fakeRunway = { designator: ['15R', '33L'], length: 1600, width: 60 };
+  const rw = new THREE.Mesh(new THREE.BoxGeometry(60, 0.3, 1600), new THREE.MeshLambertMaterial({ map: TX.runwayTexture(fakeRunway) }));
+  rw.position.set(0, 0.16, 0); rw.receiveShadow = true; g.add(rw);
+  for (let z = -760; z <= 760; z += 60) {
+    for (const s of [-1, 1]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 1.6), new THREE.MeshBasicMaterial({ color: '#fff2c0' }));
+      l.position.set(s * 33, 0.5, z); g.add(l);
+    }
+  }
+  // 터미널 실루엣
+  for (let i = 0; i < 3; i++) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(120, 26 + i * 6, 260), new THREE.MeshLambertMaterial({ map: TX.terminalWallTexture(style.theme, i) }));
+    t.position.set(-260 - i * 90, 13 + i * 3, -360 + i * 300);
+    t.castShadow = true; g.add(t);
+  }
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(9, 11, 58, 8), new THREE.MeshLambertMaterial({ map: TX.towerTexture() }));
+  tower.position.set(-220, 29, 320); g.add(tower);
+  scene.add(g);
+  preview.group = g;
+
+  const hemi = new THREE.HemisphereLight(0xfff4dd, 0x56674f, 1.0);
+  const sun = new THREE.DirectionalLight(0xffedc4, 1.5);
+  sun.position.set(-700, 900, 500); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -500; sun.shadow.camera.right = 500;
+  sun.shadow.camera.top = 500; sun.shadow.camera.bottom = -500;
+  scene.add(hemi, sun);
+  preview.core = [hemi, sun];
+
+  const model = buildAircraft(spec);
+  model.group.position.set(0, spec.gearH + 0.2, 0);
+  model.group.rotation.y = 0.55;
+  model.cockpit.group.visible = false;
+  model.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(model.group);
+  preview.model = model;
+  preview.orbit.t = 0.8;
+  view.mode = 'menu';
+}
+
+/* ---------------- 메뉴 ---------------- */
+const menu = new Menu({
+  aircraft: AIRCRAFT,
+  airports: AIRPORTS,
+  difficulties: DIFFICULTIES,
+  onStart: sel => startGame(sel),
+  onBuy: id => purchaseAircraft(id),
+  onView: mode => { app.selection.view = mode; }
+});
+
+async function loadHangar() {
+  let hangar = await fetchHangar();
+  if (!hangar.ok && !hangar.guest) {
+    hangar = { ...hangar, aircraft: AIRCRAFT.map(a => ({ id: a.id, price: a.price, owned: a.isDefault, is_default: a.isDefault })) };
+  }
+  if (hangar.ok && !hangar.aircraft?.length) {
+    hangar.aircraft = AIRCRAFT.map(a => ({ id: a.id, price: a.price, owned: a.isDefault, is_default: a.isDefault }));
+  }
+  app.hangar = hangar;
+  menu.setHangar(hangar);
+  return hangar;
+}
+
+async function purchaseAircraft(id) {
+  const spec = AIRCRAFT_BY_ID[id];
+  if (!spec) return;
+  if (!getProfile()) {
+    hud.flash('로그인하면 상점에서 기체를 구매할 수 있어요.', 'warn');
+    return;
+  }
+  const price = menu.price(id);
+  if (!confirm(`${spec.name} 기체를 🪙 ${price}코인에 구매할까요?`)) return;
+  const res = await buyAircraft(id);
+  if (!res?.ok) { hud.flash(`구매 실패: ${res?.message || '서버 오류'}`, 'warn'); return; }
+  hud.flash(`${spec.name} 구매 완료! 이제 선택할 수 있어요.`, 'atc');
+  await loadHangar();
+  menu.aircraftId = id;
+  menu.render();
+}
+
+/* ---------------- 게임 시작 ---------------- */
+function clearGame() {
+  if (app.world) { app.world.dispose(); app.world = null; }
+  if (app.aircraft) { scene.remove(app.aircraft.group); disposeGroup(app.aircraft.group); app.aircraft = null; }
+  if (app.towTruck) { scene.remove(app.towTruck); disposeGroup(app.towTruck); app.towTruck = null; }
+  app.sim = null; app.atc = null; app.airport = null; app.runwayEnd = null; app.gate = null;
+}
+
+function startGame(selection = menu.selection()) {
+  if (!app.ready) return;
+  try {
+    audio.resume();
+    clearPreview();
+    clearGame();
+    hud.hideResult();
+    $('pause-overlay').style.display = 'none';
+    app.paused = false;
+    app.mode = 'playing';
+    app.airport = AIRPORTS.find(a => a.id === selection.airportId) || AIRPORTS[0];
+    app.spec = AIRCRAFT_BY_ID[selection.aircraftId] || AIRCRAFT[0];
+    app.selection = { ...selection, airportId: app.airport.id, aircraftId: app.spec.id };
+    menu.hide();
+    $('menu-overlay').classList.add('hidden');
+
+    const difficulty = DIFFICULTIES[selection.difficulty] ?? DIFFICULTIES[1];
+    const windFrom = Math.random() * 360;
+    const windSpeed = (2.5 + Math.random() * 6) * difficulty.wind;
+    const runwayEnd = pickRunway(app.airport, windFrom);
+    app.runwayEnd = runwayEnd;
+    const rel = (windFrom - runwayEnd.heading) * D;
+    const wind = { from: windFrom, speed: windSpeed, head: windSpeed * Math.cos(rel), cross: -windSpeed * Math.sin(rel) };
+
+    app.world = new World(scene, renderer, app.airport, runwayEnd);
+    app.gate = pickGate(app.airport, runwayEnd);
+    app.aircraft = buildAircraft(app.spec);
+    app.aircraft.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    scene.add(app.aircraft.group);
+
+    app.sim = new FlightSim({
+      aircraft: app.spec, runwayEnd, difficulty, events: true, wind,
+      seed: (Date.now() % 100000) + 17
+    });
+    hud.clearLog();
+    app.sim.on('message', m => hud.push(m.text, m.kind));
+    app.sim.on('*', handleSimEvent);
+    app.atc = new ATC(app.sim, app.airport, runwayEnd, { gate: app.gate });
+    app.atc.clearance();
+
+    app.sim.on('touchdown', d => {
+      audio.thump(Math.min(1, Math.abs(d.vs) / 5));
+      hud.push(`접지! ${Math.round(-d.vs * 196.85)} fpm · ${Math.round(d.V * 1.944)} kt`, 'atc');
+    });
+    app.sim.on('phase', p => hud.setPhase(phaseLabel(p.phase)));
+
+    app.matchId = newMatchId();
+    app.claimed = false;
+    hud.setAirport(app.airport, runwayEnd);
+    hud.setGate(app.gate);
+    hud.setPhase('최종 접근');
+    hud.setView(selection.view === 'chase' ? '외부 시점' : '기장 시점');
+    view.setMode(selection.view === 'chase' ? 'chase' : 'cockpit');
+    input.setActive(true);
+    input.setThrottle(0.36);
+    app.sim.setThrottle(0.36);
+    placeAircraft();
+    if (view.mode === 'chase') {
+      const off = new THREE.Vector3(Math.sin(Math.PI) * Math.cos(0.16), Math.sin(0.16), Math.cos(Math.PI) * Math.cos(0.16))
+        .multiplyScalar(90).applyQuaternion(app.aircraft.group.quaternion);
+      view.smoothPos.copy(app.aircraft.group.position).add(off);
+    }
+    hud.flash(`${app.airport.name} · 활주로 ${runwayEnd.designator} 착륙 허가. 기어(G)·플랩(F) 준비!`, 'atc');
+    $('loading')?.classList.add('done');
+  } catch (err) {
+    console.error(err);
+    window.__landingError?.(err.message || String(err));
+  }
+}
+
+function phaseLabel(p) {
+  return { approach: '최종 접근', rollout: '활주로 롤아웃', stopped: '정지 완료', tow: '토잉 — 게이트 이동', push: '푸시백', takeoff: '이륙 활주', takeoffDone: '이륙 완료', over: '종료' }[p] || p;
+}
+
+/* ---------------- 기체 배치 ---------------- */
+let lastControls = { pitch: 0, bank: 0, rudder: 0 };
+function placeAircraft() {
+  if (!app.sim || !app.aircraft || !app.world) return;
+  const st = app.sim.snapshot();
+  const spec = app.spec;
+  const wp = app.world.frame.toWorld(st.x, st.z);
+  const grp = app.aircraft.group;
+  grp.visible = true;
+  grp.rotation.order = 'YXZ';
+  grp.position.set(wp.x, st.y + spec.gearH, wp.z);
+  grp.rotation.y = (app.runwayEnd.heading + st.psi) * D;
+  grp.rotation.x = -st.th;
+  grp.rotation.z = -st.ph;
+  grp.updateMatrixWorld(true);
+  const cockpitVisible = view.mode === 'cockpit' && app.mode !== 'menu';
+  updateAircraft(app.aircraft, {
+    ...st, cockpitVisible, magHdg: app.runwayEnd.displayHeading,
+    engineFailBeforeV1: st.engineFailBeforeV1
+  }, lastControls, app.lastDt || 0.016, performance.now() / 1000);
+  if (app.towTruck) {
+    const towing = st.phase === 'tow' || st.phase === 'push';
+    app.towTruck.visible = towing;
+    if (towing) {
+      const nose = new THREE.Vector3(0, spec.gearH - 0.2, spec.length / 2 + 5).applyMatrix4(grp.matrixWorld);
+      app.towTruck.position.copy(nose);
+      app.towTruck.position.y = 0;
+      app.towTruck.rotation.y = grp.rotation.y + (st.phase === 'push' ? Math.PI : 0);
+      if (app.towTruck.userData.beacon) app.towTruck.userData.beacon.visible = Math.sin(performance.now() / 180) > 0;
+    }
+  }
+}
+
+/* ---------------- 이벤트 ---------------- */
+function handleSimEvent(type, data) {
+  switch (type) {
+    case 'goAround':
+      audio.beep(980, 0.25, 0.09); hud.flash('복행! 활주로에 항공기가 있습니다 — 스로틀 TOGA, 기수 올림', 'emergency'); break;
+    case 'brakeFail':
+      audio.beep(320, 0.4, 0.1); break;
+    case 'engineFail':
+      audio.beep(240, 0.5, 0.1); break;
+    case 'stopped':
+      showLandingResult(data); break;
+    case 'crash':
+      showCrashResult(data); break;
+    case 'towDone':
+      showGateResult(); break;
+    case 'pushDone':
+      showHoldResult(); break;
+    case 'takeoffSuccess':
+      showTakeoffResult(data); break;
+    case 'rto':
+      showResultOverlay({
+        title: '🛑 이륙 중단(RTO) 성공',
+        subtitle: data.beforeV1 ? 'V1 이전 고장 — 올바른 판단입니다.' : 'V1 이후였지만 활주로 안에 정지했습니다.',
+        rows: [['결과', '이륙 중단', 'good'], ['브레이크 고장', data.brakeFail ? '극복' : '없음']],
+        tone: 'ok', actions: [{ act: 'retry', label: '다시 도전', primary: true }, { act: 'menu', label: '메뉴' }],
+        reward: ''
+      });
+      claimReward(0, 'rto');
+      break;
+    default: break;
+  }
+}
+
+function showResultOverlay({ title, subtitle, rows, actions, tone = 'ok', reward = '' }) {
+  app.mode = 'result';
+  input.setActive(false);
+  hud.showResult({ title, subtitle, rows, actions, tone, reward });
+}
+
+function touchdownRows(t) {
+  if (!t) return [];
+  const vs = -t.vs;
+  const pd = t.pit / D;
+  return [
+    ['접지 강하율', `${Math.round(vs * 196.85)} fpm`, vs > 3 ? 'warn' : 'good'],
+    ['접지 위치', `문턱 뒤 ${Math.round(t.z)} m`],
+    ['중심선 편차', `${Math.abs(t.x).toFixed(1)} m`],
+    ['접지 피치', `${pd.toFixed(1)}°`],
+    ['접지 속도', `${Math.round(t.V * 1.944)} kt`]
+  ];
+}
+
+function showLandingResult(data) {
+  const t = data.touchdown;
+  const score = data.score;
+  const rows = [['착륙 점수', `${score} / 100`, score >= 75 ? 'good' : score >= 60 ? 'warn' : 'bad'], ...touchdownRows(t),
+    ['정지 위치', `${Math.round(data.stop.z)} m`, data.stop.z <= app.runwayEnd.length ? 'good' : 'bad']];
+  const actions = [];
+  if (score >= 60 && app.gate) actions.push({ act: 'tow', label: '견인 시작 → 게이트', primary: true });
+  actions.push({ act: 'retry', label: '다시 도전' });
+  actions.push({ act: 'menu', label: '메뉴' });
+  showResultOverlay({
+    title: score >= 90 ? '🏆 완벽한 착륙!' : score >= 75 ? '👍 훌륭한 착륙' : score >= 60 ? '🙂 무난한 착륙' : '😅 안전하게 멈췄습니다',
+    subtitle: `${app.airport.name} 활주로 ${app.runwayEnd.designator} · 난이도 ${(DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name}`,
+    rows, actions, tone: score >= 60 ? 'ok' : 'bad', reward: '🪙 보상 확인 중…'
+  });
+  claimReward(score, 'landed');
+}
+
+function showCrashResult(data) {
+  showResultOverlay({
+    title: '💥 착륙 실패',
+    subtitle: data.reason,
+    rows: [['결과', '실패', 'bad'], ['난이도', (DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name]],
+    actions: [{ act: 'retry', label: '다시 도전', primary: true }, { act: 'menu', label: '메뉴' }],
+    tone: 'bad', reward: 'XP 1을 받습니다.'
+  });
+  claimReward(0, 'crash');
+}
+
+async function claimReward(score, outcome) {
+  if (app.claimed) return;
+  app.claimed = true;
+  const res = await claimLandingReward({
+    score, difficulty: app.selection.difficulty, aircraftId: app.selection.aircraftId,
+    airport: app.airport?.id || '', runway: app.runwayEnd?.designator || '',
+    outcome, matchId: app.matchId, gate: app.gate?.name || null
+  });
+  const el = document.querySelector('#result-box .result-reward');
+  if (!res || !res.ok) {
+    const msg = res?.guest ? '로그인하면 코인과 XP를 받을 수 있어요.' : (res?.missing ? '51번 SQL을 Supabase에서 실행하면 코인·XP가 지급됩니다.' : (res?.message || '보상 지급 실패'));
+    if (el) el.textContent = msg;
+    return;
+  }
+  if (res.duplicate) { if (el) el.textContent = '이미 지급된 기록입니다.'; return; }
+  if (el) el.textContent = `🪙 +${res.granted_coins}코인 · ⭐ +${res.granted_xp}XP  (보유 ${fmt(res.coins)}코인)`;
+  hud.flash(`보상: 🪙 +${res.granted_coins} · XP +${res.granted_xp}`, 'atc');
+}
+
+function showGateResult() {
+  app.mode = 'result';
+  input.setActive(false);
+  hud.showResult({
+    title: '🛬 게이트 도착',
+    subtitle: `${app.gate?.terminal || '터미널'} · ${app.gate?.name || '게이트'}`,
+    rows: [['착륙 점수', `${app.sim?.score || 0} / 100`], ['다음 단계', '푸시백 후 이륙']],
+    actions: [{ act: 'push', label: '푸시백 시작 →', primary: true }, { act: 'takeoff', label: '바로 이륙' }, { act: 'menu', label: '메뉴' }],
+    tone: 'ok', reward: app.sim?.state?.gate ? `토잉 완료 · ${app.gate.name}` : ''
+  });
+}
+
+function showHoldResult() {
+  app.mode = 'result';
+  input.setActive(false);
+  hud.showResult({
+    title: '🛫 활주로 대기',
+    subtitle: `활주로 ${app.runwayEnd.designator} · 이륙 절차를 시작하세요`,
+    rows: [['스로틀', '100% (W)'], ['플랩', '10° (F)'], ['회전', 'VR 약 ' + app.spec.perf.vr + ' kt']],
+    actions: [{ act: 'takeoff', label: '이륙 시작', primary: true }, { act: 'menu', label: '메뉴' }],
+    tone: 'ok', reward: '이륙 중 엔진 고장 이벤트가 발생할 수 있습니다.'
+  });
+}
+
+function showTakeoffResult(data) {
+  app.mode = 'result';
+  input.setActive(false);
+  hud.showResult({
+    title: '🛫 이륙 성공!',
+    subtitle: data.engineOut ? '엔진 고장 상태에서 이륙에 성공했습니다!' : '착륙부터 토잉, 출발까지 완료했습니다.',
+    rows: [['착륙 점수', `${app.sim?.score || 0} / 100`, 'good'], ['이륙 속도', `${Math.round(data.V * 1.944)} kt`], ['활주 거리', `${Math.round(data.z - 80)} m`]],
+    actions: [{ act: 'retry', label: '한 번 더', primary: true }, { act: 'menu', label: '메뉴' }],
+    tone: 'ok', reward: ''
+  });
+}
+
+/* ---------------- 단계 진행 ---------------- */
+function startTow() {
+  if (!app.sim || app.sim.phase !== 'stopped') return;
+  hud.hideResult();
+  app.mode = 'playing';
+  const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate);
+  if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
+  app.sim.startTow(built.path, app.gate);
+  hud.setPhase('토잉 — 게이트로 이동');
+  hud.flash(`${app.gate?.terminal || '터미널'} 게이트로 견인합니다. 유도로를 따라 이동하세요.`, 'atc');
+  view.setMode('chase');
+  hud.setView('외부 시점');
+  snapChase();
+  input.setActive(false);
+  app.sim.say('견인차가 기체를 게이트로 견인합니다.', 'atc');
+}
+
+function startPush() {
+  if (!app.sim) return;
+  hud.hideResult();
+  app.mode = 'playing';
+  const path = buildPushPath(app.world.frame, app.gate);
+  if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
+  app.sim.startPush(path, app.gate);
+  hud.setPhase('푸시백');
+  hud.flash('푸시백 후 활주로 시작점으로 이동합니다.', 'atc');
+  input.setActive(false);
+}
+
+function beginTakeoff() {
+  if (!app.sim) return;
+  hud.hideResult();
+  app.mode = 'playing';
+  if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
+  app.sim.beginTakeoff();
+  hud.setPhase('이륙 활주');
+  hud.flash('스로틀 100% (W) · 플랩 10° (F) · VR에서 기수 올림', 'atc');
+  input.setActive(true);
+  input.setThrottle(0);
+  app.sim.setThrottle(0);
+  view.setMode('chase');
+  hud.setView('외부 시점');
+  snapChase();
+  app.sim.say('이륙 활주를 시작합니다. 스로틀 100%.', 'atc');
+}
+
+/* ---------------- 메뉴 복귀 ---------------- */
+function goMenu(force = false) {
+  if (!force && (app.sim?.phase === 'approach' || app.sim?.phase === 'takeoff') && !confirm('비행을 종료하고 메뉴로 돌아갈까요?')) return;
+  hud.hideResult();
+  $('pause-overlay').style.display = 'none';
+  input.setActive(false);
+  clearGame();
+  app.mode = 'menu';
+  menu.show();
+  buildPreview(app.selection.aircraftId);
+  menu.render();
+}
+
+function snapChase() {
+  if (!app.aircraft) return;
+  const off = new THREE.Vector3(Math.sin(Math.PI) * Math.cos(0.16), Math.sin(0.16), Math.cos(Math.PI) * Math.cos(0.16))
+    .multiplyScalar(90).applyQuaternion(app.aircraft.group.quaternion);
+  view.smoothPos.copy(app.aircraft.group.position).add(off);
+}
+
+/* ---------------- 버튼/키 ---------------- */
+function act(a) {
+  if (a === 'enter') {
+    if (app.mode === 'menu') { startGame(menu.selection()); return; }
+    const primary = document.querySelector('#result-box [data-result-act]');
+    if (primary && $('result-overlay').style.display !== 'none') { primary.click(); return; }
+  }
+  if (a === 'menu') { goMenu(); return; }
+  if (a === 'help') { toggleHelp(); return; }
+  if (a === 'camera') { toggleView(); return; }
+  if (a === 'pause') { togglePause(); return; }
+  if (a === 'mute') { const m = audio.toggle(); $('btn-mute').textContent = m ? '🔇 소리' : '🔊 소리'; return; }
+  if (!app.sim || app.mode === 'menu') return;
+  const sim = app.sim;
+  if (a === 'gear') sim.setGear(sim.state.gearTarget < 0.5);
+  else if (a === 'flapDown') sim.setFlaps(sim.state.flapTarget + 1);
+  else if (a === 'flapUp') sim.setFlaps(sim.state.flapTarget - 1);
+  else if (a === 'spoiler') sim.setSpoiler(sim.state.spoilerTarget < 0.5);
+  else if (a === 'reverse') sim.setReverse(!sim.state.reverse);
+  else if (a === 'invert') { input.invert = !input.invert; hud.flash(`상하 조작 반전 ${input.invert ? 'ON' : 'OFF'}`, 'atc'); }
+  else if (a === 'restart') startGame(app.selection);
+}
+
+function toggleView() {
+  if (!app.sim) return;
+  const mode = view.toggle();
+  hud.setView(mode === 'chase' ? '외부 시점' : '기장 시점');
+  hud.flash(mode === 'chase' ? '외부 시점 — 플랩·스포일러·기어 애니메이션' : '기장 시점 — 3D 스로틀 레버 · 360° 시점', 'atc');
+}
+
+function togglePause() {
+  if (!app.sim || app.mode === 'menu') return;
+  app.paused = !app.paused;
+  app.sim.setPaused(app.paused);
+  $('pause-overlay').style.display = app.paused ? 'flex' : 'none';
+  $('btn-pause').textContent = app.paused ? '▶ 계속' : '⏸ 일시정지';
+}
+
+function toggleHelp() {
+  const el = $('help-overlay');
+  el.style.display = el.style.display === 'flex' ? 'none' : 'flex';
+}
+
+$('btn-view').addEventListener('click', toggleView);
+$('btn-pause').addEventListener('click', togglePause);
+$('btn-mute').addEventListener('click', () => act('mute'));
+$('btn-help').addEventListener('click', toggleHelp);
+$('help-close').addEventListener('click', toggleHelp);
+$('btn-restart').addEventListener('click', () => { if (app.sim) startGame(app.selection); });
+$('btn-menu').addEventListener('click', () => goMenu());
+$('pause-overlay').addEventListener('click', () => { if (app.paused) togglePause(); });
+
+$('result-overlay').addEventListener('click', e => {
+  const btn = e.target.closest('[data-result-act]');
+  if (!btn) return;
+  const a = btn.dataset.resultAct;
+  if (a === 'retry') startGame(app.selection);
+  else if (a === 'menu') goMenu(true);
+  else if (a === 'tow') startTow();
+  else if (a === 'push') startPush();
+  else if (a === 'takeoff') beginTakeoff();
+});
+
+/* ---------------- 루프 ---------------- */
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = clamp((now - app.last) / 1000 || 0, 0, 0.05);
+  app.last = now;
+  app.lastDt = dt;
+  if (app.mode === 'menu') {
+    preview.t += dt;
+    if (preview.model) {
+      const state = { gear: 1, flaps: (Math.sin(preview.t * 0.5) > 0.6 ? 3 : 1), spoiler: 0, thr: 0.35, cockpitVisible: false };
+      updateAircraft(preview.model, state, { pitch: 0, bank: Math.sin(preview.t * 0.6) * 0.1, rudder: 0 }, dt, now / 1000);
+    }
+    preview.orbit.update(dt, new THREE.Vector3(0, 6, 0), 82, 28);
+  } else if (app.sim) {
+    if (!app.paused) {
+      lastControls = input.read(dt);
+      if (app.mode === 'playing' || app.sim.phase === 'approach' || app.sim.phase === 'takeoff' || app.sim.phase === 'rollout') {
+        app.sim.update(dt, lastControls);
+      }
+      app.atc?.update(dt);
+      const st = app.sim.snapshot();
+      placeAircraft();
+      app.world?.update(dt, now / 1000, st);
+      hud.update(st, app.airport, app.runwayEnd);
+      view.update(dt, app.aircraft.group, app.spec, st);
+      audio.update(st);
+    }
+  }
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+camera.aspect = innerWidth / innerHeight;
+camera.updateProjectionMatrix();
+
+/* ---------------- 부팅 ---------------- */
+async function boot() {
+  buildPreview(app.selection.aircraftId);
+  menu.render();
+  try { await loadHangar(); } catch (e) { console.warn('hangar', e); }
+  app.ready = true;
+  $('loading')?.classList.add('done');
+  app.last = performance.now();
+  requestAnimationFrame(frame);
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('autostart') === '1') {
+    const sel = {
+      aircraftId: params.get('aircraft') || 'a220',
+      airportId: params.get('airport') || 'ICN',
+      difficulty: Number(params.get('diff') ?? 1),
+      view: params.get('view') === 'chase' ? 'chase' : 'cockpit'
+    };
+    menu.aircraftId = sel.aircraftId; menu.airportId = sel.airportId; menu.difficulty = sel.difficulty; menu.view = sel.view;
+    menu.render();
+    startGame(sel);
+  }
+}
+
+/* ---------------- 검증용 디버그 API ---------------- */
+window.__landing = {
+  get ready() { return app.ready; },
+  get mode() { return app.mode; },
+  get errors() { return window.__landingErrors; },
+  get sim() { return app.sim; },
+  get state() { return app.sim?.snapshot() || null; },
+  airports: AIRPORTS, aircraft: AIRCRAFT,
+  start: sel => startGame(sel),
+  press: act,
+  setView: mode => { view.setMode(mode); hud.setView(mode === 'chase' ? '외부 시점' : '기장 시점'); },
+  menu: () => goMenu(true),
+  /** 검증용 오토랜딩: 기어/플랩을 내리고 활공각을 따라 착륙합니다. */
+  autoland(maxSteps = 22000) {
+    if (!app.sim) return 'no sim';
+    const sim = app.sim;
+    sim.setGear(true); sim.setFlaps(3);
+    const s0 = sim.state;
+    s0.gear = 1; s0.gearTarget = 1; s0.flaps = 3; s0.flapTarget = 3;
+    // 검증을 위해 안정적인 짧은 최종 접근(1.8km)에서 시작합니다.
+    if (s0.z < -2000) {
+      s0.z = -1800; s0.y = 94; s0.x = 0; s0.psi = 0; s0.ph = 0;
+      s0.V = (app.spec.perf.vref + 14) / 1.944;
+      s0.gam = -0.052; s0.th = 0.03; s0.thr = 0.35; s0.n1 = 0.35;
+    }
+    let i = 0;
+    while (i++ < maxSteps && sim.phase !== 'stopped' && sim.phase !== 'over') {
+      const st = sim.state;
+      const Vt = (app.spec.perf.vref + 8) / 1.944;
+      const glide = st.z < 0 ? -Math.atan2(st.y, -st.z) : -0.02;
+      const targetGam = clamp(glide, -0.1, -0.02);
+      const crab = -Math.atan2(st.windX || 0, Math.max(25, st.V));
+      const targetPsi = clamp(-st.x * 0.0007 + crab, -0.2, 0.2);
+      const e = targetPsi - st.psi;
+      const input2 = {
+        pitch: clamp((targetGam - st.gam) * 1.8 - st.th * 0.5, -0.5, 0.5),
+        bank: clamp(e * 0.7 - st.ph * 0.45 - st.x * 0.0003, -0.3, 0.3),
+        rudder: clamp(e * 0.4 - st.psi * 0.2, -0.3, 0.3),
+        throttle: clamp(0.42 + (Vt - st.V) * 0.07, 0, 1),
+        brake: false
+      };
+      if (st.y < 9 && st.z > -320) {
+        input2.throttle = 0;
+        input2.pitch = clamp((0.028 - st.th) * 4, -0.2, 0.4);
+      }
+      if (sim.phase === 'rollout') {
+        input2.throttle = 0; input2.brake = true; input2.pitch = 0;
+        sim.setSpoiler(true); if (!st.reverse) sim.setReverse(true);
+      }
+      sim.update(1 / 60, input2);
+    }
+    return { phase: sim.phase, score: sim.score, outcome: sim.outcome, steps: i, z: sim.state.z };
+  },
+  tow() { startTow(); },
+  push() { startPush(); },
+  takeoff() { beginTakeoff(); }
+};
+
+boot();

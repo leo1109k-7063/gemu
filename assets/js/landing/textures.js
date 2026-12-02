@@ -1,0 +1,498 @@
+/* =========================================================
+   landing/textures.js
+   레트로 픽셀 텍스처 공장 (캔버스 → THREE.CanvasTexture, NearestFilter)
+   - 활주로/잔디/터미널/관제탑/격납고/기체/조종실 계기판을 전부 픽셀 텍스처로 만듭니다.
+   - 모든 텍스처는 한 번 만들면 캐시해서 다시 씁니다.
+   ========================================================= */
+import * as THREE from './vendor/three.module.min.js';
+
+const cache = new Map();
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+export function makeTexture(key, w, h, draw, opts = {}) {
+  if (cache.has(key)) return cache.get(key);
+  const c = canvas(w, h);
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  draw(g, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = opts.mip === false ? THREE.NearestFilter : THREE.NearestMipmapNearestFilter;
+  t.generateMipmaps = opts.mip !== false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (opts.repeat) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(opts.repeat[0], opts.repeat[1]);
+  }
+  cache.set(key, t);
+  return t;
+}
+
+export function pixelText(g, text, x, y, size, color, align = 'center', font = 'monospace') {
+  g.save();
+  g.font = `bold ${size}px ${font}`;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+  g.restore();
+}
+
+/* ---------- 지형 ---------- */
+export function grassTexture(theme = 'coastal') {
+  const palettes = {
+    coastal: ['#6aa84f', '#77b45a', '#5d9744', '#83bd63'],
+    city: ['#6f9f55', '#7cae5f', '#628f4a', '#86b96a'],
+    island: ['#6fb35a', '#7fc267', '#5d9c4b', '#8ccb72'],
+    bay: ['#6b9e58', '#78ab62', '#5c8c4c', '#83b76d'],
+    country: ['#7aa95a', '#88b768', '#6a9750', '#94c274'],
+    tropical: ['#4f9e54', '#5dae61', '#438a49', '#6abc6d'],
+    snow: ['#d9e4ea', '#e8f0f4', '#c9d7de', '#f2f7fa'],
+  };
+  const p = palettes[theme] || palettes.coastal;
+  return makeTexture(`grass-${theme}`, 64, 64, (g, w, h) => {
+    const r = rng(theme.length * 991 + 17);
+    g.fillStyle = p[0]; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      if (r() < 0.45) { g.fillStyle = p[1 + Math.floor(r() * 3)]; g.fillRect(x, y, 2, 2); }
+    }
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = r() < 0.5 ? '#a9d183' : '#4c7d3b';
+      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 2);
+    }
+  }, { repeat: [90, 90], mip: true });
+}
+
+export function asphaltTexture() {
+  return makeTexture('asphalt', 64, 64, (g, w, h) => {
+    const r = rng(77);
+    g.fillStyle = '#4a4f55'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const v = 58 + Math.floor(r() * 28);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 4})`; g.fillRect(x, y, 2, 2);
+    }
+    g.strokeStyle = '#33373b'; g.lineWidth = 1;
+    for (let i = 0; i < 5; i++) {
+      g.beginPath(); g.moveTo(r() * w, r() * h);
+      g.lineTo(r() * w, r() * h); g.stroke();
+    }
+  }, { repeat: [30, 30] });
+}
+
+export function waterTexture(theme = 'bay') {
+  return makeTexture(`water-${theme}`, 64, 64, (g, w, h) => {
+    const r = rng(118);
+    const base = theme === 'tropical' ? '#3d9fbe' : theme === 'coastal' ? '#5d94b8' : '#4f86a8';
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 120; i++) {
+      g.fillStyle = r() < 0.5 ? '#8ec6d9' : '#2f6f92';
+      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 3 + Math.floor(r() * 5), 1);
+    }
+  }, { repeat: [60, 60] });
+}
+
+export function sandTexture() {
+  return makeTexture('sand', 64, 64, (g, w, h) => {
+    const r = rng(33);
+    g.fillStyle = '#dfc98f'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = r() < 0.5 ? '#efdcac' : '#cbb377';
+      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 1);
+    }
+  }, { repeat: [20, 20] });
+}
+
+/* ---------- 활주로 ---------- */
+export function runwayTexture(runway) {
+  const key = `rwy-${runway.designator.join('-')}-${runway.length}-${runway.width}`;
+  return makeTexture(key, 256, 2048, (g, w, h) => {
+    const r = rng(runway.length + 3);
+    // 아스팔트
+    g.fillStyle = '#41464c'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
+      const v = 56 + Math.floor(r() * 26);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`; g.fillRect(x, y, 4, 4);
+    }
+    // 타이어 자국
+    g.fillStyle = 'rgba(25,27,30,.20)';
+    g.fillRect(w * 0.38, h * 0.12, 10, h * 0.7);
+    g.fillRect(w * 0.58, h * 0.12, 10, h * 0.7);
+    const white = '#f1f1e8';
+    const edge = Math.max(4, w * 0.035);
+    g.fillStyle = white;
+    g.fillRect(edge, 0, 3, h); g.fillRect(w - edge - 3, 0, 3, h);
+    // 센터라인 (30m dash / 20m gap 비율)
+    const dash = h / (runway.length / 50);
+    for (let y = h * 0.03; y < h * 0.97; y += dash * 2) g.fillRect(w / 2 - 2, y, 4, dash * 1.1);
+    // 문턱 피아노 키
+    const pianoY = h * 0.965;
+    for (let i = 0; i < 8; i++) {
+      const bw = w * 0.07;
+      g.fillRect(w * 0.5 + (i - 3.5) * bw * 1.25 - bw / 2, pianoY - h * 0.02, bw, h * 0.035);
+    }
+    // 접지대 표시 (양쪽)
+    for (const side of [0.16, 0.84]) {
+      g.fillRect(w * 0.31, h * side, w * 0.08, h * 0.018);
+      g.fillRect(w * 0.61, h * side, w * 0.08, h * 0.018);
+      for (let k = 0; k < 3; k++) {
+        g.fillRect(w * 0.36, h * side + (k - 1) * h * 0.026, w * 0.045, h * 0.012);
+        g.fillRect(w * 0.59, h * side + (k - 1) * h * 0.026, w * 0.045, h * 0.012);
+      }
+    }
+    // 활주로 번호
+    const [a, b] = runway.designator;
+    g.save();
+    g.translate(w * 0.5, h * 0.905); g.rotate(Math.PI);
+    pixelText(g, a, 0, 0, Math.round(w * 0.30), white);
+    g.restore();
+    g.save();
+    g.translate(w * 0.5, h * 0.095);
+    pixelText(g, b, 0, 0, Math.round(w * 0.30), white);
+    g.restore();
+  }, { mip: true });
+}
+
+export function taxiwayTexture() {
+  return makeTexture('taxiway', 64, 64, (g, w, h) => {
+    const r = rng(511);
+    g.fillStyle = '#4c5157'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 320; i++) {
+      const v = 64 + Math.floor(r() * 24);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+      g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 2, 2);
+    }
+    g.fillStyle = '#e8c53f'; g.fillRect(w / 2 - 2, 0, 4, h);
+  }, { repeat: [1, 12] });
+}
+
+export function roadTexture() {
+  return makeTexture('road', 64, 64, (g, w, h) => {
+    g.fillStyle = '#3d4147'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.35)';
+    g.fillRect(4, 0, 2, h * 0.45);
+    g.fillRect(w - 6, 0, 2, h * 0.45);
+  }, { repeat: [3, 20] });
+}
+
+/* ---------- 건물 ---------- */
+export function terminalWallTexture(theme = 'coastal', tone = 0) {
+  const palettes = {
+    coastal: ['#d9d2c0', '#b9c3c9', '#8fa3ad', '#e9e4d4'],
+    city: ['#c9c3b4', '#aeb6bd', '#88949c', '#ded8c9'],
+    island: ['#e2d3b4', '#c8b28c', '#9d8a6b', '#f0e2c5'],
+    bay: ['#d7dde2', '#b4c2cb', '#8497a4', '#e9eef2'],
+    country: ['#d8cfb9', '#b8ad94', '#8c816c', '#e8dfc9'],
+    tropical: ['#e6e3d5', '#c6cbb9', '#93a78f', '#f3f0e3'],
+  };
+  const p = palettes[theme] || palettes.coastal;
+  return makeTexture(`terminal-${theme}-${tone}`, 128, 128, (g, w, h) => {
+    const r = rng(70 + tone * 13);
+    g.fillStyle = p[0]; g.fillRect(0, 0, w, h);
+    // 패널 이음선
+    g.fillStyle = p[1];
+    for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h);
+    for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 1);
+    // 창문 4줄
+    for (let fy = 0; fy < 4; fy++) {
+      for (let fx = 0; fx < 8; fx++) {
+        const x = 4 + fx * 16, y = 6 + fy * 30;
+        const lit = r() < 0.28;
+        g.fillStyle = lit ? '#f8df9a' : (r() < 0.5 ? '#5c7f92' : '#46697c');
+        g.fillRect(x, y, 10, 14);
+        g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 1, y + 1, 2, 12);
+        g.fillStyle = p[3]; g.fillRect(x - 1, y - 1, 12, 2);
+      }
+      g.fillStyle = p[2]; g.fillRect(0, 24 + fy * 30, w, 4);
+    }
+    // 하단 유리
+    g.fillStyle = '#3d5b6c'; g.fillRect(0, h - 16, w, 16);
+    for (let x = 0; x < w; x += 8) { g.fillStyle = '#79a0ae'; g.fillRect(x + 1, h - 14, 2, 12); }
+  }, { repeat: [1, 1] });
+}
+
+export function terminalRoofTexture(theme = 'coastal') {
+  return makeTexture(`roof-${theme}`, 64, 64, (g, w, h) => {
+    g.fillStyle = '#9aa3a8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#7d878d';
+    for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 2, h);
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    for (let x = 2; x < w; x += 8) g.fillRect(x, 0, 1, h);
+  }, { repeat: [8, 8] });
+}
+
+export function towerTexture() {
+  return makeTexture('tower', 64, 128, (g, w, h) => {
+    g.fillStyle = '#cfd5d6'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#aeb8bb';
+    for (let y = 8; y < h; y += 16) g.fillRect(0, y, w, 2);
+    // 유리창
+    for (let y = 12; y < h - 30; y += 16) {
+      g.fillStyle = '#3f6274'; g.fillRect(6, y, w - 12, 8);
+      g.fillStyle = '#7fa7b8'; g.fillRect(7, y + 1, 6, 5);
+    }
+    g.fillStyle = '#e8b23c'; g.fillRect(0, h - 26, w, 5);
+    g.fillStyle = '#2f3f49'; g.fillRect(0, h - 21, w, 21);
+  }, { repeat: [1, 1] });
+}
+
+export function hangarTexture(tone = 0) {
+  return makeTexture(`hangar-${tone}`, 64, 64, (g, w, h) => {
+    const base = tone ? '#8b9a93' : '#a9b2ae';
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 6) {
+      g.fillStyle = x % 12 ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.16)';
+      g.fillRect(x, 0, 2, h);
+    }
+    g.fillStyle = '#6d7a75'; g.fillRect(0, h - 10, w, 4);
+  }, { repeat: [4, 2] });
+}
+
+export function brickTexture() {
+  return makeTexture('brick', 64, 64, (g, w, h) => {
+    g.fillStyle = '#a45b43'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c07a5e';
+    for (let y = 0; y < h; y += 8) {
+      for (let x = (y / 8) % 2 ? 4 : 0; x < w; x += 16) g.fillRect(x, y + 1, 14, 6);
+    }
+    g.globalAlpha = 0.16; g.fillStyle = '#000';
+    for (let y = 0; y < h; y += 8) g.fillRect(0, y + 7, w, 1);
+    g.globalAlpha = 1;
+  }, { repeat: [3, 2] });
+}
+
+export function signTexture(text, bg = '#173b5e', fg = '#ffffff') {
+  return makeTexture(`sign-${text}-${bg}-${fg}`, 256, 64, (g, w, h) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.strokeStyle = fg; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6);
+    pixelText(g, text, w / 2, h / 2 + 1, 26, fg);
+  });
+}
+
+/* ---------- 기체 ---------- */
+export function fuselageTexture(spec) {
+  const key = `fus-${spec.id}`;
+  return makeTexture(key, 64, 512, (g, w, h) => {
+    const { body, stripe, accent } = spec.livery;
+    g.fillStyle = body; g.fillRect(0, 0, w, h);
+    // 창문 줄 (원통 UV: x=둘레, y=길이)
+    for (const u of [0.20, 0.80]) {
+      for (let y = 42; y < h - 40; y += 14) {
+        g.fillStyle = '#253746'; g.fillRect(u * w - 2, y, 4, 6);
+        g.fillStyle = '#9fd2e8'; g.fillRect(u * w - 2, y + 1, 4, 2);
+      }
+    }
+    // 스트라이프
+    g.fillStyle = stripe; g.fillRect(w * 0.07, 26, 5, h - 52);
+    g.fillRect(w * 0.91, 26, 5, h - 52);
+    g.fillStyle = accent; g.fillRect(w * 0.10, 30, 2, h - 60);
+    g.fillRect(w * 0.88, 30, 2, h - 60);
+    // 도어
+    g.fillStyle = '#cfd9df';
+    for (const y of [70, 250, 430]) {
+      g.fillRect(w * 0.16, y, 7, 12); g.fillRect(w * 0.77, y, 7, 12);
+    }
+    // 기수 쪽 조종실 창
+    g.fillStyle = '#1d2c38'; g.fillRect(w * 0.14, 14, 8, 16); g.fillRect(w * 0.73, 14, 8, 16);
+  }, { repeat: [1, 1], mip: true });
+}
+
+export function engineTexture(spec) {
+  return makeTexture(`eng-${spec.id}`, 64, 64, (g, w, h) => {
+    g.fillStyle = spec.livery.body; g.fillRect(0, 0, w, h);
+    g.fillStyle = spec.livery.stripe; g.fillRect(0, 26, w, 8);
+    g.fillStyle = '#2f3a43'; g.fillRect(0, 50, w, 10);
+    g.fillStyle = '#9aa7ae'; g.fillRect(0, 0, w, 3);
+  }, { repeat: [3, 1] });
+}
+
+export function cockpitPanelTexture(spec) {
+  return makeTexture(`panel-${spec.id}`, 128, 128, (g, w, h) => {
+    g.fillStyle = spec.cockpit.panelColor || '#2b3038'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.05)';
+    for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1);
+    g.fillStyle = 'rgba(0,0,0,.35)';
+    for (let x = 6; x < w; x += 12) g.fillRect(x, 4, 1, 4);
+    g.fillStyle = '#1b1f25'; g.fillRect(0, h - 18, w, 18);
+  });
+}
+
+/* ---------- 하늘/구름/불빛 ---------- */
+export function cloudTexture() {
+  return makeTexture('cloud', 64, 64, (g, w, h) => {
+    const r = rng(909);
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      const x = w / 2 + (r() - 0.5) * 40, y = h / 2 + (r() - 0.5) * 22;
+      g.fillStyle = `rgba(255,255,255,${0.10 + r() * 0.12})`;
+      g.beginPath(); g.arc(x, y, 6 + r() * 8, 0, 7); g.fill();
+    }
+  });
+}
+
+export function glowTexture(color = '#fff6c8') {
+  return makeTexture(`glow-${color}`, 32, 32, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.25, color);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}
+
+export function windsockTexture() {
+  return makeTexture('windsock', 32, 32, (g, w, h) => {
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = i % 2 ? '#f2f2ee' : '#e2472f';
+      g.fillRect(i * 8, 0, 8, h);
+    }
+  });
+}
+
+/* ---------- 조종실 계기 화면 (매 프레임 갱신) ---------- */
+export function makeScreen(w = 256, h = 256) {
+  const c = canvas(w, h);
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { canvas: c, ctx: g, texture: t };
+}
+
+export function drawPFD(g, w, h, s) {
+  g.fillStyle = '#08131b'; g.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2, r = h * 0.42;
+  g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip();
+  const pitch = (s.th || 0) * 180 / Math.PI;
+  const px = pitch * (h / 70);
+  g.fillStyle = '#2f71b5'; g.fillRect(0, 0, w, cy + px);
+  g.fillStyle = '#7a5630'; g.fillRect(0, cy + px, w, h);
+  g.strokeStyle = '#f4f6f8'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, cy + px); g.lineTo(w, cy + px); g.stroke();
+  g.lineWidth = 1;
+  for (let a = -30; a <= 30; a += 5) {
+    if (!a) continue;
+    const y = cy + (pitch - a) * (h / 70);
+    const len = a % 10 ? 12 : 24;
+    g.beginPath(); g.moveTo(cx - len, y); g.lineTo(cx + len, y); g.stroke();
+  }
+  g.restore();
+  g.strokeStyle = '#c9d5dd'; g.lineWidth = 3;
+  g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
+  // bank
+  g.save(); g.translate(cx, cy); g.rotate(-(s.ph || 0));
+  g.strokeStyle = '#ffcf40'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(-r + 4, 0); g.lineTo(-r + 20, 0); g.lineTo(-r + 20, 8); g.stroke();
+  g.beginPath(); g.moveTo(r - 4, 0); g.lineTo(r - 20, 0); g.lineTo(r - 20, 8); g.stroke();
+  g.restore();
+  g.fillStyle = '#ffcf40'; g.fillRect(cx - 3, cy - 2, 6, 5);
+  // speed / altitude tape
+  g.fillStyle = 'rgba(4,12,18,.88)';
+  g.fillRect(0, h * 0.22, 38, h * 0.56); g.fillRect(w - 38, h * 0.22, 38, h * 0.56);
+  const kt = Math.round((s.V || 0) * 1.944);
+  const alt = Math.round((s.y || 0) * 3.281 / 10) * 10;
+  pixelText(g, String(kt), 19, h / 2, 20, '#7dff9a');
+  pixelText(g, String(alt), w - 19, h / 2, 18, '#7dff9a');
+  pixelText(g, 'SPD', 19, h * 0.2, 9, '#8fb4d8');
+  pixelText(g, 'ALT', w - 19, h * 0.2, 9, '#8fb4d8');
+  // heading
+  g.fillStyle = '#08131b'; g.fillRect(cx - 52, h - 30, 104, 22);
+  const hdg = ((((s.psi || 0) * 180 / Math.PI + (s.magHdg || 0)) % 360) + 360) % 360;
+  pixelText(g, String(Math.round(hdg)).padStart(3, '0') + '°', cx, h - 19, 15, '#f2f6f8');
+  // flight director
+  g.strokeStyle = '#ff6ad5'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(cx - 34, cy); g.lineTo(cx - 10, cy); g.moveTo(cx + 10, cy); g.lineTo(cx + 34, cy); g.stroke();
+}
+
+export function drawND(g, w, h, s) {
+  g.fillStyle = '#06131a'; g.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.62;
+  g.strokeStyle = '#2e586b'; g.lineWidth = 1;
+  for (let i = -2; i <= 2; i++) {
+    g.beginPath(); g.arc(cx, cy, 40 + i * 34, 0, 7); g.stroke();
+  }
+  // 활주로
+  g.save(); g.translate(cx, cy);
+  g.strokeStyle = '#d8e6ee'; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -h * 0.52); g.stroke();
+  g.strokeStyle = '#ffcf40'; g.lineWidth = 1;
+  g.setLineDash([4, 4]);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -h * 0.52); g.stroke();
+  g.setLineDash([]);
+  g.restore();
+  // 글라이드/로컬라이저
+  const dz = Math.max(1, -s.z || 1);
+  const gs = Math.max(-2, Math.min(2, (Math.atan2(s.y || 0, dz) * 180 / Math.PI - 3) / 0.7));
+  const loc = Math.max(-2, Math.min(2, (s.x || 0) / Math.max(300, dz) * 12));
+  g.strokeStyle = '#9fb6c4'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(w - 50, h * 0.18); g.lineTo(w - 50, h * 0.82); g.stroke();
+  g.beginPath(); g.moveTo(w * 0.2, h - 42); g.lineTo(w * 0.8, h - 42); g.stroke();
+  g.fillStyle = '#ff6ad5';
+  g.beginPath(); g.moveTo(w - 50 + loc * 12, h * 0.5 + gs * 22); g.lineTo(w - 43 + loc * 12, h * 0.5 + gs * 22 + 7); g.lineTo(w - 57 + loc * 12, h * 0.5 + gs * 22 + 7); g.fill();
+  pixelText(g, 'GS', w - 50, h * 0.14, 9, '#9fb6c4');
+  pixelText(g, 'LOC', w * 0.5, h - 28, 9, '#9fb6c4');
+  pixelText(g, String(Math.round(s.V * 1.944)) + 'KT', cx, h * 0.12, 11, '#7dff9a');
+  pixelText(g, 'WIND ' + Math.round(s.windKt || 0) + 'KT', cx, h * 0.06, 9, '#9fb6c4');
+}
+
+export function drawEICAS(g, w, h, s) {
+  g.fillStyle = '#0a1218'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#16242e'; g.fillRect(0, 0, w, 28);
+  pixelText(g, 'ENGINE', w / 2, 15, 13, '#9fd8e8');
+  const n1 = Math.round((s.n1 || 0) * 100);
+  for (let i = 0; i < (s.engineCount || 2); i++) {
+    const x = w * (0.3 + i * 0.4);
+    const v = Math.max(0, n1 - (s.engineOut && i === 0 ? 78 : 0));
+    g.fillStyle = '#10202a'; g.fillRect(x - 22, 44, 44, 100);
+    g.fillStyle = v > 92 ? '#ffcf40' : '#5ee08a';
+    g.fillRect(x - 18, 140 - v, 36, v);
+    g.strokeStyle = '#4d7a8e'; g.lineWidth = 2; g.strokeRect(x - 22, 44, 44, 100);
+    pixelText(g, String(Math.round(v)), x, 164, 16, '#dff3f8');
+    pixelText(g, i ? 'ENG 2' : 'ENG 1', x, 186, 10, '#8fb4d8');
+  }
+  const rows = [
+    ['GEAR', s.gear > 0.9 ? 'DOWN' : s.gear < 0.1 ? 'UP' : 'MOVE', s.gear > 0.9 ? '#5ee08a' : '#ffcf40'],
+    ['FLAPS', ['0', '10', '20', '30'][Math.round(s.flaps || 0)] + '°', '#8fd8ff'],
+    ['SPOILER', s.spoiler > 0.5 ? 'UP' : 'DN', s.spoiler > 0.5 ? '#ffcf40' : '#8fa8b8'],
+    ['BRAKE', s.brakeFail ? 'FAIL' : s.brake ? 'ON' : 'OFF', s.brakeFail ? '#ff5b5b' : s.brake ? '#ffcf40' : '#8fa8b8'],
+    ['REV', s.reverse ? 'ON' : 'OFF', s.reverse ? '#ffcf40' : '#8fa8b8'],
+  ];
+  rows.forEach(([label, val, color], i) => {
+    const y = 208 + i * 20;
+    if (y > h - 8) return;
+    pixelText(g, label, 12, y, 11, '#8fb4d8', 'left');
+    pixelText(g, val, w - 12, y, 12, color, 'right');
+  });
+}
+
+export function drawMap(g, w, h, airport, runway, s) {
+  g.fillStyle = '#0b1a12'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#2f6b46'; g.lineWidth = 1;
+  for (let x = 0; x < w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  g.fillStyle = '#2f6b46'; g.fillRect(w * 0.2, h * 0.2, w * 0.6, h * 0.6);
+  pixelText(g, airport.id, w / 2, 14, 14, '#8fe0a8');
+}
+
+/* ---------- 그림자용 ---------- */
+export function shadowTexture() {
+  return makeTexture('shadow', 64, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(0,0,0,.55)');
+    gr.addColorStop(0.5, 'rgba(0,0,0,.28)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}

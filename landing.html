@@ -1,336 +1,418 @@
-<!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8">
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>비행기 착륙시키기 – 랜딩 시뮬레이터</title>
+<title>비행기 착륙시키기 3D — 게임 놀이터</title>
 <style>
-:root{--bg:#0b0f14;--fg:#e8eef5;--ac:#ffb020;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0f14;--fg:#e8eef5}}
+:root{
+  --bg:#08111c; --bg2:#0d1926; --panel:rgba(10,20,32,.86); --line:#2a4054;
+  --fg:#eaf2f8; --muted:#8fa8bb; --ac:#ffcf40; --ac2:#5ee08a; --bad:#ff5b5b;
+  --blue:#5aa9e6; --pixel:2px;
+}
+*{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
-canvas{position:fixed;inset:0;width:100%;height:100%}
-#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,10,16,.8);padding:12px}
-#box{max-width:660px;max-height:92vh;overflow:auto;background:#121a24;border:1px solid #2c3a4b;border-radius:14px;padding:20px 26px;line-height:1.5;font-size:15px}
-h1,h2{margin:.2em 0 .4em}h1{font-size:24px}
-.k{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin:10px 0;font-size:14px}
-kbd{background:#263445;border:1px solid #3c4f66;border-radius:4px;padding:0 6px;font-family:ui-monospace,monospace;font-size:13px}
-button{background:var(--ac);color:#111;border:0;border-radius:8px;padding:10px 22px;font-size:16px;font-weight:700;cursor:pointer;margin-top:8px}
-.s{display:grid;grid-template-columns:auto auto;gap:2px 20px;margin:10px 0}.s b{text-align:right}
-small{color:#9fb0c3}
+body{overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
+button{font-family:inherit}
+.hidden{display:none !important}
+.mono{font-family:ui-monospace,Consolas,"D2Coding",monospace}
+.glass{background:var(--panel);border:2px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0008, inset 0 0 0 1px #ffffff08;backdrop-filter:blur(6px)}
+.pixel-border{box-shadow:0 0 0 2px #0b1622, 0 0 0 4px #3a5a72, 0 10px 28px #0009}
 
-/* 터치 장치에서만 나타나는 모바일 비행 조종 패널 */
+/* ---------- 로딩/오류 ---------- */
+#loading{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:radial-gradient(circle at 50% 35%,#16324a,#070e17 70%);transition:opacity .4s}
+#loading.done{opacity:0;pointer-events:none}
+.load-plane{font-size:54px;animation:floatplane 1.8s ease-in-out infinite}
+@keyframes floatplane{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-12px) rotate(3deg)}}
+#loading h1{font-size:clamp(20px,4vw,30px);margin:0;letter-spacing:.02em}
+#loading p{margin:0;color:var(--muted);font-size:13px}
+#loading .bar{width:min(340px,70vw);height:10px;border:2px solid var(--line);border-radius:99px;overflow:hidden;background:#0a1420}
+#loading .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--ac),#ff9a2e);animation:loadbar 1.1s ease-in-out infinite}
+@keyframes loadbar{0%{transform:translateX(-60%)}100%{transform:translateX(360%)}}
+#error-banner{position:fixed;left:12px;right:12px;top:12px;z-index:80;display:none;padding:10px 14px;border:2px solid #ff7b7b;border-radius:10px;background:#2a0f14;color:#ffd2d2;font-size:13px;white-space:pre-wrap}
+#error-banner.show{display:block}
+
+/* ---------- HUD ---------- */
+#ui{position:fixed;inset:0;pointer-events:none;z-index:3}
+#hud-top{position:absolute;left:12px;top:12px;right:12px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#hud-info{padding:10px 14px;min-width:200px;pointer-events:auto}
+#hud-airport{font-weight:800;font-size:14px;color:#fff;letter-spacing:.02em}
+#hud-runway{font-size:12px;color:var(--ac);margin-top:2px}
+#hud-phase{font-size:11px;color:var(--muted);margin-top:3px}
+#atc-log{max-width:min(46vw,420px);margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.atc-line{font-size:11px;line-height:1.35;color:#bfe1f4;text-shadow:0 1px 2px #000}
+.atc-line.warn{color:#ffd27a}.atc-line.emergency{color:#ff9a9a}.atc-line.action{color:#9fe7ff}
+#hud-buttons{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid #3b566d;background:rgba(9,18,28,.78);color:#dcecf7;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+.chip:hover{border-color:var(--ac);color:#fff}
+.chip.active{background:var(--ac);color:#111;border-color:#ffe9a8}
+#hud-view{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;font-size:11px;color:#bfd6e6;text-shadow:0 1px 3px #000;pointer-events:none}
+#hud-view b{color:#fff}
+#hud-view small{color:#8fb4d8}
+#hud-dist,#hud-center,#hud-gate{font-size:12px;font-weight:700}
+#hud-gauges{position:absolute;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+#papi{display:flex;gap:3px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(6,12,18,.6);border:1px solid #2a4054}
+.papi-light{width:9px;height:16px;border-radius:2px;box-shadow:0 0 8px currentColor}
+.papi-light.red{background:#ff3b30;color:#ff3b30}
+.papi-light.white{background:#f4f4ea;color:#f4f4ea}
+#flight-data{display:flex;gap:2px;background:rgba(6,13,20,.76);border:1px solid #2c465c;border-radius:9px;padding:5px 7px;font-family:ui-monospace,Consolas,monospace}
+#flight-data div{min-width:52px;text-align:center;padding:2px 5px;border-right:1px solid #ffffff12}
+#flight-data div:last-child{border-right:0}
+#flight-data span{display:block;font-size:9px;color:#7fa3bd;letter-spacing:.06em}
+#flight-data b{display:block;font-size:17px;color:#9dffc0;line-height:1.15}
+#flight-data b.unit{font-size:10px;color:#7fa3bd;font-weight:600}
+#flight-data i{font-style:normal;font-size:9px;color:#7fa3bd}
+#flight-data .warn b{color:#ffcf40}.bad b{color:#ff6b6b}.ok b{color:#7dff9a}.off b{color:#8fa8b8}
+#warnings{position:absolute;left:50%;top:78px;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;align-items:center;pointer-events:none;max-width:90vw}
+.warn-line{background:rgba(40,7,10,.86);border:2px solid #ff5b5b;color:#ffe0e0;border-radius:8px;padding:5px 12px;font-size:13px;font-weight:700;text-shadow:0 1px 2px #000;animation:blinkwarn 1s steps(2) infinite}
+.warn-line b{color:#ff8c8c;margin-right:5px}
+@keyframes blinkwarn{0%,100%{opacity:1}50%{opacity:.62}}
+#callout{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-family:ui-monospace,monospace;font-size:clamp(34px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 2px 18px #000,0 0 20px #7fd8ff;opacity:0;transition:opacity .15s}
+#callout.show{opacity:.95}
+#hud-message{position:absolute;left:50%;bottom:112px;transform:translateX(-50%) translateY(8px);max-width:min(760px,88vw);padding:8px 16px;border-radius:999px;background:rgba(8,16,26,.88);border:1px solid #3a5a72;color:#eaf6ff;font-size:13px;font-weight:700;text-align:center;opacity:0;transition:.25s;pointer-events:none}
+#hud-message.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#hud-message[data-kind="emergency"]{border-color:#ff5b5b;background:rgba(50,7,10,.9);color:#ffdede}
+#hud-message[data-kind="warn"]{border-color:#ffcf40;color:#ffe8a6}
+#hud-message[data-kind="atc"]{border-color:#5aa9e6;color:#d6efff}
+#hud-score{color:var(--ac);font-weight:800}
+
+/* ---------- 모바일 조작 ---------- */
 #mobile-controls{display:none}
 @media (pointer:coarse){
- #mobile-controls{display:block;position:fixed;inset:0;z-index:3;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-family:system-ui,sans-serif}
- .mc-button,.mc-stick{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
- .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(43px,12vw,58px);height:clamp(43px,12vw,58px);border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(16,29,47,.72);color:#fff;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);font-size:18px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0;cursor:pointer}
- .mc-button small{font-size:9px;color:#e3ecf7;font-weight:600;white-space:nowrap}
- .mc-button:active,.mc-button.is-down{background:rgba(255,176,32,.85);color:#101820;border-color:#fff}
- .mc-button.is-down small{color:#101820}
- .mc-stick{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(118px,35vw,164px);height:clamp(118px,35vw,164px);border-radius:50%;border:2px solid #ffffff9c;background:radial-gradient(circle,#21324b99 0%,#0b1729ab 70%);box-shadow:inset 0 0 30px #02061188,0 4px 22px #0007}
- .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.45;background:#fff;pointer-events:none}
- .mc-stick::before{height:1px;left:13%;right:13%;top:50%}
- .mc-stick::after{width:1px;top:13%;bottom:13%;left:50%}
- .mc-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff9;background:linear-gradient(145deg,#7b91ae,#283b59);box-shadow:0 3px 10px #0009;pointer-events:none}
- .mc-caption{position:absolute;left:0;bottom:calc(100% + 5px);width:100%;text-align:center;font-size:11px;font-weight:750;color:white;text-shadow:0 1px 5px black;pointer-events:none}
- .mc-throttle{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(132px,38vw,166px);height:clamp(132px,38vw,166px);pointer-events:none}
- .mc-throttle .mc-button{width:34%;height:34%;font-size:17px}
- .mc-throttle .up{top:0;left:33%}.mc-throttle .down{bottom:0;left:33%}.mc-throttle .left{top:33%;left:0}.mc-throttle .right{top:33%;right:0}
- .mc-throttle-label{position:absolute;left:25%;top:44%;width:50%;font-size:10px;color:#fff;text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}
- .mc-side{position:absolute;top:calc(72px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
- .mc-side.left{left:max(9px,env(safe-area-inset-left))}.mc-side.right{right:max(9px,env(safe-area-inset-right))}
- .mc-side .mc-button{position:relative}
- .mc-flap{position:absolute;right:max(9px,env(safe-area-inset-right));top:calc(275px + env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:30px;border:1.5px solid #ffffffa0;background:#13253dcc;pointer-events:auto;overflow:hidden;box-shadow:0 3px 12px #0007}
- .mc-flap .mc-button{position:relative;width:clamp(45px,12vw,58px);height:clamp(47px,13vw,60px);border:0;border-radius:0;box-shadow:none;background:transparent;backdrop-filter:none}
- .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff55}
- .mc-flap .mc-button.is-down{background:#ffb020;color:#111}
- .mc-flap .mc-button.is-down small{color:#111}
- #ov{z-index:5}
- #box{max-height:calc(100dvh - 38px);padding:16px;max-width:90vw}
- #box .k{grid-template-columns:1fr 1fr;font-size:12px}
+  #mobile-controls{display:block;position:fixed;inset:0;z-index:6;pointer-events:none;touch-action:none;font-family:system-ui,sans-serif}
+  .mc-button,.mc-stick,.mc-throttle{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+  .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(46px,12vw,60px);height:clamp(46px,12vw,60px);border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(11,23,38,.82);color:#fff;box-shadow:0 3px 12px #0008;font-size:17px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0}
+  .mc-button small{font-size:9px;color:#dbe8f4;font-weight:700;white-space:nowrap}
+  .mc-button.is-down,.mc-button:active{background:rgba(255,207,64,.92);color:#111;border-color:#fff}
+  .mc-button.is-down small{color:#111}
+  .mc-stick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:clamp(122px,34vw,160px);height:clamp(122px,34vw,160px);border-radius:50%;border:2px solid #ffffff8c;background:radial-gradient(circle,#20344c99,#0a1524b8 70%);box-shadow:inset 0 0 26px #02061188,0 4px 22px #0008}
+  .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.4;background:#fff;pointer-events:none}
+  .mc-stick::before{height:1px;left:12%;right:12%;top:50%}.mc-stick::after{width:1px;top:12%;bottom:12%;left:50%}
+  .mc-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff9;background:linear-gradient(145deg,#7b91ae,#263a55);box-shadow:0 3px 10px #0009;pointer-events:none}
+  .mc-caption{position:absolute;left:0;bottom:calc(100% + 6px);width:100%;text-align:center;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 5px #000;pointer-events:none}
+  .mc-side{position:absolute;top:calc(76px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
+  .mc-side.left{left:max(10px,env(safe-area-inset-left))}
+  .mc-side.right{right:max(10px,env(safe-area-inset-right))}
+  .mc-side .mc-button{position:relative}
+  .mc-throttle{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(160px + env(safe-area-inset-bottom));width:clamp(46px,13vw,62px);height:clamp(130px,34vw,172px);border-radius:999px;border:2px solid #ffffff90;background:rgba(9,20,33,.88);box-shadow:0 4px 16px #0008;overflow:hidden}
+  #mc-throttle-fill{position:absolute;left:0;right:0;bottom:0;height:35%;background:linear-gradient(180deg,#5aa9e6,#2b6fa8);opacity:.9}
+  #mc-throttle-thumb{position:absolute;left:50%;bottom:35%;width:calc(100% - 8px);height:20px;transform:translateX(-50%);border-radius:6px;background:linear-gradient(180deg,#ffd970,#e3a72e);border:1px solid #fff8;pointer-events:none}
+  #mc-throttle-value{position:absolute;left:0;right:0;bottom:4px;text-align:center;font:800 10px/1 ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
+  .mc-throttle-label{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap}
+  .mc-thr-btn{position:absolute;right:max(14px,env(safe-area-inset-right));width:clamp(46px,13vw,62px);height:34px;border-radius:999px;font-size:14px;pointer-events:auto}
+  .mc-thr-btn.up{bottom:calc(336px + env(safe-area-inset-bottom))}
+  .mc-thr-btn.down{bottom:calc(122px + env(safe-area-inset-bottom))}
+  .mc-flap{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + clamp(58px,15vw,76px));bottom:calc(160px + env(safe-area-inset-bottom));display:flex;flex-direction:column;border-radius:26px;border:2px solid #ffffff90;background:#0d1d30d9;overflow:hidden;pointer-events:auto}
+  .mc-flap .mc-button{position:relative;width:clamp(44px,12vw,56px);height:clamp(44px,12vw,54px);border:0;border-radius:0;background:transparent;box-shadow:none}
+  .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff44}
+  .mc-flap .mc-button.is-down{background:#ffcf40;color:#111}
+  #ui{z-index:4}
+  #hud-top{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px}
+  #hud-info{padding:7px 10px;min-width:0;max-width:52vw}
+  #hud-airport{font-size:11px}#hud-runway{font-size:10px}#hud-phase{font-size:9px}
+  #atc-log{max-width:48vw;max-height:56px;overflow:hidden}
+  .atc-line{font-size:9px}
+  #hud-buttons .chip{padding:6px 8px;font-size:10px}
+  #hud-view{bottom:calc(6px + env(safe-area-inset-bottom));left:8px;font-size:9px}
+  #hud-dist,#hud-center,#hud-gate{font-size:9px}
+  #hud-gauges{display:none}
+  #hud-message{bottom:calc(8px + env(safe-area-inset-bottom));max-width:86vw;font-size:11px}
+  #warnings{top:calc(84px + env(safe-area-inset-top));max-width:88vw}
+  .warn-line{font-size:11px;padding:4px 9px}
+  #callout{font-size:clamp(30px,10vw,52px)}
 }
-@media (pointer:coarse) and (max-height:500px){
- .mc-side{top:calc(12px + env(safe-area-inset-top));flex-direction:row;gap:7px}
- .mc-side.left{left:max(9px,env(safe-area-inset-left))}.mc-side.right{right:max(9px,env(safe-area-inset-right))}
- .mc-side .mc-button{width:42px;height:42px}
- .mc-stick{width:110px;height:110px;bottom:calc(7px + env(safe-area-inset-bottom))}
- .mc-throttle{width:124px;height:124px;bottom:calc(7px + env(safe-area-inset-bottom))}
- .mc-flap{top:calc(70px + env(safe-area-inset-top))}
- .mc-flap .mc-button{width:42px;height:43px}
+@media (max-width:760px){
+  #flight-data{display:none}
+  #hud-view{display:none}
+  #hud-message{bottom:96px}
 }
-</style></head><body>
-<canvas id="c"></canvas>
 
-<div id="mobile-controls" aria-label="모바일 비행기 조종 장치">
+/* ---------- 시작 메뉴 ---------- */
+#menu-overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:stretch;justify-content:center;background:linear-gradient(180deg,rgba(5,10,16,.35),rgba(5,10,16,.86));overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+.menu-wrap{width:min(1280px,100%);display:flex;flex-direction:column;gap:12px;margin:auto}
+.menu-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 2px}
+.menu-head h1{margin:0;font-size:clamp(24px,4vw,38px);letter-spacing:-.02em;text-shadow:0 3px 16px #000,0 0 30px #2a6b9033}
+.menu-head h1 span{color:var(--ac)}
+.menu-head p{margin:4px 0 0;color:#b9d3e6;font-size:12px}
+.menu-head .links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.menu-head .links a{color:#bcd8ec;text-decoration:none;font-size:12px;border-bottom:1px dotted #5c7f99}
+.menu-grid{display:grid;grid-template-columns:1.45fr 1fr;gap:12px;align-items:start}
+.menu-col{display:flex;flex-direction:column;gap:12px}
+.card{background:linear-gradient(180deg,rgba(15,30,46,.92),rgba(8,17,28,.94));border:2px solid #28445c;border-radius:14px;padding:14px;box-shadow:0 12px 30px #0008, inset 0 0 0 1px #ffffff08}
+.card h2{margin:0 0 8px;font-size:14px;color:#dff0fb;letter-spacing:.02em;display:flex;align-items:center;gap:7px}
+.card h2 small{font-size:10px;color:var(--muted);font-weight:600}
+#menu-profile{font-size:11px;color:#b9d3e6;padding:6px 2px;line-height:1.5}
+#menu-profile a{color:var(--ac)}
+#menu-aircraft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ac-card{position:relative;text-align:center;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:12px;padding:8px 6px 7px;color:#e8f3fa;cursor:pointer;transition:.15s}
+.ac-card:hover{border-color:#5aa9e6;transform:translateY(-2px)}
+.ac-card.selected{border-color:var(--ac);background:linear-gradient(180deg,#243b50,#0d1b2a);box-shadow:0 0 0 2px #ffcf4055,0 8px 18px #0007}
+.ac-card.locked{opacity:.82}
+.ac-art{display:flex;justify-content:center;align-items:center;height:70px}
+.plane-svg{filter:drop-shadow(0 3px 2px #0008)}
+.ac-name{font-weight:900;font-size:12px;color:#fff;margin-top:2px}
+.ac-maker{font-size:9px;color:#8fb4d8;margin-top:1px}
+.ac-price{font-size:10px;font-weight:800;color:var(--ac);margin-top:4px}
+.ac-price span{color:#ffd76b}
+.ac-lock{position:absolute;top:5px;right:5px;font-size:14px}
+#menu-airports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ap-card{text-align:left;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:7px 8px;color:#dcecf7;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:0 7px}
+.ap-card:hover{border-color:#5aa9e6}
+.ap-card.selected{border-color:var(--ac);background:#1d3346;box-shadow:0 0 0 2px #ffcf4033}
+.ap-code{grid-row:span 2;font:900 18px/1 ui-monospace,monospace;color:var(--ac);align-self:center}
+.ap-name{font-size:11px;font-weight:800}
+.ap-card small{grid-column:2;font-size:9px;color:#8fb4d8;line-height:1.25}
+#menu-difficulty{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.diff-card{--diff:#ffcf40;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:8px;color:#e8f3fa;cursor:pointer;text-align:left}
+.diff-card.selected{border-color:var(--diff);box-shadow:0 0 0 2px color-mix(in srgb,var(--diff) 30%,transparent)}
+.diff-card b{display:block;font-size:12px;color:var(--diff)}
+.diff-card small{display:block;font-size:9px;color:#9fb8ca;line-height:1.3;min-height:24px}
+.diff-card em{display:block;font-style:normal;font-size:9px;color:#ffd76b;margin-top:3px}
+#menu-view{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.view-card{background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:7px;text-align:left;color:#dcecf7;cursor:pointer}
+.view-card.selected{border-color:var(--ac);background:#1d3346}
+.view-card b{font-size:12px;display:block}
+.view-card small{font-size:9px;color:#8fb4d8}
+#menu-airport-detail{font-size:11px;color:#c6dced;line-height:1.45}
+#menu-airport-detail h3{margin:0 0 3px;font-size:13px;color:#fff}
+#menu-airport-detail h3 small{font-size:10px;color:var(--ac)}
+#menu-airport-detail p{margin:3px 0}
+#menu-airport-detail ul{margin:4px 0;padding-left:16px;color:#9fc2da}
+#menu-airport-detail li{margin:1px 0;font-size:10px}
+#menu-airport-detail li b{color:#e8f6ff}
+.small-note{font-size:10px;color:#86a5bb;line-height:1.4}
+.menu-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.btn{border:2px solid #3c5c74;background:#12283a;color:#eaf6ff;border-radius:10px;padding:10px 16px;font-size:13px;font-weight:800;cursor:pointer}
+.btn:hover{border-color:var(--ac)}
+.btn.primary{background:linear-gradient(180deg,#ffd75e,#e9a92a);border-color:#ffe9a0;color:#1b1607;box-shadow:0 4px 0 #8c6010,0 8px 18px #0007}
+.btn.primary:active{transform:translateY(2px);box-shadow:0 2px 0 #8c6010}
+#menu-start{padding:13px 28px;font-size:16px}
+#menu-selected-name{font-size:11px;color:#b9d3e6}
+#menu-help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;font-size:10px;color:#b6cede;margin-top:8px}
+#menu-help kbd{background:#1c3042;border:1px solid #3d5c74;border-bottom-width:2px;border-radius:4px;padding:0 5px;font:700 10px/1.5 ui-monospace,monospace;color:#fff}
+
+/* ---------- 결과/일시정지/도움말 ---------- */
+#result-overlay{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(3,8,14,.68);padding:14px}
+.result-box{width:min(520px,94vw);max-height:92dvh;overflow:auto;padding:20px 22px;border-radius:16px;background:linear-gradient(180deg,#122639,#08121d);border:2px solid #3a5c76;box-shadow:0 20px 60px #000b, inset 0 0 0 1px #ffffff10}
+.result-box.ok{border-color:#3f9c6a}.result-box.bad{border-color:#a83c3c}
+.result-box h2{margin:0 0 4px;font-size:23px;color:#fff}
+.result-sub{margin:0 0 10px;color:#b9d3e6;font-size:12px;line-height:1.5}
+.result-rows{display:grid;grid-template-columns:auto auto;gap:4px 18px;margin:10px 0;font-size:12px}
+.result-rows div{display:contents}
+.result-rows span{color:#8fb4d8}
+.result-rows b{text-align:right;color:#eaf6ff}
+.result-rows b.good{color:#7dff9a}.result-rows b.warn{color:#ffcf40}.result-rows b.bad{color:#ff6b6b}
+.result-reward{min-height:1.4em;font-size:12px;font-weight:800;color:#ffd76b;margin:8px 0}
+.result-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.result-actions button{flex:1 1 130px;padding:11px 14px;border-radius:10px;font-weight:800;font-size:13px;border:2px solid #3c5c74;background:#12283a;color:#eaf6ff;cursor:pointer}
+.result-actions button.primary{background:linear-gradient(180deg,#ffd75e,#e9a92a);color:#1b1607;border-color:#ffe9a0}
+#pause-overlay{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(2,7,12,.55)}
+#pause-overlay .box{padding:18px 26px;border-radius:14px;background:#0e1e2e;border:2px solid #3a5c76;text-align:center}
+#pause-overlay h2{margin:0 0 6px}
+#pause-overlay p{margin:0;color:#9fb8ca;font-size:12px}
+#help-overlay{position:fixed;inset:0;z-index:28;display:none;align-items:center;justify-content:center;background:rgba(3,8,14,.7);padding:14px}
+#help-overlay .box{width:min(620px,94vw);max-height:90dvh;overflow:auto;padding:18px 20px;border-radius:14px;background:#0e1e2e;border:2px solid #3a5c76}
+#help-overlay h2{margin:0 0 8px}
+#help-overlay .k{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;font-size:12px;color:#c6dced}
+#help-overlay .k kbd{background:#1c3042;border:1px solid #3d5c74;border-bottom-width:2px;border-radius:4px;padding:1px 6px;font:700 11px/1.6 ui-monospace,monospace;color:#fff}
+#help-overlay p{font-size:11px;color:#8fb4d8;line-height:1.5}
+#quick-help{position:fixed;left:12px;bottom:96px;z-index:4;font-size:10px;color:#b8d2e4;background:rgba(8,16,26,.6);border:1px solid #2a4054;border-radius:8px;padding:6px 8px;line-height:1.5;pointer-events:none}
+#quick-help b{color:var(--ac)}
+@media (max-width:900px){
+  .menu-grid{grid-template-columns:1fr}
+  #menu-aircraft{grid-template-columns:repeat(3,1fr)}
+  #menu-airports{grid-template-columns:repeat(2,1fr)}
+  #quick-help{display:none}
+}
+@media (max-width:460px){
+  #menu-aircraft{grid-template-columns:repeat(2,1fr)}
+  #menu-airports{grid-template-columns:1fr 1fr}
+  .menu-head h1{font-size:22px}
+  .card{padding:10px}
+  #menu-start{width:100%}
+}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="ui">
+  <div id="hud-top">
+    <div id="hud-info" class="glass">
+      <div id="hud-airport">ICN · 인천국제공항</div>
+      <div id="hud-runway">활주로 15R · 3750m</div>
+      <div id="hud-phase">최종 접근</div>
+      <div id="atc-log" aria-live="polite"></div>
+    </div>
+    <div id="hud-buttons">
+      <button class="chip" id="btn-view" type="button">👁 <span id="hud-view">기장 시점</span></button>
+      <button class="chip" id="btn-pause" type="button">⏸ 일시정지</button>
+      <button class="chip" id="btn-mute" type="button">🔊 소리</button>
+      <button class="chip" id="btn-help" type="button">❔ 조작</button>
+      <button class="chip" id="btn-restart" type="button">↻ 다시</button>
+      <button class="chip" id="btn-menu" type="button">≡ 메뉴</button>
+    </div>
+  </div>
+
+  <div id="warnings" aria-live="assertive"></div>
+  <div id="callout"></div>
+  <div id="hud-message" role="status"></div>
+
+  <div id="hud-gauges">
+    <div id="papi" aria-label="PAPI 활공각 표시"><i class="papi-light red"></i><i class="papi-light red"></i><i class="papi-light white"></i><i class="papi-light white"></i></div>
+    <div id="flight-data">
+      <div><span>SPD</span><b id="fd-speed">0</b><i>kt</i></div>
+      <div><span>ALT</span><b id="fd-alt">0</b><i>ft</i></div>
+      <div><span>V/S</span><b id="fd-vs">0</b><i>fpm</i></div>
+      <div><span>HDG</span><b id="fd-hdg">000</b></div>
+      <div><span>N1</span><b id="fd-n1">0</b><i>%</i></div>
+      <div><span>THR</span><b id="fd-thr">0</b><i>%</i></div>
+      <div class="off"><span>GEAR</span><b id="fd-gear">UP</b></div>
+      <div><span>FLAPS</span><b id="fd-flaps">0°</b></div>
+      <div class="off"><span>SPOIL</span><b id="fd-spoiler">DN</b></div>
+      <div class="off"><span>BRAKE</span><b id="fd-brake">OFF</b></div>
+      <div><span>WIND</span><b id="fd-wind">-</b></div>
+      <div><span>SCORE</span><b id="hud-score">0점</b></div>
+    </div>
+  </div>
+
+  <div id="hud-view">
+    <div id="hud-dist">활주로까지 6500 m</div>
+    <div id="hud-center">중심선 우 0 m</div>
+    <div id="hud-gate"></div>
+  </div>
+  <div id="quick-help"><b>W/S</b> 스로틀 · <b>↓/↑</b> 기수 · <b>←/→</b> 기울기 · <b>G</b> 기어 · <b>F/V</b> 플랩 · <b>X</b> 스포일러 · <b>B</b> 브레이크 · <b>C</b> 시점</div>
+</div>
+
+<!-- 모바일 조작 -->
+<div id="mobile-controls" aria-label="모바일 비행 조작">
   <div class="mc-side left">
-    <button type="button" class="mc-button" data-key="KeyG" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
-    <button type="button" class="mc-button" data-key="KeyX" aria-label="스포일러 X">X<small>스포일러</small></button>
-    <button type="button" class="mc-button" data-key="KeyR" aria-label="역추진 R">R<small>역추진</small></button>
+    <button type="button" class="mc-button" data-act="gear">G<small>기어</small></button>
+    <button type="button" class="mc-button" data-act="spoiler">X<small>스포일러</small></button>
+    <button type="button" class="mc-button" data-act="reverse">R<small>역추진</small></button>
   </div>
   <div class="mc-side right">
-    <button type="button" class="mc-button" data-key="KeyP" aria-label="일시정지 P">Ⅱ<small>일시정지</small></button>
-    <button type="button" class="mc-button" data-key="KeyY" aria-label="상하 반전 Y">Y<small>상하 반전</small></button>
-    <button type="button" class="mc-button" data-key="KeyB" data-hold="true" aria-label="브레이크 B 누르고 있기">B<small>브레이크</small></button>
+    <button type="button" class="mc-button" data-act="camera">👁<small>시점</small></button>
+    <button type="button" class="mc-button" data-act="pause">Ⅱ<small>일시</small></button>
+    <button type="button" class="mc-button" data-act="brake">B<small>브레이크</small></button>
   </div>
-  <div class="mc-flap" aria-label="플랩 단계 조절">
-    <button type="button" class="mc-button" data-key="KeyV" aria-label="플랩 올리기 V">▲<small>V 올림</small></button>
-    <button type="button" class="mc-button" data-key="KeyF" aria-label="플랩 내리기 F">▼<small>F 내림</small></button>
-  </div>
-  <div id="mc-stick" class="mc-stick" role="group" aria-label="기수와 기울기 조이스틱: 상하좌우 방향키">
+  <div class="mc-stick" id="mc-stick" role="group" aria-label="기수와 기울기 조이스틱">
     <span class="mc-caption">기수 · 기울기</span><div id="mc-knob" class="mc-knob"></div>
   </div>
-  <div class="mc-throttle" role="group" aria-label="스로틀과 방향타 화살표 버튼">
-    <span class="mc-caption">스로틀 · 방향타</span>
-    <button type="button" class="mc-button up" data-key="KeyW" data-hold="true" aria-label="W 스로틀 증가">▲<small>W 가속</small></button>
-    <button type="button" class="mc-button down" data-key="KeyS" data-hold="true" aria-label="S 스로틀 감소">▼<small>S 감속</small></button>
-    <button type="button" class="mc-button left" data-key="KeyQ" data-hold="true" aria-label="Q 왼쪽 방향타">◀<small>Q 좌</small></button>
-    <button type="button" class="mc-button right" data-key="KeyE" data-hold="true" aria-label="E 오른쪽 방향타">▶<small>E 우</small></button>
-    <span class="mc-throttle-label">W S<br>Q E</span>
+  <div class="mc-throttle" id="mc-throttle" role="slider" aria-label="스로틀" aria-valuemin="0" aria-valuemax="100">
+    <span class="mc-throttle-label">THROTTLE</span>
+    <div id="mc-throttle-fill"></div>
+    <div id="mc-throttle-thumb"></div>
+    <div id="mc-throttle-value">35%</div>
+  </div>
+  <button type="button" class="mc-button mc-thr-btn up" data-act="throttleUp">＋</button>
+  <button type="button" class="mc-button mc-thr-btn down" data-act="throttleDown">－</button>
+  <div class="mc-flap">
+    <button type="button" class="mc-button" data-act="flapUp">▲<small>플랩</small></button>
+    <button type="button" class="mc-button" data-act="flapDown">▼<small>플랩</small></button>
   </div>
 </div>
-<div id="ov"><div id="box"></div></div>
-<script type="module">
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './assets/js/config.js';
-window.claimLandingReward = async (score, matchId) => {
-  const status = document.getElementById('landing-reward-status');
-  const notify = message => { if(status && status.isConnected) status.textContent = message; };
-  let profile;
-  try { profile = JSON.parse(localStorage.getItem('arcade-profile') || 'null'); } catch { profile = null; }
-  if (!profile?.nickname) { notify('로그인 후 70점 이상 달성하면 5코인을 받을 수 있어요.'); return; }
-  try {
-    const response = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/claim_landing_reward`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_nickname: profile.nickname, p_score: score, p_match_id: matchId })
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.ok !== true) throw new Error(result?.message || '코인 지급 서버 설정을 확인해 주세요.');
-    if (result.duplicate) { notify('이미 지급된 착륙 기록입니다.'); return; }
-    profile.coins = Number(result.coins);
-    localStorage.setItem('arcade-profile', JSON.stringify(profile));
-    notify('🪙 착륙 성공! 5코인이 지급되었어요.');
-  } catch (error) {
-    console.error('착륙 보상 오류:', error);
-    notify(`코인 지급 실패: ${error.message}`);
-  }
-};
-</script>
-<script>
-const $=i=>document.getElementById(i),cv=$('c'),ctx=cv.getContext('2d'),ov=$('ov'),bx=$('box');
-const K=.001668,D=Math.PI/180,HZc=[178,200,222],HZ='rgb(178,200,222)';
-let W,H,Py,PH,cx,cy,F,u,C,cps,sps,cth,sth,cph,sph;
-function rs(){const d=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
-addEventListener('resize',rs);rs();
-let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
-const OBJ=[],add=(x,z,w,d,h,c)=>OBJ.push({x,z,w,d,h,c});
-add(140,1000,40,320,20,[170,170,180]);add(85,560,9,9,46,[205,205,210]);add(190,1650,50,90,16,[140,150,160]);add(190,1850,50,90,16,[140,150,160]);
-for(let i=0;i<90;i++){const x=(rnd()-.5)*3600,z=-2500+rnd()*7500;if(Math.abs(x)<380&&z>-1500&&z<4500)continue;add(x,z,7,7,10+rnd()*8,[25+rnd()*20,70+rnd()*40,35+rnd()*20])}
-for(let i=0;i<14;i++)add(-1100+rnd()*500,1500+rnd()*2200,30+rnd()*30,30+rnd()*30,40+rnd()*80,[130+rnd()*40,135+rnd()*40,145+rnd()*40]);
-const PAL=[[84,130,60],[104,142,64],[140,138,70],[62,108,52],[120,100,66]];
-let landingMatchId=null, landingRewardRequested=false;
-let S,st='intro',T=0,keys={},inv=false,msg='',msgT=0,shake=0,paused=false,res=null,actx,osc,gn,lastRA=999,call='',callT=0,beepT=0,wtxt=[];
-function reset(){landingMatchId=(crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`);landingRewardRequested=false;const wx=(Math.random()-.5)*8;S={x:(Math.random()-.5)*160,y:356,z:-6500,psi:0,th:0,ph:0,V:76,gam:-.052,thr:.3,n1:.3,gear:0,gt:0,fl:1,ft:1,spo:0,spt:0,rev:false,on:false,wind:wx,td:null,brk:0,al:0};
- const cl=9.81*Math.cos(S.gam)/(K*S.V*S.V);S.th=(cl-(.25+.3*S.fl))/5+S.gam;T=0;res=null;msg='';lastRA=999;paused=false}
-const thrust=n=>3.4*Math.max(0,n-.06);
-function say(t){msg=t;msgT=3}
-function step(dt){const s=S;T+=dt;
- const pi=((keys.ArrowDown?1:0)-(keys.ArrowUp?1:0))*(inv?-1:1),ri=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ru=(keys.KeyE?1:0)-(keys.KeyQ?1:0);
- if(keys.KeyW)s.thr=Math.min(1,s.thr+.35*dt);if(keys.KeyS)s.thr=Math.max(0,s.thr-.35*dt);
- const mv=(a,b,r)=>a+Math.sign(b-a)*Math.min(Math.abs(b-a),r*dt);
- s.n1=mv(s.n1,Math.max(.05,s.thr),.45);s.gear=mv(s.gear,s.gt,.2);s.fl=mv(s.fl,s.ft,.4);s.spo=mv(s.spo,s.spt,2);s.brk=keys.KeyB?1:0;
- const V=Math.max(s.V,1),q=K*V*V,cl0=.25+.3*s.fl,t1=Math.sin(T*1.7)+.7*Math.sin(T*2.9+1)+.5*Math.sin(T*.6+2);
- const wx=s.wind+1.2*Math.sin(T*.43)+.8*Math.sin(T*1.1+3),cd=.03+.025*s.gear+.025*s.fl+.08*s.spo;
- if(!s.on){
-  const al=s.th-s.gam;let CL=cl0+5*al;if(al>.24)CL=cl0+1.2-12*(al-.24);CL=Math.max(-.6,CL)*(1-.35*s.spo);s.al=al;
-  const aL=q*CL,aD=q*(cd+.05*CL*CL),Th=thrust(s.n1);
-  s.V=Math.max(15,s.V+(Th*Math.cos(al)-aD-9.81*Math.sin(s.gam))*dt);
-  s.gam+=((aL*Math.cos(s.ph)+Th*Math.sin(al)-9.81*Math.cos(s.gam))/V+.012*t1)*dt;s.gam=Math.max(-1.4,Math.min(1,s.gam));
-  s.psi+=(aL*Math.sin(s.ph)/V+ru*.03)*dt;
-  s.th+=(pi*.1-(al>.26?.15:0))*dt;s.th=Math.max(-.6,Math.min(.6,s.th));
-  s.ph+=(ri*.5-s.ph*.02+.03*t1)*dt;s.ph=Math.max(-.8,Math.min(.8,s.ph));
-  s.x+=(s.V*Math.cos(s.gam)*Math.sin(s.psi)+wx)*dt;s.z+=s.V*Math.cos(s.gam)*Math.cos(s.psi)*dt;s.y+=s.V*Math.sin(s.gam)*dt;
-  if(s.y<=(s.gear>.9?0:1.6)&&s.gam<=.02)land();
-  else if(s.z>3300)end('활주로를 지나쳐 버렸습니다 (착륙 실패)');
- }else{
-  const CL=(cl0+5*s.th)*(1-.75*s.spo),aL=q*CL,aD=q*(cd+.05*CL*CL),grass=Math.abs(s.x)>24;
-  const Th=s.rev?-1.8*Math.max(0,s.n1-.06)*Math.min(1,s.V/10):thrust(s.n1);
-  const fr=(grass?1.8:.15)+(s.brk?2.8*(.6+.4*s.spo):0)+.9*s.spo;
-  s.V=Math.max(0,s.V+(Th-aD)*dt-fr*dt);
-  if(aL>9.81&&s.V>40){s.on=false;s.gam=.02;s.y=.2;s.rev=false;say('이륙했습니다! 다시 접근하세요')}
-  s.th+=(pi*.12-s.th*.4)*dt;s.th=Math.max(0,Math.min(.2,s.th));s.ph*=Math.max(0,1-4*dt);
-  s.psi+=(ru*.3*Math.min(1,s.V/15)-s.psi*.15*Math.min(1,s.V/20))*dt;
-  s.x+=s.V*Math.sin(s.psi)*dt;s.z+=s.V*Math.cos(s.psi)*dt;
-  if(grass&&s.V>38)end('고속으로 활주로를 이탈했습니다');
-  else if(s.z>3100&&s.V>12)end('활주로를 오버런했습니다');
-  else if(s.V<=.01&&s.thr<.4)finish();
- }
- const ra=s.y*3.281;if(!s.on&&s.gear>.9){for(const t of[100,50,30,20,10])if(lastRA>t&&ra<=t){call=''+t;callT=1.1}}lastRA=ra;
- callT=Math.max(0,callT-dt);msgT=Math.max(0,msgT-dt);shake*=Math.pow(.05,dt);
-}
-function land(){const s=S,vs=s.V*Math.sin(s.gam);let c=null;
- if(s.gear<.9)c='랜딩기어를 내리지 않아 동체착륙, 기체가 파손되었습니다';
- else if(s.z<-30)c='활주로 앞 지면에 충돌했습니다';
- else if(Math.abs(s.x)>30)c='활주로 밖에 착지했습니다';
- else if(s.z>2950)c='활주로 끝을 넘어 착지했습니다';
- else if(Math.abs(s.ph)>.16)c='날개 끝이 지면에 닿았습니다 (기울기 과다)';
- else if(s.th>.21)c='꼬리가 활주로에 닿았습니다 (기수 너무 높음)';
- else if(s.th<-.03)c='앞바퀴가 먼저 닿아 파손되었습니다 (기수 너무 낮음)';
- else if(vs<-5.5)c='너무 강하게 착지했습니다 (강하율 과다)';
- if(c)return end(c);
- s.on=true;s.y=0;s.gam=0;s.td={vs,x:s.x,z:s.z,pit:s.th,V:s.V};shake=Math.min(1,-vs/4+.25);thump(.25+(-vs)*.1);
- say(vs>-1.2?'부드러운 착지!':vs>-3?'착지! 스포일러·역추진·브레이크로 감속하세요':'쿵! 거친 착지');
-}
-function showOv(h){bx.innerHTML=h;ov.style.display='flex';if(gn)gn.gain.value=0}
-function end(c){st='over';window.gameXpClaim('landing','solo','lose',landingMatchId);shake=1.5;thump(.8);showOv(`<h2>💥 착륙 실패</h2><p>${c}</p><button onclick="start()">다시 도전 (Enter)</button>`)}
-function finish(){const s=S,t=s.td,vs=-t.vs,a=Math.max(0,40-Math.max(0,vs-1)*13),b=Math.max(0,20-Math.abs(t.x)*.9),
- dz=t.z<250?250-t.z:t.z>800?t.z-800:0,c=Math.max(0,20-dz*.03),pd=t.pit/D,d=Math.max(0,10-Math.max(0,Math.abs(pd-6)-3)*1.5),ok=Math.abs(s.x)<=22.5&&s.z<=3000,e=ok?10:0;
- const tot=Math.round(a+b+c+d+e),g=tot>=90?'🏆 완벽한 착륙! 승객들이 박수를 칩니다':tot>=75?'👍 훌륭한 착륙':tot>=55?'🙂 무난한 착륙':'😅 안전하게 멈췄지만 거칠었습니다';
- st='over';showOv(`<h2>${g}</h2><div class="s"><span>점수</span><b>${tot} / 100</b><span>접지 강하율</span><b>${Math.round(vs*196.85)} fpm</b><span>접지 위치</span><b>문턱 뒤 ${Math.round(t.z)} m</b><span>중심선 편차</span><b>${Math.abs(t.x).toFixed(1)} m</b><span>접지 피치</span><b>${pd.toFixed(1)}°</b><span>접지 속도</span><b>${Math.round(t.V*1.944)} kt</b><span>정지 위치</span><b>${ok?'활주로 위':'활주로 밖'} (${Math.round(s.z)} m)</b></div><p id="landing-reward-status" aria-live="polite">${tot>=70?'🪙 70점 달성! 5코인 지급 확인 중…':'70점 이상 달성하면 5코인을 받아요.'}</p><button onclick="start()">다시 도전 (Enter)</button>`);if(tot>=70&&!landingRewardRequested){landingRewardRequested=true;window.claimLandingReward?.(tot,landingMatchId)}window.gameXpClaim('landing','solo',tot>=70?'win':'lose',landingMatchId)}
-function start(){reset();st='fly';ov.style.display='none';initAudio();actx&&actx.resume()}
-function intro(){showOv(`<h1>✈ 비행기 착륙시키기</h1><p>활주로 36(길이 3000 m, 폭 45 m)에 접근 중입니다. 약 130~145 kt, 3° 글라이드 경로를 따라 내려와 착륙 후 활주로 위에서 멈추세요. 횡풍이 불어 기체가 밀립니다. 기수를 바람 쪽으로 살짝 돌려(크랩) 중심선을 유지하세요.</p>
-<div class="k"><span><kbd>↓</kbd> 기수 올림 (조종간 당김)</span><span><kbd>↑</kbd> 기수 내림</span><span><kbd>←</kbd><kbd>→</kbd> 좌우 기울이기</span><span><kbd>Q</kbd><kbd>E</kbd> 방향타 / 지상 조향</span><span><kbd>W</kbd><kbd>S</kbd> 스로틀 올림/내림</span><span><kbd>G</kbd> 랜딩기어 내림/올림</span><span><kbd>F</kbd><kbd>V</kbd> 플랩 내림/올림</span><span><kbd>X</kbd> 스포일러</span><span><kbd>R</kbd> 역추진 (착지 후)</span><span><kbd>B</kbd> 브레이크 (누르는 동안)</span><span><kbd>Y</kbd> 상하 조작 반전</span><span><kbd>P</kbd> 일시정지</span></div>
-<small>📱 모바일: 왼쪽 조이스틱은 기수·기울기, 오른쪽 화살표는 W/S 스로틀 및 Q/E 방향타입니다. 화면 가장자리 동그란 버튼으로 나머지 기능을 조작하고, F/V는 붙어 있는 플랩 ▲▼ 버튼입니다. 가속·감속·방향타·브레이크는 누르고 있는 동안 작동합니다.</small><br><small>순서 팁: 기어 내리기(G) → 플랩 30°(F×2) → 속도 약 125 kt → PAPI 빨강2·흰색2 유지 → 지면 직전 스로틀 아이들 + 기수 살짝 올림(플레어) → 착지 후 스포일러·역추진·브레이크. 지면 가까이 뜨면 계기판 전방 중앙에 전파고도가 표시됩니다.</small><br><button onclick="start()">시작 (Enter)</button>`)}
-addEventListener('keydown',e=>{if(/^(Arrow|Space|Enter)/.test(e.code))e.preventDefault();keys[e.code]=true;if(!e.repeat)press(e.code)});
-addEventListener('keyup',e=>keys[e.code]=false);addEventListener('blur',()=>keys={});
-function press(c){const s=S;if(c==='Enter'){if(st!=='fly')start();return}if(st!=='fly')return;
- if(c==='KeyP')paused=!paused;
- if(c==='KeyG'){if(s.on&&s.gt)say('지상에서는 기어를 올릴 수 없습니다');else s.gt=s.gt?0:1}
- if(c==='KeyF')s.ft=Math.min(3,Math.round(s.ft)+1);if(c==='KeyV')s.ft=Math.max(0,Math.round(s.ft)-1);
- if(c==='KeyX')s.spt=s.spt?0:1;
- if(c==='KeyR'){if(!s.on)say('역추진은 착지 후에만 사용할 수 있습니다');else{s.rev=!s.rev;say(s.rev?'역추진 작동 – 스로틀을 올리세요':'역추진 해제')}}
- if(c==='KeyY'){inv=!inv;say('상하 조작 반전: '+(inv?'ON (↑ 기수 올림)':'OFF (↓ 기수 올림)'))}}
 
-// 모바일 화면 조작: 기존 키보드 상태 및 press() 함수를 그대로 재사용
-(function setupMobileControls(){
- const root=document.getElementById('mobile-controls');
- const touchDown=new Set();
- const down=(code)=>{touchDown.add(code);keys[code]=true;};
- const up=(code)=>{touchDown.delete(code);keys[code]=false;};
- root.querySelectorAll('[data-key]').forEach(button=>{
-  const code=button.dataset.key,hold=button.dataset.hold==='true';
-  let pointer=null;
-  button.addEventListener('pointerdown',e=>{
-   if(e.pointerType==='mouse' && e.button!==0)return;
-   e.preventDefault();if(pointer!==null)return;
-   pointer=e.pointerId;button.setPointerCapture?.(e.pointerId);
-   button.classList.add('is-down');
-   if(hold)down(code);else press(code);
-  });
-  const release=e=>{if(pointer!==e.pointerId)return;e.preventDefault();pointer=null;button.classList.remove('is-down');if(hold)up(code)};
-  button.addEventListener('pointerup',release);
-  button.addEventListener('pointercancel',release);
-  button.addEventListener('lostpointercapture',e=>{if(pointer===e.pointerId)release(e)});
-  button.addEventListener('contextmenu',e=>e.preventDefault());
- });
- const stick=document.getElementById('mc-stick'),knob=document.getElementById('mc-knob');
- const dir=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
- let active=null;
- function move(e){
-  const r=stick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
-  const max=r.width*.28,dist=Math.hypot(x,y),scale=dist>max?max/dist:1;
-  knob.style.transform=`translate(calc(-50% + ${x*scale}px),calc(-50% + ${y*scale}px))`;
-  const dead=max*.28,ax=x*scale,ay=y*scale;
-  const want={ArrowUp:ay < -dead,ArrowDown:ay > dead,ArrowLeft:ax < -dead,ArrowRight:ax > dead};
-  dir.forEach(k=>want[k]?down(k):up(k));
- }
- function stop(){active=null;knob.style.transform='translate(-50%,-50%)';dir.forEach(up)}
- stick.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='mouse'&&e.button!==0)return;
-  if(active!==null)return;e.preventDefault();active=e.pointerId;stick.setPointerCapture?.(e.pointerId);move(e);
- });
- stick.addEventListener('pointermove',e=>{if(e.pointerId===active){e.preventDefault();move(e)}});
- for(const ev of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(ev,e=>{if(e.pointerId===active){e.preventDefault();stop()}});
- stick.addEventListener('contextmenu',e=>e.preventDefault());
- addEventListener('blur',()=>{touchDown.forEach(k=>keys[k]=false);touchDown.clear();stop();root.querySelectorAll('.is-down').forEach(b=>b.classList.remove('is-down'))});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){touchDown.forEach(k=>keys[k]=false);touchDown.clear();stop()}});
-})();
-function initAudio(){if(actx)return;try{actx=new AudioContext();osc=actx.createOscillator();osc.type='sawtooth';gn=actx.createGain();gn.gain.value=0;const f=actx.createBiquadFilter();f.frequency.value=420;osc.connect(f);f.connect(gn);gn.connect(actx.destination);osc.start()}catch(e){}}
-function tone(f,d,v,t='square'){if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.type=t;o.frequency.value=f;g.gain.value=v;g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+d);o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+d)}
-function thump(v){tone(70,.35,Math.min(.6,v),'sine');tone(40,.5,Math.min(.5,v),'sine')}
-// ---- 3D ----
-function cam(px,py,pz){const dx=px-C.x,dy=py-C.y,dz=pz-C.z,xr=dx*cps-dz*sps,zf=dx*sps+dz*cps,y2=dy*cth-zf*sth,z2=dy*sth+zf*cth;return[xr*cph-y2*sph,xr*sph+y2*cph,z2]}
-function poly(P,fill){const v=P.map(p=>cam(p[0],p[1],p[2])),o=[];
- for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length],ia=a[2]>=1,ib=b[2]>=1;if(ia)o.push(a);if(ia!==ib){const t=(1-a[2])/(b[2]-a[2]);o.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),1])}}
- if(o.length<3)return;ctx.fillStyle=ctx.strokeStyle=fill;ctx.lineWidth=.7;ctx.beginPath();o.forEach((q,i)=>{const X=cx+F*q[0]/q[2],Y=cy-F*q[1]/q[2];i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.closePath();ctx.fill();ctx.stroke()}
-const fg=(c,d)=>{const k=Math.min(1,Math.pow(d/7000,.9));return`rgb(${c[0]+(HZc[0]-c[0])*k|0},${c[1]+(HZc[1]-c[1])*k|0},${c[2]+(HZc[2]-c[2])*k|0})`};
-function rg(x0,x1,z0,z1,c,y=.03){poly([[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]],fg(c,Math.hypot((x0+x1)/2-C.x,(z0+z1)/2-C.z)))}
-function dot(x,y,z,c,sz){const p=cam(x,y,z);if(p[2]<1)return;ctx.fillStyle=c;ctx.beginPath();ctx.arc(cx+F*p[0]/p[2],cy-F*p[1]/p[2],Math.max(.8,Math.min(7,sz*F/p[2])),0,7);ctx.fill()}
-function boxes(){const L=OBJ.map(o=>[o,Math.hypot(o.x-C.x,o.z-C.z)]).sort((a,b)=>b[1]-a[1]);
- for(const[o,d]of L){if(d>7000)continue;const x0=o.x-o.w/2,x1=o.x+o.w/2,z0=o.z-o.d/2,z1=o.z+o.d/2,h=o.h;
-  const fs=[[[x0,0,z0],[x1,0,z0],[x1,h,z0],[x0,h,z0],.8,z0],[[x0,0,z1],[x1,0,z1],[x1,h,z1],[x0,h,z1],.8,z1],[[x0,0,z0],[x0,0,z1],[x0,h,z1],[x0,h,z0],.65,(z0+z1)/2],[[x1,0,z0],[x1,0,z1],[x1,h,z1],[x1,h,z0],.9,(z0+z1)/2],[[x0,h,z0],[x1,h,z0],[x1,h,z1],[x0,h,z1],1.12,-1e9]];
-  fs.map(f=>[f,f[4]===1.12?-1:Math.hypot((f[0][0]+f[1][0])/2-C.x,f[5]-C.z)]).sort((a,b)=>b[1]-a[1]).forEach(([f])=>poly(f.slice(0,4),fg(o.c.map(v=>Math.min(255,v*f[4])),d)))}}
-// ---- render ----
-function tx(t,x,y,sz,col,al='center'){ctx.font=`${sz}px ui-monospace,Consolas,"Apple SD Gothic Neo","Malgun Gothic",monospace`;ctx.fillStyle=col;ctx.textAlign=al;ctx.fillText(t,x,y)}
-function render(){const s=S;PH=Math.max(240,H*.37);Py=H-PH;const sk=shake*10+(s.on?Math.min(s.V,70)*.02:0);
- cx=W/2+(Math.random()-.5)*sk;cy=Py*.52+(Math.random()-.5)*sk;F=W*.75;u=Math.min(PH/275,W/1260);
- C={x:s.x,y:s.y+4.5,z:s.z};cps=Math.cos(s.psi);sps=Math.sin(s.psi);cth=Math.cos(s.th);sth=Math.sin(s.th);cph=Math.cos(s.ph);sph=Math.sin(s.ph);
- ctx.save();ctx.beginPath();ctx.rect(0,0,W,Py);ctx.clip();
- const hy=F*Math.tan(s.th),R=Math.max(W,H)*2.5,rot=fn=>{ctx.save();ctx.translate(cx,cy);ctx.rotate(-s.ph);fn();ctx.restore()};
- rot(()=>{const g=ctx.createLinearGradient(0,hy-F*.9,0,hy);g.addColorStop(0,'#3f78c4');g.addColorStop(1,HZ);ctx.fillStyle=g;ctx.fillRect(-R,hy-R,2*R,R)});
- {const p=cam(C.x+Math.sin(40*D)*Math.cos(35*D)*2e4*1,C.y+Math.sin(35*D)*2e4,C.z+Math.cos(40*D)*Math.cos(35*D)*2e4);
-  const a=Math.sin(40*D)*Math.cos(35*D),b=Math.sin(35*D),c=Math.cos(40*D)*Math.cos(35*D),q=cam(C.x+a*2e4,C.y+b*2e4,C.z+c*2e4);
-  if(q[2]>1){const X=cx+F*q[0]/q[2],Y=cy-F*q[1]/q[2],g=ctx.createRadialGradient(X,Y,0,X,Y,90);g.addColorStop(0,'#fff');g.addColorStop(.12,'rgba(255,250,220,.9)');g.addColorStop(1,'rgba(255,250,220,0)');ctx.fillStyle=g;ctx.fillRect(X-90,Y-90,180,180)}}
- rot(()=>{ctx.fillStyle='rgba(95,120,150,.9)';ctx.beginPath();ctx.moveTo(-W*1.2,hy);for(let dx=-W*1.2;dx<=W*1.2;dx+=8){const an=s.psi+Math.atan(dx/F),h=Math.max(0,Math.sin(an*2.3+.5)*.5+Math.sin(an*5.1+2)*.3+Math.sin(an*11)*.12+.25)*F*.07;ctx.lineTo(dx,hy-h)}ctx.lineTo(W*1.2,hy);ctx.fill();
-  const g=ctx.createLinearGradient(0,hy,0,hy+F*.5);g.addColorStop(0,HZ);g.addColorStop(1,'#4f7a3d');ctx.fillStyle=g;ctx.fillRect(-R,hy,2*R,R)});
- const TS=400,i0=Math.floor((C.x-5200)/TS),i1=Math.floor((C.x+5200)/TS),j0=Math.floor((C.z-5200)/TS),j1=Math.floor((C.z+5200)/TS);
- for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=i*TS,b=j*TS;if(a+TS>-350&&a<350&&b+TS>-1500&&b<4500)continue;const d=Math.hypot(a+200-C.x,b+200-C.z);if(d>5600||(a+200-C.x)*sps+(b+200-C.z)*cps<-500)continue;
-  poly([[a,0,b],[a+TS,0,b],[a+TS,0,b+TS],[a,0,b+TS]],fg(PAL[(((i*73856093)^(j*19349663))>>>0)%5],d))}
- for(let z=-1500;z<4500;z+=500)rg(-350,350,z,z+500,[96,150,74],.01);
- for(let z=0;z<3000;z+=150)rg(-22.5,22.5,z,z+150,[62,64,68]);
- const wm=[236,236,230];for(let z=60;z<2950;z+=50)rg(-.5,.5,z,z+28,wm,.06);
- for(let z=0;z<3000;z+=300){rg(-22,-21.4,z,z+300,wm,.06);rg(21.4,22,z,z+300,wm,.06)}
- for(let k=0;k<6;k++){const x=3+k*3.5;rg(x,x+1.8,8,38,wm,.06);rg(-x-1.8,-x,8,38,wm,.06)}
- rg(6,10,300,345,wm,.06);rg(-10,-6,300,345,wm,.06);for(const z of[450,600,750,900]){rg(8,10,z,z+22,wm,.06);rg(-10,-8,z,z+22,wm,.06)}
- boxes();
- for(let z=0;z<=3000;z+=60){dot(-24.5,.6,z,'#fff',.35);dot(24.5,.6,z,'#fff',.35)}
- for(let x=-22;x<=22;x+=4){dot(x,.5,-1,'#3f6',.45);dot(x,.5,3001,'#f33',.45)}
- for(let k=1;k<=24;k++){dot(0,.6,-k*30,'#ffe9b0',.5);if(k%5==0)for(const x of[-9,-6,-3,3,6,9])dot(x,.6,-k*30,'#ffe9b0',.5)}
- {const dz=300-C.z,ang=dz>40?Math.atan2(C.y,dz)/D:9;[2.5,2.83,3.17,3.5].forEach((t,i)=>dot(-(30+i*7),.9,300,ang>t?'#fff':'#f22',1.2))}
- ctx.restore();
- // cockpit frame
- ctx.fillStyle='#10151b';ctx.fillRect(0,0,W,Py*.06);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W*.09,0);ctx.lineTo(W*.04,Py);ctx.lineTo(0,Py);ctx.fill();
- ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W*.91,0);ctx.lineTo(W*.96,Py);ctx.lineTo(W,Py);ctx.fill();
- hud();panel()}
-function hud(){const s=S,ra=s.y*3.281,al=s.al;wtxt=[];
- tx(`횡풍 ${s.wind>0?'좌→우':'우→좌'} ${Math.abs(s.wind).toFixed(1)} m/s`,W*.1,Py*.1,14,'#fff','left');
- tx(inv?'조작 반전 ON':'',W*.1,Py*.1+18,12,'#ffb020','left');
- if(!s.on){if(al>.22)wtxt.push('STALL – 실속! 기수를 내리고 스로틀 ↑');if(s.gear<.99&&ra<900&&s.z<3000)wtxt.push('GEAR – 랜딩기어를 내리세요 (G)');if(s.V*Math.sin(s.gam)<-6&&ra<1000)wtxt.push('SINK RATE – 강하율 과다');if(Math.abs(s.ph)>.5&&ra<250)wtxt.push('BANK ANGLE')}
- wtxt.forEach((t,i)=>tx(t,W/2,Py*.2+i*26,22,Math.floor(T*4)%2?'#ff4040':'#ffb0b0'));
- if(callT>0)tx(call,W/2,Py*.38,56,`rgba(255,255,255,${Math.min(1,callT)})`);
- if(!s.on&&ra<25&&ra>2&&s.thr>.15&&s.gear>.9)tx('RETARD – 스로틀을 줄이세요',W/2,Py*.3,24,'#ffb020');
- if(msgT>0)tx(msg,W/2,Py*.8,20,`rgba(255,255,255,${Math.min(1,msgT)})`);
- if(paused)tx('일시정지 (P)',W/2,Py*.5,36,'#fff')}
-function panel(){const s=S;const g=ctx.createLinearGradient(0,Py,0,H);g.addColorStop(0,'#2a323c');g.addColorStop(1,'#12171d');ctx.fillStyle=g;ctx.fillRect(0,Py,W,PH);ctx.fillStyle='#4b5764';ctx.fillRect(0,Py,W,3);
- ctx.save();ctx.translate(W/2,Py+4);ctx.scale(u,u);
- const box=(x,y,w,h)=>{ctx.fillStyle='#070a0d';ctx.strokeStyle='#59687a';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,8);ctx.fill();ctx.stroke()};
- const kt=s.V*1.944,altf=s.y*3.281,vsf=s.on?0:s.V*Math.sin(s.gam)*196.85,hdg=((s.psi/D)%360+360)%360||360;
- box(-300,62,190,86);tx('SPEED kt',-300,36,12,'#8fb4d8');tx(Math.round(kt),-300,76,40,kt<110&&!s.on?'#ffb020':'#7dff9a');tx('VREF 125 (FLAP 30)',-300,96,11,'#8fb4d8');
- box(-300,172,190,86);tx('HDG  (RWY 36)',-300,146,12,'#8fb4d8');tx(String(Math.round(hdg)).padStart(3,'0')+'°',-300,186,40,'#7dff9a');tx(`GS ${Math.round(s.V*1.944)} kt`,-300,206,11,'#8fb4d8');
- box(300,62,190,86);tx('ALT ft',300,36,12,'#8fb4d8');tx(Math.round(altf),300,76,40,'#7dff9a');tx('전파고도 = 고도',300,96,11,'#8fb4d8');
- box(300,172,190,86);tx('V/S fpm',300,146,12,'#8fb4d8');tx(Math.round(vsf/10)*10,300,186,40,vsf<-900?'#ff5050':'#7dff9a');tx(`받음각 ${(s.al/D).toFixed(1)}°`,300,206,11,'#8fb4d8');
- // attitude
- const r=95,ppd=r/26;ctx.save();ctx.translate(0,135);ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.clip();ctx.rotate(-s.ph);const oy=s.th/D*ppd;
- ctx.fillStyle='#3a76c2';ctx.fillRect(-200,-300+oy,400,300);ctx.fillStyle='#7a5a38';ctx.fillRect(-200,oy,400,300);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-200,oy);ctx.lineTo(200,oy);ctx.stroke();ctx.lineWidth=1.5;
- for(let a=-30;a<=30;a+=5){if(!a)continue;const y=oy-a*ppd,w=a%10?14:28;ctx.beginPath();ctx.moveTo(-w,y);ctx.lineTo(w,y);ctx.stroke();if(!(a%10))tx(Math.abs(a),-w-12,y+3,10,'#fff')}
- ctx.restore();ctx.strokeStyle='#59687a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,135,r,0,7);ctx.stroke();
- ctx.save();ctx.translate(0,135);ctx.rotate(-s.ph);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-r+2);ctx.lineTo(-7,-r+16);ctx.lineTo(7,-r+16);ctx.fill();ctx.restore();
- ctx.strokeStyle='#ffb020';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-62,135);ctx.lineTo(-24,135);ctx.lineTo(-24,146);ctx.moveTo(62,135);ctx.lineTo(24,135);ctx.lineTo(24,146);ctx.stroke();ctx.fillStyle='#ffb020';ctx.fillRect(-3,132,6,6);
- tx(`피치 ${(s.th/D).toFixed(1)}°`,-60,248,12,'#cfe0f2');tx(`기울기 ${(s.ph/D).toFixed(1)}°`,60,248,12,'#cfe0f2');
- // ILS
- if(!s.on&&s.z<3000){const dz=300-s.z,gs=dz>30?(Math.atan2(s.y,dz)/D-3)/.7:0,lc=Math.atan(s.x/Math.max(200,3000-s.z))/(2.5*D),cl=v=>Math.max(-2.3,Math.min(2.3,v));
-  ctx.strokeStyle='#59687a';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(122,55);ctx.lineTo(122,215);ctx.moveTo(-90,262);ctx.lineTo(90,262);ctx.stroke();ctx.fillStyle='#ccc';
-  for(let i=-2;i<=2;i++){ctx.beginPath();ctx.arc(122,135+i*32,3,0,7);ctx.fill();ctx.beginPath();ctx.arc(i*32,262,3,0,7);ctx.fill()}
-  ctx.fillStyle='#ff4fd8';const dm=(x,y)=>{ctx.beginPath();ctx.moveTo(x,y-9);ctx.lineTo(x+7,y);ctx.lineTo(x,y+9);ctx.lineTo(x-7,y);ctx.fill()};dm(122,135+cl(gs)*32);dm(-cl(lc)*32,262);tx('GS',122,48,11,'#ccc');tx('LOC',-108,266,11,'#ccc')}
- // throttle
- tx('THR',-545,22,12,'#8fb4d8');ctx.fillStyle='#070a0d';ctx.fillRect(-565,30,40,190);ctx.fillStyle='#3d8bff';ctx.fillRect(-565,220-190*s.n1,40,190*s.n1);ctx.strokeStyle='#ffb020';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-572,220-190*s.thr);ctx.lineTo(-518,220-190*s.thr);ctx.stroke();ctx.strokeStyle='#59687a';ctx.lineWidth=2;ctx.strokeRect(-565,30,40,190);
- tx(`N1 ${Math.round(s.n1*100)}%`,-545,240,12,'#7dff9a');if(s.rev)tx('REV',-545,258,14,'#ffb020');
- // status
- const gc=s.gear>.99?'#31e06a':s.gear>.01?'#ff3b30':'#222';['N','L','R'].forEach((n,i)=>{ctx.fillStyle=gc;ctx.beginPath();ctx.arc(470+i*38,48,11,0,7);ctx.fill();tx(n,470+i*38,78,11,'#8fb4d8')});tx('GEAR 랜딩기어',510,22,12,'#8fb4d8');
- tx(`FLAPS  ${['0°','10°','20°','30°'][Math.round(s.fl)]}`,470,108,16,'#7dff9a','left');ctx.fillStyle='#070a0d';ctx.fillRect(470,116,120,8);ctx.fillStyle='#3d8bff';ctx.fillRect(470,116,120*s.fl/3,8);
- const lamp=(t,on,y,c)=>tx(t,470,y,15,on?c:'#3a4552','left');lamp('SPOILER 스포일러',s.spo>.5,152,'#ffb020');lamp('BRAKE 브레이크',s.brk,176,'#ff5050');lamp('REV 역추진',s.rev,200,'#ffb020');
- tx(s.z<0?`활주로까지 ${Math.round(-s.z)} m`:`활주로 잔여 ${Math.max(0,Math.round(3000-s.z))} m`,470,228,14,'#cfe0f2','left');tx(`중심선 ${s.x>=0?'우':'좌'} ${Math.abs(s.x).toFixed(0)} m`,470,248,14,'#cfe0f2','left');
- ctx.restore()}
-function audio(){if(!gn||st!=='fly'||paused){if(gn&&st!=='fly')gn.gain.value=0;return}const s=S;osc.frequency.value=60+s.n1*170;gn.gain.value=.02+.05*s.n1*(s.rev?1.5:1);
- if(wtxt.length&&performance.now()-beepT>650){beepT=performance.now();tone(880,.18,.06)}}
-let last=0;function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000||0);last=t;if(st==='fly'&&!paused){step(dt/2);if(st==='fly')step(dt/2)}render();audio()}
-reset();intro();requestAnimationFrame(loop);
-</script><script src="assets/js/xp-loader.js?v=20261110"></script>
-</body></html>
+<!-- 시작 메뉴 -->
+<div id="menu-overlay">
+  <div class="menu-wrap">
+    <div class="menu-head">
+      <div>
+        <h1>✈️ 비행기 <span>착륙시키기</span> <small style="font-size:14px;color:#8fb4d8">3D</small></h1>
+        <p>공항 10곳 · 기체 5종 · 관제(ATC)가 지정한 활주로에 착륙하고, 토잉카로 실제 터미널 게이트까지 이동하세요.</p>
+        <div id="menu-profile">불러오는 중…</div>
+      </div>
+      <div class="links">
+        <a href="classic-game-center.html">← 게임 놀이터</a>
+        <a href="shop.html">🛒 상점</a>
+        <a href="me.html">마이페이지</a>
+      </div>
+    </div>
+
+    <div class="menu-grid">
+      <div class="menu-col">
+        <section class="card">
+          <h2>기체 선택 <small>기본 A220 · 나머지는 상점에서 코인으로 해금</small></h2>
+          <div id="menu-aircraft"></div>
+        </section>
+        <section class="card">
+          <h2>공항 선택 <small>실제 활주로 수·방향·터미널 배치</small></h2>
+          <div id="menu-airports"></div>
+        </section>
+        <section class="card">
+          <h2>난이도 <small>이벤트 발생 확률</small></h2>
+          <div id="menu-difficulty"></div>
+        </section>
+      </div>
+      <div class="menu-col">
+        <section class="card">
+          <h2>시점</h2>
+          <div id="menu-view"></div>
+        </section>
+        <section class="card">
+          <h2>공항 정보</h2>
+          <div id="menu-airport-detail">불러오는 중…</div>
+        </section>
+        <section class="card">
+          <h2>출발 전 확인</h2>
+          <p class="small-note">기어를 내리고(G), 플랩 30°(F)를 설정한 뒤 3° 글라이드로 내려오세요. 70점 이상이면 코인, 점수가 높을수록 XP를 더 받습니다. 복행·강풍·브레이크 고장·이륙 중 엔진 고장 이벤트가 발생합니다.</p>
+          <div class="menu-actions">
+            <button class="btn primary" id="menu-start" type="button">착륙 시작 →</button>
+            <span id="menu-selected-name"></span>
+          </div>
+          <div class="menu-actions">
+            <button class="btn" id="menu-help-toggle" type="button">조작 키 보기</button>
+          </div>
+          <div id="menu-help" class="hidden">
+            <span><kbd>W</kbd><kbd>S</kbd> 스로틀</span><span><kbd>↓</kbd><kbd>↑</kbd> 기수</span>
+            <span><kbd>←</kbd><kbd>→</kbd> 기울기</span><span><kbd>Q</kbd><kbd>E</kbd> 방향타</span>
+            <span><kbd>G</kbd> 랜딩기어</span><span><kbd>F</kbd><kbd>V</kbd> 플랩</span>
+            <span><kbd>X</kbd> 스포일러</span><span><kbd>R</kbd> 역추진</span>
+            <span><kbd>B</kbd> 브레이크</span><span><kbd>C</kbd> 시점 전환</span>
+            <span><kbd>P</kbd> 일시정지</span><span><kbd>Enter</kbd> 다음 단계</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="result-overlay"><div id="result-box"></div></div>
+<div id="pause-overlay"><div class="box"><h2>⏸ 일시정지</h2><p>P 키 또는 일시정지 버튼으로 계속합니다.</p></div></div>
+<div id="help-overlay"><div class="box">
+  <h2>조작 방법</h2>
+  <div class="k">
+    <span><kbd>↓</kbd><kbd>↑</kbd> 기수 올림/내림</span><span><kbd>←</kbd><kbd>→</kbd> 좌우 기울이기</span>
+    <span><kbd>Q</kbd><kbd>E</kbd> 방향타·지상 조향</span><span><kbd>W</kbd><kbd>S</kbd> 스로틀 올림/내림</span>
+    <span><kbd>G</kbd> 랜딩기어</span><span><kbd>F</kbd><kbd>V</kbd> 플랩 내림/올림</span>
+    <span><kbd>X</kbd> 스포일러</span><span><kbd>R</kbd> 역추진(착지 후)</span>
+    <span><kbd>B</kbd> 브레이크</span><span><kbd>C</kbd> 기장/외부 시점</span>
+    <span><kbd>P</kbd> 일시정지</span><span><kbd>Y</kbd> 상하 조작 반전</span>
+  </div>
+  <p>마우스 드래그(모바일은 화면 오른쪽 드래그)로 360° 시점을 돌릴 수 있습니다. 기장 시점에서는 3D 스로틀 레버가 움직이고, 외부 시점에서는 플랩·스포일러·랜딩기어가 실제로 움직입니다.</p>
+  <p>모바일: 왼쪽 조이스틱으로 기수·기울기, 오른쪽 세로 슬라이더로 스로틀, 주변 버튼으로 기어·플랩·스포일러·브레이크를 조작합니다.</p>
+  <button class="btn primary" id="help-close" type="button">닫기</button>
+</div></div>
+
+<div id="loading">
+  <div class="load-plane">✈️</div>
+  <h1>비행기 착륙시키기 3D</h1>
+  <p>공항과 기체를 준비하고 있습니다…</p>
+  <div class="bar"><i></i></div>
+</div>
+<div id="error-banner" role="alert"></div>
+
+<script>
+window.__landingErrors = [];
+function __landingError(message){
+  window.__landingErrors.push(String(message));
+  var b = document.getElementById('error-banner');
+  if (b) { b.textContent = '오류: ' + window.__landingErrors.slice(-3).join('\n'); b.classList.add('show'); }
+}
+addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
+addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
+</script>
+<script type="module" src="assets/js/landing/main.js?v=20261202a"></script>
+</body>
+</html>

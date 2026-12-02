@@ -58,14 +58,16 @@ const GROUP_LABEL = {
   avatar: '꾸미기 아이템',
   chess_skin: '체스 스킨',
   card_skin: '카드 스킨',
-  tool: '게임 도구'
+  tool: '게임 도구',
+  aircraft: '항공기'
 };
 
 const groupHint = {
   avatar: '아바타 부품 전체 · 상점·마이페이지 가격이 함께 바뀝니다.',
   chess_skin: '체스 스킨 · 구매 금액이 바로 바뀝니다.',
   card_skin: '포커 카드 스킨 · 구매 금액이 바로 바뀝니다.',
-  tool: '공용 무르기 도구 묶음 · 구매 금액이 바로 바뀝니다.'
+  tool: '공용 무르기 도구 묶음 · 구매 금액이 바로 바뀝니다.',
+  aircraft: '착륙 시뮬레이터 3D 기체 · 상점 구매 가격이 바로 바뀝니다.'
 };
 
 let teacherCode = '';

@@ -17,6 +17,8 @@ import {
   fetchCardSkins as fetchOwnedCardSkins,
   buyCardSkin
 } from '../card-skins-data.js';
+import { planeSVG } from '../landing/menu.js';
+import { AIRCRAFT } from '../landing/data.js';
 
 const $ = id => document.getElementById(id);
 const profile = getSession();
@@ -442,18 +444,22 @@ function showCategory(category) {
   $('game-section').hidden = !isGame;
   $('category-decoration').setAttribute('aria-selected', String(!isGame));
   $('category-game').setAttribute('aria-selected', String(isGame));
-  if (isGame) { loadChessShop(); loadCardShop(); }
+  if (isGame) { loadChessShop(); loadCardShop(); loadAircraftShop(); }
 }
 $('game-tab-skins').addEventListener('click', () => showGameTab('skins'));
 $('game-tab-cards').addEventListener('click', () => showGameTab('cards'));
 $('game-tab-tools').addEventListener('click', () => showGameTab('tools'));
+$('game-tab-aircraft').addEventListener('click', () => showGameTab('aircraft'));
 function showGameTab(type) {
   $('chess-shop-view').hidden = type !== 'skins';
   $('card-shop-view').hidden = type !== 'cards';
+  $('aircraft-shop-view').hidden = type !== 'aircraft';
   $('game-tools-view').hidden = type !== 'tools';
   $('game-tab-skins').setAttribute('aria-selected', String(type === 'skins'));
   $('game-tab-cards').setAttribute('aria-selected', String(type === 'cards'));
+  $('game-tab-aircraft').setAttribute('aria-selected', String(type === 'aircraft'));
   $('game-tab-tools').setAttribute('aria-selected', String(type === 'tools'));
+  if (type === 'aircraft') loadAircraftShop();
 }
 $('chess-shop-items').addEventListener('click', async event => {
   const button = event.target.closest('[data-chess-skin]');
@@ -635,4 +641,89 @@ $('undo-shop-buy').addEventListener('click',async()=>{
     else{$('card-shop-coins').textContent=v.coins;}
   }catch(e){$('undo-shop-status').textContent='구매 실패: '+e.message;}
   finally{b.disabled=false;}
+});
+
+
+/* =========================================================
+   항공기: 게임 아이템 > 항공기 (착륙 시뮬레이터 3D 기체 해금)
+   ========================================================= */
+let aircraftShopData = null;
+let aircraftShopBusy = false;
+
+function aircraftFallback() {
+  return {
+    ok: true,
+    coins: shop ? shop.coins : 0,
+    aircraft: AIRCRAFT.map(a => ({
+      id: a.id, name: a.name, maker: a.maker, price: a.price,
+      description: a.seats + '석', is_default: a.isDefault,
+      owned: a.isDefault
+    }))
+  };
+}
+
+async function loadAircraftShop() {
+  const box = $('aircraft-shop-items');
+  if (!box) return;
+  try {
+    const data = await rpc('get_aircraft_catalog', { p_nickname: profile.nickname });
+    if (!data?.ok) throw new Error(data?.message || '기체 목록을 불러오지 못했어요.');
+    aircraftShopData = data;
+    $('aircraft-shop-status').textContent = '';
+  } catch (error) {
+    aircraftShopData = aircraftFallback();
+    $('aircraft-shop-status').textContent = `기체 목록을 서버에서 불러오지 못했어요 (${error.message}) · 51번 SQL을 실행하면 구매할 수 있어요.`;
+  }
+  renderAircraftShop();
+}
+
+function renderAircraftShop() {
+  const box = $('aircraft-shop-items');
+  if (!box || !aircraftShopData) return;
+  $('aircraft-shop-coins').textContent = aircraftShopData.coins ?? '-';
+  box.innerHTML = aircraftShopData.aircraft.map(a => {
+    const spec = AIRCRAFT.find(x => x.id === a.id);
+    const owned = a.owned || a.is_default;
+    const foot = owned ? (a.is_default ? '기본 지급' : '보유 중 · 착륙 3D에서 선택') : `🪙 ${a.price}코인`;
+    return `<button type="button" class="shop-item aircraft-shop-card" data-aircraft-shop="${a.id}" ${aircraftShopBusy ? 'disabled' : ''}>
+      <div class="aircraft-thumb">${spec ? planeSVG(spec, 84) : '✈️'}</div>
+      <strong>${a.name}</strong>
+      <small>${a.maker || ''} · ${a.description || ''}</small>
+      <small>${foot}</small>
+    </button>`;
+  }).join('');
+}
+
+$('aircraft-shop-items').addEventListener('click', async event => {
+  const btn = event.target.closest('[data-aircraft-shop]');
+  if (!btn || aircraftShopBusy || !aircraftShopData) return;
+  const item = aircraftShopData.aircraft.find(a => a.id === btn.dataset.aircraftShop);
+  if (!item) return;
+  if (item.owned || item.is_default) {
+    $('aircraft-shop-status').textContent = `${item.name}은(는) 이미 보유 중이에요. 착륙 시뮬레이터에서 선택할 수 있어요.`;
+    return;
+  }
+  if (Number(aircraftShopData.coins) < Number(item.price)) {
+    $('aircraft-shop-status').textContent = '코인이 부족해요.';
+    return;
+  }
+  if (!confirm(`${item.name} 기체를 ${item.price}코인으로 구매할까요?`)) return;
+  aircraftShopBusy = true;
+  renderAircraftShop();
+  try {
+    const bought = await rpc('buy_aircraft', { p_nickname: profile.nickname, p_aircraft_id: item.id });
+    if (!bought?.ok) throw new Error(bought?.message || '구매할 수 없어요.');
+    item.owned = true;
+    aircraftShopData.coins = Number(bought.coins);
+    if (shop) { shop.coins = Number(bought.coins); $('coins').textContent = shop.coins; }
+    profile.coins = Number(bought.coins);
+    localStorage.setItem('arcade-profile', JSON.stringify(profile));
+    $('aircraft-shop-status').textContent = `${item.name} 구매 완료! 비행기 착륙시키기 3D에서 선택해 보세요.`;
+  } catch (error) {
+    $('aircraft-shop-status').textContent = `구매 실패: ${error.message}`;
+    await loadAircraftShop();
+  } finally {
+    aircraftShopBusy = false;
+    renderAircraftShop();
+  }
 });

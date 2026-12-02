@@ -1,0 +1,472 @@
+/* =========================================================
+   landing/physics.js — 비행·지상·이벤트 엔진
+   좌표: 활주로 로컬 (x=오른쪽, z=착륙 방향 진행거리, y=고도 m)
+   활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
+   ========================================================= */
+const K = 0.001668;
+const D = Math.PI / 180;
+const G = 9.81;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const move = (a, b, rate, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), rate * dt);
+
+export class FlightSim {
+  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1 }) {
+    this.spec = aircraft;
+    this.K = K * (aircraft.kFactor ?? 1);
+    this.runway = runwayEnd;
+    this.difficulty = difficulty;
+    this.eventsEnabled = events;
+    this.seed = seed;
+    this.listeners = new Map();
+    this.messages = [];
+    this.T = 0;
+    this.phase = 'approach';
+    this.paused = false;
+    this.outcome = null;
+    this.score = 0;
+    this.attempt = 1;
+    this.gaDone = false;
+    this.resetApproach(wind);
+  }
+
+  on(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type).add(fn);
+    return () => this.listeners.get(type)?.delete(fn);
+  }
+  emit(type, data = {}) {
+    const set = this.listeners.get(type);
+    if (set) for (const fn of set) fn(data);
+    const all = this.listeners.get('*');
+    if (all) for (const fn of all) fn(type, data);
+  }
+  say(text, kind = 'info') { this.messages.push({ text, kind, t: this.T }); this.emit('message', { text, kind }); }
+  drainMessages() { const m = this.messages; this.messages = []; return m; }
+
+  rand() {
+    this._seed = (this._seed * 1664525 + 1013904223) >>> 0;
+    return this._seed / 4294967296;
+  }
+
+  resetApproach(wind = null) {
+    this._seed = (this.seed + this.attempt * 7919) >>> 0;
+    this.callout = '';
+    this.calloutT = 0;
+    this.lastRadioAlt = 999;
+    this.towFinished = false;
+    const s = this.spec;
+    const vref = s.perf.vref;
+    const V = (vref + 22) / 1.944;
+    this.wind = wind || this.wind || this.makeWind();
+    const gam = -3 * D;
+    const cl0 = 0.25 + 0.3 * 1;
+    const need = G * Math.cos(gam) / (this.K * V * V);
+    const th = clamp((need - cl0) / 5 + gam, -0.1, 0.25);
+    this.state = {
+      x: (this.rand() - 0.5) * 50, y: 356, z: -6500, V,
+      gam, psi: 0, th, ph: 0,
+      thr: 0.36, n1: 0.36, gear: 0, gearTarget: 0,
+      flaps: 1, flapTarget: 1, spoiler: 0, spoilerTarget: 0,
+      brake: false, brakeFail: false, reverse: false,
+      onGround: false, accel: 0, al: 0,
+      windX: this.wind.cross, headwind: this.wind.head,
+      milestone: false, gaStarted: false, gaWarning: false,
+      engineOut: false, engineFailAt: 0, engineFailBeforeV1: false,
+      touchdown: null, stoppedAt: null, v1Called: false, vrCalled: false,
+      towPath: null, towIndex: 0, towTruck: false, gate: null
+    };
+    this.phase = 'approach';
+    this.outcome = null;
+    this.score = 0;
+    this.T = 0;
+    // 접근 이벤트
+    this.traffic = null;
+    this.goAroundEvent = false;
+    if (this.eventsEnabled && !this.gaDone) {
+      const r = this.rand();
+      if (r < this.difficulty.chance * 0.55) {
+        this.goAroundEvent = true;
+        this.traffic = { z: 900 + this.rand() * 350, x: 0, active: true };
+        this.gaZ = -(1500 + this.rand() * 1500);
+      } else if (r < this.difficulty.chance) {
+        this.strongWind();
+      }
+    }
+    this.emit('reset', { attempt: this.attempt });
+  }
+
+  makeWind() {
+    const from = this.rand() * 360;
+    const speed = (2 + this.rand() * 6) * this.difficulty.wind;
+    return this.windComponents(from, speed);
+  }
+
+  windComponents(from, speed) {
+    // 활주로 방향 기준: head=맞바람(+), cross=오른쪽에서 부는 바람(+)
+    const rel = (from - this.runway.heading) * D;
+    return { from, speed, head: speed * Math.cos(rel), cross: speed * Math.sin(rel) * -1 };
+  }
+
+  strongWind() {
+    const r = this.rand();
+    let from, speed;
+    if (r < 0.4) { from = this.runway.heading + (this.rand() < 0.5 ? -1 : 1) * (70 + this.rand() * 30); speed = 9 + this.rand() * 5; }
+    else if (r < 0.7) { from = this.runway.heading; speed = 10 + this.rand() * 5; }
+    else { from = this.runway.heading + 180 + (this.rand() - 0.5) * 20; speed = 4 + this.rand() * 3; }
+    this.wind = Object.assign(this.windComponents(from % 360, speed), { strong: true });
+    this.wind = this.windComponents(from % 360, speed);
+    this.wind.strong = true;
+    this.say('⚠ 강풍 주의 — 바람 ' + Math.round(from) + '° ' + Math.round(speed * 1.944) + ' kt', 'warn');
+  }
+
+  setThrottle(v) { this.state.thr = clamp(v, 0, 1); }
+  setGear(down) {
+    if (this.state.onGround && !down) { this.say('지상에서는 랜딩기어를 올릴 수 없습니다.', 'warn'); return; }
+    this.state.gearTarget = down ? 1 : 0;
+    this.say(down ? '랜딩기어 내림' : '랜딩기어 올림', 'action');
+  }
+  setFlaps(n) {
+    this.state.flapTarget = clamp(Math.round(n), 0, 3);
+    this.say('플랩 ' + ['0°', '10°', '20°', '30°'][this.state.flapTarget], 'action');
+  }
+  setSpoiler(on) { this.state.spoilerTarget = on ? 1 : 0; this.say(on ? '스포일러 전개' : '스포일러 닫음', 'action'); }
+  setReverse(on) {
+    if (!this.state.onGround) { this.say('역추진은 착지 후에만 사용할 수 있습니다.', 'warn'); return; }
+    this.state.reverse = !!on;
+    this.say(on ? '역추진 작동 — 스로틀을 올리세요' : '역추진 해제', 'action');
+  }
+  setPaused(v) { this.paused = v; }
+
+  beginTakeoff() {
+    const s = this.state;
+    Object.assign(s, {
+      x: 0, y: 0, z: 80, V: 0, gam: 0, psi: 0, th: 0, ph: 0,
+      thr: 0, n1: 0.05, gear: 1, gearTarget: 1, flaps: 1, flapTarget: 1,
+      spoiler: 0, spoilerTarget: 0, brake: false, brakeFail: false, reverse: false,
+      onGround: true, touchdown: null, stoppedAt: null,
+      v1Called: false, vrCalled: false, engineOut: false
+    });
+    this.phase = 'takeoff';
+    this.outcome = null;
+    this.T = 0;
+    this.wind = this.makeWind();
+    s.headwind = this.wind.head;
+    s.windX = this.wind.cross;
+    // 이륙 중 엔진 고장 이벤트
+    this.engineFailPlanned = false;
+    if (this.eventsEnabled && this.rand() < this.difficulty.chance) {
+      this.engineFailPlanned = true;
+      this.engineFailBeforeV1 = this.rand() < 0.5;
+      this.engineFailAt = this.engineFailBeforeV1 ? (24 + this.rand() * 26) : (this.spec.perf.v1 / 1.944 + 1 + this.rand() * 4);
+    }
+    this.emit('phase', { phase: 'takeoff' });
+    this.say('이륙 활주 — 스로틀 100%, 플랩 10°', 'atc');
+  }
+
+  startTow(path, gate) {
+    this.towFinished = false;
+    this.phase = 'tow';
+    this.state.towPath = path;
+    this.state.towIndex = 0;
+    this.state.gate = gate || null;
+    this.state.towTruck = true;
+    this.state.V = 0;
+    this.state.thr = 0;
+    this.state.n1 = 0.05;
+    this.state.spoilerTarget = 0;
+    this.state.reverse = false;
+    this.emit('phase', { phase: 'tow', gate });
+  }
+
+  startPush(path, gate) {
+    this.towFinished = false;
+    this.phase = 'push';
+    this.state.towPath = path;
+    this.state.towIndex = 0;
+    this.state.gate = gate || null;
+    this.state.towTruck = true;
+    this.state.V = 0;
+    this.emit('phase', { phase: 'push', gate });
+  }
+
+  update(dt, input = {}) {
+    if (this.paused || this.phase === 'stopped' || this.phase === 'over' || this.phase === 'takeoffDone') return;
+    dt = Math.min(0.05, dt);
+    this.T += dt;
+    this.state.brake = !!input.brake;
+    this.calloutT = Math.max(0, this.calloutT - dt);
+    if (this.phase === 'tow' || this.phase === 'push') return this.updateTow(dt);
+    if (this.phase === 'takeoff' && !this.state.onGround) return this.updateTakeoffAir(dt, input);
+    if (this.phase === 'takeoff' || (this.phase === 'rollout' && this.state.onGround && this.state.V > 0.5)) return this.updateGround(dt, input);
+    if (!this.state.onGround) return this.updateAir(dt, input);
+    return this.updateGround(dt, input);
+  }
+
+  updateAir(dt, input) {
+    const s = this.state, spec = this.spec;
+    const pi = clamp(input.pitch || 0, -1, 1);
+    const ri = clamp(input.bank || 0, -1, 1);
+    const ru = clamp(input.rudder || 0, -1, 1);
+    if (input.throttle != null) s.thr = clamp(input.throttle, 0, 1);
+    s.n1 = move(s.n1, Math.max(0.05, s.thr), 0.45, dt);
+    s.gear = move(s.gear, s.gearTarget, 0.22, dt);
+    s.flaps = move(s.flaps, s.flapTarget, 0.5, dt);
+    s.spoiler = move(s.spoiler, s.spoilerTarget, 2.2, dt);
+    const V = Math.max(s.V, 1);
+    const q = this.K * V * V;
+    const cl0 = 0.25 + 0.3 * s.flaps;
+    const turb = Math.sin(this.T * 1.7) + 0.7 * Math.sin(this.T * 2.9 + 1) + 0.5 * Math.sin(this.T * 0.6 + 2);
+    const windGust = 1.2 * Math.sin(this.T * 0.43) + 0.8 * Math.sin(this.T * 1.1 + 3);
+    const cd = 0.03 + 0.025 * s.gear + 0.025 * s.flaps + 0.08 * s.spoiler;
+    const al = s.th - s.gam;
+    let CL = cl0 + 5 * al;
+    if (al > 0.24) CL = cl0 + 1.2 - 12 * (al - 0.24);
+    CL = Math.max(-0.6, CL) * (1 - 0.35 * s.spoiler);
+    s.al = al;
+    const aL = q * CL, aD = q * (cd + 0.05 * CL * CL);
+    let Th = 3.4 * Math.max(0, s.n1 - 0.06);
+    if (s.engineOut) Th *= 0.45;
+    s.accel = Th * Math.cos(al) - aD - G * Math.sin(s.gam);
+    s.V = Math.max(15, s.V + s.accel * dt);
+    s.gam += ((aL * Math.cos(s.ph) + Th * Math.sin(al) - G * Math.cos(s.gam)) / V + 0.012 * turb) * dt;
+    s.gam = clamp(s.gam, -1.4, 1);
+    s.psi += (aL * Math.sin(s.ph) / V + ru * 0.03 - (s.engineOut ? 0.02 : 0)) * dt;
+    s.th += (pi * 0.1 - (al > 0.26 ? 0.15 : 0)) * dt;
+    s.th = clamp(s.th, -0.6, 0.6);
+    s.ph += (ri * 0.5 - s.ph * 0.02 + 0.03 * turb - (s.engineOut ? 0.04 : 0)) * dt;
+    s.ph = clamp(s.ph, -0.8, 0.8);
+    s.windX = this.wind.cross + windGust * (this.wind.strong ? 1.8 : 1);
+    s.headwind = this.wind.head;
+    s.x += (s.V * Math.cos(s.gam) * Math.sin(s.psi) + s.windX) * dt;
+    s.z += (s.V * Math.cos(s.gam) * Math.cos(s.psi) - s.headwind) * dt;
+    s.y += s.V * Math.sin(s.gam) * dt;
+    if (s.y < 0) s.y = 0;
+
+    // 복행 트래픽
+    if (this.traffic && !s.gaStarted && s.z >= this.gaZ && !this.gaDone) {
+      s.gaStarted = true;
+      this.say('게무 타워: 복행! 복행! 활주로 점유 — 스로틀 TOGA, 기수 올림', 'atc');
+      this.emit('goAround', { traffic: this.traffic });
+    }
+    if (s.gaStarted && !this.gaDone) {
+      if (s.y > 150 && s.z > 800) {
+        this.gaDone = true;
+        this.traffic = null;
+        this.attempt += 1;
+        this.say('복행 성공 — 다시 접근합니다. (2차 접근)', 'atc');
+        this.emit('goAroundSuccess', { attempt: this.attempt });
+        this.resetApproach();
+        return;
+      }
+    }
+    if (this.phase === 'approach') {
+      if (s.y <= (s.gear > 0.9 ? 0 : 1.6) && s.gam <= 0.015) return this.land();
+      if (s.z > this.runway.length + 350) return this.fail('활주로를 지나쳐 버렸습니다 (착륙 실패)');
+      if (s.y > 1200 && s.z > 0) return this.fail('고도를 너무 높게 유지했습니다');
+    }
+
+    // 착륙 후 지상 활주로 이탈
+    const ra = s.y * 3.281;
+    if (!s.onGround && s.gear > 0.9) {
+      for (const t of [100, 50, 30, 20, 10]) if (this.lastRadioAlt > t && ra <= t) { this.callout = String(t); this.calloutT = 1.1; }
+    }
+    this.lastRadioAlt = ra;
+  }
+
+  updateTakeoffAir(dt, input) {
+    const s = this.state;
+    this.updateAir(dt, input);
+    if (this.phase !== 'takeoff') return;
+    if (s.y > 150 && s.gear < 0.12) {
+      this.phase = 'takeoffDone';
+      this.emit('takeoffSuccess', { V: s.V, z: s.z, engineOut: s.engineOut });
+    }
+  }
+
+  updateGround(dt, input) {
+    const s = this.state, spec = this.spec;
+    if (input.throttle != null) s.thr = clamp(input.throttle, 0, 1);
+    if (this.phase === 'takeoff') {
+      if (input.throttle == null) s.thr = clamp(s.thr, 0, 1);
+    }
+    s.n1 = move(s.n1, Math.max(0.05, s.thr), 0.5, dt);
+    s.gear = move(s.gear, s.gearTarget, 0.25, dt);
+    s.flaps = move(s.flaps, s.flapTarget, 0.5, dt);
+    s.spoiler = move(s.spoiler, s.spoilerTarget, 2.4, dt);
+    const pi = clamp(input.pitch || 0, -1, 1);
+    const ri = clamp(input.bank || 0, -1, 1);
+    const ru = clamp(input.rudder || 0, -1, 1);
+    const q = this.K * Math.max(s.V, 0) ** 2;
+    const cl0 = 0.25 + 0.3 * s.flaps;
+    const CL = (cl0 + 5 * s.th) * (1 - 0.75 * s.spoiler);
+    const aL = q * CL;
+    const grass = Math.abs(s.x) > this.runway.width / 2;
+    let Th = 3.4 * Math.max(0, s.n1 - 0.06);
+    if (s.engineOut) Th *= 0.45;
+    if (s.reverse) Th = -1.8 * Math.max(0, s.n1 - 0.06) * Math.min(1, s.V / 10);
+    if (this.phase === 'takeoff') {
+      // 이륙 중 엔진 고장
+      if (this.engineFailPlanned && !s.engineOut && s.V >= this.engineFailAt) {
+        s.engineOut = true;
+        this.say(s.engineFailBeforeV1 ? '엔진 1번 고장! V1 이전 — 이륙 중단하세요 (스로틀 0 · 브레이크)' : '엔진 1번 고장! V1 이후 — 이륙 계속, 방향타로 직진 유지', 'emergency');
+        this.emit('engineFail', { beforeV1: this.engineFailBeforeV1, speed: s.V });
+      }
+      if (!s.v1Called && s.V * 1.944 >= spec.perf.v1) { s.v1Called = true; this.say('V1', 'atc'); this.emit('v1', {}); }
+      if (!s.vrCalled && s.V * 1.944 >= spec.perf.vr) { s.vrCalled = true; this.say('VR — 기수를 올리세요', 'atc'); this.emit('vr', {}); }
+    }
+    const brakeForce = (!s.brakeFail && s.brake) ? 2.9 * (0.6 + 0.4 * s.spoiler) : 0;
+    const fr = (grass ? 1.8 : 0.16) + brakeForce + 0.9 * s.spoiler;
+    s.V = Math.max(0, s.V + (Th - q * (0.03 + 0.05 * CL * CL)) * dt - fr * dt);
+    // 지상 활주: 기수 조작
+    s.th += (pi * 0.12 - s.th * 0.4) * dt;
+    s.th = clamp(s.th, 0, 0.2);
+    s.ph *= Math.max(0, 1 - 4 * dt);
+    s.psi += (ru * 0.3 * Math.min(1, s.V / 15) - s.psi * 0.15 * Math.min(1, s.V / 20) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt;
+    s.x += s.V * Math.sin(s.psi) * dt;
+    s.z += s.V * Math.cos(s.psi) * dt;
+    s.y = 0;
+
+    if (this.phase === 'takeoff') {
+      if (aL > G && s.V > 40) {
+        s.onGround = false;
+        s.gam = 0.02;
+        s.y = 0.2;
+        s.reverse = false;
+        s.V = Math.max(20, s.V);
+        this.say('이륙! 랜딩기어를 올리세요 (G)', 'atc');
+        this.emit('liftoff', { V: s.V, z: s.z });
+      }
+      if (!s.onGround) {
+        if (s.y > 150 && s.gear < 0.1) {
+          this.phase = 'takeoffDone';
+          this.emit('takeoffSuccess', { V: s.V, z: s.z, engineOut: s.engineOut });
+          return;
+        }
+      }
+      if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (이륙 실패)');
+      if (s.engineOut && s.V < 0.5 && s.thr < 0.3) {
+        this.phase = 'over';
+        this.outcome = 'rto';
+        this.emit('rto', { beforeV1: this.engineFailBeforeV1, brakeFail: s.brakeFail });
+        return;
+      }
+      return;
+    }
+
+    // 착륙 롤아웃
+    if (grass && s.V > 8) return this.fail('활주로를 이탈했습니다');
+    if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (활주로 끝)');
+    if (Math.abs(s.x) > this.runway.width / 2 + 12) return this.fail('활주로 밖으로 벗어났습니다');
+    if (s.V <= 0.35 && s.thr < 0.35) this.finishLanding();
+  }
+
+  land() {
+    const s = this.state;
+    const vs = s.V * Math.sin(s.gam);
+    let reason = null;
+    if (this.traffic && this.traffic.active) reason = '복행 지시를 무시하고 착륙했습니다 — 활주로에 항공기가 있었습니다';
+    else if (s.gear < 0.9) reason = '랜딩기어를 내리지 않아 동체착륙했습니다';
+    else if (s.z < -30) reason = '활주로 앞 지면에 충돌했습니다';
+    else if (Math.abs(s.x) > this.runway.width / 2 - 1) reason = '활주로 밖에 착지했습니다 (중심선 이탈)';
+    else if (s.z > this.runway.length) reason = '활주로 끝을 넘어 착지했습니다';
+    else if (Math.abs(s.ph) > 0.16) reason = '날개 끝이 지면에 닿았습니다 (기울기 과다)';
+    else if (s.th > 0.21) reason = '꼬리가 활주로에 닿았습니다 (기수 너무 높음)';
+    else if (s.th < -0.03) reason = '앞바퀴가 먼저 닿아 파손되었습니다 (기수 너무 낮음)';
+    else if (vs < -5.5) reason = '너무 강하게 착지했습니다 (강하율 과다)';
+    else if (Math.abs(s.psi) > 0.25) reason = '활주로 방향과 너무 틀어져 착지했습니다';
+    if (reason) return this.fail(reason);
+
+    s.onGround = true; s.y = 0; s.gam = 0; s.reverse = false;
+    s.touchdown = { vs, x: s.x, z: s.z, pit: s.th, V: s.V, psi: s.psi };
+    this.phase = 'rollout';
+    this.say(vs > -1.2 ? '부드러운 착지! 스포일러·역추진·브레이크로 감속하세요' : vs > -3 ? '착지! 감속하세요' : '쿵! 거친 착지', vs > -3 ? 'atc' : 'warn');
+    this.emit('touchdown', s.touchdown);
+    if (this.eventsEnabled && this.rand() < this.difficulty.chance * 0.45) {
+      s.brakeFail = true;
+      this.say('브레이크 고장! 역추진(R)과 스포일러(X)로 감속하세요', 'emergency');
+      this.emit('brakeFail', {});
+    }
+  }
+
+  finishLanding() {
+    const s = this.state, t = s.touchdown;
+    if (!t) return this.fail('착지 기록이 없습니다');
+    const vs = -t.vs;
+    const a = Math.max(0, 40 - Math.max(0, vs - 1) * 13);
+    const b = Math.max(0, 20 - Math.abs(t.x) * 0.9 - Math.abs(t.psi) * 35);
+    const dz = t.z < 250 ? 250 - t.z : t.z > 800 ? t.z - 800 : 0;
+    const c = Math.max(0, 20 - dz * 0.03);
+    const pd = t.pit / D;
+    const d = Math.max(0, 10 - Math.max(0, Math.abs(pd - 6) - 3) * 1.5);
+    const ok = Math.abs(s.x) <= this.runway.width / 2 && s.z <= this.runway.length;
+    const e = ok ? 10 : 0;
+    let total = Math.round(a + b + c + d + e);
+    if (this.attempt > 1) total = Math.round(total * 0.95);
+    total = clamp(total, 0, 100);
+    s.stoppedAt = { z: s.z, x: s.x };
+    this.score = total;
+    this.phase = 'stopped';
+    this.outcome = 'landed';
+    this.emit('stopped', { score: total, touchdown: t, stop: s.stoppedAt, attempt: this.attempt });
+  }
+
+  fail(reason) {
+    this.phase = 'over';
+    this.outcome = 'crash';
+    this.failReason = reason;
+    this.emit('crash', { reason });
+  }
+
+  updateTow(dt) {
+    const s = this.state;
+    const path = s.towPath;
+    if (!path || !path.length) return this.finishTow();
+    if (s.towIndex >= path.length) return this.finishTow();
+    const p = path[s.towIndex];
+    const dx = p.x - s.x, dz = p.z - s.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 3.5) { s.towIndex += 1; return; }
+    const ux = dx / d, uz = dz / d;
+    const target = Math.atan2(ux, uz) + (this.phase === 'push' ? Math.PI : 0);
+    let e = target - s.psi;
+    e = Math.atan2(Math.sin(e), Math.cos(e));
+    s.psi += clamp(e * 2.0, -1, 1) * dt;
+    const speed = Math.min(14, Math.max(3, d / 1.4)) * Math.max(0.25, Math.cos(Math.abs(e)));
+    s.V = speed;
+    s.x += ux * speed * dt;
+    s.z += uz * speed * dt;
+    s.th = 0; s.ph = 0; s.y = 0;
+  }
+
+  setTowSpeed(factor) { this.towSpeedFactor = factor; }
+
+  finishTow() {
+    if (this.towFinished) return;
+    this.towFinished = true;
+    if (this.phase === 'push') { this.state.psi = 0; this.state.V = 0; }
+    if (this.phase === 'tow') {
+      this.emit('towDone', { gate: this.state.gate });
+    } else if (this.phase === 'push') {
+      this.emit('pushDone', { gate: this.state.gate });
+    }
+  }
+
+  /** HUD용 스냅샷 */
+  snapshot() {
+    const s = this.state;
+    return {
+      phase: this.phase, x: s.x, y: s.y, z: s.z, V: s.V, gam: s.gam, psi: s.psi,
+      th: s.th, ph: s.ph, thr: s.thr, n1: s.n1, gear: s.gear, gearTarget: s.gearTarget,
+      flaps: s.flaps, flapTarget: s.flapTarget, spoiler: s.spoiler, brake: s.brake,
+      brakeFail: s.brakeFail, reverse: s.reverse, onGround: s.onGround,
+      wind: this.wind, headwind: s.headwind, windKt: this.wind ? this.wind.speed * 1.944 : 0,
+      al: s.al, v1Called: s.v1Called, vrCalled: s.vrCalled, engineFailBeforeV1: this.engineFailBeforeV1,
+      engineOut: s.engineOut, gaStarted: s.gaStarted, traffic: this.traffic,
+      touchdown: s.touchdown, score: this.score, outcome: this.outcome,
+      callout: this.callout, calloutT: this.calloutT, T: this.T,
+      runway: this.runway, attempt: this.attempt, towTruck: s.towTruck,
+      towIndex: s.towIndex, towPath: s.towPath, gate: s.gate
+    };
+  }
+}

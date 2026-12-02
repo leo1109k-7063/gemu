@@ -1,0 +1,142 @@
+/* =========================================================
+   landing/view.js — 기장 시점(1인칭 360°) / 비행기 위 3인칭 시점
+   ========================================================= */
+import * as THREE from './vendor/three.module.min.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const PI = Math.PI;
+
+export class ViewController {
+  constructor(camera, dom) {
+    this.camera = camera;
+    this.dom = dom;
+    this.mode = 'cockpit';
+    this.yaw = 0;
+    this.pitch = 0;
+    this.chaseYaw = 0;
+    this.chasePitch = 0.16;
+    this.chaseDist = 90;
+    this.dragging = false;
+    this.lastX = 0; this.lastY = 0;
+    this.pointerId = null;
+    this.smoothPos = new THREE.Vector3(0, 60, -160);
+    this._v = new THREE.Vector3();
+    this._q = new THREE.Quaternion();
+    this.bind();
+  }
+
+  bind() {
+    const el = this.dom;
+    el.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (this.pointerId !== null) return;
+      this.pointerId = e.pointerId;
+      this.dragging = true;
+      this.lastX = e.clientX; this.lastY = e.clientY;
+      el.setPointerCapture?.(e.pointerId);
+      el.style.cursor = 'grabbing';
+    });
+    el.addEventListener('pointermove', e => {
+      if (!this.dragging || e.pointerId !== this.pointerId) return;
+      const dx = e.clientX - this.lastX, dy = e.clientY - this.lastY;
+      this.lastX = e.clientX; this.lastY = e.clientY;
+      if (this.mode === 'cockpit') {
+        this.yaw -= dx * 0.0045;
+        this.pitch = clamp(this.pitch - dy * 0.003, -1.35, 1.35);
+      } else {
+        this.chaseYaw -= dx * 0.005;
+        this.chasePitch = clamp(this.chasePitch + dy * 0.003, -0.2, 1.2);
+      }
+    });
+    const end = e => {
+      if (e.pointerId !== this.pointerId) return;
+      this.dragging = false; this.pointerId = null;
+      el.style.cursor = 'grab';
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('wheel', e => {
+      if (this.mode !== 'chase') return;
+      e.preventDefault();
+      this.chaseDist = clamp(this.chaseDist + e.deltaY * 0.08, 35, 320);
+    }, { passive: false });
+    el.style.cursor = 'grab';
+  }
+
+  setMode(mode) {
+    this.mode = mode === 'chase' ? 'chase' : 'cockpit';
+    this.resetLook();
+  }
+
+  toggle() { this.setMode(this.mode === 'cockpit' ? 'chase' : 'cockpit'); return this.mode; }
+
+  resetLook() { this.yaw = 0; this.pitch = 0; this.chaseYaw = 0; this.chasePitch = 0.16; }
+
+  update(dt, group, spec, state) {
+    const cam = this.camera;
+    if (!group) return;
+    if (this.mode === 'cockpit') {
+      const eyeLocal = new THREE.Vector3(0, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
+      const eye = group.localToWorld(eyeLocal.clone());
+      const dir = new THREE.Vector3(
+        Math.sin(this.yaw) * Math.cos(this.pitch),
+        Math.sin(this.pitch),
+        Math.cos(this.yaw) * Math.cos(this.pitch)
+      ).applyQuaternion(group.quaternion);
+      const shake = state ? Math.min(0.12, Math.abs(state.V || 0) / 900 + Math.abs(state.gam || 0) * 0.05) : 0;
+      cam.position.copy(eye);
+      cam.position.x += (Math.random() - 0.5) * shake;
+      cam.position.y += (Math.random() - 0.5) * shake * 0.6;
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
+      cam.up.copy(up);
+      cam.fov = 72;
+      cam.near = 0.05;
+      cam.far = 30000;
+      cam.updateProjectionMatrix();
+      cam.lookAt(eye.clone().add(dir));
+      // 고개를 돌리면 조종실 프레임이 시야를 가리지 않도록 약간 앞으로
+      cam.position.addScaledVector(dir, 0.02);
+    } else {
+      const dist = this.chaseDist;
+      const offset = new THREE.Vector3(
+        Math.sin(this.chaseYaw + PI) * Math.cos(this.chasePitch),
+        Math.sin(this.chasePitch),
+        Math.cos(this.chaseYaw + PI) * Math.cos(this.chasePitch)
+      ).multiplyScalar(dist).applyQuaternion(group.quaternion);
+      const target = group.position.clone().add(new THREE.Vector3(0, spec.fuselageR + 2, 0));
+      const want = target.clone().add(offset);
+      const k = 1 - Math.exp(-dt * 5.5);
+      this.smoothPos.lerp(want, k);
+      cam.position.copy(this.smoothPos);
+      cam.up.set(0, 1, 0);
+      cam.fov = 58;
+      cam.near = 0.1;
+      cam.far = 30000;
+      cam.updateProjectionMatrix();
+      const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion);
+      cam.lookAt(target.clone().addScaledVector(forward, Math.min(30, spec.length * 0.35)));
+    }
+  }
+
+  /** 기수 방향 기준 360° 시점을 HUD에 표시할 때 */
+  headingOffset() { return this.mode === 'cockpit' ? this.yaw : this.chaseYaw; }
+}
+
+export function makeCamera() {
+  const cam = new THREE.PerspectiveCamera(70, 1, 0.05, 30000);
+  cam.position.set(0, 6, -20);
+  return cam;
+}
+
+/** 외부 시점에서 기체를 한 바퀴 도는 메뉴용 카메라 */
+export class MenuOrbit {
+  constructor(camera) { this.camera = camera; this.t = 0; }
+  update(dt, center, radius = 70, height = 26) {
+    this.t += dt * 0.25;
+    const cam = this.camera;
+    cam.position.set(center.x + Math.sin(this.t) * radius, center.y + height, center.z + Math.cos(this.t) * radius);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(center.x, center.y + 2, center.z);
+  }
+}
