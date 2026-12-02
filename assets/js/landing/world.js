@@ -603,7 +603,8 @@ export class World {
     this.traffic.visible = true;
   }
 
-  update(dt, time, state) {
+  update(dt, time, state, camera) {
+    if (this.sky && camera) this.sky.position.copy(camera.position);
     // PAPI
     if (state) {
       let angle = 9;

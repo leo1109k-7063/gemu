@@ -555,7 +555,7 @@ function frame(now) {
       app.atc?.update(dt);
       const st = app.sim.snapshot();
       placeAircraft();
-      app.world?.update(dt, now / 1000, st);
+      app.world?.update(dt, now / 1000, st, camera);
       hud.update(st, app.airport, app.runwayEnd);
       view.update(dt, app.aircraft.group, app.spec, st);
       audio.update(st);
