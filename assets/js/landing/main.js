@@ -641,9 +641,9 @@ window.__landing = {
         throttle: clamp(0.42 + (Vt - st.V) * 0.07, 0, 1),
         brake: false
       };
-      if (st.y < 9 && st.z > -320) {
+      if (st.y < 12 && st.z > -400) {
         input2.throttle = 0;
-        input2.pitch = clamp((0.028 - st.th) * 4, -0.2, 0.4);
+        input2.pitch = clamp((0.04 - st.th) * 4, -0.2, 0.5);
       }
       if (sim.phase === 'rollout') {
         input2.throttle = 0; input2.brake = true; input2.pitch = 0;
