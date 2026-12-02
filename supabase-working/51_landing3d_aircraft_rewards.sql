@@ -309,6 +309,9 @@ begin
     and id <> v_claim;
   if v_day_coins + v_coins > 300 then
     v_coins := greatest(0, 300 - v_day_coins);
+    update public.landing3d_reward_claims
+    set coins_awarded = v_coins
+    where id = v_claim;
   end if;
 
   update public.game_profiles
