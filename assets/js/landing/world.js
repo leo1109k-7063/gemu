@@ -2,9 +2,9 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r4';
-import { airportStyle } from './data.js?v=20261202r4';
-import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r4';
+import * as TX from './textures.js?v=20261202r5';
+import { airportStyle } from './data.js?v=20261202r5';
+import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r5';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -98,10 +98,10 @@ export class World {
     // 태양 스프라이트
     const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
       map: TX.glowTexture('#fff0bb'), color: 0xffffff, transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9, fog: false
+      blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.62, fog: false
     }));
     sunSprite.position.copy(sun.position).multiplyScalar(2.6);
-    sunSprite.scale.set(1100, 1100, 1);
+    sunSprite.scale.set(760, 760, 1);
     scene.add(sunSprite);
     this.extras.push(sunSprite);
 

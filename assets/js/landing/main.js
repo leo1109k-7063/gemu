@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261202r4';
-import { AIRPORTS } from './airports-data.js?v=20261202r4';
-import { FlightSim } from './physics.js?v=20261202r4';
-import { ATC } from './atc.js?v=20261202r4';
-import { World } from './world.js?v=20261202r4';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261202r4';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261202r4';
-import { Input } from './input.js?v=20261202r4';
-import { HUD } from './hud.js?v=20261202r4';
-import { Menu } from './menu.js?v=20261202r4';
-import { AudioEngine } from './audio.js?v=20261202r4';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261202r4';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261202r4';
-import * as TX from './textures.js?v=20261202r4';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261202r5';
+import { AIRPORTS } from './airports-data.js?v=20261202r5';
+import { FlightSim } from './physics.js?v=20261202r5';
+import { ATC } from './atc.js?v=20261202r5';
+import { World } from './world.js?v=20261202r5';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261202r5';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261202r5';
+import { Input } from './input.js?v=20261202r5';
+import { HUD } from './hud.js?v=20261202r5';
+import { Menu } from './menu.js?v=20261202r5';
+import { AudioEngine } from './audio.js?v=20261202r5';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261202r5';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261202r5';
+import * as TX from './textures.js?v=20261202r5';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -23,7 +23,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = n => Number(n || 0).toLocaleString('ko-KR');
 
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -541,6 +541,7 @@ function act(a) {
 function toggleView() {
   if (!app.sim) return;
   const mode = view.toggle();
+  if (mode === 'chase') snapChase();
   hud.setView(mode === 'chase' ? '외부 시점' : '기장 시점');
   hud.flash(mode === 'chase' ? '외부 시점 — 플랩·스포일러·기어 애니메이션' : '기장 시점 — 3D 스로틀 레버 · 360° 시점', 'atc');
 }
@@ -679,7 +680,7 @@ window.__landing = {
   airports: AIRPORTS, aircraft: AIRCRAFT,
   start: sel => startGame(sel),
   press: act,
-  setView: mode => { view.setMode(mode); hud.setView(mode === 'chase' ? '외부 시점' : '기장 시점'); },
+  setView: mode => { view.setMode(mode); if (mode === 'chase') snapChase(); hud.setView(mode === 'chase' ? '외부 시점' : '기장 시점'); },
   menu: () => goMenu(true),
   /** 검증용 오토랜딩: 기어/플랩을 내리고 활공각을 따라 착륙합니다. */
   autoland(maxSteps = 22000) {

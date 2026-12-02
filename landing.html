@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>비행기 착륙시키기 3D — 게임 놀이터</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#08111c; --bg2:#0d1926; --panel:rgba(10,20,32,.86); --line:#2a4054;
@@ -161,6 +162,20 @@ button{font-family:inherit}
   #flare-cue{bottom:calc(190px + env(safe-area-inset-bottom));width:min(270px,76vw)}
   #event-panel{top:calc(96px + env(safe-area-inset-top));max-width:68vw}
   #wind-arrow{display:none}
+  /* 2차: 390px 폰에서 터치 UI가 겹치지 않게 재배치 */
+  #hud-info{max-width:46vw}
+  #atc-log{max-height:34px;overflow:hidden}
+  .mc-side{top:calc(130px + env(safe-area-inset-top))}
+  #warnings{top:calc(130px + env(safe-area-inset-top));left:auto;right:8px;transform:none;align-items:flex-end;max-width:54vw}
+  #warnings .warn-line{font-size:10px;padding:3px 7px}
+  #vspeeds{bottom:calc(250px + env(safe-area-inset-bottom));width:min(190px,50vw)}
+  #flare-cue{bottom:calc(282px + env(safe-area-inset-bottom));width:min(215px,58vw)}
+  #event-panel{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));left:8px;max-width:54vw}
+  #hud-message{bottom:calc(200px + env(safe-area-inset-bottom))}
+  .mc-flap{bottom:calc(150px + env(safe-area-inset-bottom))}
+  .mc-throttle{bottom:calc(150px + env(safe-area-inset-bottom))}
+  .mc-thr-btn.up{bottom:calc(310px + env(safe-area-inset-bottom))}
+  .mc-thr-btn.down{bottom:calc(112px + env(safe-area-inset-bottom))}
 }
 @media (max-width:760px){
   #flight-data{display:none}
@@ -464,6 +479,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261202r4"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261202r5"></script>
 </body>
 </html>
