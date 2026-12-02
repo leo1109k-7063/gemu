@@ -15,7 +15,7 @@ export class ViewController {
     this.pitch = 0;
     this.chaseYaw = 0;
     this.chasePitch = 0.13;
-    this.chaseDist = 72;
+    this.chaseDist = 62;
     this.dragging = false;
     this.lastX = 0; this.lastY = 0;
     this.pointerId = null;

@@ -2,7 +2,7 @@
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r3';
+import * as TX from './textures.js?v=20261202r4';
 
 const D = Math.PI / 180;
 
@@ -509,10 +509,14 @@ export function buildCockpit(spec) {
   /* 조종석 창틀 (기체별 형태) */
   const glassMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false });
   if (v.window === 'boeing') {
+    // 보잉: 가운데 기둥 하나 + 양쪽 사이드 포스트 (전방 시야 확보)
+    const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.86, 0.16), frameMat);
+    centerPost.position.set(0, eyeY + 0.25, z0);
+    g.add(centerPost);
     for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.16), frameMat);
-      post.position.set(side * 0.42, eyeY + 0.28, z0);
-      post.rotation.z = side * 0.12;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.92, 0.18), frameMat);
+      post.position.set(side * 1.34, eyeY + 0.28, z0);
+      post.rotation.z = side * 0.06;
       g.add(post);
     }
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 0.24), frameMat);
