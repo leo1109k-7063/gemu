@@ -259,7 +259,7 @@ export function buildCockpit(spec) {
   const screenDefs = [];
   const n = c.screens;
   if (n <= 3) {
-    screenDefs.push({ key: 'pfd', x: -0.82 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.82 });
+    screenDefs.push({ key: 'pfd', x: -0.78 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.78 });
   } else if (n === 4) {
     screenDefs.push({ key: 'pfd', x: -0.9, y: 0.14 }, { key: 'nd', x: -0.3, y: 0.14 }, { key: 'eicas', x: 0.3, y: -0.12 }, { key: 'map', x: 0.9, y: -0.12 });
   } else {
@@ -308,27 +308,27 @@ export function buildCockpit(spec) {
 
   // 스로틀 레버
   const throttleLevers = [];
-  const quad = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), trim);
-  quad.position.set(0.5, eyeY - 0.92, eyeZ + 0.95); g.add(quad);
+  const quad = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.45), trim);
+  quad.position.set(0.62, eyeY - 0.98, eyeZ + 1.05); g.add(quad);
   for (const side of [-1, 1]) {
     const lever = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.11), light);
-    arm.position.y = 0.17; lever.add(arm);
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.24), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
-    knob.position.y = 0.34; lever.add(knob);
-    lever.position.set(0.5 + side * 0.13, eyeY - 0.88, eyeZ + 0.86);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.09), light);
+    arm.position.y = 0.13; lever.add(arm);
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.2), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
+    knob.position.y = 0.26; lever.add(knob);
+    lever.position.set(0.62 + side * 0.11, eyeY - 0.94, eyeZ + 0.98);
     lever.rotation.x = -0.5;
     g.add(lever);
     throttleLevers.push(lever);
     // 스로틀 게이트
     const gate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.5), trim);
-    gate.position.set(0.5 + side * 0.13, eyeY - 0.8, eyeZ + 0.88); g.add(gate);
+    gate.position.set(0.62 + side * 0.11, eyeY - 0.88, eyeZ + 1.0); g.add(gate);
   }
   // 플랩/기어 레버
   const flapLever = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.1), mat('#d8b45a'));
-  flapLever.position.set(0.9, eyeY - 0.48, eyeZ + 0.84); flapLever.rotation.x = -0.3; g.add(flapLever);
+  flapLever.position.set(0.84, eyeY - 0.74, eyeZ + 1.02); flapLever.rotation.x = -0.3; g.add(flapLever);
   const gearLever = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.1), mat('#b9c0c4'));
-  gearLever.position.set(-0.9, eyeY - 0.48, eyeZ + 0.84); gearLever.rotation.x = 0.2; g.add(gearLever);
+  gearLever.position.set(-0.84, eyeY - 0.74, eyeZ + 1.02); gearLever.rotation.x = 0.2; g.add(gearLever);
 
   // 창틀
   const frameMat = mat('#1a1f25');
@@ -380,12 +380,7 @@ export function buildCockpit(spec) {
   // 조종석 바닥
   const floor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 3.4), mat('#1b2025'));
   floor.position.set(0, eyeY - 1.28, eyeZ + 0.4); g.add(floor);
-  // 좌우 콘솔 (아래쪽 시야를 막아 조종실 안처럼)
-  for (const side of [-1, 1]) {
-    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 1.6), panelMat);
-    consoleBox.position.set(side * 1.72, eyeY - 0.95, eyeZ + 0.9);
-    g.add(consoleBox);
-  }
+
   // 좌석 등받이
   for (const side of [-1, 1]) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.18), mat('#3b4a58'));
