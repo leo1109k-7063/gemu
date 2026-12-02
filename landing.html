@@ -95,7 +95,7 @@ button{font-family:inherit}
 .flare-bar{height:5px;border-radius:3px;background:#132434;margin:5px 0 4px;overflow:hidden}
 .flare-fill{display:block;height:100%;background:linear-gradient(90deg,#5aa9e6,#7dff9a);transition:width .12s}
 .flare-text{font-size:10px;font-weight:700;color:#cfe6f4}
-#event-panel{position:absolute;left:12px;top:calc(150px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;max-width:min(330px,72vw);pointer-events:none}
+#event-panel{position:absolute;left:12px;top:calc(178px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;max-width:min(330px,72vw);pointer-events:none}
 #event-panel.hidden{display:none}
 .event-chip{display:flex;flex-direction:column;gap:1px;padding:5px 9px;border-radius:8px;background:rgba(8,16,26,.85);border-left:3px solid #ffcf40;box-shadow:0 2px 8px #0006}
 .event-chip b{font-size:11px;color:#ffe8a6}
@@ -479,6 +479,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261202r6"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261202r7"></script>
 </body>
 </html>

@@ -2,9 +2,9 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r6';
-import { airportStyle } from './data.js?v=20261202r6';
-import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r6';
+import * as TX from './textures.js?v=20261202r7';
+import { airportStyle } from './data.js?v=20261202r7';
+import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r7';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -822,10 +822,10 @@ export class World {
     const tex = TX.smokeTexture();
     const n = Math.max(6, Math.round(6 + strength * 12));
     for (let i = 0; i < n; i++) {
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.5 + Math.random() * 0.2, depthWrite: false, fog: false });
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.75 + Math.random() * 0.2, depthWrite: false, fog: false });
       const s = new THREE.Sprite(mat);
       s.position.set(worldX + (Math.random() - 0.5) * 6, 0.7 + Math.random() * 1.2, worldZ + (Math.random() - 0.5) * 6);
-      const sz = 3 + Math.random() * 4;
+      const sz = 4.5 + Math.random() * 5;
       s.scale.set(sz, sz, 1);
       s.userData = {
         vx: (Math.random() - 0.5) * 8, vy: 1.2 + Math.random() * 3.2, vz: (Math.random() - 0.5) * 8,
@@ -1052,7 +1052,7 @@ export class World {
         u.vx *= Math.max(0, 1 - 0.9 * dt);
         u.vz *= Math.max(0, 1 - 0.9 * dt);
         const k = u.life / u.ttl;
-        sp.material.opacity = Math.max(0, 0.62 * (1 - k));
+        sp.material.opacity = Math.max(0, 0.8 * (1 - k));
         const sz = 3 + u.grow * k;
         sp.scale.set(sz, sz, 1);
       }

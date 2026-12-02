@@ -452,7 +452,7 @@ export function smokeTexture() {
     for (let i = 0; i < 46; i++) {
       const x = w / 2 + (r() - 0.5) * 52, y = h / 2 + (r() - 0.5) * 46;
       const rad = 5 + r() * 13;
-      g.fillStyle = `rgba(232,232,226,${0.06 + r() * 0.09})`;
+      g.fillStyle = `rgba(236,236,230,${0.22 + r() * 0.28})`;
       for (let yy = -rad; yy <= rad; yy += 2) for (let xx = -rad; xx <= rad; xx += 2) {
         if (xx * xx + yy * yy < rad * rad) g.fillRect(Math.round(x + xx), Math.round(y + yy), 2, 2);
       }
