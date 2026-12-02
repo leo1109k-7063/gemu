@@ -90,13 +90,16 @@ export class ViewController {
       cam.position.y += (Math.random() - 0.5) * shake * 0.6;
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
       cam.up.copy(up);
-      cam.fov = 75;
+      // 세로 화면(폰)에서는 가로 화각이 좁아 계기판이 잘리므로 FOV를 넓히고 살짝 뒤로 물러납니다.
+      const aspect = cam.aspect || 1;
+      const portrait = aspect < 0.9;
+      cam.fov = portrait ? 92 : 75;
       cam.near = 0.05;
       cam.far = 30000;
       cam.updateProjectionMatrix();
       cam.lookAt(eye.clone().add(dir));
       // 고개를 돌리면 조종실 프레임이 시야를 가리지 않도록 약간 앞으로
-      cam.position.addScaledVector(dir, 0.02);
+      cam.position.addScaledVector(dir, portrait ? -0.3 : 0.02);
     } else {
       const dist = this.chaseDist;
       const offset = new THREE.Vector3(
