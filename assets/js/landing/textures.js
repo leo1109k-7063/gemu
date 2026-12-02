@@ -363,6 +363,8 @@ export function makeScreen(w = 256, h = 256) {
   const c = canvas(w, h);
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
+  // 비행기 안에서 뒤쪽 면을 보므로 캔버스를 미리 좌우 반전해 글자가 바로 보이게 합니다.
+  g.setTransform(-1, 0, 0, 1, w, 0);
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter;
   t.minFilter = THREE.NearestFilter;
