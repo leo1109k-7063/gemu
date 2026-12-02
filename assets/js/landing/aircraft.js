@@ -258,8 +258,8 @@ export function buildCockpit(spec) {
   const light = mat('#3b424b');
 
   // 글레어실드 + 대시보드
-  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.1, 0.55), trim);
-  glare.position.set(0, eyeY - 0.08, eyeZ + 1.42); g.add(glare);
+  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.08, 0.5), trim);
+  glare.position.set(0, eyeY - 0.12, eyeZ + 1.5); g.add(glare);
   const dash = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.55, 0.5), panelMat);
   dash.position.set(0, eyeY - 0.65, eyeZ + 1.85); dash.castShadow = true; g.add(dash);
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 1.6), panelMat);
@@ -269,7 +269,7 @@ export function buildCockpit(spec) {
   const screenDefs = [];
   const n = c.screens;
   if (n <= 3) {
-    screenDefs.push({ key: 'pfd', x: -0.74 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.74 });
+    screenDefs.push({ key: 'pfd', x: -0.4 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.4 });
   } else if (n === 4) {
     screenDefs.push({ key: 'pfd', x: -0.9, y: 0.14 }, { key: 'nd', x: -0.3, y: 0.14 }, { key: 'eicas', x: 0.3, y: -0.12 }, { key: 'map', x: 0.9, y: -0.12 });
   } else {
@@ -279,13 +279,13 @@ export function buildCockpit(spec) {
   const screens = [];
   for (const d of screenDefs) {
     const sc = TX.makeScreen(256, 256);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.56), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
-    mesh.position.set(d.x, eyeY - 0.36 + (d.y || 0), eyeZ + 1.4);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.3), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
+    mesh.position.set(d.x, eyeY - 0.34 + (d.y || 0), eyeZ + 1.45);
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
     screens.push(mesh);
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.62, 0.05), trim);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.05), trim);
     bezel.position.copy(mesh.position); bezel.position.z += 0.035;
     g.add(bezel);
   }

@@ -90,7 +90,7 @@ export class ViewController {
       cam.position.y += (Math.random() - 0.5) * shake * 0.6;
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
       cam.up.copy(up);
-      cam.fov = 72;
+      cam.fov = 75;
       cam.near = 0.05;
       cam.far = 30000;
       cam.updateProjectionMatrix();
