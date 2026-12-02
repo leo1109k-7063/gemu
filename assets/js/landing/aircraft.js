@@ -73,7 +73,7 @@ export function buildAircraft(spec) {
   const bodyMat = mat({ map: TX.fuselageTexture(spec) });
   const plain = mat(spec.livery.body);
   const dark = mat('#1d2833');
-  const parts = { gearGroups: [], wheels: [], engines: [], navLights: [] };
+  const parts = { gearGroups: [], wheels: [], engines: [], navLights: [], hull: [] };
 
   /* 동체 */
   const midLen = L - spec.noseLen - spec.tailLen;
@@ -82,16 +82,19 @@ export function buildAircraft(spec) {
   mid.position.z = (spec.tailLen - spec.noseLen) / 2;
   mid.castShadow = true; mid.receiveShadow = true;
   g.add(mid);
+  parts.hull.push(mid);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(R, spec.noseLen, 16), plain);
   nose.rotation.x = Math.PI / 2;
   nose.position.z = L / 2 - spec.noseLen / 2;
   nose.castShadow = true;
   g.add(nose);
+  parts.hull.push(nose);
   const tailCone = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.16, spec.tailLen, 16), plain);
   tailCone.rotation.x = Math.PI / 2;
   tailCone.position.z = -L / 2 + spec.tailLen / 2;
   tailCone.castShadow = true;
   g.add(tailCone);
+  parts.hull.push(tailCone);
 
   /* 조종실 창 */
   for (const side of [-1, 1]) {
@@ -104,6 +107,7 @@ export function buildAircraft(spec) {
   noseWin.position.set(0, R * 0.92, L / 2 - spec.noseLen * 0.35);
   noseWin.rotation.x = -0.3;
   g.add(noseWin);
+  parts.hull.push(noseWin);
 
   /* 주날개 */
   const wingY = spec.wingY;
@@ -367,6 +371,13 @@ export function buildCockpit(spec) {
     btn.position.set(-0.9 + (i % 6) * 0.36, eyeY + 0.69, eyeZ + (i < 6 ? -0.1 : 0.35));
     g.add(btn);
   }
+  // 조종석 조명 (내부가 너무 어둡지 않게)
+  const cabinLight = new THREE.PointLight(0xffe9c8, 0.75, 9, 1.6);
+  cabinLight.position.set(0, eyeY + 0.55, eyeZ + 1.1);
+  g.add(cabinLight);
+  const panelGlow = new THREE.PointLight(0x7fc8ff, 0.35, 5, 2);
+  panelGlow.position.set(0, eyeY - 0.4, eyeZ + 1.2);
+  g.add(panelGlow);
   // 조종석 바닥
   const floor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 3.0), mat('#1b2025'));
   floor.position.set(0, eyeY - 1.15, eyeZ + 0.2); g.add(floor);
@@ -431,6 +442,7 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
   if (p.elevatorR) p.elevatorR.rotation.x = -pitch * 0.35;
   if (p.rudder) p.rudder.rotation.y = (controls?.rudder || 0) * 0.35;
   // 조종실
+  for (const h of (p.hull || [])) h.visible = !state.cockpitVisible;
   const c = aircraft.cockpit;
   if (c) {
     c.group.visible = !!state.cockpitVisible;
