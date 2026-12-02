@@ -269,10 +269,11 @@ export function buildCockpit(spec) {
   const screens = [];
   for (const d of screenDefs) {
     const sc = TX.makeScreen(256, 256);
+    sc.texture.wrapS = THREE.RepeatWrapping;
+    sc.texture.repeat.x = -1;
+    sc.texture.offset.x = 1;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
     mesh.position.set(d.x, eyeY - 0.3 + (d.y || 0), eyeZ + 1.56);
-    mesh.rotation.y = Math.PI;
-    mesh.scale.x = -1;
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
