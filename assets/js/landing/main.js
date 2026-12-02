@@ -605,6 +605,7 @@ window.__landing = {
   get sim() { return app.sim; },
   get cockpit() { return app.aircraft?.cockpit; },
   get camera() { return camera; },
+  get THREE() { return THREE; },
   get view() { return view; },
   get aircraftGroup() { return app.aircraft?.group; },
   get scene() { return scene; },
