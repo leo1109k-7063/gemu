@@ -2,7 +2,7 @@
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r5';
+import * as TX from './textures.js?v=20261202r6';
 
 const D = Math.PI / 180;
 
@@ -319,17 +319,17 @@ function screenLayout(n) {
   }
   if (n === 4) {
     return [
-      { key: 'pfd', x: 0.84, y: 0.12, w: 0.33, h: 0.28 },
-      { key: 'nd', x: 0.28, y: 0.12, w: 0.33, h: 0.28 },
-      { key: 'eicas', x: -0.28, y: 0.12, w: 0.33, h: 0.28 },
-      { key: 'map', x: -0.84, y: 0.12, w: 0.33, h: 0.28 }
+      { key: 'pfd', x: 0.72, y: 0.12, w: 0.31, h: 0.27 },
+      { key: 'nd', x: 0.24, y: 0.12, w: 0.31, h: 0.27 },
+      { key: 'eicas', x: -0.24, y: 0.12, w: 0.31, h: 0.27 },
+      { key: 'map', x: -0.72, y: 0.12, w: 0.31, h: 0.27 }
     ];
   }
   return [
-    { key: 'pfd', x: 0.84, y: 0.2, w: 0.31, h: 0.25 },
-    { key: 'nd', x: 0.28, y: 0.2, w: 0.31, h: 0.25 },
-    { key: 'eicas', x: -0.28, y: 0.2, w: 0.31, h: 0.25 },
-    { key: 'map', x: -0.84, y: 0.2, w: 0.31, h: 0.25 },
+    { key: 'pfd', x: 0.72, y: 0.2, w: 0.29, h: 0.24 },
+    { key: 'nd', x: 0.24, y: 0.2, w: 0.29, h: 0.24 },
+    { key: 'eicas', x: -0.24, y: 0.2, w: 0.29, h: 0.24 },
+    { key: 'map', x: -0.72, y: 0.2, w: 0.29, h: 0.24 },
     { key: 'pfd2', x: 0.56, y: -0.16, w: 0.28, h: 0.21 },
     { key: 'eicas2', x: -0.56, y: -0.16, w: 0.28, h: 0.21 }
   ];
