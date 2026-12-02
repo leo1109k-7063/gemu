@@ -2,7 +2,7 @@
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r8';
+import * as TX from './textures.js?v=20261202r9';
 
 const D = Math.PI / 180;
 
@@ -172,6 +172,26 @@ export function buildAircraft(spec) {
     exhaust.rotation.x = Math.PI / 2;
     exhaust.position.z = -spec.engineLen / 2 - 0.5;
     eg.add(exhaust);
+    /* 역추진 장치 — 트랜슬레이트 슬리브가 앞으로 나오고 버킷이 바깥으로 열립니다. */
+    const sleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(spec.engineR * 1.04, spec.engineR * 1.0, spec.engineLen * 0.3, 12, 1, true),
+      new THREE.MeshLambertMaterial({ color: '#8e9aa0', side: THREE.DoubleSide }));
+    sleeve.rotation.x = Math.PI / 2;
+    sleeve.position.z = spec.engineLen * 0.12;
+    eg.add(sleeve);
+    const buckets = [];
+    for (const s of [-1, 1]) {
+      const hinge = new THREE.Group();
+      hinge.position.set(s * spec.engineR * 0.58, -spec.engineR * 0.2, -spec.engineLen * 0.2);
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, spec.engineR * 0.9, spec.engineLen * 0.58),
+        mat({ map: TX.engineTexture(spec) }));
+      panel.position.x = s * 0.18;
+      hinge.add(panel);
+      eg.add(hinge);
+      buckets.push(hinge);
+    }
+    eg.userData.reverser = { buckets, sleeve, sleeveZ: sleeve.position.z };
     if (spec.raked) {
       // 787/777 엔진 셰브런 (톱니 배기)
       for (let ch = 0; ch < 8; ch++) {
@@ -687,6 +707,16 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
     gg.visible = gear > 0.03;
     gg.scale.y = Math.max(0.14, gear);
     gg.position.y = (gg.userData.baseY ?? 0) + (1 - gear) * ((gg.userData.gearH ?? 2.5) - 0.3);
+  }
+  // 역추진 버킷/슬리브 (외부 시점에서 착륙 후 펼쳐집니다)
+  const revTarget = state.reverse ? 1 : 0;
+  aircraft._rev = (aircraft._rev ?? 0) + (revTarget - (aircraft._rev ?? 0)) * Math.min(1, dt * 7);
+  const rev = aircraft._rev;
+  for (const eg of p.engines) {
+    const r = eg.userData?.reverser;
+    if (!r) continue;
+    r.buckets.forEach((h, i) => { h.rotation.z = (i ? -1 : 1) * rev * 1.15; });
+    r.sleeve.position.z = r.sleeveZ - rev * 0.7;
   }
   const flap = (state.flaps ?? 0) / 3;
   if (p.flapL) { p.flapL.rotation.x = flap * 0.78; p.flapL.position.z = -0.8 - (p.flapBaseChord || 0); }

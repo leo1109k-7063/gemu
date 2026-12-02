@@ -2,9 +2,9 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261202r8';
-import { airportStyle } from './data.js?v=20261202r8';
-import { makeFrame, pickGate, terminalNormal } from './layout.js?v=20261202r8';
+import * as TX from './textures.js?v=20261202r9';
+import { airportStyle } from './data.js?v=20261202r9';
+import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261202r9';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -34,6 +34,9 @@ export class World {
     this.smoke = [];
     this.staticAircraft = [];
     this.signs = [];
+    this.skidMarks = [];
+    this.skidGroup = null;
+    this.support = null;
     this.build();
     scene.add(this.group);
   }
@@ -311,6 +314,8 @@ export class World {
     const mat = lambert({ map: TX.taxiwayTexture() });
     const yellow = new THREE.MeshBasicMaterial({ color: '#f2c235' });
     const blueLights = [];
+    const plan = taxiwayPlan(r, this.airport);
+    this.taxiPlan = plan;
     // 모든 유도로를 활주로 로컬 좌표계 그룹에 넣습니다 (x=오른쪽, z=진행방향)
     const taxi = new THREE.Group();
     taxi.position.set(f.threshold.x, 0, f.threshold.z);
@@ -328,14 +333,22 @@ export class World {
       const line = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, r.length + 250), yellow);
       line.position.set(laneX, 0.215, r.length / 2);
       taxi.add(line);
-      // 유도로 연결로 (활주로 ↔ 평행 유도로)
-      for (let z = 210; z < r.length - 60; z += 460) {
+      // 유도로 연결로 (활주로 ↔ 평행 유도로) — 공항 데이터의 분기점 목록과 같은 위치
+      for (const cn of plan.connectors) {
+        const z = cn.z;
         const c = new THREE.Mesh(new THREE.BoxGeometry(half + 48 - half + 8, 0.14, 26), mat);
         c.position.set(side * (half + 30), 0.13, z);
         taxi.add(c);
         const cl = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 26), yellow);
         cl.position.set(side * (half + 30), 0.22, z);
         taxi.add(cl);
+        // 분기점 이름 표지 (연결로 문자)
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6),
+          new THREE.MeshBasicMaterial({ map: TX.taxiSignTexture(cn.letter, 'dir'), transparent: true, side: THREE.DoubleSide }));
+        label.position.set(side * (half + 74), 2.4, z + 15);
+        label.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        taxi.add(label);
+        this.signs.push(label);
         // 유도로 가장자리 파란 등
         for (const s2 of [-1, 1]) {
           blueLights.push([laneX + s2 * 13, z - 10], [laneX + s2 * 13, z + 10]);
@@ -422,6 +435,7 @@ export class World {
       marshal.visible = false;
       this.marshal = { group: marshal, wands };
       taxi.add(marshal);
+      this.buildGateSupport();
     }
   }
 
@@ -431,19 +445,43 @@ export class World {
       g.position.set(t.x, 0, t.z);
       g.rotation.y = t.angle * D;
       const h = t.height || 22;
-      const wall = TX.terminalWallTexture(this.style.theme, Math.abs(Math.round(t.x)) % 3);
+      const tone = Math.abs(Math.round(t.x)) % 3;
+      const wall = TX.terminalWallTexture(this.style.theme, tone);
+      const glassTex = TX.terminalGlassTexture(this.style.theme, tone);
+      const glassTexSide = glassTex.clone(); glassTexSide.needsUpdate = true;
+      glassTexSide.wrapS = glassTexSide.wrapT = THREE.RepeatWrapping;
+      glassTexSide.repeat.set(Math.max(2, Math.round(t.length / 56)), 3);
+      glassTexSide.magFilter = THREE.NearestFilter;
       const roof = TX.terminalRoofTexture(this.style.theme);
       const wallMat = lambert({ map: wall });
       const roofMat = lambert({ map: roof });
-      const glassMat = lambert({ color: '#496c7d' });
+      const glassMat = lambert({ map: glassTexSide });
       const box = new THREE.Mesh(new THREE.BoxGeometry(t.depth, h, t.length), [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
       box.position.y = h / 2;
       box.castShadow = true; box.receiveShadow = true;
       g.add(box);
-      // 유리 커튼월 띠
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(t.depth + 2, 5, t.length + 2), glassMat);
-      strip.position.y = h * 0.32;
-      g.add(strip);
+      // 커튼월 유리 파사드 (픽셀 격자 텍스처) — 창문 띠를 건물 앞뒤로 살짝 돌출
+      const glassBand = new THREE.Mesh(new THREE.BoxGeometry(t.depth + 1.6, h * 0.42, t.length + 1.6),
+        [glassMat, glassMat, roofMat, roofMat, glassMat, glassMat]);
+      glassBand.position.y = h * 0.62;
+      g.add(glassBand);
+      // 캐노피 (출입구 위 얇은 지붕)
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(t.depth + 20, 0.9, t.length * 0.9), lambert({ color: '#cfd8da' }));
+      canopy.position.y = h * 0.42;
+      g.add(canopy);
+      // 곡면(배럴) 지붕 — 큰 터미널만
+      if (h >= 26) {
+        const roofR = t.depth * 0.42, roofH = Math.min(12, roofR * 0.3);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(roofR, roofR, t.length * 0.94, 12, 1, true, Math.PI / 2, Math.PI),
+          new THREE.MeshLambertMaterial({ map: roof, side: THREE.DoubleSide }));
+        barrel.rotation.x = Math.PI / 2;
+        barrel.scale.y = roofH / roofR;
+        barrel.position.y = h - 1;
+        g.add(barrel);
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, t.length * 0.94), lambert({ color: '#dde4e6' }));
+        crown.position.y = h - 1 + roofH;
+        g.add(crown);
+      }
       // 지붕 설비
       for (let i = 0; i < Math.min(10, Math.floor(t.length / 90)); i++) {
         const ac = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 14), lambert({ color: '#9aa3a8' }));
@@ -462,19 +500,32 @@ export class World {
         const baseNo = 10 + (Math.abs(Math.round(t.x + t.z)) % 40);
         for (let i = 0; i < n; i++) {
           const z = (i - (n - 1) / 2) * (t.length / n);
-          const bridge = new THREE.Mesh(new THREE.BoxGeometry(36, 4, 8), lambert({ color: '#c9d2d6' }));
-          bridge.position.set(t.depth / 2 + 18, 8, z);
-          g.add(bridge);
+          // 게이트마다 탑승교 각도를 조금씩 달리해 실제 주기장처럼 보이게 합니다.
+          const swing = ((i % 3) - 1) * (9 + (i % 2) * 4) * D;
+          const arm = new THREE.Group();
+          arm.position.set(t.depth / 2 + 4, 8, z);
+          arm.rotation.y = swing;
+          g.add(arm);
+          const bridge = new THREE.Mesh(new THREE.BoxGeometry(24, 4, 8), lambert({ map: glassTexSide }));
+          bridge.position.set(13, 0, 0);
+          arm.add(bridge);
+          const bridge2 = new THREE.Mesh(new THREE.BoxGeometry(15, 3.6, 7), lambert({ color: '#c9d2d6' }));
+          bridge2.position.set(31, -0.1, 0);
+          arm.add(bridge2);
           const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 8, 6), lambert({ color: '#7d878c' }));
-          leg.position.set(t.depth / 2 + 34, 4, z);
-          g.add(leg);
+          leg.position.set(26, -4, 0);
+          arm.add(leg);
           // 제트브리지 로툰다 + 게이트 번호 간판
           const rot = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 5.2, 8), lambert({ color: '#b9c5cb' }));
           rot.position.set(t.depth / 2 + 4, 8, z);
           g.add(rot);
           const cab = new THREE.Mesh(new THREE.BoxGeometry(5, 4, 6), lambert({ color: '#aab7bd' }));
-          cab.position.set(t.depth / 2 + 36, 7.6, z);
-          g.add(cab);
+          cab.position.set(38, -0.2, 0);
+          arm.add(cab);
+          const door = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3), new THREE.MeshBasicMaterial({ color: '#26333d', side: THREE.DoubleSide }));
+          door.position.set(40.6, -0.2, 0);
+          door.rotation.y = Math.PI / 2;
+          arm.add(door);
           const no = baseNo + i * 2;
           const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshBasicMaterial({ map: TX.gateSignTexture(no, ''), transparent: true, side: THREE.DoubleSide }));
           sign.position.set(t.depth / 2 + 4.4, 16, z);
@@ -505,6 +556,39 @@ export class World {
       parapet.position.y = h + 1;
       g.add(parapet);
       this.group.add(g);
+    }
+    // 탑승동(콘코스) 연결 스카이브리지 — 가장 가까운 두 여객 터미널을 잇습니다.
+    const hub = this.airport.terminals.filter(t => /터미널|콘코스|Terminal|concourse/i.test(t.name));
+    let pair = null, best = Infinity;
+    for (let i = 0; i < hub.length; i++) {
+      for (let j = i + 1; j < hub.length; j++) {
+        const d = Math.hypot(hub[i].x - hub[j].x, hub[i].z - hub[j].z);
+        if (d < 1500 && d < best) { best = d; pair = [hub[i], hub[j]]; }
+      }
+    }
+    if (pair) {
+      const [a, b] = pair;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.max(80, Math.hypot(dx, dz) - (a.depth + b.depth) * 0.4);
+      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      const y = Math.min(a.height || 24, b.height || 24) * 0.55;
+      const sg = new THREE.Group();
+      sg.position.set(mid.x, y, mid.z);
+      sg.rotation.y = Math.atan2(dx, dz);
+      const glass = TX.terminalGlassTexture(this.style.theme, 1).clone();
+      glass.needsUpdate = true; glass.wrapS = glass.wrapT = THREE.RepeatWrapping;
+      glass.repeat.set(Math.max(2, Math.round(len / 40)), 2);
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(13, 7, len), lambert({ map: glass }));
+      sg.add(tube);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.8, len), lambert({ color: '#d5dee0' }));
+      top.position.y = 3.9; sg.add(top);
+      for (const k of [-0.28, 0.28]) {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, y, 6), lambert({ color: '#98a4a8' }));
+        pier.position.set(0, -y / 2, len * k);
+        sg.add(pier);
+      }
+      this.group.add(sg);
+      this.skybridge = sg;
     }
   }
 
@@ -741,14 +825,16 @@ export class World {
       if (r.length - m < 150) continue;
       board(TX.distanceSignTexture(m), r.width / 2 + 16, r.length - m, [3.2, 4.6], 2.2);
     }
-    // 유도로 문자 표지 (A/B/C/D)
-    const letters = ['A', 'B', 'C', 'D'];
+    // 유도로 문자 표지 — 공항 데이터의 평행 유도로/분기점 이름과 일치
+    const plan = this.taxiPlan || taxiwayPlan(r, this.airport);
     for (const side of [-1, 1]) {
-      const li = side > 0 ? 0 : 2;
-      let k = 0;
-      for (let z = 240; z < r.length - 200; z += 460) {
-        board(TX.taxiSignTexture(letters[(li + k) % 4]), side * (r.width / 2 + 78), z, [3.4, 3.4], 1.9);
-        k++;
+      const letter = taxiwayLetter(plan, side);
+      for (let z = 240; z < r.length - 150; z += 230) {
+        board(TX.taxiSignTexture(letter), side * (r.width / 2 + 78), z, [3.4, 3.4], 1.9);
+      }
+      // 분기점 표지 (연결로 이름 + 합류 방향)
+      for (const cn of plan.connectors) {
+        board(TX.taxiSignTexture(cn.letter), side * (r.width / 2 + 60), cn.z + 22, [3.4, 3.4], 1.9);
       }
       // 홀딩 포지션 표지
       board(TX.taxiSignTexture(this.runwayEnd.designator, 'hold'), side * (r.width / 2 + 78), 96, [3.6, 3.6], 1.9);
@@ -835,6 +921,109 @@ export class World {
       this.smoke.push(s);
     }
     this.smokeT = Math.max(this.smokeT || 0, 0.45 + strength * 0.4);
+  }
+
+  /* 착지·롤아웃 타이어 스키드 마크 누적 (활주로에 남아 다음에도 유지) */
+  addSkidMark(worldX, worldZ, headingDeg = 0, strength = 1, length = 14) {
+    if (!this.skidGroup) {
+      this.skidGroup = new THREE.Group();
+      this.skidGroup.name = 'skid-marks';
+      this.group.add(this.skidGroup);
+    }
+    // 강도별로 재질을 세 단계만 만들어 드로우콜을 아낍니다.
+    this._skidMats = this._skidMats || [0.24, 0.42, 0.62].map(o => new THREE.MeshBasicMaterial({
+      map: TX.skidTexture(), transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide
+    }));
+    const tier = strength > 0.66 ? 2 : (strength > 0.33 ? 1 : 0);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5 + strength * 1.4, length), this._skidMats[tier]);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = -headingDeg * D;
+    m.position.set(worldX, 0.325, worldZ);
+    this.skidGroup.add(m);
+    this.skidMarks.push(m);
+    // 활주로 위 자국이 무한히 쌓이지 않도록 오래된 것부터 정리
+    while (this.skidMarks.length > 220) {
+      const old = this.skidMarks.shift();
+      old.parent?.remove(old); old.geometry.dispose();
+    }
+  }
+
+  /* 게이트 정지 후 지상 지원 장비 연결 (GPU·수하물·계류삭·콘·탑승교 캐빈) */
+  buildGateSupport() {
+    if (!this.gateLocal || this.support) return;
+    const gl = this.gateLocal, side = this.gateSide || 1;
+    const g = new THREE.Group();
+    g.position.set(gl.x, 0, gl.z);
+    const yellow = lambert({ color: '#e8b23c' });
+    const steel = lambert({ color: '#aeb9bd' });
+    // GPU (지상 전원 장치) — 기수 왼편, 케이블이 기수로 이어짐
+    const gpu = new THREE.Group();
+    gpu.position.set(-side * 20, 0, 26);
+    const gpuBox = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.2, 3.2), yellow);
+    gpuBox.position.y = 1.5; gpu.add(gpuBox);
+    const gpuCab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 2.2), steel);
+    gpuCab.position.set(0, 2.9, -0.4); gpu.add(gpuCab);
+    for (const s of [-1, 1]) for (const z of [-1.1, 1.1]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 8), lambert({ color: '#2b3034' }));
+      w.rotation.z = Math.PI / 2; w.position.set(s * 2.7, 0.55, z); gpu.add(w);
+    }
+    g.add(gpu);
+    // GPU 케이블 (GPU → 기수)
+    const a = new THREE.Vector3(-side * 20, 2.4, 26), b = new THREE.Vector3(0, 1.6, 22);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, a.distanceTo(b), 5), lambert({ color: '#22282c' }));
+    cable.position.copy(a.clone().add(b).multiplyScalar(0.5));
+    cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    g.add(cable);
+    // 수하물 적재기 + 카트 3량 (동체 뒤쪽)
+    const loader = new THREE.Group();
+    loader.position.set(side * 16, 0, -22);
+    loader.rotation.y = side * 0.5;
+    const lift = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.4, 9), steel);
+    lift.position.y = 2.2; lift.rotation.x = -0.28; loader.add(lift);
+    const lbody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.8, 3), lambert({ color: '#4a7db0' }));
+    lbody.position.set(0, 1, 4.4); loader.add(lbody);
+    g.add(loader);
+    for (let i = 0; i < 3; i++) {
+      const cart = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.7, 3.4), lambert({ color: i % 2 ? '#4a7db0' : '#5c8fbe' }));
+      cart.position.set(side * (20 + i * 3.6), 1.05, -30 - i * 1.2);
+      cart.rotation.y = side * 0.5;
+      g.add(cart);
+    }
+    // 정렬 콘 4개
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + 0.4;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 6), new THREE.MeshLambertMaterial({ color: '#ff7a1a' }));
+      cone.position.set(Math.cos(ang) * 17, 0.65, Math.sin(ang) * 17);
+      g.add(cone);
+    }
+    // 바퀴 고임목
+    for (const s of [-1, 1]) {
+      const chock = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.9), new THREE.MeshLambertMaterial({ color: '#2f3a3f' }));
+      chock.position.set(s * 6.5, 0.3, 5);
+      g.add(chock);
+    }
+    // 탑승교 캐빈 — 터미널 쪽에서 기체 도어로 접근
+    const cab = new THREE.Group();
+    cab.position.set(side * 34, 6.2, -2);
+    const cabBox = new THREE.Mesh(new THREE.BoxGeometry(5, 3.6, 6), lambert({ color: '#aab7bd' }));
+    cab.add(cabBox);
+    const cabDoor = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.8), new THREE.MeshBasicMaterial({ color: '#26333d', side: THREE.DoubleSide }));
+    cabDoor.position.set(-side * 2.55, 0, 0); cabDoor.rotation.y = -side * Math.PI / 2;
+    cab.add(cabDoor);
+    g.add(cab);
+    g.visible = false;
+    this.taxiGroup?.add(g);
+    this.support = { group: g, cab, t: 0, from: cab.position.clone(), to: new THREE.Vector3(side * 10.5, 3.5, 0) };
+    this.supportShown = false;
+  }
+
+  showGateSupport() {
+    if (!this.support) this.buildGateSupport();
+    if (!this.support) return;
+    this.supportShown = true;
+    this.support.group.visible = true;
+    this.support.t = 0;
+    this.support.cab.position.copy(this.support.from);
   }
 
   buildApproachLights() {
@@ -1028,12 +1217,23 @@ export class World {
         this.gateMarker.rotation.z = time * 0.4;
       }
       if (this.marshal) {
-        const on = state.phase === 'tow' || state.phase === 'push';
+        const stopping = this.supportShown && this.support && this.support.t < 3.2;
+        const on = state.phase === 'tow' || state.phase === 'push' || stopping;
         this.marshal.group.visible = on;
         if (on) {
-          this.marshal.wands[0].rotation.z = 0.6 + Math.sin(time * 7) * 0.5;
-          this.marshal.wands[1].rotation.z = -0.6 - Math.sin(time * 7 + 1.6) * 0.5;
+          // 정지 후에는 양팔을 머리 위로 모아 '정지' 신호를 보냅니다.
+          const stop = state.phase !== 'tow' && state.phase !== 'push';
+          this.marshal.wands[0].rotation.z = stop ? 2.2 + Math.sin(time * 5) * 0.12 : 0.6 + Math.sin(time * 7) * 0.5;
+          this.marshal.wands[1].rotation.z = stop ? -2.2 - Math.sin(time * 5 + 1.2) * 0.12 : -0.6 - Math.sin(time * 7 + 1.6) * 0.5;
         }
+      }
+      // 탑승교 캐빈이 기체 도어로 다가오는 연출
+      if (this.support && this.support.group.visible) {
+        const s = this.support;
+        s.t += dt;
+        const k = Math.min(1, s.t / 2.6);
+        const e = 1 - Math.pow(1 - k, 3);
+        s.cab.position.lerpVectors(s.from, s.to, e);
       }
       if (this.beacon) this.beacon.visible = Math.sin(time * 3) > 0;
     }

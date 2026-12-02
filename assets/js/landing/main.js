@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261202r8';
-import { AIRPORTS } from './airports-data.js?v=20261202r8';
-import { FlightSim } from './physics.js?v=20261202r8';
-import { ATC } from './atc.js?v=20261202r8';
-import { World } from './world.js?v=20261202r8';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261202r8';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261202r8';
-import { Input } from './input.js?v=20261202r8';
-import { HUD } from './hud.js?v=20261202r8';
-import { Menu } from './menu.js?v=20261202r8';
-import { AudioEngine } from './audio.js?v=20261202r8';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261202r8';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261202r8';
-import * as TX from './textures.js?v=20261202r8';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261202r9';
+import { AIRPORTS } from './airports-data.js?v=20261202r9';
+import { FlightSim } from './physics.js?v=20261202r9';
+import { ATC } from './atc.js?v=20261202r9';
+import { World } from './world.js?v=20261202r9';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261202r9';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261202r9';
+import { Input } from './input.js?v=20261202r9';
+import { HUD } from './hud.js?v=20261202r9';
+import { Menu } from './menu.js?v=20261202r9';
+import { AudioEngine } from './audio.js?v=20261202r9';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261202r9';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261202r9';
+import * as TX from './textures.js?v=20261202r9';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -24,12 +24,44 @@ const fmt = n => Number(n || 0).toLocaleString('ko-KR');
 
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+const coarse = matchMedia('(pointer:coarse)').matches;
+const baseDPR = Math.min(devicePixelRatio || 1, 1.5);
+// 자동 품질: 낮은 FPS가 지속되면 해상도→그림자→그림자 해상도 순으로 단계적으로 낮춥니다.
+const quality = {
+  dpr: coarse ? Math.min(baseDPR, 1.35) : baseDPR,
+  shadows: !coarse,
+  level: 0, acc: 0, frames: 0, fps: 60, lastTune: 0
+};
+renderer.setPixelRatio(quality.dpr);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = !matchMedia('(pointer:coarse)').matches;
+renderer.shadowMap.enabled = quality.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setClearColor(0x0b1724);
+
+function tuneQuality(dt, now) {
+  quality.acc += dt; quality.frames++;
+  if (quality.acc < 1.2) return;
+  quality.fps = quality.frames / quality.acc;
+  quality.acc = 0; quality.frames = 0;
+  if (now - quality.lastTune < 1800) return;
+  if (quality.fps < 42 && quality.dpr > 0.8) {
+    quality.dpr = Math.max(0.8, quality.dpr - 0.25);
+    renderer.setPixelRatio(quality.dpr);
+    quality.level++;
+    quality.lastTune = now;
+  } else if (quality.fps < 30 && quality.shadows) {
+    quality.shadows = false;
+    renderer.shadowMap.enabled = false;
+    quality.level++;
+    quality.lastTune = now;
+  } else if (quality.fps < 26 && quality.dpr > 0.6) {
+    quality.dpr = 0.6;
+    renderer.setPixelRatio(quality.dpr);
+    quality.level++;
+    quality.lastTune = now;
+  }
+}
 
 const scene = new THREE.Scene();
 const camera = makeCamera();
@@ -170,6 +202,7 @@ function startGame(selection = menu.selection()) {
   if (!app.ready) return;
   try {
     audio.resume();
+    audio.setAircraft(AIRCRAFT_BY_ID[selection.aircraftId] || AIRCRAFT[0]);
     clearPreview();
     clearGame();
     document.body.classList.remove('in-menu');
@@ -217,10 +250,14 @@ function startGame(selection = menu.selection()) {
       const strength = Math.min(1, d.smoke ?? Math.abs(d.vs) / 4);
       if (app.world && app.aircraft) {
         const grp = app.aircraft.group;
+        const hdg = app.runwayEnd.heading + (app.sim.state.psi || 0) / D;
         for (const s of [-1, 1]) {
           const wp = new THREE.Vector3(s * app.spec.gearX, 0, app.spec.gearZ).applyMatrix4(grp.matrixWorld);
           app.world.spawnTireSmoke(wp.x, wp.z, strength * 0.85);
+          // 착지 지점 타이어 스키드 마크를 활주로에 남깁니다 (속도·충격에 비례)
+          app.world.addSkidMark(wp.x, wp.z, hdg, strength, 16 + Math.min(22, (d.V || 60) * 0.28));
         }
+        app.lastSkidT = performance.now();
         if (strength > 0.5) audio.tireSqueal(strength);
       }
       hud.push(`접지! ${Math.round(-d.vs * 196.85)} fpm · ${Math.round(d.V * 1.944)} kt${d.hard ? ' · 경고: 경착륙' : ''}`, d.hard ? 'warn' : 'atc');
@@ -313,7 +350,11 @@ function handleSimEvent(type, data) {
     case 'crash':
       showCrashResult(data); break;
     case 'towDone':
-      showGateResult(); break;
+      // 게이트 정지 → 탑승교·GPU·수하물 장비가 붙는 연출을 먼저 보여주고 결과를 띄웁니다.
+      app.world?.showGateSupport();
+      hud.push('게이트 정지 — 탑승교와 지상 지원 장비를 연결합니다.', 'atc');
+      setTimeout(() => { if (app.mode !== 'menu') showGateResult(); }, 2400);
+      break;
     case 'pushDone':
       showHoldResult(); break;
     case 'takeoffSuccess':
@@ -606,12 +647,28 @@ function frame(now) {
       hud.update(st, app.airport, app.runwayEnd);
       view.update(dt, app.aircraft.group, app.spec, st);
       audio.update(st);
+      // 롤아웃 내내 바퀴 자국이 이어지도록 일정 간격으로 남깁니다.
+      if ((st.phase === 'rollout' || st.phase === 'stopped') && (st.V || 0) > 6) {
+        const nowMs = performance.now();
+        if (nowMs - (app.lastSkidT || 0) > 150) {
+          app.lastSkidT = nowMs;
+          const grp = app.aircraft.group;
+          const hdg = app.runwayEnd.heading + (st.psi || 0) / D;
+          for (const s of [-1, 1]) {
+            const wp = new THREE.Vector3(s * app.spec.gearX, 0, app.spec.gearZ).applyMatrix4(grp.matrixWorld);
+            app.world?.addSkidMark(wp.x, wp.z, hdg, 0.45 + Math.min(0.45, (st.V || 0) / 90), 11);
+          }
+        }
+      }
     }
   }
   renderer.render(scene, camera);
+  tuneQuality(dt, now);
 }
 
 addEventListener('resize', () => {
+  // 폰을 돌리면 화각(세로/가로)과 픽셀비율을 다시 계산합니다.
+  renderer.setPixelRatio(quality.dpr);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -659,6 +716,7 @@ window.__landing = {
   get app() { return app; },
   get state() { return app.sim?.snapshot() || null; },
   get world() { return app.world; },
+  showSupport() { app.world?.showGateSupport(); return !!app.world?.supportShown; },
   facilities() {
     const w = app.world;
     if (!w) return null;
@@ -666,8 +724,17 @@ window.__landing = {
     return {
       meshes: count(), signs: w.signs?.length || 0, staticAircraft: w.staticAircraft?.length || 0,
       taxiLights: w.taxiLights?.count || 0, smoke: w.smoke?.length || 0,
+      skidMarks: w.skidMarks?.length || 0, support: !!w.supportShown, skybridge: !!w.skybridge,
+      taxiways: (w.taxiPlan ? { right: w.taxiPlan.right, left: w.taxiPlan.left, connectors: w.taxiPlan.names } : null),
       hasLocalizer: !!w.localizer, hasTaxiGroup: !!w.taxiGroup, gate: w.gate?.name || null
     };
+  },
+  get quality() { return { ...quality }; },
+  get look() { return { yaw: view.yaw, pitch: view.pitch, chaseYaw: view.chaseYaw, degrees: view.lookDegrees(), fov: camera.fov, aspect: camera.aspect }; },
+  get reverser() {
+    const eg = app.aircraft?.parts?.engines?.[0];
+    const r = eg?.userData?.reverser;
+    return r ? { bucket: r.buckets[0].rotation.z, sleeve: r.sleeve.position.z } : null;
   },
   spawnSmoke(strength = 1) {
     if (!app.world || !app.aircraft) return;

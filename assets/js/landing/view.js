@@ -5,6 +5,7 @@ import * as THREE from './vendor/three.module.min.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PI = Math.PI;
+const wrapPI = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class ViewController {
   constructor(camera, dom) {
@@ -31,8 +32,20 @@ export class ViewController {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (this.pointerId !== null) return;
       this.pointerId = e.pointerId;
+      this.pointerType = e.pointerType;
       this.dragging = true;
       this.lastX = e.clientX; this.lastY = e.clientY;
+      this.moved = 0;
+      const now = performance.now();
+      // 더블 탭(또는 더블 클릭)으로 정면 시점으로 복귀
+      if (e.pointerType !== 'mouse' && now - (this._lastTap || 0) < 320) {
+        this._lastTap = 0;
+        this.resetLook();
+        this.onReset?.();
+        this.dragging = false;
+        return;
+      }
+      this._lastTap = now;
       el.setPointerCapture?.(e.pointerId);
       el.style.cursor = 'grabbing';
     });
@@ -40,12 +53,17 @@ export class ViewController {
       if (!this.dragging || e.pointerId !== this.pointerId) return;
       const dx = e.clientX - this.lastX, dy = e.clientY - this.lastY;
       this.lastX = e.clientX; this.lastY = e.clientY;
+      this.moved += Math.abs(dx) + Math.abs(dy);
+      // 터치는 같은 화면 폭에서 360°를 돌 수 있게 감도를 높입니다 (로블록스 스타일).
+      const touch = this.pointerType === 'touch' || this.pointerType === 'pen';
+      const kx = touch ? 0.0072 : 0.0045;
+      const ky = touch ? 0.0048 : 0.003;
       if (this.mode === 'cockpit') {
-        this.yaw -= dx * 0.0045;
-        this.pitch = clamp(this.pitch - dy * 0.003, -1.35, 1.35);
+        this.yaw = wrapPI(this.yaw - dx * kx);
+        this.pitch = clamp(this.pitch - dy * ky, -1.35, 1.35);
       } else {
-        this.chaseYaw -= dx * 0.005;
-        this.chasePitch = clamp(this.chasePitch + dy * 0.003, -0.2, 1.2);
+        this.chaseYaw = wrapPI(this.chaseYaw - dx * kx * 1.1);
+        this.chasePitch = clamp(this.chasePitch + dy * ky, -0.2, 1.2);
       }
     });
     const end = e => {
@@ -73,17 +91,24 @@ export class ViewController {
 
   resetLook() { this.yaw = 0; this.pitch = 0; this.chaseYaw = 0; this.chasePitch = 0.13; }
 
+  /** HUD에 360° 시점 회전량을 보여줄 때 (모드별) */
+  lookDegrees() { return Math.round((this.mode === 'cockpit' ? this.yaw : this.chaseYaw) * 180 / PI); }
+
   update(dt, group, spec, state) {
     const cam = this.camera;
     if (!group) return;
     if (this.mode === 'cockpit') {
       const eyeLocal = new THREE.Vector3(0, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
       const eye = group.localToWorld(eyeLocal.clone());
+      const portraitNow = (cam.aspect || 1) < 0.9;
       const dir = new THREE.Vector3(
         Math.sin(this.yaw) * Math.cos(this.pitch),
         Math.sin(this.pitch),
         Math.cos(this.yaw) * Math.cos(this.pitch)
-      ).applyQuaternion(group.quaternion);
+      );
+      // 세로 화면은 하늘 비중이 커지므로 기본 시선을 살짝 아래로 둬 계기판을 더 보여줍니다.
+      if (portraitNow && this.pitch > -0.5) dir.y -= 0.085;
+      dir.normalize().applyQuaternion(group.quaternion);
       const shake = state ? Math.min(0.12, Math.abs(state.V || 0) / 900 + Math.abs(state.gam || 0) * 0.05) : 0;
       cam.position.copy(eye);
       cam.position.x += (Math.random() - 0.5) * shake;
@@ -91,15 +116,23 @@ export class ViewController {
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
       cam.up.copy(up);
       // 세로 화면(폰)에서는 가로 화각이 좁아 계기판이 잘리므로 FOV를 넓히고 살짝 뒤로 물러납니다.
+      // 가로 화면에서는 화면비가 커져도 기준 화각(75°)을 유지합니다.
       const aspect = cam.aspect || 1;
       const portrait = aspect < 0.9;
-      cam.fov = portrait ? 92 : 75;
+      if (portrait) {
+        // 세로에서 최소 가로 화각 62°를 확보하고, 그 이상은 과하지 않게 96°에서 멈춥니다.
+        const need = 2 * Math.atan(Math.tan((62 * PI / 180) / 2) / Math.max(0.3, aspect)) / PI * 180;
+        cam.fov = clamp(need, 84, 94);
+      } else {
+        cam.fov = 75;
+      }
       cam.near = 0.05;
       cam.far = 30000;
       cam.updateProjectionMatrix();
       cam.lookAt(eye.clone().add(dir));
       // 고개를 돌리면 조종실 프레임이 시야를 가리지 않도록 약간 앞으로
-      cam.position.addScaledVector(dir, portrait ? -0.3 : 0.02);
+      cam.position.addScaledVector(dir, portrait ? -0.36 : 0.02);
+      if (portrait) cam.position.y += 0.04;
     } else {
       const dist = this.chaseDist;
       const offset = new THREE.Vector3(

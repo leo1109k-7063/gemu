@@ -292,6 +292,63 @@ export function terminalRoofTexture(theme = 'coastal') {
   }, { repeat: [8, 8] });
 }
 
+/* 터미널 커튼월 파사드 — NearestFilter 격자 유리 + 반사 하이라이트 */
+export function terminalGlassTexture(theme = 'coastal', tone = 0) {
+  const tints = {
+    coastal: ['#4d7f95', '#356073', '#7fb6c7'],
+    city: ['#4a6f86', '#345367', '#7ba3b6'],
+    island: ['#55868c', '#38646c', '#8cc0bf'],
+    bay: ['#547f9c', '#39607a', '#8fbcd4'],
+    country: ['#5b7d86', '#3f5c66', '#8fb4b6'],
+    tropical: ['#4f8b81', '#356a63', '#86c4b4'],
+  };
+  const p = tints[theme] || tints.coastal;
+  return makeTexture(`glass-${theme}-${tone}`, 128, 64, (g, w, h) => {
+    const r = rng(91 + tone * 17);
+    g.fillStyle = p[1]; g.fillRect(0, 0, w, h);
+    const cw = 8, chh = 8;
+    for (let y = 0; y < h; y += chh) {
+      for (let x = 0; x < w; x += cw) {
+        const v = r();
+        g.fillStyle = v < 0.16 ? '#ffe0a0' : (v < 0.5 ? p[0] : (v < 0.82 ? p[1] : p[2]));
+        g.fillRect(x + 1, y + 1, cw - 2, chh - 2);
+        g.fillStyle = 'rgba(255,255,255,.34)';
+        g.fillRect(x + 1, y + 1, 2, chh - 3);
+        g.fillStyle = 'rgba(8,26,38,.42)';
+        g.fillRect(x + cw - 3, y + 1, 1, chh - 2);
+      }
+    }
+    // 굵은 수직/수평 멀리언
+    g.fillStyle = '#c9d5da';
+    for (let x = 0; x < w; x += cw * 3) g.fillRect(x, 0, 2, h);
+    for (let y = 0; y < h; y += chh * 3) g.fillRect(0, y, w, 2);
+    // 반사 대각선
+    g.fillStyle = 'rgba(255,255,255,.10)';
+    for (let k = 0; k < 3; k++) {
+      g.beginPath();
+      g.moveTo(10 + k * 44, h); g.lineTo(24 + k * 44, h); g.lineTo(48 + k * 44, 0); g.lineTo(34 + k * 44, 0);
+      g.closePath(); g.fill();
+    }
+  }, { repeat: [1, 1] });
+}
+
+/* 활주로 타이어 스키드 마크 (검은 마찰 자국) */
+export function skidTexture() {
+  return makeTexture('skid', 32, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const r = rng(404);
+    for (let i = 0; i < 46; i++) {
+      const x = 4 + r() * (w - 8), y = r() * h;
+      const len = 3 + r() * 12;
+      g.fillStyle = `rgba(18,18,20,${0.18 + r() * 0.5})`;
+      g.fillRect(Math.round(x), Math.round(y), 1 + Math.round(r() * 2), len);
+    }
+    // 트레드 홈
+    g.fillStyle = 'rgba(8,8,10,.55)';
+    for (let x = 2; x < w; x += 4) g.fillRect(x, 0, 1, h);
+  }, { mip: false });
+}
+
 export function towerTexture() {
   return makeTexture('tower', 64, 128, (g, w, h) => {
     g.fillStyle = '#cfd5d6'; g.fillRect(0, 0, w, h);

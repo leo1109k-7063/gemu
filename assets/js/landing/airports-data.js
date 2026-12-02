@@ -121,7 +121,17 @@ export const AIRPORTS = [
   "tower": [
    905.9,
    -1061.1
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "B",
+   "connectors": [
+    "C",
+    "D",
+    "E"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "GMP",
@@ -198,7 +208,16 @@ export const AIRPORTS = [
   "tower": [
    986.4,
    923.2
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "CJU",
@@ -266,7 +285,15 @@ export const AIRPORTS = [
   "tower": [
    188.9,
    -344.7
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "PUS",
@@ -361,7 +388,16 @@ export const AIRPORTS = [
   "tower": [
    866.0,
    -705.1
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "HND",
@@ -483,7 +519,17 @@ export const AIRPORTS = [
   "tower": [
    357.9,
    266.6
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D",
+    "E"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "NRT",
@@ -578,7 +624,17 @@ export const AIRPORTS = [
   "tower": [
    -642.3,
    -233.2
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D",
+    "E"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "KIX",
@@ -664,7 +720,16 @@ export const AIRPORTS = [
   "tower": [
    1158.8,
    76.0
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "HKG",
@@ -768,7 +833,17 @@ export const AIRPORTS = [
   "tower": [
    290.0,
    283.6
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D",
+    "E"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "SIN",
@@ -890,7 +965,17 @@ export const AIRPORTS = [
   "tower": [
    -237.3,
    -565.6
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D",
+    "E"
+   ],
+   "apron": "G"
+  }
  },
  {
   "id": "JFK",
@@ -1039,6 +1124,16 @@ export const AIRPORTS = [
   "tower": [
    -90.5,
    174.5
-  ]
+  ],
+  "taxiways": {
+   "right": "A",
+   "left": "C",
+   "connectors": [
+    "B",
+    "D",
+    "E"
+   ],
+   "apron": "G"
+  }
  }
 ];

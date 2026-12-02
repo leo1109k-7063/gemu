@@ -172,10 +172,11 @@ button{font-family:inherit}
   #flare-cue{bottom:calc(282px + env(safe-area-inset-bottom));width:min(215px,58vw)}
   #event-panel{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));left:8px;max-width:54vw}
   #hud-message{bottom:calc(200px + env(safe-area-inset-bottom))}
-  .mc-flap{bottom:calc(150px + env(safe-area-inset-bottom))}
-  .mc-throttle{bottom:calc(150px + env(safe-area-inset-bottom))}
-  .mc-thr-btn.up{bottom:calc(310px + env(safe-area-inset-bottom))}
-  .mc-thr-btn.down{bottom:calc(112px + env(safe-area-inset-bottom))}
+  /* 3차: 스로틀·플랩을 아래로 내리고 ± 버튼을 세로로 붙여 계기판을 가리지 않게 */
+  .mc-flap{bottom:calc(96px + env(safe-area-inset-bottom))}
+  .mc-throttle{bottom:calc(96px + env(safe-area-inset-bottom))}
+  .mc-thr-btn.up{bottom:calc(238px + env(safe-area-inset-bottom))}
+  .mc-thr-btn.down{bottom:calc(60px + env(safe-area-inset-bottom))}
 }
 @media (max-width:760px){
   #flight-data{display:none}
@@ -479,6 +480,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261202r8"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261202r9"></script>
 </body>
 </html>

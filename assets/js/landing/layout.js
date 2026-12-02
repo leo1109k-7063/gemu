@@ -62,16 +62,44 @@ export function pickGate(airport, runwayEnd) {
   return gate;
 }
 
+/** 공항별 유도로 이름·분기점 계획 — 월드 표지판과 토잉 경로가 같은 값을 씁니다. */
+export function taxiwayPlan(runwayEnd, airport) {
+  const tw = airport?.taxiways || {};
+  const letters = Array.isArray(tw.connectors) && tw.connectors.length ? tw.connectors : ['C', 'D', 'E'];
+  const connectors = [];
+  let i = 0;
+  for (let z = 210; z < runwayEnd.length - 60; z += 460) {
+    connectors.push({ letter: letters[i++ % letters.length], index: connectors.length, z });
+  }
+  return {
+    right: tw.right || 'A', left: tw.left || 'B', apron: tw.apron || 'G',
+    connectors, names: connectors.map(c => c.letter)
+  };
+}
+
+export function taxiwayLetter(plan, side) { return side > 0 ? plan.right : plan.left; }
+
+/** 활주로를 빠져나갈 연결로 — 착륙 후 정지점 뒤쪽 첫 분기점 */
+export function exitConnector(plan, stopZ, runwayLength) {
+  const limit = runwayLength - 70;
+  return plan.connectors.find(c => c.z >= stopZ + 140 && c.z <= limit)
+    || plan.connectors[plan.connectors.length - 1]
+    || { letter: 'C', z: clamp(stopZ + 180, 240, limit) };
+}
+
 /** 착륙 후 게이트까지 유도로·주기장 유도선을 따르는 경로 (활주로 로컬 좌표) */
-export function buildTaxiPath(frame, state, gate) {
+export function buildTaxiPath(frame, state, gate, airport) {
   const gl = gate ? frame.toLocal(gate.x, gate.z) : { x: 60, z: 1100 };
   const side = gl.x >= 0 ? 1 : -1;
   const half = frame.runwayEnd.width / 2;
   const offset = half + 48;
   const stopZ = state.stoppedAt?.z ?? state.z ?? 500;
-  // 가장 가까운 유도로 연결로 (활주로 옆 210m 간격)
-  const exitZ = clamp(Math.max(stopZ + 180, 240), 240, frame.runwayEnd.length - 70);
+  const plan = taxiwayPlan(frame.runwayEnd, airport);
+  // 실제로 그려진 연결로 중 정지점 뒤 첫 분기점에서 빠져나갑니다 (표지판과 일치).
+  const exit = exitConnector(plan, stopZ, frame.runwayEnd.length);
+  const exitZ = exit.z;
   const gz = clamp(gl.z, 120, frame.runwayEnd.length + 900);
+  const parallel = taxiwayLetter(plan, side);
   const path = [];
   path.push({ x: state.x, z: stopZ });
   path.push({ x: side * offset, z: exitZ });
@@ -80,7 +108,7 @@ export function buildTaxiPath(frame, state, gate) {
   const lead = Math.max(50, Math.min(160, Math.abs(gl.x - side * offset) * 0.45));
   path.push({ x: gl.x - side * lead, z: gz });
   path.push({ x: gl.x, z: gz });
-  return { path, gateLocal: gl, side };
+  return { path, gateLocal: gl, side, parallel, connector: exit.letter, plan };
 }
 
 /** 푸시백 후 이륙 활주로 시작점까지 (활주로 로컬) */
@@ -97,11 +125,12 @@ export function buildPushPath(frame, gate) {
   ];
 }
 
-/** 대략적인 택시 안내 이름 */
-export function taxiName(frame, gate, side) {
-  const letters = side > 0 ? ['A', 'B', 'C'] : ['D', 'E', 'F'];
-  const i = Math.abs(Math.round(frame.runwayEnd.length / 800)) % letters.length;
-  return `유도로 ${letters[i]} → ${gate ? gate.terminal : '아프론'}`;
+/** 택시 안내 이름 — 공항 데이터의 유도로 문자와 일치합니다. */
+export function taxiName(frame, gate, side, airport, connector) {
+  const plan = taxiwayPlan(frame.runwayEnd, airport);
+  const letter = taxiwayLetter(plan, side);
+  const conn = connector || exitConnector(plan, 300, frame.runwayEnd.length).letter;
+  return `유도로 ${letter} → 연결로 ${conn} → ${gate ? gate.terminal : '아프론'}`;
 }
 
 /** 월드 좌표를 장면 안에 배치할 때 쓰는 경계 */

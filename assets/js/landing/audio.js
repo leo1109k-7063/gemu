@@ -1,6 +1,18 @@
 /* =========================================================
    landing/audio.js — 엔진 소리 · 콜아웃(V1/ROTATE/MINIMUMS/FLARE) · 바람 · 착지음
    ========================================================= */
+
+/** 기체 크기에 맞는 엔진음 프로파일 — 큰 기체는 더 낮고 묵직하게 */
+export function engineProfile(spec) {
+  const len = Math.max(24, Math.min(80, spec?.length ?? 38));
+  // 기체가 길수록 팬 회전음이 낮고, 흡기 저음(럼블)과 볼륨이 커집니다.
+  const base = Math.round((82 - len * 0.62) * 10) / 10;
+  const gain = Math.round((0.9 + len * 0.0058) * 100) / 100;
+  const cutoff = Math.round(760 - len * 5.5);
+  const rumble = Math.round(Math.max(0.24, Math.min(0.78, (len - 34) / 50)) * 100) / 100;
+  return { base, span: Math.round(150 + len * 0.4), gain, cutoff, rumble, name: spec?.name || '' };
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -9,6 +21,15 @@ export class AudioEngine {
     this.windGain = null;
     this.windSrc = null;
     this.spoken = 0;
+    this.profile = engineProfile(null);
+  }
+
+  /** 메뉴에서 고른 기체에 맞춰 엔진 톤을 바꿉니다. */
+  setAircraft(spec) {
+    this.profile = engineProfile(spec);
+    if (!this.ctx) return;
+    this.osc.frequency.setTargetAtTime(this.profile.base, this.ctx.currentTime, 0.3);
+    this.filt.frequency.setTargetAtTime(this.profile.cutoff, this.ctx.currentTime, 0.3);
   }
 
   init() {
@@ -25,11 +46,19 @@ export class AudioEngine {
       osc.type = 'sawtooth';
       osc.frequency.value = 80;
       const filt = this.ctx.createBiquadFilter();
-      filt.type = 'lowpass'; filt.frequency.value = 520;
+      filt.type = 'lowpass'; filt.frequency.value = this.profile.cutoff;
       const gain = this.ctx.createGain(); gain.gain.value = 0.12;
       osc.connect(filt); filt.connect(gain); gain.connect(this.master);
       osc.start();
-      this.osc = osc; this.engineGain = gain;
+      this.osc = osc; this.engineGain = gain; this.filt = filt;
+      // 저음 럼블 (대형기에서 더 두껍게)
+      const sub = this.ctx.createOscillator();
+      sub.type = 'triangle';
+      sub.frequency.value = this.profile.base * 0.5;
+      const subGain = this.ctx.createGain(); subGain.gain.value = 0.04;
+      sub.connect(subGain); subGain.connect(this.master);
+      sub.start();
+      this.sub = sub; this.subGain = subGain;
       // 바람 소리 (화이트노이즈 → 밴드패스)
       const len = this.ctx.sampleRate * 2;
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -59,8 +88,14 @@ export class AudioEngine {
   update(state) {
     if (!this.ctx || !this.on) return;
     const n = state?.n1 ?? 0;
-    this.osc.frequency.setTargetAtTime(55 + n * 180 + (state.reverse ? 40 : 0), this.ctx.currentTime, 0.15);
-    this.engineGain.gain.setTargetAtTime(0.03 + n * 0.18, this.ctx.currentTime, 0.2);
+    const prof = this.profile;
+    this.osc.frequency.setTargetAtTime(prof.base + n * prof.span + (state.reverse ? 34 : 0), this.ctx.currentTime, 0.15);
+    this.engineGain.gain.setTargetAtTime((0.03 + n * 0.18) * prof.gain, this.ctx.currentTime, 0.2);
+    if (this.filt) this.filt.frequency.setTargetAtTime(prof.cutoff + n * 330 + (state.reverse ? 160 : 0), this.ctx.currentTime, 0.25);
+    if (this.sub && this.subGain) {
+      this.sub.frequency.setTargetAtTime(prof.base * 0.5 + n * prof.span * 0.4, this.ctx.currentTime, 0.2);
+      this.subGain.gain.setTargetAtTime((0.015 + n * 0.05) * prof.rumble, this.ctx.currentTime, 0.25);
+    }
     this.master.gain.value = 0.55;
     // 바람 세기 (kt) → 노이즈 게인
     const windKt = state?.wind ? (state.wind.speed * 1.944) : 0;
