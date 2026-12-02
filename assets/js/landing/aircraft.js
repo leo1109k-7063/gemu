@@ -269,12 +269,12 @@ export function buildCockpit(spec) {
   const screenDefs = [];
   const n = c.screens;
   if (n <= 3) {
-    screenDefs.push({ key: 'pfd', x: -0.52 }, { key: 'nd', x: 0 }, { key: 'eicas', x: 0.52 });
+    screenDefs.push({ key: 'pfd', x: 0.52 }, { key: 'nd', x: 0 }, { key: 'eicas', x: -0.52 });
   } else if (n === 4) {
-    screenDefs.push({ key: 'pfd', x: -0.9, y: 0.14 }, { key: 'nd', x: -0.3, y: 0.14 }, { key: 'eicas', x: 0.3, y: -0.12 }, { key: 'map', x: 0.9, y: -0.12 });
+    screenDefs.push({ key: 'pfd', x: 0.9, y: 0.14 }, { key: 'nd', x: 0.3, y: 0.14 }, { key: 'eicas', x: -0.3, y: -0.12 }, { key: 'map', x: -0.9, y: -0.12 });
   } else {
-    screenDefs.push({ key: 'pfd', x: -0.95, y: 0.2 }, { key: 'nd', x: -0.32, y: 0.2 }, { key: 'eicas', x: 0.32, y: 0.2 }, { key: 'map', x: 0.95, y: 0.2 },
-      { key: 'pfd2', x: -0.95, y: -0.22 }, { key: 'eicas2', x: 0, y: -0.22 });
+    screenDefs.push({ key: 'pfd', x: 0.95, y: 0.2 }, { key: 'nd', x: 0.32, y: 0.2 }, { key: 'eicas', x: -0.32, y: 0.2 }, { key: 'map', x: -0.95, y: 0.2 },
+      { key: 'pfd2', x: 0.95, y: -0.22 }, { key: 'eicas2', x: 0, y: -0.22 });
   }
   const screens = [];
   for (const d of screenDefs) {
@@ -319,26 +319,26 @@ export function buildCockpit(spec) {
   // 스로틀 레버
   const throttleLevers = [];
   const quad = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.45), trim);
-  quad.position.set(0.92, eyeY - 0.9, eyeZ + 1.12); g.add(quad);
+  quad.position.set(-0.92, eyeY - 0.9, eyeZ + 1.12); g.add(quad);
   for (const side of [-1, 1]) {
     const lever = new THREE.Group();
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.09), light);
     arm.position.y = 0.13; lever.add(arm);
     const knob = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.14), mat(side < 0 ? '#d8b45a' : '#8fb4d8'));
     knob.position.y = 0.26; lever.add(knob);
-    lever.position.set(0.92 + side * 0.11, eyeY - 0.84, eyeZ + 1.06);
+    lever.position.set(-0.92 + side * 0.11, eyeY - 0.84, eyeZ + 1.06);
     lever.rotation.x = -0.5;
     g.add(lever);
     throttleLevers.push(lever);
     // 스로틀 게이트
     const gate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.5), trim);
-    gate.position.set(0.92 + side * 0.11, eyeY - 0.76, eyeZ + 1.08); g.add(gate);
+    gate.position.set(-0.92 + side * 0.11, eyeY - 0.76, eyeZ + 1.08); g.add(gate);
   }
   // 플랩/기어 레버
   const flapLever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.08), mat('#d8b45a'));
-  flapLever.position.set(1.02, eyeY - 0.86, eyeZ + 1.22); flapLever.rotation.x = -0.3; g.add(flapLever);
+  flapLever.position.set(-1.02, eyeY - 0.86, eyeZ + 1.22); flapLever.rotation.x = -0.3; g.add(flapLever);
   const gearLever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.08), mat('#b9c0c4'));
-  gearLever.position.set(-1.02, eyeY - 0.86, eyeZ + 1.22); gearLever.rotation.x = 0.2; g.add(gearLever);
+  gearLever.position.set(1.02, eyeY - 0.86, eyeZ + 1.22); gearLever.rotation.x = 0.2; g.add(gearLever);
 
   // 창틀
   const frameMat = mat('#2b3540');
