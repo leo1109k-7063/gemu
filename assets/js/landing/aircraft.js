@@ -248,8 +248,8 @@ export function buildCockpit(spec) {
   const light = mat('#3b424b');
 
   // 글레어실드 + 대시보드
-  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 0.7), trim);
-  glare.position.set(0, eyeY - 0.24, eyeZ + 1.78); g.add(glare);
+  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 0.66), trim);
+  glare.position.set(0, eyeY - 0.16, eyeZ + 1.8); g.add(glare);
   const dash = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.6, 0.6), panelMat);
   dash.position.set(0, eyeY - 0.58, eyeZ + 1.9); dash.castShadow = true; g.add(dash);
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 1.6), panelMat);
@@ -269,13 +269,13 @@ export function buildCockpit(spec) {
   const screens = [];
   for (const d of screenDefs) {
     const sc = TX.makeScreen(256, 256);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
-    mesh.position.set(d.x, eyeY - 0.3 + (d.y || 0), eyeZ + 1.56);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.44), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
+    mesh.position.set(d.x, eyeY - 0.46 + (d.y || 0), eyeZ + 1.56);
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
     screens.push(mesh);
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.56, 0.05), trim);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.5, 0.05), trim);
     bezel.position.copy(mesh.position); bezel.position.z += 0.035;
     g.add(bezel);
   }
