@@ -111,8 +111,16 @@ export class World {
       const water = new THREE.Mesh(new THREE.BoxGeometry(80000, 1.2, 80000), lambert({ map: waterTex() }));
       water.position.set(rc[0], -2.4, rc[1]);
       this.group.add(water);
-      const island = new THREE.Mesh(new THREE.CylinderGeometry(style.theme === 'tropical' ? 13000 : 10500, 12000, 7, 48), lambert({ map: this.texGround() }));
-      island.position.set(rc[0], -3.5, rc[1]);
+      const radius = style.theme === 'tropical' ? 13000 : 10500;
+      const beach = new THREE.Mesh(new THREE.RingGeometry(radius, radius + 650, 64), lambert({ map: (() => {
+        const t = TX.sandTexture().clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(50, 50); return t;
+      })() }));
+      beach.rotation.x = -Math.PI / 2;
+      beach.position.set(rc[0], 0.03, rc[1]);
+      this.group.add(beach);
+      const island = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), lambert({ map: this.texGround() }));
+      island.rotation.x = -Math.PI / 2;
+      island.position.set(rc[0], 0.06, rc[1]);
       island.receiveShadow = true;
       this.group.add(island);
     } else if (style.theme === 'coastal') {
