@@ -129,6 +129,16 @@ export function buildAircraft(spec) {
     }
   }
 
+  /* 동체 치트라인 (옆면 스트라이프) */
+  for (const side of [-1, 1]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, L * 0.72), mat(spec.livery.stripe));
+    line.position.set(side * (R + 0.01), 0.15, 0.5);
+    g.add(line);
+    const accent = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, L * 0.72), mat(spec.livery.accent));
+    accent.position.set(side * (R + 0.02), -0.12, 0.5);
+    g.add(accent);
+  }
+
   /* 엔진 */
   for (const side of [-1, 1]) {
     const eg = new THREE.Group();

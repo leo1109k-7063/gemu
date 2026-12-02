@@ -40,7 +40,7 @@ export class World {
     const t = TX.grassTexture(this.style.theme).clone();
     t.needsUpdate = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(220, 220);
+    t.repeat.set(700, 700);
     return t;
   }
 

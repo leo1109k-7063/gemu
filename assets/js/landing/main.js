@@ -157,6 +157,7 @@ function clearGame() {
   if (app.world) { app.world.dispose(); app.world = null; }
   if (app.aircraft) { scene.remove(app.aircraft.group); disposeGroup(app.aircraft.group); app.aircraft = null; }
   if (app.towTruck) { scene.remove(app.towTruck); disposeGroup(app.towTruck); app.towTruck = null; }
+  if (app.shadow) { scene.remove(app.shadow); disposeGroup(app.shadow); app.shadow = null; }
   app.sim = null; app.atc = null; app.airport = null; app.runwayEnd = null; app.gate = null;
 }
 
@@ -190,6 +191,11 @@ function startGame(selection = menu.selection()) {
     app.aircraft = buildAircraft(app.spec);
     app.aircraft.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
     scene.add(app.aircraft.group);
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: TX.shadowTexture(), transparent: true, depthWrite: false, opacity: 0.7 }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.scale.set(app.spec.span * 1.15, app.spec.length * 1.25, 1);
+    scene.add(shadow);
+    app.shadow = shadow;
 
     app.sim = new FlightSim({
       aircraft: app.spec, runwayEnd, difficulty, events: true, wind,
@@ -256,6 +262,11 @@ function placeAircraft() {
     ...st, cockpitVisible, magHdg: app.runwayEnd.displayHeading,
     engineFailBeforeV1: st.engineFailBeforeV1
   }, lastControls, app.lastDt || 0.016, performance.now() / 1000);
+  if (app.shadow) {
+    app.shadow.position.set(wp.x, 0.35, wp.z);
+    app.shadow.rotation.z = -(app.runwayEnd.heading + st.psi) * D;
+    app.shadow.material.opacity = st.y < 60 ? Math.max(0, 0.7 - st.y / 90) : 0;
+  }
   if (app.towTruck) {
     const towing = st.phase === 'tow' || st.phase === 'push';
     app.towTruck.visible = towing;

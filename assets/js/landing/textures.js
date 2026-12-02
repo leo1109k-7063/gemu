@@ -68,10 +68,10 @@ export function grassTexture(theme = 'coastal') {
       const v = r();
       if (v < 0.62) { g.fillStyle = p[1 + Math.floor(r() * 4)]; g.fillRect(x, y, 2, 2); }
     }
-    // 잔디 깎은 줄무늬
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = i % 2 ? 'rgba(255,255,220,.045)' : 'rgba(0,40,0,.05)';
-      g.fillRect(0, i * 32, w, 16);
+    // 잔디 깎은 줄무늬 (아주 옅게)
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,220,.022)' : 'rgba(0,40,0,.024)';
+      g.fillRect(0, i * 16, w, 8);
     }
     // 작은 꽃/흙
     for (let i = 0; i < 40; i++) {
