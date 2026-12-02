@@ -278,7 +278,7 @@ export function buildCockpit(spec) {
     g.add(mesh);
     screens.push(mesh);
     const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.56, 0.05), trim);
-    bezel.position.copy(mesh.position); bezel.position.z -= 0.03;
+    bezel.position.copy(mesh.position); bezel.position.z += 0.035;
     g.add(bezel);
   }
 
