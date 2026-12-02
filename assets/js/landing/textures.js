@@ -421,7 +421,7 @@ export function drawND(g, w, h, s) {
   const cx = w / 2, cy = h * 0.62;
   g.strokeStyle = '#2e586b'; g.lineWidth = 1;
   for (let i = -2; i <= 2; i++) {
-    g.beginPath(); g.arc(cx, cy, 40 + i * 34, 0, 7); g.stroke();
+    g.beginPath(); g.arc(cx, cy, Math.max(4, 40 + i * 34), 0, 7); g.stroke();
   }
   // 활주로
   g.save(); g.translate(cx, cy);
