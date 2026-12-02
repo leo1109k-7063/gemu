@@ -114,71 +114,79 @@ button{font-family:inherit}
 #hud-message[data-kind="atc"]{border-color:#5aa9e6;color:#d6efff}
 #hud-score{color:var(--ac);font-weight:800}
 
-/* ---------- 모바일 조작 ---------- */
+/* ---------- 모바일 조작 (3D 개편 이전 cf49043 배치로 복원) ---------- */
 #mobile-controls{display:none}
 @media (pointer:coarse){
-  #mobile-controls{display:block;position:fixed;inset:0;z-index:6;pointer-events:none;touch-action:none;font-family:system-ui,sans-serif}
+  #mobile-controls{display:block;position:fixed;inset:0;z-index:6;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-family:system-ui,sans-serif}
   .mc-button,.mc-stick,.mc-throttle{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
-  .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(46px,12vw,60px);height:clamp(46px,12vw,60px);border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(11,23,38,.82);color:#fff;box-shadow:0 3px 12px #0008;font-size:17px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0}
-  .mc-button small{font-size:9px;color:#dbe8f4;font-weight:700;white-space:nowrap}
-  .mc-button.is-down,.mc-button:active{background:rgba(255,207,64,.92);color:#111;border-color:#fff}
-  .mc-button.is-down small{color:#111}
-  .mc-stick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:clamp(122px,34vw,160px);height:clamp(122px,34vw,160px);border-radius:50%;border:2px solid #ffffff8c;background:radial-gradient(circle,#20344c99,#0a1524b8 70%);box-shadow:inset 0 0 26px #02061188,0 4px 22px #0008}
-  .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.4;background:#fff;pointer-events:none}
-  .mc-stick::before{height:1px;left:12%;right:12%;top:50%}.mc-stick::after{width:1px;top:12%;bottom:12%;left:50%}
-  .mc-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff9;background:linear-gradient(145deg,#7b91ae,#263a55);box-shadow:0 3px 10px #0009;pointer-events:none}
-  .mc-caption{position:absolute;left:0;bottom:calc(100% + 6px);width:100%;text-align:center;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 5px #000;pointer-events:none}
-  .mc-side{position:absolute;top:calc(76px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
+  .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(46px,12vw,60px);height:clamp(46px,12vw,60px);border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(16,29,47,.78);color:#fff;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);font-size:17px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0;cursor:pointer}
+  .mc-button small{font-size:9px;color:#e3ecf7;font-weight:600;white-space:nowrap}
+  .mc-button:active,.mc-button.is-down{background:rgba(255,176,32,.9);color:#101820;border-color:#fff}
+  .mc-button.is-down small{color:#101820}
+  /* 왼쪽 아래: 기수·기울기 조이스틱 */
+  .mc-stick{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(118px,35vw,164px);height:clamp(118px,35vw,164px);border-radius:50%;border:2px solid #ffffff9c;background:radial-gradient(circle,#21324b99 0%,#0b1729ab 70%);box-shadow:inset 0 0 30px #02061188,0 4px 22px #0007}
+  .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.45;background:#fff;pointer-events:none}
+  .mc-stick::before{height:1px;left:13%;right:13%;top:50%}
+  .mc-stick::after{width:1px;top:13%;bottom:13%;left:50%}
+  .mc-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff9;background:linear-gradient(145deg,#7b91ae,#283b59);box-shadow:0 3px 10px #0009;pointer-events:none}
+  .mc-caption{position:absolute;left:0;bottom:calc(100% + 5px);width:100%;text-align:center;font-size:11px;font-weight:750;color:#fff;text-shadow:0 1px 5px #000;pointer-events:none}
+  /* 오른쪽 아래: 스로틀·방향타 4방향 십자 패드 */
+  .mc-throttle{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(132px,38vw,166px);height:clamp(132px,38vw,166px);pointer-events:none}
+  .mc-throttle .mc-button{width:33%;height:33%;font-size:16px}
+  .mc-throttle .up{top:0;left:33.5%}.mc-throttle .down{bottom:0;left:33.5%}.mc-throttle .left{top:33.5%;left:0}.mc-throttle .right{top:33.5%;right:0}
+  .mc-throttle-label{position:absolute;left:25%;top:43%;width:50%;font:800 10px/1.3 ui-monospace,monospace;color:#fff;text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}
+  /* 양옆 상단: 단발 기능 버튼 */
+  .mc-side{position:absolute;top:calc(130px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
   .mc-side.left{left:max(10px,env(safe-area-inset-left))}
   .mc-side.right{right:max(10px,env(safe-area-inset-right))}
   .mc-side .mc-button{position:relative}
-  .mc-throttle{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(160px + env(safe-area-inset-bottom));width:clamp(46px,13vw,62px);height:clamp(130px,34vw,172px);border-radius:999px;border:2px solid #ffffff90;background:rgba(9,20,33,.88);box-shadow:0 4px 16px #0008;overflow:hidden}
-  #mc-throttle-fill{position:absolute;left:0;right:0;bottom:0;height:35%;background:linear-gradient(180deg,#5aa9e6,#2b6fa8);opacity:.9}
-  #mc-throttle-thumb{position:absolute;left:50%;bottom:35%;width:calc(100% - 8px);height:20px;transform:translateX(-50%);border-radius:6px;background:linear-gradient(180deg,#ffd970,#e3a72e);border:1px solid #fff8;pointer-events:none}
-  #mc-throttle-value{position:absolute;left:0;right:0;bottom:4px;text-align:center;font:800 10px/1 ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
-  .mc-throttle-label{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap}
-  .mc-thr-btn{position:absolute;right:max(14px,env(safe-area-inset-right));width:clamp(46px,13vw,62px);height:34px;border-radius:999px;font-size:14px;pointer-events:auto}
-  .mc-thr-btn.up{bottom:calc(336px + env(safe-area-inset-bottom))}
-  .mc-thr-btn.down{bottom:calc(122px + env(safe-area-inset-bottom))}
-  .mc-flap{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + clamp(58px,15vw,76px));bottom:calc(160px + env(safe-area-inset-bottom));display:flex;flex-direction:column;border-radius:26px;border:2px solid #ffffff90;background:#0d1d30d9;overflow:hidden;pointer-events:auto}
-  .mc-flap .mc-button{position:relative;width:clamp(44px,12vw,56px);height:clamp(44px,12vw,54px);border:0;border-radius:0;background:transparent;box-shadow:none}
-  .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff44}
-  .mc-flap .mc-button.is-down{background:#ffcf40;color:#111}
+  /* 오른쪽 중단: 플랩 2단 알약 (오른쪽 버튼 열 아래에 이어 붙임) */
+  .mc-flap{position:relative;display:flex;flex-direction:column;align-self:flex-end;border-radius:26px;border:1.5px solid #ffffffa0;background:#13253dcc;pointer-events:auto;overflow:hidden;box-shadow:0 3px 12px #0007}
+  .mc-flap .mc-button{position:relative;width:clamp(45px,12vw,58px);height:clamp(46px,13vw,58px);border:0;border-radius:0;box-shadow:none;background:transparent;backdrop-filter:none}
+  .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff55}
+  .mc-flap .mc-button.is-down{background:#ffb020;color:#111}
+  .mc-flap .mc-button.is-down small{color:#111}
   #ui{z-index:4}
   #hud-top{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px}
-  #hud-info{padding:7px 10px;min-width:0;max-width:52vw}
-  #hud-airport{font-size:11px}#hud-runway{font-size:10px}#hud-phase{font-size:9px}
-  #atc-log{max-width:48vw;max-height:56px;overflow:hidden}
-  .atc-line{font-size:9px}
+  #hud-info{padding:7px 10px;min-width:0;max-width:46vw}
+  #hud-airport{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud-runway{font-size:10px}#hud-phase{font-size:9px}
+  #atc-log{max-width:48vw;max-height:24px;overflow:hidden;justify-content:flex-end}
+  .atc-line{font-size:9px;line-height:11px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #hud-buttons .chip{padding:6px 8px;font-size:10px}
-  #hud-view{bottom:calc(6px + env(safe-area-inset-bottom));left:8px;font-size:9px}
-  #hud-dist,#hud-center,#hud-gate{font-size:9px}
+  #hud-view{display:none}
   #hud-gauges{display:none}
-  #hud-message{bottom:calc(8px + env(safe-area-inset-bottom));max-width:86vw;font-size:11px}
-  #warnings{top:calc(84px + env(safe-area-inset-top));max-width:88vw}
-  .warn-line{font-size:11px;padding:4px 9px}
+  #hud-message{bottom:calc(200px + env(safe-area-inset-bottom));max-width:86vw;font-size:11px}
+  #warnings{top:calc(124px + env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);align-items:center;max-width:60vw}
+  .warn-line{font-size:10px;padding:3px 8px}
   #callout{font-size:clamp(30px,10vw,52px)}
-  #vspeeds{bottom:calc(152px + env(safe-area-inset-bottom));width:min(250px,64vw)}
-  #flare-cue{bottom:calc(190px + env(safe-area-inset-bottom));width:min(270px,76vw)}
-  #event-panel{top:calc(96px + env(safe-area-inset-top));max-width:68vw}
-  #wind-arrow{display:none}
-  /* 2차: 390px 폰에서 터치 UI가 겹치지 않게 재배치 */
-  #hud-info{max-width:46vw}
-  #atc-log{max-height:34px;overflow:hidden}
-  .mc-side{top:calc(130px + env(safe-area-inset-top))}
-  #warnings{top:calc(130px + env(safe-area-inset-top));left:auto;right:8px;transform:none;align-items:flex-end;max-width:54vw}
-  #warnings .warn-line{font-size:10px;padding:3px 7px}
   #vspeeds{bottom:calc(250px + env(safe-area-inset-bottom));width:min(190px,50vw)}
   #flare-cue{bottom:calc(282px + env(safe-area-inset-bottom));width:min(215px,58vw)}
   #event-panel{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));left:8px;max-width:54vw}
-  #hud-message{bottom:calc(200px + env(safe-area-inset-bottom))}
-  /* 3차: 스로틀·플랩을 아래로 내리고 ± 버튼을 세로로 붙여 계기판을 가리지 않게 */
-  .mc-flap{bottom:calc(96px + env(safe-area-inset-bottom))}
-  .mc-throttle{bottom:calc(96px + env(safe-area-inset-bottom))}
-  .mc-thr-btn.up{bottom:calc(238px + env(safe-area-inset-bottom))}
-  .mc-thr-btn.down{bottom:calc(60px + env(safe-area-inset-bottom))}
+  #wind-arrow{display:none}
 }
-@media (max-width:760px){
+/* 가로 화면: 세로 여백이 없으니 오른쪽 버튼 열을 옆으로 눕히고 조작부를 네 모서리로 모읍니다. */
+@media (pointer:coarse) and (max-height:500px){
+  .mc-side{gap:7px}
+  #hud-info{max-width:46vw}
+  #atc-log{max-height:24px}
+  .mc-side.left{top:calc(118px + env(safe-area-inset-top));flex-direction:column}
+  .mc-side.right{top:calc(42px + env(safe-area-inset-top));flex-direction:row}
+  .mc-side .mc-button{width:42px;height:42px;font-size:15px}
+  .mc-side .mc-button small{font-size:8px}
+  .mc-flap{position:absolute;top:52px;right:0;align-self:auto}
+  .mc-flap .mc-button{width:42px;height:42px}
+  .mc-stick{width:110px;height:110px;bottom:calc(8px + env(safe-area-inset-bottom))}
+  .mc-throttle{width:124px;height:124px;bottom:calc(8px + env(safe-area-inset-bottom))}
+  .mc-throttle .mc-button{font-size:14px}
+  .mc-caption{font-size:10px}
+  #warnings{top:calc(118px + env(safe-area-inset-top))}
+  #hud-message{bottom:calc(8px + env(safe-area-inset-bottom));left:44%;max-width:56vw;font-size:10px}
+  #vspeeds{bottom:calc(150px + env(safe-area-inset-bottom))}
+  #flare-cue{bottom:calc(186px + env(safe-area-inset-bottom))}
+  #event-panel{top:auto;bottom:calc(210px + env(safe-area-inset-bottom))}
+  #callout{top:42%}
+}
+@media (max-width:760px) and (pointer:fine){
   #flight-data{display:none}
   #hud-view{display:none}
   #hud-message{bottom:96px}
@@ -352,31 +360,32 @@ button{font-family:inherit}
 </div>
 
 <!-- 모바일 조작 -->
-<div id="mobile-controls" aria-label="모바일 비행 조작">
+<div id="mobile-controls" aria-label="모바일 비행기 조종 장치">
   <div class="mc-side left">
-    <button type="button" class="mc-button" data-act="gear">G<small>기어</small></button>
-    <button type="button" class="mc-button" data-act="spoiler">X<small>스포일러</small></button>
-    <button type="button" class="mc-button" data-act="reverse">R<small>역추진</small></button>
+    <button type="button" class="mc-button" data-act="gear" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
+    <button type="button" class="mc-button" data-act="spoiler" aria-label="스포일러 X">X<small>스포일러</small></button>
+    <button type="button" class="mc-button" data-act="reverse" aria-label="역추진 R">R<small>역추진</small></button>
   </div>
   <div class="mc-side right">
-    <button type="button" class="mc-button" data-act="camera">👁<small>시점</small></button>
-    <button type="button" class="mc-button" data-act="pause">Ⅱ<small>일시</small></button>
-    <button type="button" class="mc-button" data-act="brake">B<small>브레이크</small></button>
+    <button type="button" class="mc-button" data-act="pause" aria-label="일시정지 P">Ⅱ<small>일시정지</small></button>
+    <button type="button" class="mc-button" data-act="invert" aria-label="상하 반전 Y">Y<small>상하 반전</small></button>
+    <button type="button" class="mc-button" data-key="KeyB" data-hold="true" aria-label="브레이크 B 누르고 있기">B<small>브레이크</small></button>
+    <button type="button" class="mc-button" data-act="camera" aria-label="시점 전환">👁<small>시점</small></button>
+    <div class="mc-flap" aria-label="플랩 단계 조절">
+      <button type="button" class="mc-button" data-act="flapUp" aria-label="플랩 올리기 V">▲<small>V 올림</small></button>
+      <button type="button" class="mc-button" data-act="flapDown" aria-label="플랩 내리기 F">▼<small>F 내림</small></button>
+    </div>
   </div>
-  <div class="mc-stick" id="mc-stick" role="group" aria-label="기수와 기울기 조이스틱">
+  <div id="mc-stick" class="mc-stick" role="group" aria-label="기수와 기울기 조이스틱">
     <span class="mc-caption">기수 · 기울기</span><div id="mc-knob" class="mc-knob"></div>
   </div>
-  <div class="mc-throttle" id="mc-throttle" role="slider" aria-label="스로틀" aria-valuemin="0" aria-valuemax="100">
-    <span class="mc-throttle-label">THROTTLE</span>
-    <div id="mc-throttle-fill"></div>
-    <div id="mc-throttle-thumb"></div>
-    <div id="mc-throttle-value">35%</div>
-  </div>
-  <button type="button" class="mc-button mc-thr-btn up" data-act="throttleUp">＋</button>
-  <button type="button" class="mc-button mc-thr-btn down" data-act="throttleDown">－</button>
-  <div class="mc-flap">
-    <button type="button" class="mc-button" data-act="flapUp">▲<small>플랩</small></button>
-    <button type="button" class="mc-button" data-act="flapDown">▼<small>플랩</small></button>
+  <div class="mc-throttle" role="group" aria-label="스로틀과 방향타 화살표 버튼">
+    <span class="mc-caption">스로틀 · 방향타</span>
+    <button type="button" class="mc-button up" data-key="KeyW" data-hold="true" aria-label="W 스로틀 증가">▲<small>W 가속</small></button>
+    <button type="button" class="mc-button down" data-key="KeyS" data-hold="true" aria-label="S 스로틀 감소">▼<small>S 감속</small></button>
+    <button type="button" class="mc-button left" data-key="KeyQ" data-hold="true" aria-label="Q 왼쪽 방향타">◀<small>Q 좌</small></button>
+    <button type="button" class="mc-button right" data-key="KeyE" data-hold="true" aria-label="E 오른쪽 방향타">▶<small>E 우</small></button>
+    <span class="mc-throttle-label">W S<br>Q E</span>
   </div>
 </div>
 
@@ -458,7 +467,7 @@ button{font-family:inherit}
     <span><kbd>P</kbd> 일시정지</span><span><kbd>Y</kbd> 상하 조작 반전</span>
   </div>
   <p>마우스 드래그(모바일은 화면 오른쪽 드래그)로 360° 시점을 돌릴 수 있습니다. 기장 시점에서는 3D 스로틀 레버가 움직이고, 외부 시점에서는 플랩·스포일러·랜딩기어가 실제로 움직입니다.</p>
-  <p>모바일: 왼쪽 조이스틱으로 기수·기울기, 오른쪽 세로 슬라이더로 스로틀, 주변 버튼으로 기어·플랩·스포일러·브레이크를 조작합니다.</p>
+  <p>모바일: 왼쪽 조이스틱으로 기수·기울기, 오른쪽 십자 버튼으로 스로틀(▲ W 가속 / ▼ S 감속)과 방향타(◀ Q 좌 / ▶ E 우)를 조작합니다. 주변 원형 버튼은 기어·플랩·스포일러·브레이크, 오른쪽 플랩 알약은 V 올림 / F 내림입니다. 가속·감속·방향타·브레이크는 누르고 있는 동안 계속 작동합니다.</p>
   <button class="btn primary" id="help-close" type="button">닫기</button>
 </div></div>
 
@@ -480,6 +489,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261202r11"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261203r1"></script>
 </body>
 </html>
