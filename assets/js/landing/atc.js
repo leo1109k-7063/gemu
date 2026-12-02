@@ -1,7 +1,7 @@
 /* =========================================================
    landing/atc.js — 관제(ATC) 메시지
    ========================================================= */
-import { DIFFICULTIES } from './data.js';
+import { DIFFICULTIES } from './data.js?v=20261202r2';
 
 const num = n => Math.round(n).toLocaleString('ko-KR');
 

@@ -2,7 +2,7 @@
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js';
+import * as TX from './textures.js?v=20261202r2';
 
 const D = Math.PI / 180;
 
@@ -348,16 +348,15 @@ export function buildCockpit(spec) {
   const frameMat = mat(v.window === 'dreamliner' ? '#1b242c' : v.window === 'boeing' ? '#242a30' : '#2b3540');
   const accentMat = new THREE.MeshBasicMaterial({ color: v.accent });
 
-  /* 글레어실드 + 대시보드 */
-  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.1, v.window === 'dreamliner' ? 0.66 : 0.52), trim);
-  glare.position.set(0, eyeY - 0.12, eyeZ + 1.5);
+  /* 글레어실드 + 대시보드 (전방 시야를 가리지 않게 낮게) */
+  const glare = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.09, v.window === 'dreamliner' ? 0.66 : 0.52), trim);
+  glare.position.set(0, eyeY - 0.4, eyeZ + 1.5);
   g.add(glare);
-  const glareLip = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.05, 0.08), accentMat);
-  glareLip.position.set(0, eyeY - 0.16, eyeZ + 1.79);
-  glareLip.material = new THREE.MeshBasicMaterial({ color: v.accent, transparent: true, opacity: 0.55 });
+  const glareLip = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.04, 0.08), new THREE.MeshBasicMaterial({ color: v.accent, transparent: true, opacity: 0.55 }));
+  glareLip.position.set(0, eyeY - 0.445, eyeZ + 1.79);
   g.add(glareLip);
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.56, 0.5), panelMat);
-  dash.position.set(0, eyeY - 0.66, eyeZ + 1.85);
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.5, 0.5), panelMat);
+  dash.position.set(0, eyeY - 0.82, eyeZ + 1.85);
   dash.castShadow = true;
   g.add(dash);
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 1.7), panelMat);
@@ -370,7 +369,7 @@ export function buildCockpit(spec) {
   for (const d of layout) {
     const sc = TX.makeScreen(256, 256);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h), new THREE.MeshBasicMaterial({ map: sc.texture, side: THREE.DoubleSide }));
-    mesh.position.set(d.x, eyeY - 0.36 + d.y, eyeZ + 1.48);
+    mesh.position.set(d.x, eyeY - 0.45 + d.y, eyeZ + 1.48);
     mesh.userData.screen = sc;
     mesh.userData.key = d.key;
     g.add(mesh);
@@ -381,7 +380,7 @@ export function buildCockpit(spec) {
     g.add(bezel);
     // 화면 테두리 액센트 (기체별 색)
     const edge = new THREE.Mesh(new THREE.PlaneGeometry(d.w + 0.03, 0.012), new THREE.MeshBasicMaterial({ color: v.accent }));
-    edge.position.set(d.x, eyeY - 0.36 + d.y + d.h / 2 + 0.02, eyeZ + 1.455);
+    edge.position.set(d.x, eyeY - 0.45 + d.y + d.h / 2 + 0.02, eyeZ + 1.455);
     g.add(edge);
   }
   // 스탠바이 계기 (보잉: 아날로그 3침 / 에어버스: 디지털)
@@ -390,18 +389,18 @@ export function buildCockpit(spec) {
     if (v.standby === 'analog') {
       const bez = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 12), trim);
       bez.rotation.x = Math.PI / 2;
-      bez.position.set(x, eyeY - 0.62, eyeZ + 1.5);
+      bez.position.set(x, eyeY - 0.66, eyeZ + 1.5);
       g.add(bez);
       const face = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), new THREE.MeshBasicMaterial({ color: '#0d1418' }));
-      face.position.set(x, eyeY - 0.62, eyeZ + 1.485);
+      face.position.set(x, eyeY - 0.66, eyeZ + 1.485);
       g.add(face);
       const needle = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.045, 0.005), new THREE.MeshBasicMaterial({ color: '#f4f4ea' }));
-      needle.position.set(x, eyeY - 0.60, eyeZ + 1.48);
+      needle.position.set(x, eyeY - 0.64, eyeZ + 1.48);
       needle.rotation.z = -0.6 + i * 0.6;
       g.add(needle);
     } else {
       const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.09), new THREE.MeshBasicMaterial({ color: '#10282e' }));
-      sm.position.set(x, eyeY - 0.62, eyeZ + 1.49);
+      sm.position.set(x, eyeY - 0.66, eyeZ + 1.49);
       g.add(sm);
     }
   }
