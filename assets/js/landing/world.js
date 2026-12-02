@@ -472,13 +472,14 @@ export class World {
       // 곡면(배럴) 지붕 — 큰 터미널만
       if (h >= 26) {
         const roofR = t.depth * 0.42, roofH = Math.min(12, roofR * 0.3);
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(roofR, roofR, t.length * 0.94, 12, 1, true, Math.PI / 2, Math.PI),
-          new THREE.MeshLambertMaterial({ map: roof, side: THREE.DoubleSide }));
+        // 반원통 지붕 — 양 끝을 막아 옆에서도 검은 테두리만 보이지 않게 합니다.
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(roofR, roofR, t.length * 0.94, 14, 1, false, Math.PI / 2, Math.PI),
+          new THREE.MeshLambertMaterial({ map: roof, color: '#e6ecee', side: THREE.DoubleSide }));
         barrel.rotation.x = Math.PI / 2;
         barrel.scale.y = roofH / roofR;
         barrel.position.y = h - 1;
         g.add(barrel);
-        const crown = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, t.length * 0.94), lambert({ color: '#dde4e6' }));
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, t.length * 0.94), lambert({ color: '#dde4e6' }));
         crown.position.y = h - 1 + roofH;
         g.add(crown);
       }

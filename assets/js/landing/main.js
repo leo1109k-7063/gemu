@@ -480,12 +480,12 @@ function startTow() {
   if (!app.sim || app.sim.phase !== 'stopped') return;
   hud.hideResult();
   app.mode = 'playing';
-  const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate);
+  const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate, app.airport);
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.startTow(built.path, app.gate);
   $('btn-skip').classList.remove('hidden');
   hud.setPhase('토잉 — 게이트로 이동');
-  hud.flash(`${taxiName(app.world.frame, app.gate, built.side)} · ${app.gate?.name || '게이트'}까지 유도합니다.`, 'atc');
+  hud.flash(`${taxiName(app.world.frame, app.gate, built.side, app.airport, built.connector)} · ${app.gate?.name || '게이트'}까지 유도합니다.`, 'atc');
   view.setMode('chase');
   hud.setView('외부 시점');
   snapChase();
