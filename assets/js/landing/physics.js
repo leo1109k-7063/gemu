@@ -3,8 +3,8 @@
    좌표: 활주로 로컬 (x=오른쪽, z=착륙 방향 진행거리, y=고도 m)
    활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
    ========================================================= */
-import { makeFrame } from './layout.js?v=20261203r2';
-import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r2';
+import { makeFrame } from './layout.js?v=20261203r3';
+import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r3';
 
 const K = 0.001668;
 const D = Math.PI / 180;
@@ -241,10 +241,11 @@ export class FlightSim {
     const ri = clamp(input.bank || 0, -1, 1);
     const ru = clamp(input.rudder || 0, -1, 1);
     if (input.throttle != null) s.thr = clamp(input.throttle, 0, 1);
+    // 조작 반응 속도는 3D 개편 직전(cf49043) 값 그대로입니다.
     s.n1 = move(s.n1, Math.max(0.05, s.thr), 0.45, dt);
-    s.gear = move(s.gear, s.gearTarget, 0.22, dt);
-    s.flaps = move(s.flaps, s.flapTarget, 0.5, dt);
-    s.spoiler = move(s.spoiler, s.spoilerTarget, 2.2, dt);
+    s.gear = move(s.gear, s.gearTarget, 0.2, dt);
+    s.flaps = move(s.flaps, s.flapTarget, 0.4, dt);
+    s.spoiler = move(s.spoiler, s.spoilerTarget, 2, dt);
     const V = Math.max(s.V, 1);
     const q = this.K * V * V;
     const cl0 = 0.25 + 0.3 * s.flaps;
@@ -346,10 +347,10 @@ export class FlightSim {
     if (this.phase === 'takeoff') {
       if (input.throttle == null) s.thr = clamp(s.thr, 0, 1);
     }
-    s.n1 = move(s.n1, Math.max(0.05, s.thr), 0.5, dt);
-    s.gear = move(s.gear, s.gearTarget, 0.25, dt);
-    s.flaps = move(s.flaps, s.flapTarget, 0.5, dt);
-    s.spoiler = move(s.spoiler, s.spoilerTarget, 2.4, dt);
+    s.n1 = move(s.n1, Math.max(0.05, s.thr), 0.45, dt);
+    s.gear = move(s.gear, s.gearTarget, 0.2, dt);
+    s.flaps = move(s.flaps, s.flapTarget, 0.4, dt);
+    s.spoiler = move(s.spoiler, s.spoilerTarget, 2, dt);
     s.flareCue = { active: false, ra: 0, targetDeg: 5, pitchDeg: s.th / D, hint: '' };
     const pi = clamp(input.pitch || 0, -1, 1);
     const ri = clamp(input.bank || 0, -1, 1);
@@ -373,8 +374,8 @@ export class FlightSim {
       if (!s.vrCalled && s.V * 1.944 >= spec.perf.vr) { s.vrCalled = true; this.calloutOnce('rotate', 'ROTATE', 'atc'); this.emit('vr', { speed: s.V }); }
       if (!this._called?.has('eighty') && s.V * 1.944 >= 80) this.calloutOnce('eighty', '80', 'atc');
     }
-    const brakeForce = (!s.brakeFail && s.brake) ? 2.9 * (0.6 + 0.4 * s.spoiler) : 0;
-    const fr = (grass ? 1.8 : 0.16) + brakeForce + 0.9 * s.spoiler;
+    const brakeForce = (!s.brakeFail && s.brake) ? 2.8 * (0.6 + 0.4 * s.spoiler) : 0;
+    const fr = (grass ? 1.8 : 0.15) + brakeForce + 0.9 * s.spoiler;
     s.V = Math.max(0, s.V + (Th - q * (0.03 + 0.05 * CL * CL)) * dt - fr * dt);
     // 지상 활주: 기수 조작
     s.th += (pi * 0.12 - s.th * 0.4) * dt;

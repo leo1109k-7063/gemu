@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r2';
-import { AIRPORTS } from './airports-data.js?v=20261203r2';
-import { FlightSim } from './physics.js?v=20261203r2';
-import { ATC } from './atc.js?v=20261203r2';
-import { World } from './world.js?v=20261203r2';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r2';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r2';
-import { Input } from './input.js?v=20261203r2';
-import { HUD } from './hud.js?v=20261203r2';
-import { Menu } from './menu.js?v=20261203r2';
-import { AudioEngine } from './audio.js?v=20261203r2';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r2';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r2';
-import * as TX from './textures.js?v=20261203r2';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r3';
+import { AIRPORTS } from './airports-data.js?v=20261203r3';
+import { FlightSim } from './physics.js?v=20261203r3';
+import { ATC } from './atc.js?v=20261203r3';
+import { World } from './world.js?v=20261203r3';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r3';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r3';
+import { Input } from './input.js?v=20261203r3';
+import { HUD } from './hud.js?v=20261203r3';
+import { Menu } from './menu.js?v=20261203r3';
+import { AudioEngine } from './audio.js?v=20261203r3';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r3';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r3';
+import * as TX from './textures.js?v=20261203r3';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -580,11 +580,15 @@ function act(a) {
   if (!app.sim || app.mode === 'menu') return;
   const sim = app.sim;
   if (a === 'gear') sim.setGear(sim.state.gearTarget < 0.5);
-  else if (a === 'flapDown') sim.setFlaps(sim.state.flapTarget + 1);
-  else if (a === 'flapUp') sim.setFlaps(sim.state.flapTarget - 1);
+  // 플랩은 cf49043과 같이 지금 위치에서 한 단씩 (목표값 누적이 아님)
+  else if (a === 'flapDown') sim.setFlaps(Math.round(sim.state.flaps) + 1);
+  else if (a === 'flapUp') sim.setFlaps(Math.round(sim.state.flaps) - 1);
   else if (a === 'spoiler') sim.setSpoiler(sim.state.spoilerTarget < 0.5);
   else if (a === 'reverse') sim.setReverse(!sim.state.reverse);
-  else if (a === 'invert') { input.invert = !input.invert; hud.flash(`상하 조작 반전 ${input.invert ? 'ON' : 'OFF'}`, 'atc'); }
+  else if (a === 'invert') {
+    input.invert = !input.invert;
+    hud.flash(`상하 조작 반전: ${input.invert ? 'ON (↑ 기수 올림)' : 'OFF (↓ 기수 올림)'}`, 'atc');
+  }
   else if (a === 'restart') startGame(app.selection);
 }
 

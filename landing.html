@@ -356,7 +356,7 @@ button{font-family:inherit}
     <div id="hud-gate"></div>
   </div>
   <div id="wind-arrow" class="hidden"><i>➤</i><span id="wind-label">0 kt</span></div>
-  <div id="quick-help"><b>W/S</b> 스로틀 · <b>↓/↑</b> 기수 · <b>←/→</b> 기울기 · <b>G</b> 기어 · <b>F/V</b> 플랩 · <b>X</b> 스포일러 · <b>B</b> 브레이크 · <b>C</b> 시점</div>
+  <div id="quick-help"><b>W/S</b> 스로틀 · <b>↓</b> 기수 올림 · <b>↑</b> 내림 · <b>←/→</b> 기울기 · <b>Q/E</b> 방향타 · <b>G</b> 기어 · <b>F/V</b> 플랩 · <b>X</b> 스포일러 · <b>B</b> 브레이크 · <b>C</b> 시점</div>
 </div>
 
 <!-- 모바일 조작 -->
@@ -445,8 +445,9 @@ button{font-family:inherit}
             <span><kbd>←</kbd><kbd>→</kbd> 기울기</span><span><kbd>Q</kbd><kbd>E</kbd> 방향타</span>
             <span><kbd>G</kbd> 랜딩기어</span><span><kbd>F</kbd><kbd>V</kbd> 플랩</span>
             <span><kbd>X</kbd> 스포일러</span><span><kbd>R</kbd> 역추진</span>
-            <span><kbd>B</kbd> 브레이크</span><span><kbd>C</kbd> 시점 전환</span>
-            <span><kbd>P</kbd> 일시정지</span><span><kbd>Enter</kbd> 다음 단계</span>
+            <span><kbd>B</kbd> 브레이크</span><span><kbd>Y</kbd> 상하 조작 반전</span>
+            <span><kbd>C</kbd> 시점 전환</span><span><kbd>P</kbd> 일시정지</span>
+            <span><kbd>Enter</kbd> 다음 단계</span>
           </div>
         </section>
       </div>
@@ -459,15 +460,16 @@ button{font-family:inherit}
 <div id="help-overlay"><div class="box">
   <h2>조작 방법</h2>
   <div class="k">
-    <span><kbd>↓</kbd><kbd>↑</kbd> 기수 올림/내림</span><span><kbd>←</kbd><kbd>→</kbd> 좌우 기울이기</span>
-    <span><kbd>Q</kbd><kbd>E</kbd> 방향타·지상 조향</span><span><kbd>W</kbd><kbd>S</kbd> 스로틀 올림/내림</span>
-    <span><kbd>G</kbd> 랜딩기어</span><span><kbd>F</kbd><kbd>V</kbd> 플랩 내림/올림</span>
-    <span><kbd>X</kbd> 스포일러</span><span><kbd>R</kbd> 역추진(착지 후)</span>
-    <span><kbd>B</kbd> 브레이크</span><span><kbd>C</kbd> 기장/외부 시점</span>
-    <span><kbd>P</kbd> 일시정지</span><span><kbd>Y</kbd> 상하 조작 반전</span>
+    <span><kbd>↓</kbd> 기수 올림 (조종간 당김)</span><span><kbd>↑</kbd> 기수 내림</span>
+    <span><kbd>←</kbd><kbd>→</kbd> 좌우 기울이기</span><span><kbd>Q</kbd><kbd>E</kbd> 방향타 / 지상 조향</span>
+    <span><kbd>W</kbd><kbd>S</kbd> 스로틀 올림/내림</span><span><kbd>G</kbd> 랜딩기어 내림/올림</span>
+    <span><kbd>F</kbd><kbd>V</kbd> 플랩 내림/올림</span><span><kbd>X</kbd> 스포일러</span>
+    <span><kbd>R</kbd> 역추진 (착지 후)</span><span><kbd>B</kbd> 브레이크 (누르는 동안)</span>
+    <span><kbd>Y</kbd> 상하 조작 반전</span><span><kbd>P</kbd> 일시정지</span>
   </div>
-  <p>마우스 드래그(모바일은 화면 오른쪽 드래그)로 360° 시점을 돌릴 수 있습니다. 기장 시점에서는 3D 스로틀 레버가 움직이고, 외부 시점에서는 플랩·스포일러·랜딩기어가 실제로 움직입니다.</p>
-  <p>모바일: 왼쪽 조이스틱으로 기수·기울기, 오른쪽 십자 버튼으로 스로틀(▲ W 가속 / ▼ S 감속)과 방향타(◀ Q 좌 / ▶ E 우)를 조작합니다. 주변 원형 버튼은 기어·플랩·스포일러·브레이크, 오른쪽 플랩 알약은 V 올림 / F 내림입니다. 가속·감속·방향타·브레이크는 누르고 있는 동안 계속 작동합니다.</p>
+  <p>📱 모바일: 왼쪽 조이스틱은 기수·기울기, 오른쪽 화살표는 W/S 스로틀 및 Q/E 방향타입니다. 화면 가장자리 동그란 버튼으로 나머지 기능을 조작하고, F/V는 붙어 있는 플랩 ▲▼ 버튼입니다. 가속·감속·방향타·브레이크는 누르고 있는 동안 작동합니다.</p>
+  <p>3D 화면: <kbd>C</kbd> 기장/외부 시점 · 마우스 드래그(모바일은 화면 빈 곳을 드래그)로 360° 둘러보기 · <kbd>K</kbd> 토잉 건너뛰기 · <kbd>M</kbd> 소리. 기장 시점에서는 3D 스로틀 레버가 움직이고, 외부 시점에서는 플랩·스포일러·랜딩기어가 실제로 움직입니다.</p>
+  <p>순서 팁: 기어 내리기(G) → 플랩 30°(F×2) → 속도 약 125 kt → PAPI 빨강2·흰색2 유지 → 지면 직전 스로틀 아이들 + 기수 살짝 올림(플레어) → 착지 후 스포일러·역추진·브레이크. 지면 가까이 뜨면 계기판 전방 중앙에 전파고도가 표시됩니다.</p>
   <button class="btn primary" id="help-close" type="button">닫기</button>
 </div></div>
 
@@ -489,6 +491,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261203r2"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261203r3"></script>
 </body>
 </html>

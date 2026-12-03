@@ -8,8 +8,8 @@
    - boxes   : 건물 { id, name, x, z, w, d, y0, y1, angle }  (축 정렬 아님 · OBB)
    - city    : 멀리 그리는 도시 건물 (boxes 에도 들어갑니다)
    ========================================================= */
-import { makeFrame } from './layout.js?v=20261203r2';
-import { airportStyle, runwayEnds } from './data.js?v=20261203r2';
+import { makeFrame } from './layout.js?v=20261203r3';
+import { airportStyle, runwayEnds } from './data.js?v=20261203r3';
 
 const D = Math.PI / 180;
 
