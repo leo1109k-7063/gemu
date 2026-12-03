@@ -21,6 +21,9 @@ export class ViewController {
     this.lastX = 0; this.lastY = 0;
     this.pointerId = null;
     this.smoothPos = new THREE.Vector3(0, 60, -160);
+    this.shake = 0;                 // 접지·충돌 충격 잔량 (0 = 흔들림 없음)
+    this.shakePos = new THREE.Vector3(); // 이번 프레임에 적용된 위치 흔들림
+    this.lastImpact = null;
     this._v = new THREE.Vector3();
     this._q = new THREE.Quaternion();
     this.bind();
@@ -107,12 +110,12 @@ export class ViewController {
         Math.cos(this.yaw) * Math.cos(this.pitch)
       );
       // 세로 화면은 하늘 비중이 커지므로 기본 시선을 살짝 아래로 둬 계기판을 더 보여줍니다.
-      if (portraitNow && this.pitch > -0.5) dir.y -= 0.085;
+      // 계기판이 화면 아래로 너무 내려가지 않도록 기본 시선을 살짝 아래로 둡니다.
+      if (this.pitch > -0.5) dir.y -= portraitNow ? 0.085 : 0.055;
       dir.normalize().applyQuaternion(group.quaternion);
-      const shake = state ? Math.min(0.12, Math.abs(state.V || 0) / 900 + Math.abs(state.gam || 0) * 0.05) : 0;
+      // 비행 중 상시 흔들림은 없습니다 — 기장 시점은 완전히 고정되고,
+      // 접지·충돌 충격(impact())에서만 잠깐 흔들립니다.
       cam.position.copy(eye);
-      cam.position.x += (Math.random() - 0.5) * shake;
-      cam.position.y += (Math.random() - 0.5) * shake * 0.6;
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
       cam.up.copy(up);
       // 세로 화면(폰)에서는 가로 화각이 좁아 계기판이 잘리므로 FOV를 넓히고 살짝 뒤로 물러납니다.
@@ -153,18 +156,25 @@ export class ViewController {
       const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion);
       cam.lookAt(target.clone().addScaledVector(forward, Math.min(30, spec.length * 0.35)));
     }
-    // 충돌·추락 충격 흔들림 (impact() 로 들어온 값이 시간에 따라 줄어듭니다)
-    this.shake = Math.max(0, (this.shake || 0) - dt * 2.4);
+    // 접지·충돌 충격 흔들림 (impact() 로 들어온 값이 빠르게 줄어듭니다)
+    this.shake = Math.max(0, (this.shake || 0) - dt * 3.2);
+    this.shakePos.set(0, 0, 0);
     if (this.shake > 0.001) {
-      const a = this.shake * 0.9;
-      cam.position.x += (Math.random() - 0.5) * a;
-      cam.position.y += (Math.random() - 0.5) * a * 0.8;
-      cam.position.z += (Math.random() - 0.5) * a;
+      // 기장 시점은 눈이 계기판 바로 앞이라 같은 값이 훨씬 크게 보입니다.
+      const amp = this.shake * (this.mode === 'cockpit' ? 0.5 : 1.4);
+      this.shakePos.set((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp * 0.7, (Math.random() - 0.5) * amp * 0.6);
+      cam.position.add(this.shakePos);
+      // 회전 흔들림(살짝 기울기) — 충격 순간에만
+      cam.rotateZ((Math.random() - 0.5) * this.shake * 0.035);
+      cam.rotateX((Math.random() - 0.5) * this.shake * 0.02);
     }
   }
 
-  /** 충돌 충격 — 화면 흔들림 강도(0~1) */
-  impact(v = 1) { this.shake = Math.max(this.shake || 0, Math.min(1.6, v)); }
+  /** 충돌·접지 충격 — 화면 흔들림 강도 (0~1.6). value 가 0 이면 흔들림 없음 */
+  impact(v = 1) {
+    this.shake = Math.max(this.shake || 0, Math.min(1.6, Math.max(0, v)));
+    this.lastImpact = { value: v, t: performance.now(), mode: this.mode };
+  }
 
   /** 기수 방향 기준 360° 시점을 HUD에 표시할 때 */
   headingOffset() { return this.mode === 'cockpit' ? this.yaw : this.chaseYaw; }

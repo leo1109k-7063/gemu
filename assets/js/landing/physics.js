@@ -3,8 +3,8 @@
    좌표: 활주로 로컬 (x=오른쪽, z=착륙 방향 진행거리, y=고도 m)
    활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
    ========================================================= */
-import { makeFrame } from './layout.js?v=20261203r6';
-import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r6';
+import { makeFrame } from './layout.js?v=20261203r7';
+import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r7';
 
 const K = 0.001668;
 const D = Math.PI / 180;
@@ -137,6 +137,7 @@ export class FlightSim {
     this.wind = this.windComponents(from % 360, speed);
     this.wind.strong = true;
     this.say('⚠ 강풍 주의 — 바람 ' + Math.round(from) + '° ' + Math.round(speed * 1.944) + ' kt', 'warn');
+    this.emit('gust', { from, speed });
   }
 
   setThrottle(v) { this.state.thr = clamp(v, 0, 1); }

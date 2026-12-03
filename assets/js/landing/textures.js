@@ -30,6 +30,8 @@ export function makeTexture(key, w, h, draw, opts = {}) {
   t.minFilter = opts.mip === false ? THREE.NearestFilter : THREE.NearestMipmapNearestFilter;
   t.generateMipmaps = opts.mip !== false;
   t.colorSpace = THREE.SRGBColorSpace;
+  // 기체 도장처럼 v=0 을 캔버스 위쪽(기수)으로 쓰고 싶은 텍스처는 flipY=false 로 만듭니다.
+  if (opts.flipY === false) t.flipY = false;
   if (opts.repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(opts.repeat[0], opts.repeat[1]);
@@ -569,15 +571,222 @@ export function engineTexture(spec) {
   }, { repeat: [3, 1] });
 }
 
-export function cockpitPanelTexture(spec) {
-  return makeTexture(`panel-${spec.id}`, 128, 128, (g, w, h) => {
-    g.fillStyle = spec.cockpit.panelColor || '#2b3038'; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,.05)';
-    for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1);
-    g.fillStyle = 'rgba(0,0,0,.35)';
-    for (let x = 6; x < w; x += 12) g.fillRect(x, 4, 1, 4);
-    g.fillStyle = '#1b1f25'; g.fillRect(0, h - 18, w, 18);
-  });
+export function cockpitPanelTexture(spec, cfg = {}) {
+  const key = `panel2-${spec.id}`;
+  const base = cfg.panel || spec.cockpit.panelColor || '#2b3038';
+  const plate = cfg.plate || '#2f3740';
+  const accent = cfg.accent || spec.livery.accent;
+  const airbus = cfg.maker === 'airbus';
+  return makeTexture(key, 256, 256, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    // 패널 판(tray) 이음새 — 계기 하나하나가 끼워진 느낌
+    g.fillStyle = 'rgba(255,255,255,.055)';
+    for (let y = 0; y < h; y += 16) g.fillRect(0, y, w, 1);
+    g.fillStyle = 'rgba(0,0,0,.34)';
+    for (let y = 15; y < h; y += 16) g.fillRect(0, y, w, 1);
+    for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x, 0, 1, h); }
+    // 나사
+    g.fillStyle = 'rgba(200,210,220,.35)';
+    for (let y = 8; y < h; y += 32) for (let x = 8; x < w; x += 32) g.fillRect(x, y, 1, 1);
+    // 상단 버튼 열 (FCP/AFDS)
+    const topY = airbus ? 10 : 12;
+    for (let i = 0; i < 22; i++) {
+      const x = 6 + i * 11;
+      const c = (i % 7 === 0) ? '#3c4753' : (i % 5 === 0 ? '#26303a' : '#39434e');
+      g.fillStyle = c; g.fillRect(x, topY, 8, 6);
+      g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(x, topY, 8, 1);
+      if (i % 6 === 3) { g.fillStyle = accent; g.fillRect(x + 3, topY + 2, 2, 2); }
+    }
+    // 노브/계기 단추 줄
+    for (let i = 0; i < 14; i++) {
+      const x = 10 + i * 17;
+      g.fillStyle = '#1d232a'; g.fillRect(x - 3, 30, 7, 7);
+      g.fillStyle = i % 3 ? '#8d99a4' : '#d8b45a'; g.fillRect(x - 2, 31, 5, 5);
+    }
+    // 라벨 문자 (작게)
+    g.font = 'bold 6px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(226,236,244,.55)';
+    for (let i = 0; i < 14; i++) g.fillText(airbus ? ['ALT', 'HDG', 'SPD', 'V/S', 'AP1', 'AP2', 'A/THR', 'LOC', 'APP', 'EXP', 'BARO', 'FD', 'ILS', 'TFC'][i] : ['HDG', 'ALT', 'SPD', 'V/S', 'CMD', 'CWS', 'A/T', 'LOC', 'APP', 'MCP', 'BARO', 'F/D', 'ILS', 'TFC'][i], 10 + i * 17, 41);
+    // 하단 판금 줄
+    g.fillStyle = '#20262c'; g.fillRect(0, h - 34, w, 34);
+    g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(0, h - 34, w, 1);
+  }, { mip: true, flipY: false });
+}
+
+/* =========================================================
+   기체 도장 — 동체 전체를 한 장의 픽셀 텍스처로
+   u = 둘레(0=위), v = 기수(0) → 꼬리(1)
+   ========================================================= */
+const LIVERY_SPEC = {
+  a220: { panes: 4, doors: [0.16, 0.60, 0.84], windows: [0.19, 0.79], titles: 'GEMU AIR', reg: 'HL2203' },
+  b737: { panes: 6, doors: [0.15, 0.57, 0.82], windows: [0.19, 0.79], titles: 'GEMU AIR', reg: 'HL7378', eyebrow: true },
+  a320: { panes: 6, doors: [0.14, 0.56, 0.83], windows: [0.19, 0.79], titles: 'GEMU AIR', reg: 'HL3201' },
+  b787: { panes: 4, doors: [0.12, 0.34, 0.62, 0.86], windows: [0.20, 0.80], titles: 'GEMU AIR', reg: 'HL8087' },
+  b777: { panes: 6, doors: [0.11, 0.30, 0.52, 0.72, 0.88], windows: [0.20, 0.80], titles: 'GEMU 777', reg: 'HL7773' }
+};
+
+export function fuselageLivery(spec) {
+  const key = `livery-${spec.id}`;
+  const LV = LIVERY_SPEC[spec.id] || LIVERY_SPEC.a220;
+  const W = 256, H = 1024;
+  return makeTexture(key, W, H, (g, w, h) => {
+    const L = spec.length, R = spec.fuselageR, CIRC = 2 * Math.PI * R;
+    const { body, stripe, accent } = spec.livery;
+    const pxU = w / CIRC;          // m → 둘레 픽셀
+    const pyV = h / L;             // m → 길이 픽셀
+    const vAt = m => m * pyV;
+    g.fillStyle = body; g.fillRect(0, 0, w, h);
+    // 동체 판금 이음새
+    g.fillStyle = 'rgba(60,74,86,.075)';
+    for (let m = 2; m < L; m += 2.3) g.fillRect(0, vAt(m), w, 1);
+    for (let i = 0; i < 16; i++) g.fillRect(i * 16 + 3, 0, 1, h);
+    // 배(하단) 패널 — 살짝만 다른 톤
+    const belly = spec.livery.belly || ((spec.id === 'b787' || spec.id === 'b777') ? '#dfe5ea' : '#e7ebee');
+    g.fillStyle = belly; g.fillRect(w * 0.315, 0, w * 0.37, h);
+    g.fillStyle = 'rgba(120,134,146,.35)';
+    g.fillRect(w * 0.315, 0, 1, h); g.fillRect(w * 0.684, 0, 1, h);
+    // 카고 도어 표시 (배 쪽) — 얇은 이음새만
+    g.fillStyle = 'rgba(120,132,140,.28)';
+    for (const d of LV.doors) {
+      g.fillRect(w * 0.44, vAt(d * L) + 10, w * 0.12, 1);
+      g.fillRect(w * 0.44, vAt(d * L) + Math.round(2.2 * pyV), w * 0.12, 1);
+      g.fillRect(w * 0.44, vAt(d * L) + 10, 1, Math.round(2.2 * pyV));
+      g.fillRect(w * 0.56, vAt(d * L) + 10, 1, Math.round(2.2 * pyV));
+    }
+    // 윈도 라인 + 치트라인 (좌우 양쪽)
+    const bandH = Math.max(2, Math.round(0.20 * pxU));
+    for (const side of [-1, 1]) {
+      const uWin = (side < 0 ? 0.205 : 0.795) * w;      // 창문 띠 — 옆면 살짝 위
+      const uStr = (side < 0 ? 0.252 : 0.748) * w;      // 치트라인 — 옆면 정중앙
+      const winW = Math.max(2, Math.round(0.26 * pxU));
+      const winH = Math.max(3, Math.round(0.36 * pyV));
+      const pitch = Math.max(6, 0.53 * pyV);
+      const start = vAt(spec.noseLen + 1.4);
+      const end = vAt(L - spec.tailLen - 1.0);
+      for (let y = start; y < end; y += pitch) {
+        const mPos = y / pyV;
+        const inDoor = LV.doors.some(d => Math.abs(mPos - d * L) < 0.95);
+        if (inDoor) continue;
+        g.fillStyle = '#2c3f4e'; g.fillRect(uWin - winW / 2, y, winW, winH);
+        g.fillStyle = 'rgba(168,214,238,.75)'; g.fillRect(uWin - winW / 2, y + 1, winW, 1);
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(uWin - winW / 2, y, winW, 1);
+      }
+      // 치트라인 (스트라이프 2 줄 + 액센트 핀)
+      const top = vAt(spec.noseLen * 0.62);
+      const bot = h - vAt(spec.tailLen * 0.5);
+      g.fillStyle = stripe; g.fillRect(uStr - bandH * 1.25, top, bandH * 2.5, bot - top);
+      g.fillStyle = accent; g.fillRect(uStr - bandH * 1.25, top, Math.max(1, bandH * 0.55), bot - top);
+      g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(uStr + bandH * 0.75, top, Math.max(1, bandH * 0.35), bot - top);
+      // 도어 (테두리·창·손잡이)
+      const doorW = Math.max(6, 1.07 * pxU);
+      const doorH = Math.max(8, 1.9 * pyV);
+      for (const d of LV.doors) {
+        const y = vAt(d * L) - doorH / 2;
+        g.fillStyle = 'rgba(255,255,255,.55)';
+        g.fillRect(uStr - doorW / 2, y, doorW, 1);
+        g.fillRect(uStr - doorW / 2, y + doorH, doorW, 1);
+        g.fillRect(uStr - doorW / 2, y, 1, doorH);
+        g.fillRect(uStr + doorW / 2 - 1, y, 1, doorH);
+        g.fillStyle = '#1d2b36';
+        g.fillRect(uWin - winW / 2, y + doorH * 0.16, winW, winH);
+        g.fillStyle = 'rgba(40,48,54,.65)';
+        g.fillRect(uStr + doorW * 0.28, y + doorH * 0.44, Math.max(1, Math.round(0.05 * pxU)), Math.max(2, Math.round(0.5 * pyV)));
+      }
+    }
+    // 조종실 앞유리 (기수 위쪽) — 기체별 분할 수
+    const glzTop = vAt(spec.noseLen * 0.44);
+    const glzBot = vAt(spec.noseLen * 0.90);
+    const spread = 0.112;
+    const panes = LV.panes;
+    const drawPane = (ua, ub) => {
+      for (const off of [0, w, -w]) {
+        const x0 = ua * w + off, x1 = ub * w + off;
+        if (x1 < -8 || x0 > w + 8) continue;
+        const y0 = glzTop, y1 = glzBot;
+        const dy = y1 - y0;
+        g.beginPath();
+        g.moveTo(x0 + (x1 - x0) * 0.16, y0);
+        g.lineTo(x1 - (x1 - x0) * 0.16, y0);
+        g.lineTo(x1, y1 - dy * 0.12);
+        g.lineTo(x1 - (x1 - x0) * 0.08, y1);
+        g.lineTo(x0 + (x1 - x0) * 0.08, y1);
+        g.lineTo(x0, y1 - dy * 0.12);
+        g.closePath();
+        g.fillStyle = '#18252f'; g.fill();
+        g.strokeStyle = '#0a1015'; g.lineWidth = 1; g.stroke();
+        g.fillStyle = 'rgba(150,205,235,.30)';
+        g.fillRect(x0 + (x1 - x0) * 0.14, y0 + 2, Math.max(1, (x1 - x0) * 0.22), Math.max(2, dy * 0.45));
+      }
+    };
+    for (let i = 0; i < panes; i++) {
+      const ua = -spread + (2 * spread) * i / panes;
+      const ub = -spread + (2 * spread) * (i + 1) / panes;
+      drawPane(ua + 0.003, ub - 0.003);
+    }
+    // 737 눈썹창
+    if (LV.eyebrow) {
+      g.fillStyle = '#1a2731';
+      for (const u of [-0.045, 0.045]) g.fillRect(u * w + (u < 0 ? w : 0), vAt(spec.noseLen * 0.26), Math.max(3, 0.02 * w), Math.max(2, 0.14 * pyV));
+    }
+    // 항공사 타이틀 (길이 방향으로 읽히도록 90° 회전)
+    const titleSize = Math.max(7, Math.round(0.55 * pyV));
+    // 동체 UV 는 밖에서 볼 때 u 축이 뒤집혀 있어, 글자를 캔버스에서 뒤집어 그립니다.
+    const sideText = (text, u, vm, size, color) => {
+      g.save(); g.translate(u * w, vAt(vm)); g.rotate(-Math.PI / 2); g.scale(-1, 1);
+      pixelText(g, text, 0, 0, size, color, 'center');
+      g.restore();
+    };
+    sideText(LV.titles, 0.205, L * 0.235, titleSize, stripe);
+    sideText(LV.titles, 0.795, L * 0.235, titleSize, stripe);
+    // 등록기호
+    sideText(LV.reg, 0.212, L * 0.93, Math.max(5, Math.round(0.3 * pyV)), 'rgba(40,52,62,.85)');
+    sideText(LV.reg, 0.788, L * 0.93, Math.max(5, Math.round(0.3 * pyV)), 'rgba(40,52,62,.85)');
+    // 안티콜리전 비콘 자리 표시
+    g.fillStyle = '#c8323a';
+    g.fillRect(w * 0.5 - 2, vAt(L * 0.52), 4, 4);
+  }, { mip: true, flipY: false });
+}
+
+/** 주익 표면 (u=코드, v=스팬) — 판금·리브·워크웨이 */
+export function wingSkin(spec) {
+  const key = `wingskin-${spec.id}`;
+  const { stripe } = spec.livery;
+  return makeTexture(key, 256, 256, (g, w, h) => {
+    g.fillStyle = '#dbe2e8'; g.fillRect(0, 0, w, h);
+    // 판금 이음새 (스팬 방향)
+    g.fillStyle = 'rgba(96,110,122,.42)';
+    for (let y = 0; y < h; y += 11) g.fillRect(0, y, w, 1);
+    // 스파 라인
+    g.fillStyle = 'rgba(70,84,96,.45)';
+    g.fillRect(w * 0.36, 0, 1, h); g.fillRect(w * 0.68, 0, 1, h);
+    // 앞전 / 뒤전
+    g.fillStyle = 'rgba(150,164,176,.65)'; g.fillRect(0, 0, w * 0.045, h);
+    g.fillStyle = 'rgba(60,72,84,.25)'; g.fillRect(w * 0.965, 0, w * 0.035, h);
+    // 워크웨이 (루트 근처)
+    g.fillStyle = 'rgba(45,54,62,.45)';
+    for (let y = 6; y < h * 0.26; y += 8) g.fillRect(w * 0.1, y, w * 0.42, 2);
+    g.fillStyle = 'rgba(45,54,62,.7)';
+    g.fillRect(w * 0.1, 4, w * 0.42, 1); g.fillRect(w * 0.1, h * 0.26, w * 0.42, 1);
+    // 액센트 팁 밴드
+    g.fillStyle = stripe; g.fillRect(0, h * 0.94, w, h * 0.06);
+  }, { mip: true, flipY: false });
+}
+
+/** FMS 키패드 / 라디오 판 */
+export function keypadTexture(spec, cfg = {}) {
+  const key = `keypad-${spec.id}`;
+  return makeTexture(key, 128, 128, (g, w, h) => {
+    g.fillStyle = '#1c2228'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#101418'; g.fillRect(3, 3, w - 6, 26);
+    g.font = 'bold 9px monospace'; g.fillStyle = '#7fd8e8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('GEMU FMS', w / 2, 11);
+    g.fillStyle = '#8fd8a8'; g.fillText('1 2 3 . 4 5 6', w / 2, 22);
+    for (let ry = 0; ry < 4; ry++) for (let cx = 0; cx < 6; cx++) {
+      const x = 5 + cx * 20, y = 34 + ry * 20;
+      g.fillStyle = '#2a333c'; g.fillRect(x, y, 17, 16);
+      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x, y, 17, 1);
+    }
+  }, { flipY: false });
 }
 
 /* ---------- 하늘/구름/불빛 ---------- */
@@ -636,7 +845,7 @@ export function makeScreen(w = 256, h = 256) {
 }
 
 export function drawPFD(g, w, h, s) {
-  g.fillStyle = '#08131b'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#0d2130'; g.fillRect(0, 0, w, h);
   const cx = w / 2, cy = h / 2, r = h * 0.42;
   g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip();
   const pitch = (s.th || 0) * 180 / Math.PI;
@@ -682,7 +891,7 @@ export function drawPFD(g, w, h, s) {
 }
 
 export function drawND(g, w, h, s) {
-  g.fillStyle = '#06131a'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#0a2030'; g.fillRect(0, 0, w, h);
   const cx = w / 2, cy = h * 0.62;
   g.strokeStyle = '#2e586b'; g.lineWidth = 1;
   for (let i = -2; i <= 2; i++) {
@@ -713,7 +922,7 @@ export function drawND(g, w, h, s) {
 }
 
 export function drawEICAS(g, w, h, s) {
-  g.fillStyle = '#0a1218'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#10202c'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#16242e'; g.fillRect(0, 0, w, 28);
   pixelText(g, 'ENGINE', w / 2, 15, 13, '#9fd8e8');
   const n1 = Math.round((s.n1 || 0) * 100);

@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r6';
-import { AIRPORTS } from './airports-data.js?v=20261203r6';
-import { FlightSim } from './physics.js?v=20261203r6';
-import { ATC } from './atc.js?v=20261203r6';
-import { World } from './world.js?v=20261203r6';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r6';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r6';
-import { Input } from './input.js?v=20261203r6';
-import { HUD } from './hud.js?v=20261203r6';
-import { Menu } from './menu.js?v=20261203r6';
-import { AudioEngine } from './audio.js?v=20261203r6';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r6';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r6';
-import * as TX from './textures.js?v=20261203r6';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r7';
+import { AIRPORTS } from './airports-data.js?v=20261203r7';
+import { FlightSim } from './physics.js?v=20261203r7';
+import { ATC } from './atc.js?v=20261203r7';
+import { World } from './world.js?v=20261203r7';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r7';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r7';
+import { Input } from './input.js?v=20261203r7';
+import { HUD } from './hud.js?v=20261203r7';
+import { Menu } from './menu.js?v=20261203r7';
+import { AudioEngine } from './audio.js?v=20261203r7';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r7';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r7';
+import * as TX from './textures.js?v=20261203r7';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -78,7 +78,7 @@ const app = {
 };
 
 /* ---------------- 시작 메뉴 미리보기 ---------------- */
-const preview = { group: null, model: null, core: null, orbit: new MenuOrbit(camera), t: 0 };
+const preview = { group: null, model: null, core: null, orbit: new MenuOrbit(camera), t: 0, radius: 82, height: 28 };
 
 function disposeGroup(g) {
   if (!g) return;
@@ -249,6 +249,8 @@ function startGame(selection = menu.selection()) {
     app.sim.on('touchdown', d => {
       audio.thump(Math.min(1, Math.abs(d.vs) / 5));
       const strength = Math.min(1, d.smoke ?? Math.abs(d.vs) / 4);
+      // 접지 순간의 짧은 충격 흔들림 (약 0.18~0.3) — 비행 내내 떨리던 흔들림 대체
+      view.impact(clamp(0.18 + strength * 0.12, 0.18, 0.3));
       if (app.world && app.aircraft) {
         const grp = app.aircraft.group;
         const hdg = app.runwayEnd.heading + (app.sim.state.psi || 0) / D;
@@ -342,17 +344,23 @@ function handleSimEvent(type, data) {
       if (data.key === 'goaround') hud.flash('복행! 복행! 스로틀 TOGA · 기수 올림', 'emergency');
       break;
     case 'goAround':
-      audio.beep(980, 0.25, 0.09); hud.flash('복행! 활주로에 항공기가 있습니다 — 스로틀 TOGA, 기수 올림', 'emergency'); break;
+      audio.beep(980, 0.25, 0.09); view.impact(0.16); hud.flash('복행! 활주로에 항공기가 있습니다 — 스로틀 TOGA, 기수 올림', 'emergency'); break;
     case 'brakeFail':
+      // 브레이크가 터지는 순간 짧게 흔들립니다.
+      view.impact(0.22);
       audio.beep(320, 0.4, 0.1); break;
     case 'engineFail':
+      view.impact(0.26);
       audio.beep(240, 0.5, 0.1); break;
+    case 'gust':
+      // 강풍 이벤트가 시작되는 순간 기체가 흔들립니다 (이후 상시 흔들림 없음)
+      view.impact(0.18); break;
     case 'stopped':
       showLandingResult(data); break;
     case 'crash':
-      // 지형·건물 충돌 포함 모든 추락: 충격음 + 화면 흔들림 + 경고
+      // 지형·건물 충돌 포함 모든 추락: 충격음 + 강한 화면 흔들림 + 경고
       audio.crash(data?.collision ? 1 : 0.55);
-      view.impact(data?.collision ? 1 : 0.6);
+      view.impact(data?.collision ? 1.3 : 1.0);
       hud.flash(data?.collision ? `💥 ${data.reason}` : '💥 추락했습니다', 'emergency');
       showCrashResult(data); break;
     case 'towDone':
@@ -661,7 +669,7 @@ function frame(now) {
       const state = { gear: 1, flaps: (Math.sin(preview.t * 0.5) > 0.6 ? 3 : 1), spoiler: 0, thr: 0.35, cockpitVisible: false };
       updateAircraft(preview.model, state, { pitch: 0, bank: Math.sin(preview.t * 0.6) * 0.1, rudder: 0 }, dt, now / 1000);
     }
-    preview.orbit.update(dt, new THREE.Vector3(0, 6, 0), 82, 28);
+    preview.orbit.update(dt, new THREE.Vector3(0, 6, 0), preview.radius, preview.height);
   } else if (app.sim) {
     if (!app.paused) {
       lastControls = input.read(dt);
@@ -778,6 +786,21 @@ window.__landing = {
   press: act,
   setView: mode => { view.setMode(mode); if (mode === 'chase') snapChase(); hud.setView(mode === 'chase' ? '외부 시점' : '기장 시점'); },
   menu: () => goMenu(true),
+  /** 검증용: 메뉴 프리뷰에 특정 기체를 띄우고 각도/거리를 지정합니다. */
+  showcase(id, opts = {}) {
+    app.mode = 'menu';
+    clearGame();
+    document.body.classList.add('in-menu');
+    menu.hide();
+    app.selection.aircraftId = id;
+    preview.radius = opts.radius || (AIRCRAFT_BY_ID[id]?.length > 60 ? 155 : 112);
+    preview.height = opts.height || 32;
+    buildPreview(id);
+    preview.orbit.t = opts.angle ?? 0.9;
+    menu.aircraftId = id;
+    return preview.radius;
+  },
+  get preview() { return preview; },
   /** 검증용 오토랜딩: 기어/플랩을 내리고 활공각을 따라 착륙합니다. */
   autoland(maxSteps = 22000) {
     if (!app.sim) return 'no sim';
