@@ -6,7 +6,7 @@
 
    - peaks   : 원뿔 지형 { x, z, radius, height, kind }  (정상 높이 = height)
    - boxes   : 건물 { id, name, x, z, w, d, y0, y1, angle }  (축 정렬 아님 · OBB)
-   - scenery : 멀리 그리는 도시 건물 (boxes 에도 들어갑니다)
+   - city    : 멀리 그리는 도시 건물 (boxes 에도 들어갑니다)
    ========================================================= */
 import { makeFrame } from './layout.js?v=20261203r2';
 import { airportStyle, runwayEnds } from './data.js?v=20261203r2';
