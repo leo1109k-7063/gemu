@@ -1,13 +1,13 @@
 /* =========================================================
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
-   r10: 실기(實機) 특징을 살린 정교한 3D 파츠 + 픽셀 도장 텍스처
+   r11: 실기(實機) 특징을 살린 정교한 3D 파츠 + 고해상도 도장 텍스처
         · 동체: 기수/꼬리 형상별 스윕 지오메트리 + 창문·도어·치트라인 텍스처
         · 날개: 에어포일 단면 + 기체별 윙렛(블렌디드/각진/샤크렛/레이크드)
         · 엔진: 팬 블레이드 회전 · 역추진 버킷 · 787 셰브런 노즐
         · 조종실: 보잉 요크(움직임) vs 에어버스 사이드스틱+트레이테이블
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261203r8';
+import * as TX from './textures.js?v=20261203r7';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,6 +16,14 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function mat(o) { return new THREE.MeshLambertMaterial(typeof o === 'string' ? { color: o } : o); }
 function lam(color, opts = {}) { return new THREE.MeshLambertMaterial(Object.assign({ color }, opts)); }
 function glowM(color, opts = {}) { return new THREE.MeshBasicMaterial(Object.assign({ color }, opts)); }
+
+// Exterior only: painted composite/aluminium, no scene or cockpit changes.
+function paint(o, roughness = 0.32, metalness = 0.08) {
+  return new THREE.MeshPhysicalMaterial({ roughness, metalness, clearcoat: 0.45,
+    clearcoatRoughness: 0.27, ...(typeof o === 'string' ? { color: o } : o) });
+}
+function metal(color, opts = {}) { return paint({ color, ...opts }, 0.42, 0.32); }
+import { createExteriorLivery } from './aircraft-livery.js';
 
 /* ---------------- 기체별 형상 파라미터 ---------------- */
 const SHAPE = {
@@ -77,7 +85,7 @@ function buildSweep(rings, segs, opts = {}) {
   const n = rings.length;
   for (let i = 0; i < n; i++) {
     const r = rings[i];
-    for (let j = 0; j < segs; j++) {
+    for (let j = 0; j <= segs; j++) {
       const a = (j / segs) * Math.PI * 2;
       let yy = Math.cos(a) * r.ry;
       if (opts.flatBottom && Math.cos(a) < 0) yy *= opts.flatBottom;
@@ -87,8 +95,8 @@ function buildSweep(rings, segs, opts = {}) {
   }
   for (let i = 0; i < n - 1; i++) {
     for (let j = 0; j < segs; j++) {
-      const j2 = (j + 1) % segs;
-      const a = i * segs + j, b = i * segs + j2, c = (i + 1) * segs + j, d = (i + 1) * segs + j2;
+      const stride = segs + 1;
+      const a = i * stride + j, b = a + 1, c = a + stride, d = c + 1;
       idx.push(a, b, c, b, d, c);
     }
   }
@@ -97,16 +105,24 @@ function buildSweep(rings, segs, opts = {}) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  // Match the normals across the duplicated UV seam.
+  const normals = g.attributes.normal;
+  for (let i = 0; i < n; i++) {
+    const a = i * (segs + 1), b = a + segs;
+    const v = new THREE.Vector3().fromBufferAttribute(normals, a)
+      .add(new THREE.Vector3().fromBufferAttribute(normals, b)).normalize();
+    normals.setXYZ(a, v.x, v.y, v.z); normals.setXYZ(b, v.x, v.y, v.z);
+  }
   return g;
 }
 
 /** 에어포일 반두께 분포 (0..1) */
 function foil(c) {
   if (c <= 0.0001 || c >= 0.9999) return 0;
-  return Math.pow(Math.sin(Math.PI * Math.pow(c, 0.62)), 0.82);
+  return (0.2969*Math.sqrt(c)-0.126*c-0.3516*c*c+0.2843*c**3-0.1036*c**4)/0.10003;
 }
 
-const CF = [0, 0.045, 0.12, 0.24, 0.4, 0.56, 0.72, 0.87, 1];
+const CF = Array.from({length: 33}, (_, i) => (1 - Math.cos(Math.PI*i/32))/2);
 
 /** 단면 목록(sections) → 날개/미익 표면. sections:[{x,y,leZ,chord,thick,v}] */
 function airfoilSurface(sections) {
@@ -114,7 +130,7 @@ function airfoilSurface(sections) {
   const pos = [], uv = [], idx = [];
   const put = (s, c, sign) => {
     const yt = foil(c) * s.thick * 0.5;
-    pos.push(s.x, s.y + sign * yt, s.leZ - c * s.chord);
+    pos.push(s.x, s.y + sign * yt + s.thick * 0.10 * Math.sin(Math.PI*c), s.leZ - c * s.chord);
     uv.push(c, s.v == null ? 0 : s.v);
   };
   for (let i = 0; i < nS; i++) for (let k = 0; k < nC; k++) put(sections[i], CF[k], 1);
@@ -135,6 +151,7 @@ function airfoilSurface(sections) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  if (sections[nS-1].x < sections[0].x) for (let i=0;i<idx.length;i+=3) [idx[i+1],idx[i+2]]=[idx[i+2],idx[i+1]];
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -168,27 +185,27 @@ function fuselageRings(spec) {
   const midLen = L - noseLen - tailLen;
   const rings = [];
   const ryK = sh.ryK;
-  const N = 14;
-  for (let i = 0; i < N; i++) {
+  const N = 40;
+  for (let i = 0; i <= N; i++) {
     const t = i / N;
-    let f = Math.pow(t, sh.nosePow);
-    f = Math.max(0.035, f);
+    let f = Math.pow(Math.sqrt(Math.max(0, 1 - (1-t)**2)), sh.nosePow);
+    f = Math.max(0.001, f);
     let dy = 0;
     if (sh.noseDroop) dy = -sh.noseDroop * R * Math.pow(1 - t, 1.7);
     const z = L / 2 - t * noseLen;
     rings.push({ z, rx: R * f, ry: R * f * ryK, cy: dy, v: (L / 2 - z) / L });
   }
-  const M = 6;
+  const M = 18;
   for (let i = 1; i <= M; i++) {
     const t = i / M;
     const z = L / 2 - noseLen - t * midLen;
     const f = 1 - 0.008 * Math.sin(Math.PI * t);
     rings.push({ z, rx: R * f, ry: R * f * ryK, cy: 0, v: (L / 2 - z) / L });
   }
-  const T = 16;
+  const T = 40;
   for (let i = 1; i <= T; i++) {
     const t = i / T;
-    let f = Math.pow(1 - t, sh.tailPow);
+    let f = Math.pow(Math.cos(t*Math.PI/2), sh.tailPow);
     f = Math.max(sh.tailMin, f);
     const dy = sh.tailRise * R * Math.pow(t, 1.55);
     const z = -L / 2 + tailLen * (1 - t);
@@ -204,7 +221,7 @@ function wingPlanform(spec) {
   const half = spec.span / 2, id = spec.id, sh = shapeOf(spec);
   const flex = id === 'b787' ? 2.3 : id === 'b777' ? 1.8 : id === 'a220' ? 1.15 : 1.0;
   const extraSweep = sh.winglet === 'raked' ? spec.span * 0.012 : 0;
-  const n = 8;
+  const n = 24;
   const secs = [];
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
@@ -234,7 +251,7 @@ function buildWing(spec, side, parts, g) {
   const sh = shapeOf(spec);
   const base = wingPlanform(spec);
   const secs = base.map(s => ({ ...s, x: s.x * side }));
-  const skinMat = mat({ map: TX.wingSkin(spec) });
+  const skinMat = paint({ map: parts.livery.wing });
   skinMat.side = THREE.DoubleSide;
   const wing = new THREE.Mesh(airfoilSurface(secs), skinMat);
   wing.castShadow = true; wing.receiveShadow = true;
@@ -261,14 +278,14 @@ function buildWing(spec, side, parts, g) {
         v: 0.9
       });
     }
-    const m = new THREE.Mesh(airfoilSurface(wsec), mat({ map: TX.wingSkin(spec) }));
+    const m = new THREE.Mesh(airfoilSurface(wsec), paint({ map: parts.livery.wing }));
     m.material.side = THREE.DoubleSide;
     m.castShadow = true;
     const tipGrp = new THREE.Group();
     tipGrp.rotation.z = Math.PI / 2 - sh.wingletCant * D;
     tipGrp.add(m);
     // 윙렛 끝 색 밴드 (윙렛과 같은 기울기)
-    const acc = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, tip.chord * 0.62), mat(spec.livery.accent));
+    const acc = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, tip.chord * 0.62), paint(spec.livery.accent));
     acc.position.set(H * 0.9, 0, tip.leZ - tip.chord * 0.36);
     tipGrp.add(acc);
     wg.add(tipGrp);
@@ -280,11 +297,11 @@ function buildWing(spec, side, parts, g) {
       [0, -0.02, tip.leZ], [0, -0.02, tip.leZ - tip.chord * 0.9], [0, 0.06, tip.leZ], [0, 0.06, tip.leZ - tip.chord * 0.9],
       [0.16, H, tip.leZ - H * 0.28], [0.16, H, tip.leZ - H * 0.28 - w], [0.02, H, tip.leZ - H * 0.28], [0.02, H, tip.leZ - H * 0.28 - w]
     ];
-    const m = new THREE.Mesh(slab(verts), mat(spec.livery.body));
+    const m = new THREE.Mesh(slab(verts), paint(spec.livery.body));
     m.material.side = THREE.DoubleSide;
     m.castShadow = true;
     wg.add(m);
-    const acc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, w * 0.96), mat(spec.livery.stripe));
+    const acc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, w * 0.96), paint(spec.livery.stripe));
     acc.position.set(0.08, H * 0.9, tip.leZ - H * 0.28 - w * 0.5);
     wg.add(acc);
   }
@@ -307,7 +324,7 @@ function buildWing(spec, side, parts, g) {
       const zl = (i ? lenB : lenA);
       v.push([xi, yi + h, zf], [xi, yi + h, zf - zl], [xi, yi - h, zf - zl], [xi, yi - h, zf]);
     }
-    const m = new THREE.Mesh(slab(v), mat(color || spec.livery.body));
+    const m = new THREE.Mesh(slab(v), paint(color || spec.livery.body));
     m.material.side = THREE.DoubleSide;
     m.castShadow = true;
     const pivot = new THREE.Group();
@@ -318,16 +335,16 @@ function buildWing(spec, side, parts, g) {
     return pivot;
   };
   parts.flapL = parts.flapL || {};
-  const flap = surf(0.10, 0.52, 0.26, base[3].thick * 0.55, '#dbe2e8');
-  const aileron = surf(0.62, 0.94, 0.18, base[6].thick * 0.4, '#dbe2e8');
-  const spoiler = surf(0.16, 0.52, 0.14, base[3].thick * 0.3, '#c3ccd2', 0.04);
+  const flap = surf(0.10, 0.52, 0.26, planAt(base, 3/7).thick * 0.55, '#dbe2e8');
+  const aileron = surf(0.62, 0.94, 0.18, planAt(base, 6/7).thick * 0.4, '#dbe2e8');
+  const spoiler = surf(0.16, 0.52, 0.14, planAt(base, 3/7).thick * 0.3, '#c3ccd2', 0.04);
   if (side < 0) { parts.flapL = flap; parts.aileronL = aileron; parts.spoilerL = spoiler; }
   else { parts.flapR = flap; parts.aileronR = aileron; parts.spoilerR = spoiler; }
 
   /* 플랩 트랙 페어링 */
   for (const t of [0.16, 0.32, 0.46]) {
     const p = planAt(base, t);
-    const fair = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.95, 5), mat('#cfd7dc'));
+    const fair = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.95, 5), paint('#cfd7dc'));
     fair.rotation.x = Math.PI / 2;
     fair.position.set(side * p.x, p.y - p.thick * 0.62, p.leZ - p.chord * 0.86);
     g.add(fair);
@@ -357,17 +374,20 @@ function buildTail(spec, parts, g) {
   const H = spec.tailH * 0.84;
   const finRootY = R * 0.42;
   const secs = [];
-  const N = 6;
-  for (let i = 0; i < N; i++) {
+  const N = 20;
+  for (let i = 0; i <= N; i++) {
     const t = i / N;
     const x = t * H;
     const chord = lerp(rootChord, tipChord, Math.pow(t, 0.9));
     const leZ = finRootZ + rootChord * 0.35 - chord * 0.35 - spec.length * sh.fin.sweep * Math.pow(t, 1.15) * 0.145;
     secs.push({ x, y: 0, leZ, chord, thick: lerp(0.5, 0.22, t), v: t });
   }
-  const finMat = mat({ map: TX.tailTexture(spec) });
+  const finMat = paint({ map: parts.livery.tail });
   finMat.side = THREE.DoubleSide;
-  const finMesh = new THREE.Mesh(airfoilSurface(secs), finMat);
+  const finGeo = airfoilSurface(secs);
+  const finUV = finGeo.attributes.uv, halfUV = finUV.count / 2;
+  for (let i=0;i<finUV.count;i++) finUV.setXY(i,i<halfUV?1-finUV.getX(i):finUV.getX(i),1-finUV.getY(i));
+  const finMesh = new THREE.Mesh(finGeo, finMat);
   // 수직으로 세우고 동체 위에 올립니다 (스팬 +x → +y)
   const fin = new THREE.Group();
   fin.position.set(0, finRootY, 0);
@@ -397,7 +417,7 @@ function buildTail(spec, parts, g) {
     fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     fg.setIndex(idx);
     fg.computeVertexNormals();
-    const fillet = new THREE.Mesh(fg, mat(spec.livery.body));
+    const fillet = new THREE.Mesh(fg, paint(spec.livery.body));
     fillet.material.side = THREE.DoubleSide;
     g.add(fillet);
   }
@@ -416,7 +436,7 @@ function buildTail(spec, parts, g) {
     dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     dg.setIndex(idx);
     dg.computeVertexNormals();
-    const dorsal = new THREE.Mesh(dg, mat(spec.livery.body));
+    const dorsal = new THREE.Mesh(dg, paint(spec.livery.body));
     dorsal.material.side = THREE.DoubleSide;
     dorsal.position.set(0, finRootY, 0);
     g.add(dorsal);
@@ -428,7 +448,7 @@ function buildTail(spec, parts, g) {
     slab([
       [-0.11, 0.02, 0], [-0.11, 0.02, -0.46], [0.11, 0.02, -0.46], [0.11, 0.02, 0],
       [-0.11, H * 0.9, 0], [-0.11, H * 0.9, -0.46], [0.11, H * 0.9, -0.46], [0.11, H * 0.9, 0]
-    ]), mat(spec.livery.stripe));
+    ]), paint(spec.livery.stripe));
   rudPanel.material.side = THREE.DoubleSide;
   rud.add(rudPanel);
   rud.position.set(0, finRootY, finRootZ - rootChord * 0.72);
@@ -452,7 +472,7 @@ function buildTail(spec, parts, g) {
         chord, thick: lerp(0.4, 0.16, t), v: t
       });
     }
-    const m = new THREE.Mesh(airfoilSurface(hs), mat(spec.livery.body));
+    const m = new THREE.Mesh(airfoilSurface(hs), paint(spec.livery.body));
     m.material.side = THREE.DoubleSide;
     m.castShadow = true;
     g.add(m);
@@ -465,7 +485,7 @@ function buildTail(spec, parts, g) {
       const xi = s.x - px, yi = s.y - py, zf = hz - pz, zl = s.chord * 0.24;
       v.push([xi, yi + 0.06, zf], [xi, yi + 0.06, zf - zl], [xi, yi - 0.06, zf - zl], [xi, yi - 0.06, zf]);
     }
-    const em = new THREE.Mesh(slab(v), mat(spec.livery.body));
+    const em = new THREE.Mesh(slab(v), paint(spec.livery.body));
     em.material.side = THREE.DoubleSide;
     const piv = new THREE.Group();
     piv.position.set(px, py, pz);
@@ -481,11 +501,11 @@ function buildTail(spec, parts, g) {
     const blade = new THREE.Mesh(slab([
       [-0.12, 0, tipZ + 1.4], [-0.12, 0.55, tipZ + 1.4], [0.12, 0.55, tipZ + 1.4], [0.12, 0, tipZ + 1.4],
       [-0.04, 0.05, tipZ], [-0.04, 0.2, tipZ], [0.04, 0.2, tipZ], [0.04, 0.05, tipZ]
-    ]), mat('#b9c2c9'));
+    ]), paint('#b9c2c9'));
     blade.material.side = THREE.DoubleSide;
     g.add(blade);
   }
-  const apu = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.8, 8), mat('#39434b'));
+  const apu = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.8, 8), paint('#39434b'));
   apu.rotation.x = Math.PI / 2;
   apu.position.set(0, spec.tailRiseY || R * 0.42, tipZ + 0.55);
   g.add(apu);
@@ -516,44 +536,51 @@ function buildEngine(spec, side, parts, g) {
     [0.10, 1.0], [-0.12, 0.985], [-0.30, 0.96], [-0.42, 0.88], [-0.50, 0.72]
   ];
   const rings = prof.map(([fz, fr]) => ({ z: len * fz, rx: R * fr, ry: R * fr, cy: 0, v: 0.5 - fz }));
-  const shell = new THREE.Mesh(buildSweep(rings, 22, { flatBottom: flat }), mat({ map: TX.engineTexture(spec) }));
+  const shell = new THREE.Mesh(buildSweep(rings, 64, { flatBottom: flat }), paint({ map: parts.livery.engine }));
   shell.material.side = THREE.DoubleSide;
   shell.castShadow = true;
   eg.add(shell);
 
   // 흡입구 안쪽 덕트
-  const duct = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.86, R * 0.8, len * 0.5, 18, 1, true), lam('#1b242c', { side: THREE.BackSide }));
+  const duct = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.86, R * 0.8, len * 0.5, 64, 1, true), metal('#1b242c', { side: THREE.DoubleSide }));
   duct.rotation.x = Math.PI / 2;
   duct.position.z = len * 0.28;
   eg.add(duct);
 
   // 팬 블레이드 + 스피너 (회전)
   const fan = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(R * 0.84, 20), lam('#1a2229'));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(R * 0.84, 64), metal('#1a2229'));
   fan.add(disc);
-  for (let i = 0; i < sh.engine.blades; i++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(R * 0.1, R * 0.62, 0.06), lam('#9aa8b0'));
-    const a = (i / sh.engine.blades) * Math.PI * 2;
-    b.position.set(Math.cos(a) * R * 0.45, Math.sin(a) * R * 0.45, 0.08);
-    b.rotation.z = a - Math.PI / 2 + 0.3;
-    fan.add(b);
+  const bladePos = [], bladeIdx = [];
+  for (let i=0;i<=12;i++) {
+    const t=i/12, r=R*(0.19+0.63*t), sweep=0.48*t*t;
+    for (const side of [-1,1]) {
+      const a=sweep+side*(0.19-0.075*t);
+      bladePos.push(r*Math.cos(a),r*Math.sin(a), R*(0.07+0.09*t+side*0.035));
+    }
+    if(i<12) { const j=2*i; bladeIdx.push(j,j+2,j+1,j+1,j+2,j+3); }
   }
-  const spinner = new THREE.Mesh(new THREE.ConeGeometry(R * 0.2, R * 0.42, 12), lam('#d8e0e5'));
-  spinner.rotation.x = Math.PI / 2;
-  spinner.position.z = 0.18;
-  fan.add(spinner);
+  const bladeGeo=new THREE.BufferGeometry();
+  bladeGeo.setAttribute('position',new THREE.Float32BufferAttribute(bladePos,3));
+  bladeGeo.setIndex(bladeIdx); bladeGeo.computeVertexNormals();
+  const bladeMat=metal('#82919d',{side:THREE.DoubleSide});
+  for(let i=0;i<sh.engine.blades;i++) {
+    const b=new THREE.Mesh(bladeGeo,bladeMat); b.rotation.z=i/sh.engine.blades*Math.PI*2; fan.add(b);
+  }
+  const spinner = new THREE.Mesh(new THREE.SphereGeometry(R*0.22,32,20), metal('#67737d'));
+  spinner.scale.z=1.65; spinner.position.z=R*0.13; fan.add(spinner);
   fan.position.z = len * 0.44;
   eg.add(fan);
   eg.userData.fan = fan;
 
   // 흡입구 립(금속)
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(R * 0.99 * (flat < 1 ? 0.99 : 1), R * 0.035, 6, 26), lam(sh.engine.lip));
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(R * 0.99 * (flat < 1 ? 0.99 : 1), R * 0.045, 16, 64), metal(sh.engine.lip));
   lip.position.z = len * 0.5;
   lip.scale.y = flat < 1 ? 0.9 : 1;
   eg.add(lip);
 
   // 배기 노즐
-  const noz = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.62, R * 0.5, len * 0.16, 16, 1, true), lam(sh.engine.exit, { side: THREE.DoubleSide }));
+  const noz = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.62, R * 0.5, len * 0.16, 48, 1, true), metal(sh.engine.exit, { side: THREE.DoubleSide }));
   noz.rotation.x = Math.PI / 2;
   noz.position.z = -len * 0.5 - len * 0.04;
   eg.add(noz);
@@ -561,7 +588,7 @@ function buildEngine(spec, side, parts, g) {
   if (sh.engine.chevron) {
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(R * 0.075, len * 0.1, 3), lam('#8d99a1'));
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(R * 0.075, len * 0.1, 3), metal('#8d99a1'));
       tooth.position.set(Math.cos(a) * R * 0.56, Math.sin(a) * R * 0.56, -len * 0.55);
       tooth.rotation.x = Math.PI / 2;
       tooth.rotation.z = a;
@@ -573,15 +600,15 @@ function buildEngine(spec, side, parts, g) {
   const pylon = new THREE.Mesh(slab([
     [-0.26, R * 0.82, len * 0.22], [-0.26, R * 1.06, -len * 0.06], [0.26, R * 1.06, -len * 0.06], [0.26, R * 0.82, len * 0.22],
     [-0.22, R * 0.82, -len * 0.36], [-0.22, R * 1.02, -len * 0.34], [0.22, R * 1.02, -len * 0.34], [0.22, R * 0.82, -len * 0.36]
-  ]), mat(spec.livery.body));
+  ]), paint(spec.livery.body));
   pylon.material.side = THREE.DoubleSide;
   pylon.castShadow = true;
   eg.add(pylon);
 
   // 역추진 장치 (슬리브 + 버킷)
   const sleeve = new THREE.Mesh(
-    new THREE.CylinderGeometry(R * 1.03, R * 1.0, len * 0.26, 20, 1, true),
-    lam('#98a4ac', { side: THREE.DoubleSide }));
+    new THREE.CylinderGeometry(R * 1.03, R * 1.0, len * 0.26, 64, 1, true),
+    metal('#98a4ac', { side: THREE.DoubleSide }));
   sleeve.rotation.x = Math.PI / 2;
   sleeve.position.z = len * 0.08;
   eg.add(sleeve);
@@ -589,7 +616,7 @@ function buildEngine(spec, side, parts, g) {
   for (const s of [-1, 1]) {
     const hinge = new THREE.Group();
     hinge.position.set(s * R * 0.62, -R * 0.18, -len * 0.22);
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.3, R * 0.86, len * 0.42), mat({ map: TX.engineTexture(spec) }));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.3, R * 0.86, len * 0.42), paint({ map: parts.livery.engine }));
     panel.position.x = s * 0.16;
     hinge.add(panel);
     eg.add(hinge);
@@ -606,15 +633,21 @@ function buildEngine(spec, side, parts, g) {
    랜딩기어
    ========================================================= */
 function addWheel(parent, x, y, z, radius, width) {
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 12), lam('#22262a'));
-  w.rotation.z = Math.PI / 2;
-  w.position.set(x, y, z);
-  w.castShadow = true;
-  parent.add(w);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.45, radius * 0.45, width + 0.05, 10), lam('#b9c0c4'));
-  hub.rotation.z = Math.PI / 2;
-  hub.position.set(x, y, z);
-  parent.add(hub);
+  const profile = [[0.50,-0.50],[0.83,-0.50],[0.96,-0.40],[1,-0.22],[1,0.22],[0.96,0.40],[0.83,0.50],[0.50,0.50],[0.50,-0.50]];
+  const w = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r*radius,h*width)),40),paint('#202329',0.91,0));
+  w.rotation.z=Math.PI/2; w.position.set(x,y,z); w.castShadow=true; parent.add(w);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(radius*0.51,radius*0.51,width*0.92,32),metal('#a7adb2'));
+  hub.rotation.z=Math.PI/2; hub.position.set(x,y,z); parent.add(hub);
+  const boltGeo=new THREE.CylinderGeometry(radius*0.042,radius*0.042,0.035,8);
+  const boltMat=metal('#535d65');
+  const bolts=new THREE.InstancedMesh(boltGeo,boltMat,16), transform=new THREE.Object3D();
+  let index=0;
+  for(const side of [-1,1]) for(let i=0;i<8;i++) {
+    const a=i*Math.PI/4; transform.rotation.z=Math.PI/2;
+    transform.position.set(x+side*width*0.48,y+radius*0.36*Math.cos(a),z+radius*0.36*Math.sin(a));
+    transform.updateMatrix(); bolts.setMatrixAt(index++,transform.matrix);
+  }
+  parent.add(bolts);
   return w;
 }
 
@@ -630,10 +663,10 @@ function buildGear(spec, parts, g) {
     grp.userData.gearH = gearH;
     const axleY = groundY + radius - y0;
     // 스트럿
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, Math.max(0.6, axleY * -1), 8), lam('#c7ced2'));
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, Math.max(0.6, axleY * -1), 8), metal('#c7ced2'));
     strut.position.y = axleY / 2;
     grp.add(strut);
-    const oleo = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, Math.max(0.4, axleY * -0.6), 8), lam('#e8eef2'));
+    const oleo = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, Math.max(0.4, axleY * -0.6), 8), metal('#e8eef2'));
     oleo.position.y = axleY * 0.22;
     grp.add(oleo);
     // 보기 (바퀴 여러 축)
@@ -642,14 +675,14 @@ function buildGear(spec, parts, g) {
       const zz = bogie > 1 ? -span / 2 + (span / (bogie - 1)) * i : 0;
       for (const s of [-1, 1]) addWheel(grp, s * width * 0.62, axleY, zz, radius, width);
       if (bogie > 1) {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(width * 1.6, 0.24, radius * 1.5), lam('#8f9aa2'));
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(width * 1.6, 0.24, radius * 1.5), metal('#8f9aa2'));
         beam.position.set(0, axleY, zz);
         grp.add(beam);
       }
     }
     // 기어 도어
     if (steer) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.06, Math.abs(axleY) * 0.7, 0.8), mat(spec.livery.body));
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.06, Math.abs(axleY) * 0.7, 0.8), paint(spec.livery.body));
       door.position.set(0.42, axleY * 0.45, 0);
       grp.add(door);
     }
@@ -669,21 +702,22 @@ export function buildAircraft(spec) {
   const g = new THREE.Group();
   const L = spec.length, R = spec.fuselageR;
   const parts = {
+    livery: createExteriorLivery(spec),
     gearGroups: [], engines: [], navLights: [], strobes: [], hull: [], surfaces: [], winglets: []
   };
 
   /* 동체 */
-  const bodyMat = mat({ map: TX.fuselageLivery(spec) });
+  const bodyMat = paint({ map: parts.livery.body });
   bodyMat.side = THREE.DoubleSide;
-  const fuselage = new THREE.Mesh(buildSweep(fuselageRings(spec), 26), bodyMat);
+  const fuselage = new THREE.Mesh(buildSweep(fuselageRings(spec), 96), bodyMat);
   fuselage.castShadow = true; fuselage.receiveShadow = true;
   g.add(fuselage);
   parts.hull.push(fuselage);
   parts.fuselage = fuselage;
 
   /* 날개-동체 페어링 (벨리 페어링) */
-  const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), mat(spec.livery.body));
-  fairing.scale.set(R * 1.22, R * 0.72, L * 0.19);
+  const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), paint(spec.livery.body));
+  fairing.scale.set(R * 1.12, R * 0.58, L * 0.19);
   fairing.position.set(0, -R * 0.55, -0.4);
   fairing.castShadow = true; fairing.receiveShadow = true;
   g.add(fairing);
@@ -713,21 +747,19 @@ export function buildAircraft(spec) {
   g.add(landingLight);
   parts.strobes.push(landingLight);
   for (const side of [-1, 1]) {
-    const ant = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 1.0), lam('#cfd6db'));
+    const ant = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 1.0), metal('#cfd6db'));
     ant.position.set(side * R * 0.25, R * 0.96, -L * 0.08);
     g.add(ant);
   }
   platforms(g, spec, parts);
 
-  /* 기체 외부 형상(동체·날개·꼬리·엔진·기어·등)을 하나의 그룹으로 묶습니다.
-     기장 시점 카메라는 동체 안쪽에 있으므로 날개·동체 외피가 앞유리를 가로지릅니다.
-     기장 시점에서는 이 그룹만 통째로 숨기고 조종실 내부(계기판·창틀·요크)만 남깁니다. */
-  const body = new THREE.Group();
-  body.name = 'aircraft-body';
-  for (const child of g.children.slice()) body.add(child);
-  g.add(body);
-  parts.body = body;
-
+  // Release aircraft-owned exterior resources using the existing disposal traversal.
+  const exteriorMaterials = new Set();
+  g.traverse(o => { if (o.material) exteriorMaterials.add(o.material); });
+  fuselage.geometry.addEventListener('dispose', () => {
+    parts.livery.dispose();
+    for (const m of exteriorMaterials) m.dispose();
+  });
   /* 조종실 */
   const cockpit = buildCockpit(spec);
   g.add(cockpit.group);
@@ -738,6 +770,11 @@ export function buildAircraft(spec) {
 }
 
 /** 기체별 바깥 장비(위성 안테나 돔 · APU · 페어링 라인) */
+/** Future customization entry point: CanvasImageSource logos or text; no gameplay state. */
+export function setAircraftLivery(aircraft, options = {}) {
+  aircraft.parts.livery.update(options);
+}
+
 function platforms(g, spec, parts) {
   const R = spec.fuselageR, L = spec.length;
   if (spec.id === 'b787' || spec.id === 'b777') {
@@ -1197,9 +1234,7 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
   if (p.elevatorR) p.elevatorR.rotation.x = -pitch * 0.4;
   if (p.rudder) p.rudder.rotation.y = (controls?.rudder || 0) * 0.4;
 
-  // 기장 시점에서는 기체 외부 형상 전체(동체·날개·꼬리·엔진·기어)를 숨깁니다.
-  // 날개·동체 외피가 눈 바로 앞을 지나 앞유리 정면·측면 시야를 가리기 때문입니다.
-  if (p.body) p.body.visible = !state.cockpitVisible;
+  // 동체는 기장 시점에서 숨깁니다 (계기판·창틀만 남김)
   for (const h of (p.hull || [])) h.visible = !state.cockpitVisible;
 
   const c = aircraft.cockpit;
