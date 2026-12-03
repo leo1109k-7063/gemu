@@ -659,7 +659,7 @@ export class World {
 
   /* ---------------- 공항 시설 밀도: 화물청사 · 소방서 · ILS · 레이더 ---------------- */
   buildFacilities() {
-    const f = this.frame, ap = this.airport, rc = this.runwayEnd.center, r = this.runwayEnd.runway;
+    const f = this.frame, ap = this.airport, r = this.runwayEnd.runway;
     if (!ap.terminals.length) return;
     const hd = r.hdg[0] * D;
     // 화물청사 — obstacles.js 가 정한 자리(충돌 상자)에 그대로 그립니다.
