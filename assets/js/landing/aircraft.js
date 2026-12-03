@@ -7,7 +7,7 @@
         · 조종실: 보잉 요크(움직임) vs 에어버스 사이드스틱+트레이테이블
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261203r7';
+import * as TX from './textures.js?v=20261203r8';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -719,6 +719,15 @@ export function buildAircraft(spec) {
   }
   platforms(g, spec, parts);
 
+  /* 기체 외부 형상(동체·날개·꼬리·엔진·기어·등)을 하나의 그룹으로 묶습니다.
+     기장 시점 카메라는 동체 안쪽에 있으므로 날개·동체 외피가 앞유리를 가로지릅니다.
+     기장 시점에서는 이 그룹만 통째로 숨기고 조종실 내부(계기판·창틀·요크)만 남깁니다. */
+  const body = new THREE.Group();
+  body.name = 'aircraft-body';
+  for (const child of g.children.slice()) body.add(child);
+  g.add(body);
+  parts.body = body;
+
   /* 조종실 */
   const cockpit = buildCockpit(spec);
   g.add(cockpit.group);
@@ -1188,7 +1197,9 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
   if (p.elevatorR) p.elevatorR.rotation.x = -pitch * 0.4;
   if (p.rudder) p.rudder.rotation.y = (controls?.rudder || 0) * 0.4;
 
-  // 동체는 기장 시점에서 숨깁니다 (계기판·창틀만 남김)
+  // 기장 시점에서는 기체 외부 형상 전체(동체·날개·꼬리·엔진·기어)를 숨깁니다.
+  // 날개·동체 외피가 눈 바로 앞을 지나 앞유리 정면·측면 시야를 가리기 때문입니다.
+  if (p.body) p.body.visible = !state.cockpitVisible;
   for (const h of (p.hull || [])) h.visible = !state.cockpitVisible;
 
   const c = aircraft.cockpit;

@@ -103,15 +103,14 @@ export class ViewController {
     if (this.mode === 'cockpit') {
       const eyeLocal = new THREE.Vector3(0, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
       const eye = group.localToWorld(eyeLocal.clone());
-      const portraitNow = (cam.aspect || 1) < 0.9;
       const dir = new THREE.Vector3(
         Math.sin(this.yaw) * Math.cos(this.pitch),
         Math.sin(this.pitch),
         Math.cos(this.yaw) * Math.cos(this.pitch)
       );
-      // 세로 화면은 하늘 비중이 커지므로 기본 시선을 살짝 아래로 둬 계기판을 더 보여줍니다.
-      // 계기판이 화면 아래로 너무 내려가지 않도록 기본 시선을 살짝 아래로 둡니다.
-      if (this.pitch > -0.5) dir.y -= portraitNow ? 0.085 : 0.055;
+      // 세로 화면은 계기판이 화면 아래로 너무 내려가지 않도록 시선을 살짝 아래로 둡니다.
+      // (너무 많이 내리면 앞유리 대신 계기판만 보여서 하늘·활주로가 가려집니다)
+      if (this.pitch > -0.5) dir.y -= 0.055;
       dir.normalize().applyQuaternion(group.quaternion);
       // 비행 중 상시 흔들림은 없습니다 — 기장 시점은 완전히 고정되고,
       // 접지·충돌 충격(impact())에서만 잠깐 흔들립니다.

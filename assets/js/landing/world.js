@@ -2,10 +2,10 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261203r7';
-import { airportStyle } from './data.js?v=20261203r7';
-import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261203r7';
-import { buildObstacles } from './obstacles.js?v=20261203r7';
+import * as TX from './textures.js?v=20261203r8';
+import { airportStyle } from './data.js?v=20261203r8';
+import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261203r8';
+import { buildObstacles } from './obstacles.js?v=20261203r8';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -65,19 +65,38 @@ export class World {
   build() {
     const { scene, style } = this;
     scene.background = new THREE.Color(style.skyBottom);
-    scene.fog = new THREE.Fog(new THREE.Color(style.haze), 3200, 19000);
+    // 먼 지형이 회색 벽처럼 뭉개지지 않도록 안개를 조금 멀리 두고 옅게 잡습니다.
+    scene.fog = new THREE.Fog(new THREE.Color(style.haze), 6000, 36000);
 
-    /* 하늘 */
-    const skyGeo = new THREE.SphereGeometry(26000, 24, 16);
-    const skyMat = new THREE.ShaderMaterial({
-      uniforms: {
-        top: { value: new THREE.Color(style.skyTop) },
-        bottom: { value: new THREE.Color(style.skyBottom) }
-      },
-      vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 bottom; varying vec3 vP;
-        void main(){ float h = clamp(normalize(vP).y * 0.9 + 0.18, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.75)), 1.0); }`,
-      side: THREE.BackSide, depthWrite: false, fog: false
+    /* 하늘 — 캔버스 그라데이션 텍스처.
+       예전 ShaderMaterial 은 색 공간 변환 없이 선형 값을 그대로 써서 지평선 부근이
+       회색·노란색 띠로 뭉개졌습니다(기장 시점에서 앞유리를 가로막는 면처럼 보임). */
+    const skyGeo = new THREE.SphereGeometry(26000, 48, 32);
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 8; skyCanvas.height = 1024;
+    {
+      const sc = skyCanvas.getContext('2d');
+      const grad = sc.createLinearGradient(0, 0, 0, 1024);
+      // v(텍스처 세로) 1 = 천정, 0.5 = 지평선. 지평선 바로 위만 옅은 연무로 두고
+      // 5~10도만 올라가도 파란 하늘이 보이게 색 구간을 좁혔습니다.
+      grad.addColorStop(0.000, style.skyTop);
+      grad.addColorStop(0.440, style.skyTop);
+      grad.addColorStop(0.478, style.skyBottom);
+      grad.addColorStop(0.497, style.haze);
+      grad.addColorStop(1.000, style.haze);
+      sc.fillStyle = grad;
+      sc.fillRect(0, 0, 8, 1024);
+    }
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    skyTex.wrapS = skyTex.wrapT = THREE.ClampToEdgeWrapping;
+    // 밉맵이 없는 단색 세로 그라데이션 텍스처 — 밉맵을 만들면 가로 줄무늬가 생깁니다.
+    skyTex.generateMipmaps = false;
+    skyTex.minFilter = THREE.LinearFilter;
+    skyTex.magFilter = THREE.LinearFilter;
+    skyTex.needsUpdate = true;
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false
     });
     this.sky = new THREE.Mesh(skyGeo, skyMat);
     scene.add(this.sky);
@@ -256,7 +275,10 @@ export class World {
       seen.add(key);
       const active = r === this.runwayEnd.runway;
       const g = new THREE.Group();
-      g.position.set(r.center[0], 0, r.center[1]);
+      // 활주로·어깨를 주변 밭/지면보다 0.4m 높입니다.
+      // 같은 높이에 겹친 넓은 평면들이 멀리서 z-파이팅을 일으켜, 기장 시점 앞유리에
+      // 회색·노란색 큰 얼룩(가림면처럼 보임)이 생기는 것을 막습니다.
+      g.position.set(r.center[0], 0.4, r.center[1]);
       g.rotation.y = r.hdg[0] * D;
       // 어깨
       const shoulder = new THREE.Mesh(new THREE.BoxGeometry(r.width + 22, 0.18, r.length + 120), lambert({ color: '#8d9398' }));
@@ -264,31 +286,33 @@ export class World {
       g.add(shoulder);
       const geom = new THREE.BoxGeometry(r.width, 0.22, r.length);
       const map = TX.runwayTexture(r);
-      const top = lambert({ map });
+      const top = lambert({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const side = lambert({ color: active ? '#565c62' : '#4c5156' });
       const mesh = new THREE.Mesh(geom, [side, side, top, side, side, side]);
       mesh.position.y = 0.2;
       mesh.receiveShadow = true;
       g.add(mesh);
-      // 활주로 등
+      // 활주로 등 — 인스턴스 개수를 먼저 세어 버퍼를 넘지 않게 만듭니다.
+      // (예전에는 count 를 floor 로 계산해 두고 루프는 더 많이 채운 뒤 inst.count=n 으로
+      //  버퍼 크기를 넘겨 읽었고, 그 쓰레기 행렬이 화면을 덮는 거대한 회색·노란 면으로
+      //  그려져 기장 시점 앞유리를 가렸습니다.)
       const lightGeo = new THREE.BoxGeometry(2.2, 0.6, 2.2);
-      const lightMat = new THREE.MeshBasicMaterial({ color: active ? '#fff4c0' : '#b9c3cc' });
-      const count = Math.floor(r.length / 60) * 2;
-      const inst = new THREE.InstancedMesh(lightGeo, lightMat, count);
-      const m4 = new THREE.Matrix4();
-      let n = 0;
+      const lightMat = lambert({ color: active ? '#fff4c0' : '#b9c3cc', emissive: active ? '#5a5230' : '#20262a' });
+      const edgeSpots = [];
       for (let z = 0; z < r.length; z += 60) {
-        for (const sideX of [-1, 1]) {
-          m4.makeTranslation(sideX * (r.width / 2 + 3), 0.8, -r.length / 2 + z);
-          inst.setMatrixAt(n++, m4);
-        }
+        for (const sideX of [-1, 1]) edgeSpots.push([sideX * (r.width / 2 + 3), 0.8, -r.length / 2 + z]);
       }
-      inst.count = n;
+      const inst = new THREE.InstancedMesh(lightGeo, lightMat, edgeSpots.length);
+      const m4 = new THREE.Matrix4();
+      edgeSpots.forEach(([x, y, z], i) => { m4.makeTranslation(x, y, z); inst.setMatrixAt(i, m4); });
+      inst.instanceMatrix.needsUpdate = true;
+      inst.count = edgeSpots.length;
+      inst.frustumCulled = false;
       g.add(inst);
       // 문턱 등 (초록/빨강) — 인스턴싱
       const thGeo = new THREE.BoxGeometry(2, 0.8, 2);
-      const ths = new THREE.InstancedMesh(thGeo, new THREE.MeshBasicMaterial({ color: '#5eff8a' }), 11);
-      const ends = new THREE.InstancedMesh(thGeo, new THREE.MeshBasicMaterial({ color: '#ff5e5e' }), 11);
+      const ths = new THREE.InstancedMesh(thGeo, lambert({ color: '#5eff8a', emissive: '#1d5c2c' }), 11);
+      const ends = new THREE.InstancedMesh(thGeo, lambert({ color: '#ff5e5e', emissive: '#5c1d1d' }), 11);
       const tm = new THREE.Matrix4();
       let ti2 = 0;
       for (let i = -10; i <= 10; i += 2) {
@@ -296,6 +320,8 @@ export class World {
         tm.makeTranslation(i * (r.width / 22), 0.8, r.length / 2 - 2); ends.setMatrixAt(ti2, tm);
         ti2++;
       }
+      ths.instanceMatrix.needsUpdate = true;
+      ends.instanceMatrix.needsUpdate = true;
       g.add(ths, ends);
       // 활주로 번호 표지 (3D 텍스트 대신 표지판)
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshBasicMaterial({ map: TX.signTexture(r.designator[0], '#2f3438', '#f2f2e8'), transparent: true }));
@@ -1031,6 +1057,8 @@ export class World {
       }
     });
     g.add(poles, bars);
+    poles.instanceMatrix.needsUpdate = true;
+    bars.instanceMatrix.needsUpdate = true;
     this.group.add(g);
     this.approachLights = g;
     // 시퀀스 플래시 (움직이는 흰 점)
@@ -1124,11 +1152,12 @@ export class World {
     }
     trunks.count = leaves.count = leaves2.count = ti;
     this.group.add(trunks, leaves, leaves2);
-    // 공항 울타리
-    const fenceMat = new THREE.MeshBasicMaterial({ color: '#9aa3a7', transparent: true, opacity: 0.45 });
+    // 공항 울타리 — 예전의 12km×4m 세로 벽은 멀리서 가느다란 면을 비스듬히 볼 때
+    // 화면 전체를 회색 막처럼 덮어(기장 시점 앞유리 가림) 바닥에 낮게 깔린 경계선으로 대신합니다.
+    const fenceMat = new THREE.MeshLambertMaterial({ color: '#9aa3a7' });
     for (const off of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 12000), fenceMat);
-      f.position.set(rc[0] + off * 2400, 2, rc[1]);
+      const f = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 12000), fenceMat);
+      f.position.set(rc[0] + off * 2400, 0.12, rc[1]);
       this.group.add(f);
     }
   }
@@ -1136,11 +1165,13 @@ export class World {
   buildClouds() {
     const rc = this.runwayEnd.center;
     const tex = TX.cloudTexture();
-    for (let i = 0; i < 16; i++) {
-      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.38 + rand() * 0.22, depthWrite: false, fog: false }));
-      const ang = rand() * Math.PI * 2, dist = 3800 + rand() * 8000;
-      m.position.set(rc[0] + Math.cos(ang) * dist, 1100 + rand() * 1100, rc[1] + Math.sin(ang) * dist);
-      m.scale.set(420 + rand() * 420, 160 + rand() * 150, 1);
+    // 구름이 접근 경로의 하늘을 회색·노란 담요처럼 덮지 않도록 수와 진하기를 줄이고
+    // 높이 올렸습니다. 기장 시점에서 앞유리 너머로 파란 하늘과 활주로가 보여야 합니다.
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.16 + rand() * 0.14, depthWrite: false, fog: false }));
+      const ang = rand() * Math.PI * 2, dist = 5200 + rand() * 9000;
+      m.position.set(rc[0] + Math.cos(ang) * dist, 1600 + rand() * 1300, rc[1] + Math.sin(ang) * dist);
+      m.scale.set(360 + rand() * 360, 130 + rand() * 120, 1);
       this.group.add(m);
       this.clouds.push(m);
     }
