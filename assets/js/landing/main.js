@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r5';
-import { AIRPORTS } from './airports-data.js?v=20261203r5';
-import { FlightSim } from './physics.js?v=20261203r5';
-import { ATC } from './atc.js?v=20261203r5';
-import { World } from './world.js?v=20261203r5';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r5';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r5';
-import { Input } from './input.js?v=20261203r5';
-import { HUD } from './hud.js?v=20261203r5';
-import { Menu } from './menu.js?v=20261203r5';
-import { AudioEngine } from './audio.js?v=20261203r5';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r5';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r5';
-import * as TX from './textures.js?v=20261203r5';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r6';
+import { AIRPORTS } from './airports-data.js?v=20261203r6';
+import { FlightSim } from './physics.js?v=20261203r6';
+import { ATC } from './atc.js?v=20261203r6';
+import { World } from './world.js?v=20261203r6';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r6';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r6';
+import { Input } from './input.js?v=20261203r6';
+import { HUD } from './hud.js?v=20261203r6';
+import { Menu } from './menu.js?v=20261203r6';
+import { AudioEngine } from './audio.js?v=20261203r6';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r6';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r6';
+import * as TX from './textures.js?v=20261203r6';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -305,7 +305,8 @@ function placeAircraft() {
   grp.visible = true;
   grp.rotation.order = 'YXZ';
   grp.position.set(wp.x, st.y + spec.gearH, wp.z);
-  grp.rotation.y = (app.runwayEnd.heading + st.psi) * D;
+  // heading 은 도, st.psi 는 라디안입니다. psi 를 도로 착각해 *D 로 묶으면 선회가 0.017배로 줄어듭니다.
+  grp.rotation.y = app.runwayEnd.heading * D + st.psi;
   grp.rotation.x = -st.th;
   grp.rotation.z = -st.ph;
   grp.updateMatrixWorld(true);
@@ -316,7 +317,7 @@ function placeAircraft() {
   }, lastControls, app.lastDt || 0.016, performance.now() / 1000);
   if (app.shadow) {
     app.shadow.position.set(wp.x, 0.35, wp.z);
-    app.shadow.rotation.z = -(app.runwayEnd.heading + st.psi) * D;
+    app.shadow.rotation.z = -(app.runwayEnd.heading * D + st.psi);
     app.shadow.material.opacity = st.y < 60 ? Math.max(0, 0.7 - st.y / 90) : 0;
   }
   if (app.towTruck) {

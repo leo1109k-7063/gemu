@@ -3,8 +3,8 @@
    좌표: 활주로 로컬 (x=오른쪽, z=착륙 방향 진행거리, y=고도 m)
    활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
    ========================================================= */
-import { makeFrame } from './layout.js?v=20261203r5';
-import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r5';
+import { makeFrame } from './layout.js?v=20261203r6';
+import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r6';
 
 const K = 0.001668;
 const D = Math.PI / 180;
