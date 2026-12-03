@@ -2,10 +2,12 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261203r8';
-import { airportStyle } from './data.js?v=20261203r8';
-import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261203r8';
-import { buildObstacles } from './obstacles.js?v=20261203r8';
+import * as TX from './textures.js?v=20261204r1';
+import { airportStyle } from './data.js?v=20261204r1';
+import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261204r1';
+import { buildObstacles } from './obstacles.js?v=20261204r1';
+import { getTerrain } from './terrain.js?v=20261204r1';
+import { TERRAIN_BOX_HALF } from './terrain-data.js?v=20261204r1';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -130,84 +132,30 @@ export class World {
     scene.add(sunSprite);
     this.extras.push(sunSprite);
 
-    /* 땅/바다/섬 */
-    const waterTex = () => {
-      const t = TX.waterTexture(style.theme).clone(); t.needsUpdate = true;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(520, 520); return t;
-    };
-    const isWaterTheme = ['bay', 'island', 'tropical'].includes(style.theme);
-    if (isWaterTheme) {
-      const water = new THREE.Mesh(new THREE.BoxGeometry(80000, 1.2, 80000), lambert({ map: waterTex() }));
-      water.position.set(rc[0], -2.4, rc[1]);
-      this.group.add(water);
-      let w, d, cx, cz;
-      if (style.theme === 'island') {
-        const radius = 8000;
-        this.waterRadius = radius;
-        const beach = new THREE.Mesh(new THREE.CircleGeometry(radius + 650, 64), lambert({ map: (() => {
-          const t = TX.sandTexture().clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(50, 50); return t;
-        })() }));
-        beach.rotation.x = -Math.PI / 2;
-        beach.position.set(rc[0], 0.03, rc[1]);
-        this.group.add(beach);
-        const island = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), lambert({ map: this.texGround() }));
-        island.rotation.x = -Math.PI / 2;
-        island.position.set(rc[0], 0.06, rc[1]);
-        island.receiveShadow = true;
-        this.group.add(island);
-      } else {
-        // 매립지: 실제 공항 시설 경계를 감싸는 직사각형 섬
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        for (const r of this.airport.runways) {
-          minX = Math.min(minX, r.center[0] - r.length / 2);
-          maxX = Math.max(maxX, r.center[0] + r.length / 2);
-          minZ = Math.min(minZ, r.center[1] - r.length / 2);
-          maxZ = Math.max(maxZ, r.center[1] + r.length / 2);
-        }
-        for (const t of this.airport.terminals) {
-          minX = Math.min(minX, t.x - t.length / 2);
-          maxX = Math.max(maxX, t.x + t.length / 2);
-          minZ = Math.min(minZ, t.z - t.length / 2);
-          maxZ = Math.max(maxZ, t.z + t.length / 2);
-        }
-        w = maxX - minX + 900; d = maxZ - minZ + 900;
-        cx = (minX + maxX) / 2; cz = (minZ + maxZ) / 2;
-        this.waterRadius = Math.max(w, d) / 2 + 300;
-        const sandTex = TX.sandTexture().clone(); sandTex.needsUpdate = true;
-        sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping; sandTex.repeat.set(Math.round(w / 180), Math.round(d / 180));
-        const beach = new THREE.Mesh(new THREE.BoxGeometry(w + 500, 0.18, d + 500), lambert({ map: sandTex }));
-        beach.position.set(cx, 0.02, cz);
-        this.group.add(beach);
-        const gt = this.texGround().clone(); gt.needsUpdate = true;
-        gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(Math.round(w / 180), Math.round(d / 180));
-        const island = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), lambert({ map: gt }));
-        island.position.set(cx, 0.07, cz);
-        island.receiveShadow = true;
-        this.group.add(island);
-      }
-    } else if (style.theme === 'coastal') {
-      // 해안선: 활주로 서쪽 끝보다 1.6km 바깥부터 바다
-      let minX = Infinity;
-      for (const r of this.airport.runways) minX = Math.min(minX, r.center[0] - r.length / 2);
-      const coastX = minX - 1600;
-      const land = new THREE.Mesh(new THREE.BoxGeometry(36000, 3, 60000), lambert({ map: this.texGround() }));
-      land.position.set(coastX + 18000, -1.5, rc[1]);
-      land.receiveShadow = true;
-      this.group.add(land);
-      const water = new THREE.Mesh(new THREE.BoxGeometry(50000, 1.4, 70000), lambert({ map: waterTex() }));
-      water.position.set(coastX - 25000, -1.4, rc[1]);
-      this.group.add(water);
-      const beach = new THREE.Mesh(new THREE.BoxGeometry(900, 1.2, 70000), lambert({ map: (() => {
-        const t = TX.sandTexture().clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 420); return t;
-      })() }));
-      beach.position.set(coastX + 100, 0.15, rc[1]);
-      this.group.add(beach);
-    } else {
-      const ground = new THREE.Mesh(new THREE.BoxGeometry(60000, 3, 60000), lambert({ map: this.texGround() }));
-      ground.position.set(rc[0], -1.5, rc[1]);
-      ground.receiveShadow = true;
-      this.group.add(ground);
-    }
+    /* 땅/바다/섬 — 실제 지형(terrain.js)을 그대로 그립니다.
+       바다·강은 26km 상자 마스크를 칠한 평면으로 덮고(투명한 칸은 잔디가 비침),
+       상자 바깥은 ClampToEdge 로 가장자리 색이 이어져 지평선까지 물/땅이 계속됩니다. */
+    this.terrain = getTerrain(this.airport);
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(72000, 3, 72000), lambert({ map: this.texGround() }));
+    ground.position.set(0, -1.5, 0);
+    ground.receiveShadow = true;
+    this.group.add(ground);
+
+    const BOX = TERRAIN_BOX_HALF * 2;          // 26 km — 마스크가 덮는 범위
+    const SPAN = BOX * 2.31;                   // 물 평면이 그리는 범위 (textures.js 와 같은 값)
+    const wTex = TX.terrainWaterTexture(style.theme, this.terrain);
+    wTex.wrapS = wTex.wrapT = THREE.ClampToEdgeWrapping;
+    wTex.repeat.set(1, 1);
+    wTex.offset.set(0, 0);
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(SPAN, SPAN),
+      new THREE.MeshLambertMaterial({ map: wTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, 0.09, 0);
+    water.renderOrder = 1;
+    this.group.add(water);
+    this.waterMesh = water;
 
     this.buildFields();
     this.buildRoads();
@@ -236,7 +184,10 @@ export class World {
         const x = rc[0] + i * 1750 + (rand() - 0.5) * 350;
         const z = rc[1] + j * 1650 + (rand() - 0.5) * 350;
         if (this.airport.terminals.some(t => Math.hypot(t.x - x, t.z - z) < 950)) continue;
-        if (this.waterRadius && Math.hypot(x - rc[0], z - rc[1]) > this.waterRadius - 250) continue;
+        if (this.terrain && this.terrain.isFacility(x, z)) continue;
+        if (this.terrain && (this.terrain.isWater(x, z) || this.terrain.isWater(x - w / 2, z - d / 2) ||
+            this.terrain.isWater(x + w / 2, z - d / 2) || this.terrain.isWater(x - w / 2, z + d / 2) ||
+            this.terrain.isWater(x + w / 2, z + d / 2))) continue;
         const kind = Math.abs(i * 7 + j * 3) % 4;
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), lambert({ map: TX.fieldTexture(kind) }));
         m.position.set(x, 0.05, z);
@@ -1111,9 +1062,15 @@ export class World {
       }
     });
     // 산(지형 봉우리) — 물리 판정과 똑같은 원뿔
+    const hillTex = TX.grassTexture(this.style.theme).clone();
+    hillTex.needsUpdate = true;
+    hillTex.wrapS = hillTex.wrapT = THREE.RepeatWrapping;
+    hillTex.repeat.set(10, 4);
+    const hillMat = lambert({ map: hillTex });
     for (const p of this.obstacles.peaks) {
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(p.radius, p.height, p.kind === 'volcano' ? 24 : 12), lambert({ color: '#5d7a48' }));
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(p.radius, p.height, p.kind === 'volcano' ? 24 : 14), hillMat);
       hill.position.set(p.x, p.height / 2, p.z);
+      hill.castShadow = true;
       this.group.add(hill);
       if (p.snow) {
         const snow = new THREE.Mesh(new THREE.ConeGeometry(p.radius * 0.2, p.height * 0.2, 16), lambert({ color: '#dde6e3' }));
@@ -1139,7 +1096,8 @@ export class World {
       const x = rc[0] + Math.cos(ang) * dist, z = rc[1] + Math.sin(ang) * dist;
       if (Math.hypot(x - rc[0], z - rc[1]) < 1000) continue;
       if (this.airport.runways.some(r => Math.hypot(x - r.center[0], z - r.center[1]) < r.length * 0.55 + 80)) continue;
-      if (this.waterRadius && Math.hypot(x - rc[0], z - rc[1]) > this.waterRadius - 120) continue;
+      if (this.terrain && this.terrain.isWater(x, z)) continue;
+      if (this.terrain && this.terrain.isFacility(x, z)) continue;
       const s0 = 0.7 + rand() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28);
       m4.compose(new THREE.Vector3(x, 3.5 * s0, z), q, sc.set(s0, s0, s0));
@@ -1154,11 +1112,17 @@ export class World {
     this.group.add(trunks, leaves, leaves2);
     // 공항 울타리 — 예전의 12km×4m 세로 벽은 멀리서 가느다란 면을 비스듬히 볼 때
     // 화면 전체를 회색 막처럼 덮어(기장 시점 앞유리 가림) 바닥에 낮게 깔린 경계선으로 대신합니다.
+    // 물 위(바다·강)에는 깔지 않고 육지 구간만 이어 그립니다.
     const fenceMat = new THREE.MeshLambertMaterial({ color: '#9aa3a7' });
     for (const off of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 12000), fenceMat);
-      f.position.set(rc[0] + off * 2400, 0.12, rc[1]);
-      this.group.add(f);
+      const x = rc[0] + off * 2400;
+      for (let seg = -6; seg < 6; seg++) {
+        const z = rc[1] + seg * 1000 + 500;
+        if (this.terrain && this.terrain.isWater(x, z)) continue;
+        const f = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 1000), fenceMat);
+        f.position.set(x, 0.12, z);
+        this.group.add(f);
+      }
     }
   }
 

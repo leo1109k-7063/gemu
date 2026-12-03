@@ -7,7 +7,7 @@
         · 조종실: 보잉 요크(움직임) vs 에어버스 사이드스틱+트레이테이블
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261203r7';
+import * as TX from './textures.js?v=20261204r1';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -23,13 +23,19 @@ function paint(o, roughness = 0.32, metalness = 0.08) {
     clearcoatRoughness: 0.27, ...(typeof o === 'string' ? { color: o } : o) });
 }
 function metal(color, opts = {}) { return paint({ color, ...opts }, 0.42, 0.32); }
-import { createExteriorLivery } from './aircraft-livery.js';
+import { createExteriorLivery } from './aircraft-livery.js?v=20261204r1';
 
 /* ---------------- 기체별 형상 파라미터 ---------------- */
+/* nose: 레이돔 윤곽 (실기 사진 기준)
+     k     — 둥글기. 클수록 뭉툭하고 빨리 굵어집니다 (끝은 항상 둥근 타원형).
+     lenK  — 기수 길이 배율
+     droop — 위에서 코끝으로 흘러내리는 정도 (0..1)
+     crown — 기수 위쪽 관(크라운) 눌림 (1 = 원형, 작을수록 위가 평평)
+     brow  — 조종실 앞유리 위 턱(stepped brow) 높이 (동체 반지름 대비) */
 const SHAPE = {
   a220: {
-    nosePow: 1.22, noseDroop: 0.0, ryK: 1.0,
-    tailPow: 0.92, tailRise: 0.40, tailMin: 0.028,
+    nose: { p: 0.80, lenK: 1.00, droop: 0.00, crown: 1.00, brow: 0 }, ryK: 1.0,
+    tailPow: 0.92, tailRise: 0.40, tailMin: 0.028, tailLong: 1.0,
     winglet: 'blended', wingletH: 2.5, wingletCant: 8,
     engine: { flat: 1.0, chevron: false, blades: 20, lip: '#d6e0e6', exit: '#33414c' },
     gear: { bogie: 1, wheels: 2, radius: 0.76, width: 0.42 },
@@ -37,8 +43,8 @@ const SHAPE = {
     finTip: 'cropped'
   },
   b737: {
-    nosePow: 1.42, noseDroop: 0.0, ryK: 1.0,
-    tailPow: 1.12, tailRise: 0.34, tailMin: 0.032,
+    nose: { p: 0.74, lenK: 0.98, droop: 0.00, crown: 0.97, brow: 0 }, ryK: 1.0,
+    tailPow: 1.12, tailRise: 0.34, tailMin: 0.032, tailLong: 1.0,
     winglet: 'angular', wingletH: 2.4, wingletCant: 2,
     engine: { flat: 0.74, chevron: false, blades: 24, lip: '#c8d2d8', exit: '#3a4148' },
     gear: { bogie: 1, wheels: 2, radius: 0.72, width: 0.46 },
@@ -46,8 +52,8 @@ const SHAPE = {
     finTip: 'squared'
   },
   a320: {
-    nosePow: 0.78, noseDroop: 0.0, ryK: 1.0,
-    tailPow: 1.0, tailRise: 0.36, tailMin: 0.03,
+    nose: { p: 0.55, lenK: 0.92, droop: 0.00, crown: 1.00, brow: 0 }, ryK: 1.0,
+    tailPow: 1.0, tailRise: 0.36, tailMin: 0.03, tailLong: 1.0,
     winglet: 'sharklet', wingletH: 2.3, wingletCant: 20,
     engine: { flat: 1.0, chevron: false, blades: 18, lip: '#dbe4ea', exit: '#2f3c46' },
     gear: { bogie: 1, wheels: 2, radius: 0.78, width: 0.44 },
@@ -55,8 +61,8 @@ const SHAPE = {
     finTip: 'rounded'
   },
   b787: {
-    nosePow: 1.05, noseDroop: 0.16, ryK: 1.02,
-    tailPow: 0.94, tailRise: 0.44, tailMin: 0.026,
+    nose: { p: 0.64, lenK: 1.08, droop: 0.15, crown: 0.98, brow: 0 }, ryK: 1.02,
+    tailPow: 0.94, tailRise: 0.44, tailMin: 0.026, tailLong: 1.0,
     winglet: 'raked', wingletH: 0, wingletCant: 0,
     engine: { flat: 1.0, chevron: true, blades: 18, lip: '#dfe7ec', exit: '#2c3740' },
     gear: { bogie: 2, wheels: 2, radius: 0.94, width: 0.5 },
@@ -64,8 +70,8 @@ const SHAPE = {
     finTip: 'raked'
   },
   b777: {
-    nosePow: 1.14, noseDroop: 0.02, ryK: 1.02,
-    tailPow: 0.88, tailRise: 0.32, tailMin: 0.03,
+    nose: { p: 0.66, lenK: 1.04, droop: 0.03, crown: 0.97, brow: 0 }, ryK: 1.02,
+    tailPow: 0.88, tailRise: 0.32, tailMin: 0.03, tailLong: 1.0,
     winglet: 'raked', wingletH: 0, wingletCant: 0,
     engine: { flat: 1.0, chevron: false, blades: 22, lip: '#e2e9ee', exit: '#303a42' },
     gear: { bogie: 3, wheels: 2, radius: 1.02, width: 0.56 },
@@ -79,7 +85,9 @@ const shapeOf = spec => SHAPE[spec.id] || SHAPE.a220;
    지오메트리 헬퍼
    ========================================================= */
 
-/** 링 스윕(동체·나셀) — rings:[{z,rx,ry,cy,v}], j 각도 0=위쪽(+Y) */
+/** 링 스윕(동체·나셀) — rings:[{z,rx,ry,ryT,ryB,cy,v}], j 각도 0=위쪽(+Y)
+    ryT/ryB 를 주면 위·아래 반지름을 따로 씁니다(기수 크라운·드룹).
+    capFront 를 주면 첫 링을 중심점으로 닫아 기수 끝을 막습니다. */
 function buildSweep(rings, segs, opts = {}) {
   const pos = [], uv = [], idx = [];
   const n = rings.length;
@@ -87,10 +95,22 @@ function buildSweep(rings, segs, opts = {}) {
     const r = rings[i];
     for (let j = 0; j <= segs; j++) {
       const a = (j / segs) * Math.PI * 2;
-      let yy = Math.cos(a) * r.ry;
-      if (opts.flatBottom && Math.cos(a) < 0) yy *= opts.flatBottom;
+      const ca = Math.cos(a);
+      let yy = ca * r.ry;
+      if (r.ryT != null || r.ryB != null) yy = ca >= 0 ? ca * (r.ryT ?? r.ry) : ca * (r.ryB ?? r.ry);
+      if (opts.flatBottom && ca < 0) yy *= opts.flatBottom;
       pos.push(Math.sin(a) * r.rx, (r.cy || 0) + yy, r.z);
       uv.push(j / segs, r.v == null ? i / (n - 1) : r.v);
+    }
+  }
+  if (opts.capFront) {
+    const r0 = rings[0];
+    const c = pos.length / 3;
+    pos.push(0, r0.cy || 0, r0.z);
+    uv.push(0.5, r0.v == null ? 0 : r0.v);
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      idx.push(c, j2, j);
     }
   }
   for (let i = 0; i < n - 1; i++) {
@@ -181,20 +201,41 @@ function slab(verts) {
    ========================================================= */
 function fuselageRings(spec) {
   const L = spec.length, R = spec.fuselageR, id = spec.id, sh = shapeOf(spec);
-  const noseLen = spec.noseLen, tailLen = spec.tailLen;
+  const ns = sh.nose || { p: 0.7, lenK: 1, droop: 0, crown: 1, brow: 0 };
+  const noseLen = spec.noseLen * (ns.lenK || 1);
+  const tailLen = spec.tailLen;
   const midLen = L - noseLen - tailLen;
   const rings = [];
   const ryK = sh.ryK;
+
+  /* 기수 — 레이돔 윤곽 f(t). 실제 여객기처럼 끝이 뾰족하지 않고
+     끝에서 기울기가 무한대인 둥근 총알형으로 굵어진 뒤 원통으로 매끈하게 이어집니다.
+     nose.p 가 작을수록 더 뭉툭(에어버스), 클수록 날렵(보잉)합니다. */
   const N = 40;
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    let f = Math.pow(Math.sqrt(Math.max(0, 1 - (1-t)**2)), sh.nosePow);
-    f = Math.max(0.001, f);
-    let dy = 0;
-    if (sh.noseDroop) dy = -sh.noseDroop * R * Math.pow(1 - t, 1.7);
+  const prof = t => Math.pow(Math.sin(Math.PI * 0.5 * t), ns.p);
+  for (let i = 0; i < N; i++) {
+    // 끝 쪽에 링을 촘촘히 (t = (i/(N-1))^1.8)
+    const t = Math.pow(i / (N - 1), 1.8);
+    const f = Math.max(prof(t), 0.004);
+    // 크라운(위)은 살짝 눌러 평평한 위쪽 라인을, 드룹은 코끝으로 흘러내리는 선을 만듭니다.
+    const crownK = 1 - (1 - (ns.crown ?? 1)) * Math.pow(1 - t, 0.7);
+    let brow = 0;
+    if (ns.brow) {
+      const gs = (c, w) => Math.exp(-Math.pow((t - c) / w, 2));
+      brow = ns.brow * R * (gs(0.52, 0.075) - 0.55 * gs(0.70, 0.06));
+    }
+    const droop = (ns.droop || 0) * R * Math.pow(1 - t, 1.5);
     const z = L / 2 - t * noseLen;
-    rings.push({ z, rx: R * f, ry: R * f * ryK, cy: dy, v: (L / 2 - z) / L });
+    rings.push({
+      z, rx: R * f,
+      ry: R * f * ryK,
+      ryT: R * f * ryK * crownK + brow,
+      ryB: R * f * ryK,
+      cy: -droop,
+      v: (L / 2 - z) / L
+    });
   }
+
   const M = 18;
   for (let i = 1; i <= M; i++) {
     const t = i / M;
@@ -209,7 +250,13 @@ function fuselageRings(spec) {
     f = Math.max(sh.tailMin, f);
     const dy = sh.tailRise * R * Math.pow(t, 1.55);
     const z = -L / 2 + tailLen * (1 - t);
-    rings.push({ z, rx: R * f, ry: R * f * ryK * (id === 'b737' ? 0.94 : 1), cy: dy, v: (L / 2 - z) / L });
+    // 777 테일콘은 납작한 칼날 모양 — 끝으로 갈수록 위아래로 눌리고 폭은 남습니다.
+    const flat = id === 'b777' ? 1 - 0.42 * Math.pow(t, 1.7) : 1;
+    const wide = id === 'b777' ? 1 + 0.07 * Math.pow(t, 1.7) : 1;
+    rings.push({
+      z, rx: R * f * wide, ry: R * f * ryK * (id === 'b737' ? 0.94 : 1) * flat,
+      cy: dy, v: (L / 2 - z) / L
+    });
   }
   return rings;
 }
@@ -709,7 +756,7 @@ export function buildAircraft(spec) {
   /* 동체 */
   const bodyMat = paint({ map: parts.livery.body });
   bodyMat.side = THREE.DoubleSide;
-  const fuselage = new THREE.Mesh(buildSweep(fuselageRings(spec), 96), bodyMat);
+  const fuselage = new THREE.Mesh(buildSweep(fuselageRings(spec), 96, { capFront: true }), bodyMat);
   fuselage.castShadow = true; fuselage.receiveShadow = true;
   g.add(fuselage);
   parts.hull.push(fuselage);
@@ -891,6 +938,10 @@ export function buildCockpit(spec) {
   put(new THREE.BoxGeometry(2.5, 0.08, 0.44), glareMat, 0, -0.335, 1.62);
   put(new THREE.BoxGeometry(2.5, 0.13, 0.06), glareMat, 0, -0.285, 1.84);
   put(new THREE.BoxGeometry(2.5, 0.014, 0.04), accentMat, 0, -0.222, 1.852);
+  // 글레어실드 뒤쪽(계기판 상단까지) 틈막이 — 여기로 지면이 비쳤습니다.
+  put(new THREE.BoxGeometry(2.56, 0.26, 0.22), mat('#2b333b'), 0, -0.36, 1.90);
+  put(new THREE.BoxGeometry(2.56, 0.06, 0.16), mat('#12171b'), 0, -0.46, 1.93);
+  for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.22, 0.5, 0.3), mat('#232a31'), s * 1.3, -0.5, 1.9);
 
   /* ---------- 계기판 ---------- */
   const panelTilt = 0.22;
@@ -1144,7 +1195,16 @@ export function buildCockpit(spec) {
   g.add(panelGlow);
 
   /* ---------- 바닥 · 좌석 ---------- */
-  put(new THREE.BoxGeometry(2.7, 0.08, 2.7), mat('#1a1f24'), 0, -1.3, 0.5);
+  // 바닥판을 계기판 아래(페달 쪽)까지 넣어, 아래로 지면 풀밭이 비치지 않게 합니다.
+  put(new THREE.BoxGeometry(3.0, 0.08, 3.5), mat('#1a1f24'), 0, -1.3, 0.85);
+  // 계기판 아래 발치 벽(토박스) — 글레어실드 밑에서 바닥까지 막습니다.
+  put(new THREE.BoxGeometry(2.9, 0.5, 0.14), mat('#191e23'), 0, -1.06, 1.99);
+  put(new THREE.BoxGeometry(2.9, 0.05, 0.3), mat('#252c33'), 0, -0.83, 1.94);
+  // 러더 페달
+  for (const side of [-1, 1]) {
+    put(new THREE.BoxGeometry(0.26, 0.03, 0.3), lam('#4a545e'), side * 0.34, -1.16, 1.9, 0.5);
+    put(new THREE.BoxGeometry(0.24, 0.16, 0.03), lam('#232a31'), side * 0.34, -1.08, 1.79, 0.35);
+  }
   for (const side of [-1, 1]) {
     put(new THREE.BoxGeometry(0.56, 1.0, 0.2), mat(side < 0 ? '#3b4a58' : '#41505e'), side * 0.5, -0.72, -0.55, 0.12);
     put(new THREE.BoxGeometry(0.3, 0.22, 0.11), mat('#2b3540'), side * 0.5, -0.2, -0.6);

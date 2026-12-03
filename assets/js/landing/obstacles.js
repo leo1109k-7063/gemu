@@ -8,8 +8,9 @@
    - boxes   : 건물 { id, name, x, z, w, d, y0, y1, angle }  (축 정렬 아님 · OBB)
    - city    : 멀리 그리는 도시 건물 (boxes 에도 들어갑니다)
    ========================================================= */
-import { makeFrame } from './layout.js?v=20261203r8';
-import { airportStyle, runwayEnds } from './data.js?v=20261203r8';
+import { makeFrame } from './layout.js?v=20261204r1';
+import { airportStyle, runwayEnds } from './data.js?v=20261204r1';
+import { getTerrain } from './terrain.js?v=20261204r1';
 
 const D = Math.PI / 180;
 
@@ -282,55 +283,25 @@ function skybridgeBox(airport) {
 
 const SCENERY = {
   city: { city: 55 },
-  bay: { city: 20, hills: 14 },
-  coastal: { city: 10, hills: 20 },
-  country: { hills: 20 },
-  island: { volcano: 1 },
+  bay: { city: 20 },
+  coastal: { city: 10 },
+  country: { city: 4 },
+  island: { city: 8 },
   tropical: { city: 40 }
 };
 
-function makePeaks(theme, rand, frames, airport) {
-  const rc = airport.runways?.[0]?.center || [0, 0];
+/** 실제 위치의 산·구릉 — terrain-data.js 의 좌표를 그대로 씁니다.
+    활주로·터미널 자리나 착륙 접근 경로를 침범하는 봉우리는 안전 여백을 두고 건너뜁니다. */
+function makePeaks(frames, airport) {
+  const terrain = getTerrain(airport);
   const peaks = [];
-  const plan = SCENERY[theme] || SCENERY.city;
-
-  if (plan.hills) {
-    let placed = 0;
-    for (let attempt = 0; attempt < plan.hills * 90 && placed < plan.hills; attempt++) {
-      const ang = rand() * Math.PI * 2;
-      const dist = 4200 + rand() * 5600;
-      const radius = 620 + rand() * 700;
-      const height = 260 + rand() * 360;
-      const x = rc[0] + Math.cos(ang) * dist;
-      const z = rc[1] + Math.sin(ang) * dist;
-      if (facilityBlocked(airport, x, z, radius)) continue;
-      if (pathBlocked(frames, x, z, radius, height)) continue;
-      let near = false;
-      for (const p of peaks) {
-        if (Math.hypot(p.x - x, p.z - z) < (p.radius + radius) * 0.55) { near = true; break; }
-      }
-      if (near) continue;
-      peaks.push({ id: `hill:${placed}`, kind: 'hill', x, z, radius, height });
-      placed++;
-    }
-  }
-
-  if (plan.volcano) {
-    let made = false;
-    for (const radius of [2300, 1900, 1500]) {
-      const height = radius * 0.65;
-      for (let k = 0; k < 24 && !made; k++) {
-        const ang = (k / 24) * Math.PI * 2 + 0.35;
-        const dist = 8200;
-        const x = rc[0] + Math.cos(ang) * dist;
-        const z = rc[1] + Math.sin(ang) * dist;
-        if (facilityBlocked(airport, x, z, radius)) continue;
-        if (pathBlocked(frames, x, z, radius, height)) continue;
-        peaks.push({ id: 'volcano', kind: 'volcano', x, z, radius, height, snow: true });
-        made = true;
-      }
-      if (made) break;
-    }
+  for (const h of terrain.hills) {
+    if (facilityBlocked(airport, h.x, h.z, h.radius)) continue;
+    if (pathBlocked(frames, h.x, h.z, h.radius, h.height)) continue;
+    peaks.push({
+      id: h.id, kind: h.kind, name: h.name,
+      x: h.x, z: h.z, radius: h.radius, height: h.height, snow: !!h.snow
+    });
   }
   return peaks;
 }
@@ -339,6 +310,7 @@ function makeCityBlocks(theme, rand, frames, airport) {
   const plan = SCENERY[theme] || SCENERY.city;
   const n = plan.city || 0;
   const rc = airport.runways?.[0]?.center || [0, 0];
+  const terrain = getTerrain(airport);
   const blocks = [];
   let placed = 0;
   for (let attempt = 0; attempt < n * 40 && placed < n; attempt++) {
@@ -352,6 +324,7 @@ function makeCityBlocks(theme, rand, frames, airport) {
     const radius = Math.hypot(w, d) / 2;
     if (facilityBlocked(airport, x, z, radius)) continue;
     if (pathBlocked(frames, x, z, radius, h)) continue;
+    if (terrain.isWater(x, z) || terrain.isFacility(x, z)) continue;
     let near = false;
     for (const b of blocks) {
       if (Math.hypot(b.x - x, b.z - z) < (Math.max(b.w, b.d) + Math.max(w, d)) * 0.55) { near = true; break; }
@@ -379,7 +352,7 @@ export function buildObstacles(airport, runwayEnd) {
   const rand = makeRand(hashSeed(`${airport.id}|${theme}|obs`));
   const frames = runwayEnds(airport).map(end => ({ end, frame: makeFrame(end) }));
 
-  const peaks = makePeaks(theme, rand, frames, airport);
+  const peaks = makePeaks(frames, airport);
   const city = makeCityBlocks(theme, rand, frames, airport);
   const boxes = [
     ...terminalBoxes(airport),

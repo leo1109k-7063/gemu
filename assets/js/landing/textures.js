@@ -156,6 +156,82 @@ export function waterTexture(theme = 'bay') {
   }, { repeat: [60, 60] });
 }
 
+/* 실제 지형 마스크(terrain.js)를 그대로 칠한 바다·강 평면 텍스처.
+   물이 아닌 칸은 투명해서 아래 잔디 지면이 비칩니다. 해안선에는 모래띠를 두릅니다.
+   텍스처 한 장이 26km 상자를 덮고, 바깥은 ClampToEdge 로 가장자리 색이 이어집니다. */
+export function terrainWaterTexture(theme, terrain) {
+  const GRID = terrain.grid;
+  const HALF = terrain.half;
+  const SIZE = 1024;                 // 캔버스 해상도
+  const SPAN = HALF * 2 * 2.31;      // 캔버스가 덮는 범위(≈60km) — 상자 밖은 가장자리 색으로 이어 붙입니다
+  const key = `water-mask-${terrain.id}-${SPAN.toFixed(0)}`;
+  return makeTexture(key, SIZE, SIZE, (g, w, h) => {
+    const boxPx = w * (HALF * 2) / SPAN;
+    const ox = (w - boxPx) / 2, oy = (h - boxPx) / 2;
+    const cell = boxPx / GRID;
+    const base = theme === 'tropical' ? '#3d9fbe' : theme === 'coastal' ? '#5d94b8'
+      : theme === 'island' ? '#3f9fbe' : theme === 'city' ? '#5b8cae' : '#4a86a8';
+    const shallow = theme === 'tropical' ? '#6fc2d6' : '#77b3c9';
+    const deep = theme === 'tropical' ? '#337f9c' : '#3b7494';
+    const sand = '#dcd2a4';
+    const at = (c, r) => (c < 0 || r < 0 || c >= GRID || r >= GRID) ? 0 : terrain.water[r * GRID + c];
+    const r0 = rng(7331);
+
+    /* 1) 256×256 칸 그림을 먼저 만들고 (해안선 계단을 부드럽게 늘리기 위해)
+       2) 확대해 그립니다. 칸 하나가 100m 라 그대로 그리면 계단이 큽니다. */
+    const cellCanvas = document.createElement('canvas');
+    cellCanvas.width = GRID; cellCanvas.height = GRID;
+    const cg = cellCanvas.getContext('2d');
+    for (let r = 0; r < GRID; r++) {
+      for (let c = 0; c < GRID; c++) {
+        const wet = at(c, r);
+        if (!wet) {
+          const nearSea = at(c - 1, r) || at(c + 1, r) || at(c, r - 1) || at(c, r + 1);
+          if (nearSea) { cg.fillStyle = sand; cg.fillRect(c, r, 1, 1); }
+          continue;
+        }
+        const nearLand = !at(c - 1, r) || !at(c + 1, r) || !at(c, r - 1) || !at(c, r + 1);
+        cg.fillStyle = nearLand ? shallow : base;
+        cg.fillRect(c, r, 1, 1);
+        const v = r0();
+        if (v < 0.05) { cg.globalAlpha = 0.25; cg.fillStyle = deep; cg.fillRect(c, r, 1, 1); cg.globalAlpha = 1; }
+        else if (v > 0.96) { cg.globalAlpha = 0.10; cg.fillStyle = '#ffffff'; cg.fillRect(c, r, 1, 1); cg.globalAlpha = 1; }
+      }
+    }
+    g.imageSmoothingEnabled = true;
+    g.drawImage(cellCanvas, ox, oy, boxPx, boxPx);
+    g.imageSmoothingEnabled = false;
+
+    // 상자 밖 — 가장자리 값을 몇 칸 평균해 이어 붙입니다(멀리서 줄무늬가 지지 않게).
+    const edge = (c, r, dir) => {
+      let wet = 0, n = 0;
+      for (let k = -6; k <= 6; k++) {
+        if (dir === 'lr') wet += at(c, Math.min(GRID - 1, Math.max(0, r + k)));
+        else wet += at(Math.min(GRID - 1, Math.max(0, c + k)), r);
+        n++;
+      }
+      return wet / n > 0.5;
+    };
+    const fillSea = (x, y, w2, h2, wet) => {
+      if (!wet) return;
+      g.fillStyle = base;
+      g.fillRect(x, y, w2, h2);
+    };
+    for (let r = 0; r < GRID; r++) {
+      fillSea(0, oy + r * cell, ox, cell + 0.5, edge(0, r, 'lr'));
+      fillSea(ox + boxPx, oy + r * cell, w - ox - boxPx, cell + 0.5, edge(GRID - 1, r, 'lr'));
+    }
+    for (let c = 0; c < GRID; c++) {
+      fillSea(ox + c * cell, 0, cell + 0.5, oy, edge(c, 0, 'tb'));
+      fillSea(ox + c * cell, oy + boxPx, cell + 0.5, h - oy - boxPx, edge(c, GRID - 1, 'tb'));
+    }
+    fillSea(0, 0, ox, oy, edge(0, 0, 'lr'));
+    fillSea(ox + boxPx, 0, w - ox - boxPx, oy, edge(GRID - 1, 0, 'lr'));
+    fillSea(0, oy + boxPx, ox, h - oy - boxPx, edge(0, GRID - 1, 'lr'));
+    fillSea(ox + boxPx, oy + boxPx, w - ox - boxPx, h - oy - boxPx, edge(GRID - 1, GRID - 1, 'lr'));
+  }, { mip: true, flipY: false });
+}
+
 export function sandTexture() {
   return makeTexture('sand', 64, 64, (g, w, h) => {
     const r = rng(33);
@@ -694,9 +770,9 @@ export function fuselageLivery(spec) {
       }
     }
     // 조종실 앞유리 (기수 위쪽) — 기체별 분할 수
-    const glzTop = vAt(spec.noseLen * 0.44);
-    const glzBot = vAt(spec.noseLen * 0.90);
-    const spread = 0.112;
+    const glzTop = vAt(spec.noseLen * 0.34);
+    const glzBot = vAt(spec.noseLen * 0.76);
+    const spread = 0.128;
     const panes = LV.panes;
     const drawPane = (ua, ub) => {
       for (const off of [0, w, -w]) {
