@@ -153,6 +153,28 @@ export class AudioEngine {
     o.start(); o.stop(this.ctx.currentTime + dur);
   }
 
+  /** 추락·충돌 충격음 — 저음 붐과 파편 노이즈 */
+  crash(v = 1) {
+    if (!this.ctx || !this.on) return;
+    this.beep(72, 0.55, Math.min(0.45, 0.3 * v));
+    this.beep(44, 0.85, Math.min(0.4, 0.26 * v));
+    this.beep(28, 1.05, Math.min(0.35, 0.2 * v));
+    try {
+      const len = Math.floor(this.ctx.sampleRate * 0.8);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const k = i / len;
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - k, 1.7) * 0.9;
+      }
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 950;
+      const g = this.ctx.createGain(); g.gain.value = Math.min(0.45, 0.24 + 0.2 * v);
+      src.connect(lp); lp.connect(g); g.connect(this.ctx.destination);
+      src.start();
+    } catch { /* 무음 */ }
+  }
+
   thump(v = 0.4) {
     if (!this.ctx || !this.on) return;
     this.beep(60, 0.3, Math.min(0.4, v * 0.4));

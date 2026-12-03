@@ -153,7 +153,18 @@ export class ViewController {
       const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion);
       cam.lookAt(target.clone().addScaledVector(forward, Math.min(30, spec.length * 0.35)));
     }
+    // 충돌·추락 충격 흔들림 (impact() 로 들어온 값이 시간에 따라 줄어듭니다)
+    this.shake = Math.max(0, (this.shake || 0) - dt * 2.4);
+    if (this.shake > 0.001) {
+      const a = this.shake * 0.9;
+      cam.position.x += (Math.random() - 0.5) * a;
+      cam.position.y += (Math.random() - 0.5) * a * 0.8;
+      cam.position.z += (Math.random() - 0.5) * a;
+    }
   }
+
+  /** 충돌 충격 — 화면 흔들림 강도(0~1) */
+  impact(v = 1) { this.shake = Math.max(this.shake || 0, Math.min(1.6, v)); }
 
   /** 기수 방향 기준 360° 시점을 HUD에 표시할 때 */
   headingOffset() { return this.mode === 'cockpit' ? this.yaw : this.chaseYaw; }

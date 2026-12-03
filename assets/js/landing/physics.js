@@ -3,6 +3,9 @@
    좌표: 활주로 로컬 (x=오른쪽, z=착륙 방향 진행거리, y=고도 m)
    활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
    ========================================================= */
+import { makeFrame } from './layout.js?v=20261203r2';
+import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r2';
+
 const K = 0.001668;
 const D = Math.PI / 180;
 const G = 9.81;
@@ -11,10 +14,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const move = (a, b, rate, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), rate * dt);
 
 export class FlightSim {
-  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1 }) {
+  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null }) {
     this.spec = aircraft;
     this.K = K * (aircraft.kFactor ?? 1);
     this.runway = runwayEnd;
+    // 산·건물 충돌 형상 (world.js 가 만든 것과 같은 데이터)
+    this.obstacles = obstacles;
+    this.frame = makeFrame(runwayEnd);
+    this.collision = null;
     this.difficulty = difficulty;
     this.eventsEnabled = events;
     this.seed = seed;
@@ -263,10 +270,14 @@ export class FlightSim {
     s.ph = clamp(s.ph, -0.8, 0.8);
     s.windX = this.wind.cross + windGust * (this.wind.strong ? 1.8 : 1);
     s.headwind = this.wind.head;
+    const prevX = s.x, prevZ = s.z, prevY = s.y;
     s.x += (s.V * Math.cos(s.gam) * Math.sin(s.psi) + s.windX) * dt;
     s.z += (s.V * Math.cos(s.gam) * Math.cos(s.psi) - s.headwind) * dt;
     s.y += s.V * Math.sin(s.gam) * dt;
     if (s.y < 0) s.y = 0;
+    // 산·건물에 닿으면 통과하지 못하고 그 자리에서 게임오버
+    const blockedAir = this.sweep({ x: prevX, z: prevZ, y: prevY }, s);
+    if (blockedAir) { this.crashInto(blockedAir, s); return; }
 
     // 복행 트래픽
     if (this.traffic && !s.gaStarted && s.z >= this.gaZ && !this.gaDone) {
@@ -370,9 +381,12 @@ export class FlightSim {
     s.th = clamp(s.th, 0, 0.2);
     s.ph *= Math.max(0, 1 - 4 * dt);
     s.psi += (ru * 0.3 * Math.min(1, s.V / 15) - s.psi * 0.15 * Math.min(1, s.V / 20) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt;
+    const prevGX = s.x, prevGZ = s.z, prevGY = s.y;
     s.x += s.V * Math.sin(s.psi) * dt;
     s.z += s.V * Math.cos(s.psi) * dt;
     s.y = 0;
+    const blockedGround = this.sweep({ x: prevGX, z: prevGZ, y: prevGY }, s);
+    if (blockedGround) { this.crashInto(blockedGround, s); return; }
 
     if (this.phase === 'takeoff') {
       if (aL > G && s.V > 40) {
@@ -468,7 +482,82 @@ export class FlightSim {
     this.phase = 'over';
     this.outcome = 'crash';
     this.failReason = reason;
-    this.emit('crash', { reason });
+    this.emit('crash', { reason, collision: this.collision || null });
+  }
+
+  /* ---------------- 산·건물 충돌 ---------------- */
+
+  /** 기체 동체·날개·꼬리를 대표하는 점들 (월드 좌표) */
+  bodyPointsAt(x, z, y, psi, ph) {
+    const spec = this.spec;
+    const c = Math.cos(psi), sn = Math.sin(psi);
+    const half = spec.span / 2;
+    const drop = Math.sin(Math.abs(ph || 0)) * half * 0.9;
+    const L = spec.length;
+    const pts = [
+      [0, L * 0.45, 0],
+      [0, -L * 0.45, 0],
+      [0, 0, 0],
+      [half, L * 0.02, -drop],
+      [-half, L * 0.02, -drop],
+      [half * 0.5, 0, -drop * 0.5],
+      [-half * 0.5, 0, -drop * 0.5]
+    ];
+    return pts.map(([lx, lz, dy]) => {
+      const rx = lx * c + lz * sn;
+      const rz = -lx * sn + lz * c;
+      const w = this.frame.toWorld(x + rx, z + rz);
+      return { x: w.x, z: w.z, y: y + dy };
+    });
+  }
+
+  /** 한 자세에서 산(지형)이나 건물에 닿는지 */
+  hitTest(x, z, y, psi, ph) {
+    const obs = this.obstacles;
+    if (!obs) return null;
+    const tall = this.spec.tailH || 8;
+    for (const p of this.bodyPointsAt(x, z, y, psi, ph)) {
+      const ground = terrainHeightAt(obs, p.x, p.z);
+      if (ground > 0.6 && p.y <= ground + 0.15) return { kind: 'terrain', height: ground, x: p.x, z: p.z };
+      const box = buildingHitAt(obs, p.x, p.z, Math.max(0, p.y), tall, 1.2);
+      if (box) return { kind: 'building', box, x: p.x, z: p.z };
+    }
+    return null;
+  }
+
+  /** 이번 스텝의 이동 구간을 잘게 나눠 스치는 충돌까지 잡습니다 */
+  sweep(prev, s) {
+    if (!this.obstacles) return null;
+    const dx = s.x - prev.x, dz = s.z - prev.z, dy = s.y - prev.y;
+    const dist = Math.hypot(dx, dz);
+    const n = Math.max(1, Math.ceil(dist / 2.5));
+    let lastSafe = { x: prev.x, z: prev.z, y: prev.y };
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const hit = this.hitTest(prev.x + dx * t, prev.z + dz * t, prev.y + dy * t, s.psi, s.ph);
+      if (hit) return { ...hit, lastSafe };
+      lastSafe = { x: prev.x + dx * t, z: prev.z + dz * t, y: prev.y + dy * t };
+    }
+    return null;
+  }
+
+  /** 충돌 지점에서 멈추고 즉시 게임오버 */
+  crashInto(hit, s) {
+    const hold = hit.lastSafe || { x: s.x, z: s.z, y: s.y };
+    s.x = hold.x; s.z = hold.z; s.y = Math.max(0, hold.y);
+    s.V = 0; s.thr = 0; s.n1 = Math.min(s.n1, 0.2);
+    s.spoiler = 1; s.spoilerTarget = 1;
+    s.onGround = false;
+    this.collision = {
+      kind: hit.kind,
+      obstacle: hit.box ? { id: hit.box.id, name: hit.box.name, kind: hit.box.kind } : null,
+      height: hit.height ?? null
+    };
+    const reason = hit.kind === 'terrain'
+      ? '산(지형)과 충돌했습니다'
+      : `공항 건물과 충돌했습니다${hit.box?.name ? ' (' + hit.box.name + ')' : ''}`;
+    this.say('💥 ' + reason, 'emergency');
+    this.fail(reason);
   }
 
   updateTow(dt) {
@@ -487,9 +576,12 @@ export class FlightSim {
     s.psi += clamp(e * 2.0, -1, 1) * dt;
     const speed = Math.min(14, Math.max(3, d / 1.4)) * Math.max(0.25, Math.cos(Math.abs(e)));
     s.V = speed;
+    const prevTX = s.x, prevTZ = s.z, prevTY = s.y;
     s.x += ux * speed * dt;
     s.z += uz * speed * dt;
     s.th = 0; s.ph = 0; s.y = 0;
+    const blockedTow = this.sweep({ x: prevTX, z: prevTZ, y: prevTY }, s);
+    if (blockedTow) { this.crashInto(blockedTow, s); return; }
   }
 
   setTowSpeed(factor) { this.towSpeedFactor = factor; }

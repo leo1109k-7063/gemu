@@ -2,9 +2,10 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261203r1';
-import { airportStyle } from './data.js?v=20261203r1';
-import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261203r1';
+import * as TX from './textures.js?v=20261203r2';
+import { airportStyle } from './data.js?v=20261203r2';
+import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261203r2';
+import { buildObstacles } from './obstacles.js?v=20261203r2';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -21,6 +22,8 @@ export class World {
     this.style = airportStyle(airport.id);
     this.frame = makeFrame(runwayEnd);
     this.gate = pickGate(airport, runwayEnd);
+    // 지형·건물 충돌 형상 — physics.js 가 같은 데이터로 충돌을 판정합니다.
+    this.obstacles = buildObstacles(airport, runwayEnd);
     this.group = new THREE.Group();
     this.group.name = 'airport-world';
     this.papi = [];
@@ -558,30 +561,20 @@ export class World {
       g.add(parapet);
       this.group.add(g);
     }
-    // 탑승동(콘코스) 연결 스카이브리지 — 가장 가까운 두 여객 터미널을 잇습니다.
-    const hub = this.airport.terminals.filter(t => /터미널|콘코스|Terminal|concourse/i.test(t.name));
-    let pair = null, best = Infinity;
-    for (let i = 0; i < hub.length; i++) {
-      for (let j = i + 1; j < hub.length; j++) {
-        const d = Math.hypot(hub[i].x - hub[j].x, hub[i].z - hub[j].z);
-        if (d < 1500 && d < best) { best = d; pair = [hub[i], hub[j]]; }
-      }
-    }
-    if (pair) {
-      const [a, b] = pair;
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const len = Math.max(80, Math.hypot(dx, dz) - (a.depth + b.depth) * 0.4);
-      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-      const y = Math.min(a.height || 24, b.height || 24) * 0.55;
+    // 탑승동(콘코스) 연결 스카이브리지 — obstacles.js 의 상자와 같은 위치·크기
+    const bridge = this.obstacles.boxes.find(b => b.kind === 'skybridge');
+    if (bridge) {
+      const y = bridge.y1 - 4.3;
+      const len = bridge.d;
       const sg = new THREE.Group();
-      sg.position.set(mid.x, y, mid.z);
-      sg.rotation.y = Math.atan2(dx, dz);
+      sg.position.set(bridge.x, y, bridge.z);
+      sg.rotation.y = bridge.angle;
       const glass = TX.terminalGlassTexture(this.style.theme, 1).clone();
       glass.needsUpdate = true; glass.wrapS = glass.wrapT = THREE.RepeatWrapping;
       glass.repeat.set(Math.max(2, Math.round(len / 40)), 2);
-      const tube = new THREE.Mesh(new THREE.BoxGeometry(13, 7, len), lambert({ map: glass }));
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(bridge.w, 7, len), lambert({ map: glass }));
       sg.add(tube);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.8, len), lambert({ color: '#d5dee0' }));
+      const top = new THREE.Mesh(new THREE.BoxGeometry(bridge.w + 1.4, 0.8, len), lambert({ color: '#d5dee0' }));
       top.position.y = 3.9; sg.add(top);
       for (const k of [-0.28, 0.28]) {
         const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, y, 6), lambert({ color: '#98a4a8' }));
@@ -618,32 +611,29 @@ export class World {
   }
 
   buildHangars() {
-    const t = this.airport.terminals[0];
-    if (!t) return;
-    for (let i = 0; i < 2; i++) {
+    const list = this.obstacles.boxes.filter(b => b.kind === 'hangar');
+    list.forEach((h, i) => {
       const g = new THREE.Group();
-      const x = t.x + (i ? -1 : 1) * (t.depth / 2 + 170);
-      const z = t.z + (i ? 1 : -1) * (t.length / 2 + 150);
-      g.position.set(x, 0, z);
-      g.rotation.y = (t.angle + (i ? 90 : 0)) * D;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(110, 28, 90), lambert({ map: TX.hangarTexture(i) }));
-      body.position.y = 14; body.castShadow = true; g.add(body);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(55, 55, 90, 12, 1, false, 0, Math.PI), lambert({ color: '#8c9994' }));
+      g.position.set(h.x, 0, h.z);
+      g.rotation.y = h.angle;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(h.w, h.y1, h.d), lambert({ map: TX.hangarTexture(i) }));
+      body.position.y = h.y1 / 2; body.castShadow = true; g.add(body);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(h.w / 2, h.w / 2, h.d, 12, 1, false, 0, Math.PI), lambert({ color: '#8c9994' }));
       roof.rotation.z = Math.PI / 2;
-      roof.position.y = 28; g.add(roof);
+      roof.position.y = h.y1; g.add(roof);
       const door = new THREE.Mesh(new THREE.BoxGeometry(60, 22, 2), lambert({ color: '#5b666b' }));
-      door.position.set(0, 11, 46); g.add(door);
+      door.position.set(0, 11, h.d / 2 + 1); g.add(door);
       this.group.add(g);
-    }
+    });
   }
 
   buildApronProps() {
     const t = this.airport.terminals[0];
     if (!t) return;
-    // 연료 탱크
-    for (let i = 0; i < 3; i++) {
+    // 연료 탱크 — 장애물 목록과 같은 자리에 그립니다.
+    for (const tankDef of this.obstacles.boxes.filter(b => b.kind === 'tank')) {
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 20, 12), lambert({ color: '#d7dcda' }));
-      tank.position.set(t.x + t.depth / 2 + 260 + i * 45, 10, t.z - 500);
+      tank.position.set(tankDef.x, 10, tankDef.z);
       tank.castShadow = true;
       this.group.add(tank);
     }
@@ -672,22 +662,14 @@ export class World {
     const f = this.frame, ap = this.airport, rc = this.runwayEnd.center, r = this.runwayEnd.runway;
     if (!ap.terminals.length) return;
     const hd = r.hdg[0] * D;
-    // 활주로에서 가장 먼 여객터미널 옆에 화물청사
-    let far = ap.terminals[0], farD = -1;
-    for (const t of ap.terminals) { const d = Math.hypot(t.x - rc[0], t.z - rc[1]); if (d > farD) { farD = d; far = t; } }
-    const n = terminalNormal(far);
-    const toRun = { x: rc[0] - far.x, z: rc[1] - far.z };
-    const out = (n.x * toRun.x + n.z * toRun.z) >= 0 ? -1 : 1;
-    const baseX = far.x + n.x * out * (far.depth / 2 + 165);
-    const baseZ = far.z + n.z * out * (far.depth / 2 + 165);
-    const ldx = Math.sin(far.angle * D), ldz = Math.cos(far.angle * D);
-    for (let i = 0; i < 2; i++) {
+    // 화물청사 — obstacles.js 가 정한 자리(충돌 상자)에 그대로 그립니다.
+    const cargoDefs = this.obstacles.boxes.filter(b => b.kind === 'cargo');
+    cargoDefs.forEach((def, i) => {
       const g = new THREE.Group();
-      const off = (i ? 1 : -1) * Math.min(far.length * 0.34, 300);
-      g.position.set(baseX + ldx * off, 0, baseZ + ldz * off);
-      g.rotation.y = far.angle * D;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(120, 20, 190), lambert({ map: TX.hangarTexture(i) }));
-      body.position.y = 10; body.castShadow = true; g.add(body);
+      g.position.set(def.x, 0, def.z);
+      g.rotation.y = def.angle;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.y1, def.d), lambert({ map: TX.hangarTexture(i) }));
+      body.position.y = def.y1 / 2; body.castShadow = true; g.add(body);
       for (let d = 0; d < 3; d++) {
         const door = new THREE.Mesh(new THREE.BoxGeometry(3, 14, 42), lambert({ color: '#4f5a60' }));
         door.position.set(61, 7, (d - 1) * 58);
@@ -709,14 +691,14 @@ export class World {
         g.add(box);
       }
       this.group.add(g);
-    }
-    // 소방서 (관제탑 옆)
-    if (ap.tower) {
+    });
+    // 소방서 (관제탑 옆) — 충돌 상자와 같은 위치
+    for (const def of this.obstacles.boxes.filter(b => b.kind === 'fire')) {
       const g = new THREE.Group();
-      g.position.set(ap.tower[0] + 62, 0, ap.tower[1] + 46);
-      g.rotation.y = hd;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(64, 11, 34), new THREE.MeshLambertMaterial({ map: TX.brickTexture() }));
-      body.position.y = 5.5; body.castShadow = true; g.add(body);
+      g.position.set(def.x, 0, def.z);
+      g.rotation.y = def.angle;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.y1, def.d), new THREE.MeshLambertMaterial({ map: TX.brickTexture() }));
+      body.position.y = def.y1 / 2; body.castShadow = true; g.add(body);
       for (let d = 0; d < 3; d++) {
         const door = new THREE.Mesh(new THREE.BoxGeometry(12, 9, 2), lambert({ color: '#b83a2f' }));
         door.position.set((d - 1) * 18, 4.6, 17.2);
@@ -1089,37 +1071,25 @@ export class World {
 
   buildDistantScenery() {
     const rc = this.runwayEnd.center;
-    const { theme } = this.style;
-    if (theme === 'city' || theme === 'coastal' || theme === 'tropical') {
-      for (let i = 0; i < 55; i++) {
-        const ang = rand() * Math.PI * 2;
-        const dist = 2600 + rand() * 4200;
-        const x = rc[0] + Math.cos(ang) * dist, z = rc[1] + Math.sin(ang) * dist;
-        const h = 30 + rand() * 150;
-        const w = 40 + rand() * 60;
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * (0.7 + rand() * 0.6)), lambert({ map: TX.terminalWallTexture('city', i % 3) }));
-        b.position.set(x, h / 2, z);
-        this.group.add(b);
-        if (h > 120) {
-          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 4), lambert({ color: '#8a949a' }));
-          ant.position.set(x, h + 9, z); this.group.add(ant);
-        }
+    // 도시 건물 — obstacles.js 가 만든 자리·높이 그대로 (충돌 상자와 일치)
+    this.obstacles.city.forEach((b, i) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.y1, b.d), lambert({ map: TX.terminalWallTexture('city', i % 3) }));
+      mesh.position.set(b.x, b.y1 / 2, b.z);
+      this.group.add(mesh);
+      if (b.y1 > 120) {
+        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 4), lambert({ color: '#8a949a' }));
+        ant.position.set(b.x, b.y1 + 9, b.z); this.group.add(ant);
       }
-    }
-    if (theme === 'island') {
-      const volcano = new THREE.Mesh(new THREE.ConeGeometry(2300, 1600, 24), lambert({ color: '#5d7a48' }));
-      volcano.position.set(rc[0] + 6500, 780, rc[1] - 5200);
-      this.group.add(volcano);
-      const snow = new THREE.Mesh(new THREE.ConeGeometry(460, 320, 16), lambert({ color: '#dde6e3' }));
-      snow.position.set(rc[0] + 6500, 1460, rc[1] - 5200);
-      this.group.add(snow);
-    }
-    if (theme === 'country' || theme === 'coastal') {
-      for (let i = 0; i < 20; i++) {
-        const ang = rand() * Math.PI * 2, dist = 4500 + rand() * 4500;
-        const x = rc[0] + Math.cos(ang) * dist, z = rc[1] + Math.sin(ang) * dist;
-        const hill = new THREE.Mesh(new THREE.ConeGeometry(700 + rand() * 700, 260 + rand() * 420, 10), lambert({ color: '#5f8249' }));
-        hill.position.set(x, 120, z); this.group.add(hill);
+    });
+    // 산(지형 봉우리) — 물리 판정과 똑같은 원뿔
+    for (const p of this.obstacles.peaks) {
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(p.radius, p.height, p.kind === 'volcano' ? 24 : 12), lambert({ color: '#5d7a48' }));
+      hill.position.set(p.x, p.height / 2, p.z);
+      this.group.add(hill);
+      if (p.snow) {
+        const snow = new THREE.Mesh(new THREE.ConeGeometry(p.radius * 0.2, p.height * 0.2, 16), lambert({ color: '#dde6e3' }));
+        snow.position.set(p.x, p.height * 0.9, p.z);
+        this.group.add(snow);
       }
     }
     // 나무 (인스턴싱으로 픽셀 숲)

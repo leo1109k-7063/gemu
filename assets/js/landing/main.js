@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r1';
-import { AIRPORTS } from './airports-data.js?v=20261203r1';
-import { FlightSim } from './physics.js?v=20261203r1';
-import { ATC } from './atc.js?v=20261203r1';
-import { World } from './world.js?v=20261203r1';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r1';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r1';
-import { Input } from './input.js?v=20261203r1';
-import { HUD } from './hud.js?v=20261203r1';
-import { Menu } from './menu.js?v=20261203r1';
-import { AudioEngine } from './audio.js?v=20261203r1';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r1';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r1';
-import * as TX from './textures.js?v=20261203r1';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r2';
+import { AIRPORTS } from './airports-data.js?v=20261203r2';
+import { FlightSim } from './physics.js?v=20261203r2';
+import { ATC } from './atc.js?v=20261203r2';
+import { World } from './world.js?v=20261203r2';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r2';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r2';
+import { Input } from './input.js?v=20261203r2';
+import { HUD } from './hud.js?v=20261203r2';
+import { Menu } from './menu.js?v=20261203r2';
+import { AudioEngine } from './audio.js?v=20261203r2';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r2';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r2';
+import * as TX from './textures.js?v=20261203r2';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -237,7 +237,8 @@ function startGame(selection = menu.selection()) {
 
     app.sim = new FlightSim({
       aircraft: app.spec, runwayEnd, difficulty, events: true, wind,
-      seed: (Date.now() % 100000) + 17
+      seed: (Date.now() % 100000) + 17,
+      obstacles: app.world.obstacles
     });
     hud.clearLog();
     app.sim.on('message', m => hud.push(m.text, m.kind));
@@ -348,6 +349,10 @@ function handleSimEvent(type, data) {
     case 'stopped':
       showLandingResult(data); break;
     case 'crash':
+      // 지형·건물 충돌 포함 모든 추락: 충격음 + 화면 흔들림 + 경고
+      audio.crash(data?.collision ? 1 : 0.55);
+      view.impact(data?.collision ? 1 : 0.6);
+      hud.flash(data?.collision ? `💥 ${data.reason}` : '💥 추락했습니다', 'emergency');
       showCrashResult(data); break;
     case 'towDone':
       // 게이트 정지 → 탑승교·GPU·수하물 장비가 붙는 연출을 먼저 보여주고 결과를 띄웁니다.
@@ -410,10 +415,14 @@ function showLandingResult(data) {
 }
 
 function showCrashResult(data) {
+  const hit = data?.collision;
+  const rows = [['결과', '실패', 'bad']];
+  if (hit) rows.push(['충돌 대상', hit.kind === 'terrain' ? '산(지형)' : (hit.obstacle?.name || '공항 건물'), 'bad']);
+  rows.push(['난이도', (DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name]);
   showResultOverlay({
-    title: '💥 착륙 실패',
+    title: hit ? '💥 충돌 — 게임 오버' : '💥 착륙 실패',
     subtitle: data.reason,
-    rows: [['결과', '실패', 'bad'], ['난이도', (DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name]],
+    rows,
     actions: [{ act: 'retry', label: '다시 도전', primary: true }, { act: 'menu', label: '메뉴' }],
     tone: 'bad', reward: 'XP 1을 받습니다.'
   });
@@ -480,7 +489,7 @@ function startTow() {
   if (!app.sim || app.sim.phase !== 'stopped') return;
   hud.hideResult();
   app.mode = 'playing';
-  const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate, app.airport);
+  const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate, app.airport, app.world.obstacles, app.spec.span / 2 + 8);
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.startTow(built.path, app.gate);
   $('btn-skip').classList.remove('hidden');
@@ -497,7 +506,7 @@ function startPush() {
   if (!app.sim) return;
   hud.hideResult();
   app.mode = 'playing';
-  const path = buildPushPath(app.world.frame, app.gate);
+  const path = buildPushPath(app.world.frame, app.gate, app.world.obstacles, app.spec.span / 2 + 8);
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.startPush(path, app.gate);
   $('btn-skip').classList.remove('hidden');
