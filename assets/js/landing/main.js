@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r3';
-import { AIRPORTS } from './airports-data.js?v=20261203r3';
-import { FlightSim } from './physics.js?v=20261203r3';
-import { ATC } from './atc.js?v=20261203r3';
-import { World } from './world.js?v=20261203r3';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r3';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r3';
-import { Input } from './input.js?v=20261203r3';
-import { HUD } from './hud.js?v=20261203r3';
-import { Menu } from './menu.js?v=20261203r3';
-import { AudioEngine } from './audio.js?v=20261203r3';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r3';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r3';
-import * as TX from './textures.js?v=20261203r3';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r4';
+import { AIRPORTS } from './airports-data.js?v=20261203r4';
+import { FlightSim } from './physics.js?v=20261203r4';
+import { ATC } from './atc.js?v=20261203r4';
+import { World } from './world.js?v=20261203r4';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r4';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r4';
+import { Input } from './input.js?v=20261203r4';
+import { HUD } from './hud.js?v=20261203r4';
+import { Menu } from './menu.js?v=20261203r4';
+import { AudioEngine } from './audio.js?v=20261203r4';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r4';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r4';
+import * as TX from './textures.js?v=20261203r4';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -274,8 +274,8 @@ function startGame(selection = menu.selection()) {
     hud.setView(selection.view === 'chase' ? '외부 시점' : '기장 시점');
     view.setMode(selection.view === 'chase' ? 'chase' : 'cockpit');
     input.setActive(true);
-    input.setThrottle(0.36);
-    app.sim.setThrottle(0.36);
+    input.setThrottle(0.3);
+    app.sim.setThrottle(0.3);
     placeAircraft();
     if (view.mode === 'chase') {
       const off = new THREE.Vector3(Math.sin(Math.PI) * Math.cos(0.16), Math.sin(0.16), Math.cos(Math.PI) * Math.cos(0.16))
@@ -556,7 +556,15 @@ function snapChase() {
 }
 
 /* ---------------- 버튼/키 ---------------- */
+/* 옛 press() 의 키 코드 → 화면 버튼과 같은 동작 이름 */
+const KEY_ACTIONS = {
+  Enter: 'enter', KeyP: 'pause', KeyG: 'gear', KeyF: 'flapDown', KeyV: 'flapUp',
+  KeyX: 'spoiler', KeyR: 'reverse', KeyY: 'invert', KeyC: 'camera', KeyK: 'skip',
+  KeyM: 'mute', Escape: 'menu'
+};
+
 function act(a) {
+  a = KEY_ACTIONS[a] || a;
   if (a === 'skip' && app.sim && (app.sim.phase === 'tow' || app.sim.phase === 'push')) {
     const p = app.sim.state.towPath;
     if (p && p.length) {

@@ -3,8 +3,8 @@
    좌표: 활주로 로컬 (x=오른쪽, z=착륙 방향 진행거리, y=고도 m)
    활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
    ========================================================= */
-import { makeFrame } from './layout.js?v=20261203r3';
-import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r3';
+import { makeFrame } from './layout.js?v=20261203r4';
+import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261203r4';
 
 const K = 0.001668;
 const D = Math.PI / 180;
@@ -85,7 +85,7 @@ export class FlightSim {
     this.state = {
       x: (this.rand() - 0.5) * 50, y: 356, z: -6500, V,
       gam, psi: 0, th, ph: 0,
-      thr: 0.36, n1: 0.36, gear: 0, gearTarget: 0,
+      thr: 0.3, n1: 0.3, gear: 0, gearTarget: 0,
       flaps: 1, flapTarget: 1, spoiler: 0, spoilerTarget: 0,
       brake: false, brakeFail: false, reverse: false,
       onGround: false, accel: 0, al: 0,
@@ -299,7 +299,7 @@ export class FlightSim {
       }
     }
     if (this.phase === 'approach') {
-      if (s.y <= (s.gear > 0.9 ? 0 : 1.6) && s.gam <= 0.015) return this.land();
+      if (s.y <= (s.gear > 0.9 ? 0 : 1.6) && s.gam <= 0.02) return this.land();
       if (s.z > this.runway.length + 350) return this.fail('활주로를 지나쳐 버렸습니다 (착륙 실패)');
       if (s.y > 1200 && s.z > 0) return this.fail('고도를 너무 높게 유지했습니다');
     }
@@ -418,7 +418,8 @@ export class FlightSim {
     }
 
     // 착륙 롤아웃
-    if (grass && s.V > 8) return this.fail('활주로를 이탈했습니다');
+    // 옛 step(): 활주로를 벗어나도 38 m/s 이하이면 잔디에서 감속해 정지할 수 있었습니다.
+    if (grass && s.V > 38) return this.fail('고속으로 활주로를 이탈했습니다');
     if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (활주로 끝)');
     if (Math.abs(s.x) > this.runway.width / 2 + 12) return this.fail('활주로 밖으로 벗어났습니다');
     // 브레이크 고장 시 남은 활주로와 필요한 정지거리 안내
@@ -426,7 +427,8 @@ export class FlightSim {
       s.brakeLeft = Math.max(0, this.runway.length - s.z);
       s.brakeNeed = s.V * s.V / (2 * 1.55);
     }
-    if (s.V <= 0.35 && s.thr < 0.35) this.finishLanding();
+    // 옛 step(): 완전히 멈추고(V<=0.01) 스로틀이 0.4 미만일 때만 착륙 종료
+    if (s.V <= 0.01 && s.thr < 0.4) this.finishLanding();
   }
 
   land() {

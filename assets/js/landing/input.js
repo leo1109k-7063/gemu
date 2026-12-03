@@ -1,125 +1,117 @@
 /* =========================================================
    landing/input.js — 키보드 · 모바일 조이스틱 · 십자 스로틀 패드
-   조작 방식은 3D 개편 직전 버전(cf49043) 그대로입니다.
-   · 조이스틱은 방향키(ArrowUp/Down/Left/Right)를 누르는 것과 똑같이 동작합니다.
-     (위로 밀면 기수 내림, 아래로 밀면 기수 올림 — Y 키로 상하 반전)
-   · 노브는 패드 지름의 28%까지 움직이고, 그 28%를 넘어야 입력이 들어갑니다.
-   · 스로틀은 W/S를 누르는 동안 초당 0.35씩 변합니다.
+   3D 개편 직전 커밋 e11f2b9(= cf49043) landing.html 의 조작 코드를 그대로 옮겼습니다.
+   · 방향키/조이스틱: 위로 밀면 기수 내림(↑), 아래로 밀면 기수 올림(↓) — Y 로 상하 반전
+   · 조이스틱 노브는 패드 지름의 28%까지만 움직이고, 그 28%를 넘어야 입력이 들어갑니다.
+   · W/S 를 누르는 동안 스로틀 0.35/초 · Q/E 방향타 · B 브레이크(누르는 동안)
    ========================================================= */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const AXES = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-
 export class Input {
   constructor({ onAction } = {}) {
-    this.keys = new Set();
     this.onAction = onAction || (() => {});
-    this.throttle = 0.35;
+    this.keys = {};              // 키 상태 (옛 코드와 같은 객체)
+    this.touchKeys = new Set();  // 화면 버튼·조이스틱으로 눌린 키 (해제용)
+    this.throttle = 0.3;         // 옛 버전 시작 스로틀
     this.invert = false;
-    this.joy = { x: 0, y: 0 }; // 노브 위치(표시·검증용). 조작은 방향키로 들어갑니다.
+    this.joy = { x: 0, y: 0 };   // 노브 위치 (표시·검증용)
     this.active = true;
-    // 화면 버튼·조이스틱으로 누르고 있는 키 (실제 키보드와 섞이지 않게 따로 보관)
-    this.touchKeys = new Set();
     this.bindKeyboard();
-    this.bindTouch();
+    this.bindMobileControls();
   }
 
+  /* ---------------- 키보드 (옛 코드 그대로) ---------------- */
   bindKeyboard() {
     addEventListener('keydown', e => {
       if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault();
-      this.keys.add(e.code);
+      this.keys[e.code] = true;
       if (!e.repeat) this.press(e.code);
     });
-    addEventListener('keyup', e => this.keys.delete(e.code));
+    addEventListener('keyup', e => { this.keys[e.code] = false; });
     addEventListener('blur', () => this.releaseAll());
   }
 
+  /* 옛 press(): 키 하나가 한 번 눌릴 때의 동작. 실제 처리는 main.js 의 act() 가 맡습니다. */
   press(code) {
-    const map = {
-      KeyG: 'gear', KeyF: 'flapDown', KeyV: 'flapUp', KeyX: 'spoiler', KeyR: 'reverse',
-      KeyC: 'camera', KeyP: 'pause', KeyY: 'invert', KeyM: 'mute', KeyK: 'skip', Escape: 'menu',
-      Enter: 'enter'
-    };
-    if (map[code]) this.onAction(map[code]);
+    if (!this.active && !/^(Enter|KeyP|Escape)$/.test(code)) return;
+    this.onAction(code);
   }
 
-  /** 키보드와 화면 버튼 중 하나라도 누르고 있는지 */
-  held(code) { return this.keys.has(code) || this.touchKeys.has(code); }
-
-  bindTouch() {
+  /* ---------------- 모바일 조작 (옛 setupMobileControls 그대로) ---------------- */
+  bindMobileControls() {
     const root = document.getElementById('mobile-controls');
     if (!root) return;
-    // 화면 버튼: data-hold="true"는 누르고 있는 동안 키 입력처럼, 나머지는 한 번 누를 때 동작
-    root.querySelectorAll('[data-key],[data-act]').forEach(btn => {
-      const code = btn.dataset.key || '';
-      const act = btn.dataset.act || '';
-      const hold = btn.dataset.hold === 'true';
-      let pid = null;
-      const down = e => {
+    const down = code => { this.touchKeys.add(code); this.keys[code] = true; };
+    const up = code => { this.touchKeys.delete(code); this.keys[code] = false; };
+
+    root.querySelectorAll('[data-key]').forEach(button => {
+      const code = button.dataset.key, hold = button.dataset.hold === 'true';
+      let pointer = null;
+      button.addEventListener('pointerdown', e => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
-        if (pid !== null) return;
-        pid = e.pointerId;
-        btn.setPointerCapture?.(e.pointerId);
-        btn.classList.add('is-down');
-        if (hold && code) { this.touchKeys.add(code); return; }
-        if (act) this.onAction(act);
-      };
-      const up = e => {
-        if (pid !== e.pointerId) return;
-        pid = null;
-        btn.classList.remove('is-down');
-        if (hold && code) this.touchKeys.delete(code);
-      };
-      btn.addEventListener('pointerdown', down);
-      btn.addEventListener('pointerup', up);
-      btn.addEventListener('pointercancel', up);
-      btn.addEventListener('lostpointercapture', up);
-      btn.addEventListener('contextmenu', e => e.preventDefault());
-    });
-    // 조이스틱 — cf49043과 같이 방향키 4개를 누르는 방식 (데드존 28%, 최대 이동 28%)
-    const stick = document.getElementById('mc-stick');
-    const knob = document.getElementById('mc-knob');
-    if (stick && knob) {
-      let pid = null;
-      const move = e => {
-        const r = stick.getBoundingClientRect();
-        const x = e.clientX - r.left - r.width / 2;
-        const y = e.clientY - r.top - r.height / 2;
-        const max = r.width * 0.28;
-        const dist = Math.hypot(x, y);
-        const scale = dist > max ? max / dist : 1;
-        const ax = x * scale, ay = y * scale;
-        knob.style.transform = `translate(calc(-50% + ${ax}px), calc(-50% + ${ay}px))`;
-        this.joy = { x: ax / max, y: -ay / max };
-        const dead = max * 0.28;
-        const want = { ArrowUp: ay < -dead, ArrowDown: ay > dead, ArrowLeft: ax < -dead, ArrowRight: ax > dead };
-        for (const k of AXES) { if (want[k]) this.touchKeys.add(k); else this.touchKeys.delete(k); }
-      };
-      const stop = () => {
-        pid = null;
-        this.joy = { x: 0, y: 0 };
-        knob.style.transform = 'translate(-50%,-50%)';
-        for (const k of AXES) this.touchKeys.delete(k);
-      };
-      stick.addEventListener('pointerdown', e => {
-        if (pid !== null) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        e.preventDefault(); pid = e.pointerId; stick.setPointerCapture?.(e.pointerId); move(e);
+        if (pointer !== null) return;
+        pointer = e.pointerId;
+        button.setPointerCapture?.(e.pointerId);
+        button.classList.add('is-down');
+        if (hold) down(code); else this.press(code);
       });
-      stick.addEventListener('pointermove', e => { if (pid === e.pointerId) { e.preventDefault(); move(e); } });
-      const end = e => { if (pid !== e.pointerId) return; e.preventDefault(); stop(); };
-      stick.addEventListener('pointerup', end);
-      stick.addEventListener('pointercancel', end);
-      stick.addEventListener('lostpointercapture', end);
-      stick.addEventListener('contextmenu', e => e.preventDefault());
-    }
-    // 화면이 가려지면 눌린 상태를 모두 놓습니다.
+      const release = e => {
+        if (pointer !== e.pointerId) return;
+        e.preventDefault();
+        pointer = null;
+        button.classList.remove('is-down');
+        if (hold) up(code);
+      };
+      button.addEventListener('pointerup', release);
+      button.addEventListener('pointercancel', release);
+      button.addEventListener('lostpointercapture', e => { if (pointer === e.pointerId) release(e); });
+      button.addEventListener('contextmenu', e => e.preventDefault());
+    });
+
+    const stick = document.getElementById('mc-stick'), knob = document.getElementById('mc-knob');
+    if (!stick || !knob) return;
+    const dir = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    let active = null;
+    const move = e => {
+      const r = stick.getBoundingClientRect();
+      const x = e.clientX - r.left - r.width / 2;
+      const y = e.clientY - r.top - r.height / 2;
+      const max = r.width * 0.28;
+      const dist = Math.hypot(x, y);
+      const scale = dist > max ? max / dist : 1;
+      knob.style.transform = `translate(calc(-50% + ${x * scale}px),calc(-50% + ${y * scale}px))`;
+      const dead = max * 0.28;
+      const ax = x * scale, ay = y * scale;
+      this.joy = { x: ax / max, y: -ay / max };
+      const want = { ArrowUp: ay < -dead, ArrowDown: ay > dead, ArrowLeft: ax < -dead, ArrowRight: ax > dead };
+      dir.forEach(k => want[k] ? down(k) : up(k));
+    };
+    const stop = () => {
+      active = null;
+      knob.style.transform = 'translate(-50%,-50%)';
+      this.joy = { x: 0, y: 0 };
+      dir.forEach(up);
+    };
+    stick.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (active !== null) return;
+      e.preventDefault();
+      active = e.pointerId;
+      stick.setPointerCapture?.(e.pointerId);
+      move(e);
+    });
+    stick.addEventListener('pointermove', e => { if (e.pointerId === active) { e.preventDefault(); move(e); } });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(ev, e => {
+      if (e.pointerId === active) { e.preventDefault(); stop(); }
+    });
+    stick.addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('blur', () => this.releaseAll());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
   }
 
   releaseAll() {
-    this.keys.clear();
+    this.keys = {};
     this.touchKeys.clear();
     this.joy = { x: 0, y: 0 };
     this.resetKnob();
@@ -134,23 +126,23 @@ export class Input {
   setThrottle(v) { this.throttle = clamp(v, 0, 1); }
   setActive(v) { this.active = v; }
 
-  /** 매 프레임 비행 입력 — cf49043과 같은 식 */
+  /** 매 프레임 비행 입력 — 옛 step() 의 입력 계산과 같은 식 */
   read(dt) {
-    let pitch = 0, bank = 0;
+    const held = code => !!(this.keys[code] || this.touchKeys.has(code));
+    let pi = 0, ri = 0;
     if (this.active) {
       const inv = this.invert ? -1 : 1;
-      pitch = ((this.held('ArrowDown') ? 1 : 0) - (this.held('ArrowUp') ? 1 : 0)) * inv;
-      bank = (this.held('ArrowRight') ? 1 : 0) - (this.held('ArrowLeft') ? 1 : 0);
-      if (this.held('KeyW')) this.throttle = clamp(this.throttle + 0.35 * dt, 0, 1);
-      if (this.held('KeyS')) this.throttle = clamp(this.throttle - 0.35 * dt, 0, 1);
+      pi = ((held('ArrowDown') ? 1 : 0) - (held('ArrowUp') ? 1 : 0)) * inv;
+      ri = (held('ArrowRight') ? 1 : 0) - (held('ArrowLeft') ? 1 : 0);
+      if (held('KeyW')) this.throttle = Math.min(1, this.throttle + 0.35 * dt);
+      if (held('KeyS')) this.throttle = Math.max(0, this.throttle - 0.35 * dt);
     }
-    const rudder = (this.held('KeyE') ? 1 : 0) - (this.held('KeyQ') ? 1 : 0);
-    const brake = this.held('KeyB');
+    const ru = (held('KeyE') ? 1 : 0) - (held('KeyQ') ? 1 : 0);
     return {
-      pitch: clamp(pitch, -1, 1),
-      bank: clamp(bank, -1, 1),
-      rudder,
-      brake,
+      pitch: clamp(pi, -1, 1),
+      bank: clamp(ri, -1, 1),
+      rudder: ru,
+      brake: held('KeyB'),
       throttle: this.throttle
     };
   }

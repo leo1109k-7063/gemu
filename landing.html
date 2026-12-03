@@ -114,49 +114,56 @@ button{font-family:inherit}
 #hud-message[data-kind="atc"]{border-color:#5aa9e6;color:#d6efff}
 #hud-score{color:var(--ac);font-weight:800}
 
-/* ---------- 모바일 조작 (3D 개편 이전 cf49043 배치로 복원) ---------- */
+/* ---------- 모바일 조작 ----------
+   조작 UI는 3D 개편 직전 커밋 e11f2b9(= cf49043) landing.html 의 값 그대로입니다.
+   버튼 지름 43~58px · 글자 18px · 좌우 버튼열 top 72px · 플랩 알약 right 9px/top 275px ·
+   십자 스로틀 34% 칸 · 조이스틱 118~164px + 데드존 28% 를 그 시점 CSS 값으로 되돌렸습니다.
+   옛 화면에 없던 3D 상단 HUD(공항 카드·아이콘 칩)와 겹치지 않도록 HUD 를 한 줄로 줄였고,
+   가로 화면에서만 좌우 버튼열·플랩을 34px 내렸습니다. */
 #mobile-controls{display:none}
 @media (pointer:coarse){
   #mobile-controls{display:block;position:fixed;inset:0;z-index:6;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-family:system-ui,sans-serif}
-  .mc-button,.mc-stick,.mc-throttle{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
-  .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(46px,12vw,60px);height:clamp(46px,12vw,60px);border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(16,29,47,.78);color:#fff;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);font-size:17px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0;cursor:pointer}
+  .mc-button,.mc-stick{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+  .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(43px,12vw,58px);height:clamp(43px,12vw,58px);border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(16,29,47,.72);color:#fff;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);font-size:18px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0;cursor:pointer}
   .mc-button small{font-size:9px;color:#e3ecf7;font-weight:600;white-space:nowrap}
-  .mc-button:active,.mc-button.is-down{background:rgba(255,176,32,.9);color:#101820;border-color:#fff}
+  .mc-button:active,.mc-button.is-down{background:rgba(255,176,32,.85);color:#101820;border-color:#fff}
   .mc-button.is-down small{color:#101820}
-  /* 왼쪽 아래: 기수·기울기 조이스틱 */
   .mc-stick{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(118px,35vw,164px);height:clamp(118px,35vw,164px);border-radius:50%;border:2px solid #ffffff9c;background:radial-gradient(circle,#21324b99 0%,#0b1729ab 70%);box-shadow:inset 0 0 30px #02061188,0 4px 22px #0007}
   .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.45;background:#fff;pointer-events:none}
   .mc-stick::before{height:1px;left:13%;right:13%;top:50%}
   .mc-stick::after{width:1px;top:13%;bottom:13%;left:50%}
   .mc-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff9;background:linear-gradient(145deg,#7b91ae,#283b59);box-shadow:0 3px 10px #0009;pointer-events:none}
-  .mc-caption{position:absolute;left:0;bottom:calc(100% + 5px);width:100%;text-align:center;font-size:11px;font-weight:750;color:#fff;text-shadow:0 1px 5px #000;pointer-events:none}
-  /* 오른쪽 아래: 스로틀·방향타 4방향 십자 패드 */
+  .mc-caption{position:absolute;left:0;bottom:calc(100% + 5px);width:100%;text-align:center;font-size:11px;font-weight:750;color:white;text-shadow:0 1px 5px black;pointer-events:none}
   .mc-throttle{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(132px,38vw,166px);height:clamp(132px,38vw,166px);pointer-events:none}
-  .mc-throttle .mc-button{width:33%;height:33%;font-size:16px}
-  .mc-throttle .up{top:0;left:33.5%}.mc-throttle .down{bottom:0;left:33.5%}.mc-throttle .left{top:33.5%;left:0}.mc-throttle .right{top:33.5%;right:0}
-  .mc-throttle-label{position:absolute;left:25%;top:43%;width:50%;font:800 10px/1.3 ui-monospace,monospace;color:#fff;text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}
-  /* 양옆 상단: 단발 기능 버튼 */
-  .mc-side{position:absolute;top:calc(130px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
-  .mc-side.left{left:max(10px,env(safe-area-inset-left))}
-  .mc-side.right{right:max(10px,env(safe-area-inset-right))}
+  .mc-throttle .mc-button{width:34%;height:34%;font-size:17px}
+  .mc-throttle .up{top:0;left:33%}.mc-throttle .down{bottom:0;left:33%}.mc-throttle .left{top:33%;left:0}.mc-throttle .right{top:33%;right:0}
+  .mc-throttle-label{position:absolute;left:25%;top:44%;width:50%;font-size:10px;color:#fff;text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}
+  .mc-side{position:absolute;top:calc(72px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
+  .mc-side.left{left:max(9px,env(safe-area-inset-left))}
+  .mc-side.right{right:max(9px,env(safe-area-inset-right))}
   .mc-side .mc-button{position:relative}
-  /* 오른쪽 중단: 플랩 2단 알약 (오른쪽 버튼 열 아래에 이어 붙임) */
-  .mc-flap{position:relative;display:flex;flex-direction:column;align-self:flex-end;border-radius:26px;border:1.5px solid #ffffffa0;background:#13253dcc;pointer-events:auto;overflow:hidden;box-shadow:0 3px 12px #0007}
-  .mc-flap .mc-button{position:relative;width:clamp(45px,12vw,58px);height:clamp(46px,13vw,58px);border:0;border-radius:0;box-shadow:none;background:transparent;backdrop-filter:none}
+  .mc-flap{position:absolute;right:max(9px,env(safe-area-inset-right));top:calc(275px + env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:30px;border:1.5px solid #ffffffa0;background:#13253dcc;pointer-events:auto;overflow:hidden;box-shadow:0 3px 12px #0007}
+  .mc-flap .mc-button{position:relative;width:clamp(45px,12vw,58px);height:clamp(47px,13vw,60px);border:0;border-radius:0;box-shadow:none;background:transparent;backdrop-filter:none}
   .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff55}
   .mc-flap .mc-button.is-down{background:#ffb020;color:#111}
   .mc-flap .mc-button.is-down small{color:#111}
+  /* 3D HUD: 옛 화면에는 없던 상단 카드·칩을 한 줄로 줄여 조작 버튼 자리를 비웁니다. */
   #ui{z-index:4}
-  #hud-top{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px}
-  #hud-info{padding:7px 10px;min-width:0;max-width:46vw}
-  #hud-airport{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud-runway{font-size:10px}#hud-phase{font-size:9px}
-  #atc-log{max-width:48vw;max-height:24px;overflow:hidden;justify-content:flex-end}
-  .atc-line{font-size:9px;line-height:11px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #hud-buttons .chip{padding:6px 8px;font-size:10px}
+  #hud-top{top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;gap:6px}
+  #hud-info{padding:5px 8px;min-width:0;max-width:44vw}
+  #hud-airport{font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hud-runway{font-size:9px}
+  #hud-phase{display:none}
+  /* 옛 화면에는 관제 로그가 없었습니다. 상단 카드는 공항·활주로 두 줄만 남기고,
+     관제 메시지는 아래 #hud-message 알림으로 보입니다. */
+  #atc-log{display:none}
+  #hud-buttons{gap:4px;flex-wrap:nowrap;justify-content:flex-end}
+  #hud-buttons .chip{padding:5px 7px;font-size:11px;line-height:1}
+  #btn-mute,#btn-restart{display:none}
   #hud-view{display:none}
   #hud-gauges{display:none}
   #hud-message{bottom:calc(200px + env(safe-area-inset-bottom));max-width:86vw;font-size:11px}
-  #warnings{top:calc(124px + env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);align-items:center;max-width:60vw}
+  #warnings{top:calc(112px + env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);align-items:center;max-width:58vw}
   .warn-line{font-size:10px;padding:3px 8px}
   #callout{font-size:clamp(30px,10vw,52px)}
   #vspeeds{bottom:calc(250px + env(safe-area-inset-bottom));width:min(190px,50vw)}
@@ -164,22 +171,26 @@ button{font-family:inherit}
   #event-panel{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));left:8px;max-width:54vw}
   #wind-arrow{display:none}
 }
-/* 가로 화면: 세로 여백이 없으니 오른쪽 버튼 열을 옆으로 눕히고 조작부를 네 모서리로 모읍니다. */
+/* 가로 화면(높이 500px 이하): 옛 화면은 상단 HUD가 없어 버튼열이 12px였습니다.
+   3D 칩 줄(약 34px) 아래로 내려 좌우 버튼열 46px·플랩 96px 로만 옮겼습니다. */
 @media (pointer:coarse) and (max-height:500px){
-  .mc-side{gap:7px}
-  #hud-info{max-width:46vw}
-  #atc-log{max-height:24px}
-  .mc-side.left{top:calc(118px + env(safe-area-inset-top));flex-direction:column}
-  .mc-side.right{top:calc(42px + env(safe-area-inset-top));flex-direction:row}
-  .mc-side .mc-button{width:42px;height:42px;font-size:15px}
+  .mc-side{top:calc(46px + env(safe-area-inset-top));flex-direction:row;gap:7px}
+  .mc-side.left{left:max(9px,env(safe-area-inset-left))}
+  .mc-side.right{right:max(9px,env(safe-area-inset-right))}
+  .mc-side .mc-button{width:42px;height:42px;font-size:16px}
   .mc-side .mc-button small{font-size:8px}
-  .mc-flap{position:absolute;top:52px;right:0;align-self:auto}
-  .mc-flap .mc-button{width:42px;height:42px}
-  .mc-stick{width:110px;height:110px;bottom:calc(8px + env(safe-area-inset-bottom))}
-  .mc-throttle{width:124px;height:124px;bottom:calc(8px + env(safe-area-inset-bottom))}
+  .mc-stick{width:110px;height:110px;bottom:calc(7px + env(safe-area-inset-bottom))}
+  .mc-throttle{width:124px;height:124px;bottom:calc(7px + env(safe-area-inset-bottom))}
   .mc-throttle .mc-button{font-size:14px}
   .mc-caption{font-size:10px}
-  #warnings{top:calc(118px + env(safe-area-inset-top))}
+  .mc-flap{top:calc(96px + env(safe-area-inset-top))}
+  .mc-flap .mc-button{width:42px;height:43px}
+  #hud-info{padding:4px 7px;max-width:34vw}
+  #hud-airport{font-size:9px}
+  #hud-runway{font-size:8px}
+  #atc-log{display:none}
+  #hud-buttons .chip{padding:4px 6px;font-size:10px}
+  #warnings{top:calc(96px + env(safe-area-inset-top))}
   #hud-message{bottom:calc(8px + env(safe-area-inset-bottom));left:44%;max-width:56vw;font-size:10px}
   #vspeeds{bottom:calc(150px + env(safe-area-inset-bottom))}
   #flare-cue{bottom:calc(186px + env(safe-area-inset-bottom))}
@@ -359,24 +370,23 @@ button{font-family:inherit}
   <div id="quick-help"><b>W/S</b> 스로틀 · <b>↓</b> 기수 올림 · <b>↑</b> 내림 · <b>←/→</b> 기울기 · <b>Q/E</b> 방향타 · <b>G</b> 기어 · <b>F/V</b> 플랩 · <b>X</b> 스포일러 · <b>B</b> 브레이크 · <b>C</b> 시점</div>
 </div>
 
-<!-- 모바일 조작 -->
+<!-- 모바일 조작 (e11f2b9 / cf49043 그대로 — data-key 로 press() 를 그대로 호출) -->
 <div id="mobile-controls" aria-label="모바일 비행기 조종 장치">
   <div class="mc-side left">
-    <button type="button" class="mc-button" data-act="gear" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
-    <button type="button" class="mc-button" data-act="spoiler" aria-label="스포일러 X">X<small>스포일러</small></button>
-    <button type="button" class="mc-button" data-act="reverse" aria-label="역추진 R">R<small>역추진</small></button>
+    <button type="button" class="mc-button" data-key="KeyG" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
+    <button type="button" class="mc-button" data-key="KeyX" aria-label="스포일러 X">X<small>스포일러</small></button>
+    <button type="button" class="mc-button" data-key="KeyR" aria-label="역추진 R">R<small>역추진</small></button>
   </div>
   <div class="mc-side right">
-    <button type="button" class="mc-button" data-act="pause" aria-label="일시정지 P">Ⅱ<small>일시정지</small></button>
-    <button type="button" class="mc-button" data-act="invert" aria-label="상하 반전 Y">Y<small>상하 반전</small></button>
+    <button type="button" class="mc-button" data-key="KeyP" aria-label="일시정지 P">Ⅱ<small>일시정지</small></button>
+    <button type="button" class="mc-button" data-key="KeyY" aria-label="상하 반전 Y">Y<small>상하 반전</small></button>
     <button type="button" class="mc-button" data-key="KeyB" data-hold="true" aria-label="브레이크 B 누르고 있기">B<small>브레이크</small></button>
-    <button type="button" class="mc-button" data-act="camera" aria-label="시점 전환">👁<small>시점</small></button>
-    <div class="mc-flap" aria-label="플랩 단계 조절">
-      <button type="button" class="mc-button" data-act="flapUp" aria-label="플랩 올리기 V">▲<small>V 올림</small></button>
-      <button type="button" class="mc-button" data-act="flapDown" aria-label="플랩 내리기 F">▼<small>F 내림</small></button>
-    </div>
   </div>
-  <div id="mc-stick" class="mc-stick" role="group" aria-label="기수와 기울기 조이스틱">
+  <div class="mc-flap" aria-label="플랩 단계 조절">
+    <button type="button" class="mc-button" data-key="KeyV" aria-label="플랩 올리기 V">▲<small>V 올림</small></button>
+    <button type="button" class="mc-button" data-key="KeyF" aria-label="플랩 내리기 F">▼<small>F 내림</small></button>
+  </div>
+  <div id="mc-stick" class="mc-stick" role="group" aria-label="기수와 기울기 조이스틱: 상하좌우 방향키">
     <span class="mc-caption">기수 · 기울기</span><div id="mc-knob" class="mc-knob"></div>
   </div>
   <div class="mc-throttle" role="group" aria-label="스로틀과 방향타 화살표 버튼">
@@ -469,7 +479,7 @@ button{font-family:inherit}
   </div>
   <p>📱 모바일: 왼쪽 조이스틱은 기수·기울기, 오른쪽 화살표는 W/S 스로틀 및 Q/E 방향타입니다. 화면 가장자리 동그란 버튼으로 나머지 기능을 조작하고, F/V는 붙어 있는 플랩 ▲▼ 버튼입니다. 가속·감속·방향타·브레이크는 누르고 있는 동안 작동합니다.</p>
   <p>3D 화면: <kbd>C</kbd> 기장/외부 시점 · 마우스 드래그(모바일은 화면 빈 곳을 드래그)로 360° 둘러보기 · <kbd>K</kbd> 토잉 건너뛰기 · <kbd>M</kbd> 소리. 기장 시점에서는 3D 스로틀 레버가 움직이고, 외부 시점에서는 플랩·스포일러·랜딩기어가 실제로 움직입니다.</p>
-  <p>순서 팁: 기어 내리기(G) → 플랩 30°(F 두 번 — 표시가 바뀐 뒤 한 번 더) → 속도 약 125 kt → PAPI 빨강2·흰색2 유지 → 지면 직전 스로틀 아이들 + 기수 살짝 올림(플레어) → 착지 후 스포일러·역추진·브레이크. 지면 가까이 뜨면 계기판 전방 중앙에 전파고도가 표시됩니다.</p>
+  <p>순서 팁: 기어 내리기(G) → 플랩 30°(F×2) → 속도 약 125 kt → PAPI 빨강2·흰색2 유지 → 지면 직전 스로틀 아이들 + 기수 살짝 올림(플레어) → 착지 후 스포일러·역추진·브레이크. 지면 가까이 뜨면 계기판 전방 중앙에 전파고도가 표시됩니다.</p>
   <button class="btn primary" id="help-close" type="button">닫기</button>
 </div></div>
 
@@ -491,6 +501,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261203r3"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261203r4"></script>
 </body>
 </html>
