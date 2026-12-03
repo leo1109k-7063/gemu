@@ -140,21 +140,33 @@ function pathBlocked(frames, x, z, radius, top) {
 /* ---------- 건물 (실제 그리는 것과 같은 값) ---------- */
 
 function terminalBoxes(airport) {
-  return (airport.terminals || []).map((t, i) => ({
-    id: `terminal:${i}`, kind: 'terminal', name: t.name,
-    x: t.x, z: t.z, w: t.depth, d: t.length,
-    y0: 0, y1: t.height || 22, angle: t.angle * D
-  }));
+  return (airport.terminals || []).map((t, i) => {
+    const h = t.height || 22;
+    // world.js 의 반원통 지붕(높이 26m 이상 터미널)까지 실루엣에 포함합니다.
+    const barrel = h >= 26 ? Math.min(12, t.depth * 0.42 * 0.3) : 0;
+    return {
+      id: `terminal:${i}`, kind: 'terminal', name: t.name,
+      x: t.x, z: t.z, w: t.depth, d: t.length,
+      y0: 0, y1: h + barrel + 1, bodyH: h, angle: t.angle * D
+    };
+  });
 }
 
 function towerBox(airport) {
   if (!airport.tower) return null;
-  return {
-    id: 'tower', kind: 'tower', name: '관제탑',
-    shape: 'cylinder', radius: 14,
-    x: airport.tower[0], z: airport.tower[1],
-    w: 28, d: 28, y0: 0, y1: 76, angle: 0
-  };
+  // world.js 와 같은 두 덩어리: 넓은 기단(r16·18m) + 가는 샤프트·캐빈(r11·76m)
+  return [
+    {
+      id: 'tower-base', kind: 'tower', name: '관제탑',
+      shape: 'cylinder', x: airport.tower[0], z: airport.tower[1],
+      w: 32, d: 32, y0: 0, y1: 18, angle: 0
+    },
+    {
+      id: 'tower', kind: 'tower', name: '관제탑',
+      shape: 'cylinder', x: airport.tower[0], z: airport.tower[1],
+      w: 22, d: 22, y0: 18, y1: 76, angle: 0
+    }
+  ];
 }
 
 function hangarBoxes(airport, frames) {
@@ -178,7 +190,7 @@ function hangarBoxes(airport, frames) {
     out.push({
       id: `hangar:${i}`, kind: 'hangar', name: '격납고',
       x: spot.x, z: spot.z,
-      w: 110, d: 90, y0: 0, y1: 28, angle: spot.a * D
+      w: 110, d: 90, y0: 0, y1: 28 + 55, bodyH: 28, angle: spot.a * D
     });
   }
   return out;
@@ -379,7 +391,7 @@ export function buildObstacles(airport, runwayEnd) {
   ];
   const bridge = skybridgeBox(airport);
   const tower = towerBox(airport);
-  if (tower) boxes.push(tower);
+  if (tower) boxes.push(...tower);
   if (bridge) boxes.push(bridge);
 
   return {

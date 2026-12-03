@@ -616,11 +616,12 @@ export class World {
       const g = new THREE.Group();
       g.position.set(h.x, 0, h.z);
       g.rotation.y = h.angle;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(h.w, h.y1, h.d), lambert({ map: TX.hangarTexture(i) }));
-      body.position.y = h.y1 / 2; body.castShadow = true; g.add(body);
+      const bodyH = h.bodyH || h.y1;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(h.w, bodyH, h.d), lambert({ map: TX.hangarTexture(i) }));
+      body.position.y = bodyH / 2; body.castShadow = true; g.add(body);
       const roof = new THREE.Mesh(new THREE.CylinderGeometry(h.w / 2, h.w / 2, h.d, 12, 1, false, 0, Math.PI), lambert({ color: '#8c9994' }));
       roof.rotation.z = Math.PI / 2;
-      roof.position.y = h.y1; g.add(roof);
+      roof.position.y = bodyH; g.add(roof);
       const door = new THREE.Mesh(new THREE.BoxGeometry(60, 22, 2), lambert({ color: '#5b666b' }));
       door.position.set(0, 11, h.d / 2 + 1); g.add(door);
       this.group.add(g);
