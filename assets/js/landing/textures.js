@@ -673,7 +673,8 @@ export function drawPFD(g, w, h, s) {
   pixelText(g, 'ALT', w - 19, h * 0.2, 9, '#8fb4d8');
   // heading
   g.fillStyle = '#08131b'; g.fillRect(cx - 52, h - 30, 104, 22);
-  const hdg = ((((s.psi || 0) * 180 / Math.PI + (s.magHdg || 0)) % 360) + 360) % 360;
+  // 화면 기준 오른쪽 선회 = HDG 증가 (input.js 의 좌우 부호와 같은 규칙)
+  const hdg = ((((s.magHdg || 0) - (s.psi || 0) * 180 / Math.PI) % 360) + 360) % 360;
   pixelText(g, String(Math.round(hdg)).padStart(3, '0') + '°', cx, h - 19, 15, '#f2f6f8');
   // flight director
   g.strokeStyle = '#ff6ad5'; g.lineWidth = 2;

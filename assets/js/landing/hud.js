@@ -62,7 +62,8 @@ export class HUD {
     const kt = Math.round(state.V * 1.944);
     const alt = Math.round(state.y * 3.281);
     const vs = Math.round((state.onGround ? 0 : state.V * Math.sin(state.gam) * 196.85) / 10) * 10;
-    const hdg = ((runwayEnd.displayHeading + state.psi / D) % 360 + 360) % 360;
+    // 화면 오른쪽 선회에서 HDG 가 커지도록 psi 를 뺍니다 (월드 +x = 화면 왼쪽, input.js 참고).
+    const hdg = ((runwayEnd.displayHeading - state.psi / D) % 360 + 360) % 360;
     this.el.speed.textContent = kt;
     this.el.alt.textContent = state.onGround ? 0 : alt;
     this.el.vs.textContent = vs;

@@ -2,20 +2,20 @@
    landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r4';
-import { AIRPORTS } from './airports-data.js?v=20261203r4';
-import { FlightSim } from './physics.js?v=20261203r4';
-import { ATC } from './atc.js?v=20261203r4';
-import { World } from './world.js?v=20261203r4';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r4';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r4';
-import { Input } from './input.js?v=20261203r4';
-import { HUD } from './hud.js?v=20261203r4';
-import { Menu } from './menu.js?v=20261203r4';
-import { AudioEngine } from './audio.js?v=20261203r4';
-import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r4';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r4';
-import * as TX from './textures.js?v=20261203r4';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261203r5';
+import { AIRPORTS } from './airports-data.js?v=20261203r5';
+import { FlightSim } from './physics.js?v=20261203r5';
+import { ATC } from './atc.js?v=20261203r5';
+import { World } from './world.js?v=20261203r5';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261203r5';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261203r5';
+import { Input } from './input.js?v=20261203r5';
+import { HUD } from './hud.js?v=20261203r5';
+import { Menu } from './menu.js?v=20261203r5';
+import { AudioEngine } from './audio.js?v=20261203r5';
+import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261203r5';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261203r5';
+import * as TX from './textures.js?v=20261203r5';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;

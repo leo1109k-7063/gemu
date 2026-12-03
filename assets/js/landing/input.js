@@ -4,6 +4,9 @@
    · 방향키/조이스틱: 위로 밀면 기수 내림(↑), 아래로 밀면 기수 올림(↓) — Y 로 상하 반전
    · 조이스틱 노브는 패드 지름의 28%까지만 움직이고, 그 28%를 넘어야 입력이 들어갑니다.
    · W/S 를 누르는 동안 스로틀 0.35/초 · Q/E 방향타 · B 브레이크(누르는 동안)
+   · 좌우는 화면 기준입니다: 오른쪽(→/E/조이스틱 오른쪽)을 넣으면 오른쪽 날개가 내려가고
+     기수가 화면 오른쪽으로 돌아갑니다. 3D 월드의 +x 는 기수 정면을 바라봤을 때 화면
+     왼쪽이라, 은우가 지적한 대로 오른쪽 입력에 음수 부호를 씁니다 (physics 는 그대로).
    ========================================================= */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -133,11 +136,13 @@ export class Input {
     if (this.active) {
       const inv = this.invert ? -1 : 1;
       pi = ((held('ArrowDown') ? 1 : 0) - (held('ArrowUp') ? 1 : 0)) * inv;
-      ri = (held('ArrowRight') ? 1 : 0) - (held('ArrowLeft') ? 1 : 0);
+      // 화면 오른쪽 입력 = 음수 (월드 +x 가 화면 왼쪽이므로). phi<0 이 우뱅크·우선회입니다.
+      ri = (held('ArrowLeft') ? 1 : 0) - (held('ArrowRight') ? 1 : 0);
       if (held('KeyW')) this.throttle = Math.min(1, this.throttle + 0.35 * dt);
       if (held('KeyS')) this.throttle = Math.max(0, this.throttle - 0.35 * dt);
     }
-    const ru = (held('KeyE') ? 1 : 0) - (held('KeyQ') ? 1 : 0);
+    // E(오른쪽 방향타) = 음수 → 기수가 화면 오른쪽으로 돕니다.
+    const ru = (held('KeyQ') ? 1 : 0) - (held('KeyE') ? 1 : 0);
     return {
       pitch: clamp(pi, -1, 1),
       bank: clamp(ri, -1, 1),
