@@ -126,11 +126,17 @@ button:disabled { opacity: .45; cursor: default }
 .routes button.selected, .segments button.selected { border: 2px solid #2457e6; background: #eaf0ff; padding: 8px 11px }
 .routes small { font-size: 10px; color: #5d6b80 }
 .routeNo { display: inline-block; align-self: flex-start; padding: 4px 7px; color: #fff; border-radius: 6px; font-size: 12px }
-.blue { background: #1762bc }
-.green { background: #27834d }
-.red { background: #bb3848 }
+.routeNo.blue { background: #1762bc }
+.routeNo.green { background: #27834d }
+.routeNo.red { background: #bb3848 }
 .segments { display: flex; gap: 8px }
 .segments button { flex: 1; align-items: center }
+.slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+.slots button { background: #fff; color: #14243d; border: 1px solid #dbe2ed; border-radius: 12px; display: grid; justify-items: center; gap: 2px; padding: 8px 2px; text-align: center }
+.slots button b { font-size: 12px }
+.slots button small { font-size: 9px; color: #5d6b80; font-weight: 700 }
+.slots button.selected { border: 2px solid #2457e6; background: #eaf0ff; padding: 7px 1px }
+.slots button.selected small { color: #2457e6 }
 .routeDesc { font-size: 13px; min-height: 20px; color: #4e5868 }
 .primary { background: #2457e6; color: #fff; border: 0 }
 .start { width: 100%; padding: 13px; border-radius: 14px; font-size: 16px }
@@ -166,6 +172,15 @@ button:disabled { opacity: .45; cursor: default }
 .nav small { font-size: 11px; color: #91b8ed }
 .nav b { font-size: 17px; line-height: 1.2 }
 .nav span { font-size: 12px; color: #d0deee }
+.navhead { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#clock { font-size: 11px; font-weight: 800; color: #ffd88a; white-space: nowrap; background: #ffffff14; border-radius: 7px; padding: 2px 6px; font-variant-numeric: tabular-nums }
+#stopKind { font-size: 11px; color: #8fe0c0 }
+.traffic { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cfe0f0 }
+.traffic i { width: 9px; height: 9px; border-radius: 50%; background: #464f58; box-shadow: 0 0 0 2px #0000004d; flex: none }
+.traffic.green i { background: #38e07f; box-shadow: 0 0 8px #38e07f }
+.traffic.yellow i { background: #ffc32e; box-shadow: 0 0 8px #ffc32e }
+.traffic.red i { background: #ff4433; box-shadow: 0 0 8px #ff4433 }
+.traffic.none { color: #8fa3b8 }
 #direction { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #progress { height: 4px; background: #ffffff26; border-radius: 5px; overflow: hidden; margin-top: 4px }
 #progress i { display: block; background: #64d8b4; height: 100%; width: 0 }
@@ -410,22 +425,22 @@ button:disabled { opacity: .45; cursor: default }
 /* 세로가 매우 짧은 화면(가로 폰 포함): 메뉴를 한 장에 압축 */
 @media (max-height: 530px) {
   .overlay { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)) }
-  .menuCard { padding: 12px 16px; border-radius: 16px; max-width: 760px }
+  .menuCard { padding: 8px 14px; border-radius: 14px; max-width: 760px }
   .kicker { font-size: 9px; letter-spacing: 1.4px }
-  .menuCard h1 { font-size: clamp(20px, 3.4vw, 26px); margin: 4px 0 6px; letter-spacing: -1px }
-  .intro { font-size: 11px; margin: 4px 0 6px; line-height: 1.45 }
-  .sectionLabel { margin: 6px 0 4px; font-size: 10px }
+  .menuCard h1 { font-size: clamp(19px, 3.2vw, 24px); margin: 2px 0 4px; letter-spacing: -1px }
+  .intro { font-size: 10.5px; margin: 2px 0 4px; line-height: 1.4 }
+  .sectionLabel { margin: 4px 0 3px; font-size: 10px }
   .routes { gap: 5px }
-  .routes button { padding: 6px 8px; gap: 3px }
+  .routes button { padding: 5px 7px; gap: 3px }
   .routes b { font-size: 12px }
   .routes small { font-size: 9px }
   .routeNo { font-size: 10px; padding: 3px 6px }
   .segments button { padding: 6px; font-size: 12px }
   .segments button.selected { padding: 5px 6px }
-  .routeDesc { font-size: 11px; min-height: 0; margin: 4px 0 }
-  .start { padding: 9px; font-size: 14px; border-radius: 11px }
-  .back { margin-top: 8px; font-size: 12px }
-  .hint { font-size: 10px; margin: 6px 0 0; line-height: 1.4 }
+  .routeDesc { font-size: 11px; min-height: 0; margin: 3px 0 }
+  .start { padding: 7px; font-size: 14px; border-radius: 11px }
+  .back { margin-top: 6px; font-size: 12px }
+  .hint { font-size: 9.5px; margin: 4px 0 0; line-height: 1.35 }
 
   /* 가로로 넓은 짧은 화면: 메뉴를 2단으로 나눠 스크롤 없이 한 장에 */
   #menu .menuCard {
@@ -438,15 +453,23 @@ button:disabled { opacity: .45; cursor: default }
   #menu .menuCard > h1 { grid-area: 2 / 1 }
   #menu .menuCard > .intro { grid-area: 3 / 1 }
   #menu .menuCard > .back { grid-area: 4 / 1; justify-self: start; text-align: left }
-  #menu .menuCard > .sectionLabel:nth-of-type(2) { grid-area: 1 / 2 }
+  #menu .menuCard > .lbl-routes { grid-area: 1 / 2 }
   #menu .menuCard > #routes { grid-area: 2 / 2 }
-  #menu .menuCard > .sectionLabel:nth-of-type(3) { grid-area: 3 / 2 }
+  #menu .menuCard > .lbl-trans { grid-area: 3 / 2 }
   #menu .menuCard > .segments { grid-area: 4 / 2 }
-  #menu .menuCard > .routeDesc { grid-area: 5 / 2 }
-  #menu .menuCard > #start { grid-area: 6 / 2 }
-  #menu .menuCard > #resume { grid-area: 7 / 2 }
-  #menu .menuCard > .hint { grid-area: 8 / 2 }
-  #menu .menuCard > #loadError { grid-area: 9 / 1 / 10 / 3 }
+  #menu .menuCard > .lbl-slots { grid-area: 5 / 2 }
+  #menu .menuCard > .slots { grid-area: 6 / 2 }
+  #menu .menuCard > .routeDesc { grid-area: 7 / 2 }
+  #menu .menuCard > #start { grid-area: 8 / 2 }
+  #menu .menuCard > #resume { grid-area: 9 / 2 }
+  #menu .menuCard > .hint { grid-area: 10 / 2 }
+  #menu .menuCard > #loadError { grid-area: 11 / 1 / 12 / 3 }
+  #menu .menuCard > .back { grid-area: 6 / 1; margin-top: 4px }
+  .slots { gap: 4px }
+  .slots button { padding: 4px 1px; border-radius: 9px }
+  .slots button b { font-size: 11px }
+  .slots button small { font-size: 8px }
+  .slots button.selected { padding: 3px 0 }
 }
 
 /* ---------- 교통카드 단말기: 좁거나 낮은 화면에서는 모달로 ---------- */

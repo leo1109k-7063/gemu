@@ -1,17 +1,155 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll} from './map.js';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset} from './map.js';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
-export function createState(route,trans){const s=route.stops[0];return {route,trans,x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:trans==='auto'?1:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,offTime:0,overTime:0};}
+export const kindName={man:'남성',woman:'여성',boy:'초등 남',girl:'초등 여',teen_boy:'중·고 남',teen_girl:'중·고 여',senior_man:'노인 남',senior_woman:'노인 여'};
+export const kindType=k=>k==='teen_boy'||k==='teen_girl'?'student':k==='boy'||k==='girl'?'child':'adult';
+
+/* ==========================================================================
+   운행 시간대 — 하늘/안개/태양/가로등과 장소별 승객 수요를 함께 바꾼다.
+   demand: {장소: {n: 기대 승차 묶음 수, alight: 하차 비율, mix: 구성원 비중}}
+   ========================================================================== */
+const P=(n,alight,mix)=>({n,alight,mix});
+export const TIME_SLOTS=[
+  {id:'morning',label:'출근',clock:'08:00',skyTop:0x5f9fd8,skyBottom:0xdbe9f2,fog:0xc4d8e6,fogDensity:.0022,
+   sunColor:0xffe2b8,sunIntensity:2.42,sunPos:[320,120,-260],hemiSky:0xd8ebff,hemiGround:0x8b8976,hemiIntensity:2.1,exposure:1.2,lamp:.06,headlight:false,
+   demand:{
+     apartment:P(2.4,.08,{worker:.58,student:.22,child:.08,senior:.02,adult:.10}),
+     company:P(1.0,.55,{worker:.75,adult:.20,senior:.05}),
+     market:P(0.8,.25,{senior:.20,adult:.60,worker:.15,child:.05}),
+     school:P(1.3,.50,{student:.50,child:.35,worker:.10,adult:.05}),
+     university:P(1.5,.50,{student:.80,worker:.10,adult:.10}),
+     mountain:P(0.3,.10,{senior:.50,adult:.50}),
+     terminal:P(1.4,.10,{worker:.45,adult:.35,senior:.10,student:.10})
+   }},
+  {id:'day',label:'낮',clock:'11:30',skyTop:0x4f95de,skyBottom:0xcfe4f4,fog:0xc9dcec,fogDensity:.0020,
+   sunColor:0xfff6e0,sunIntensity:2.7,sunPos:[60,300,-80],hemiSky:0xe2f0ff,hemiGround:0x8b8976,hemiIntensity:2.35,exposure:1.15,lamp:0,headlight:false,
+   demand:{
+     apartment:P(0.9,.25,{adult:.45,senior:.20,child:.10,worker:.15,student:.10}),
+     company:P(0.7,.30,{worker:.50,adult:.35,senior:.15}),
+     market:P(2.0,.30,{senior:.40,adult:.45,child:.10,worker:.05}),
+     school:P(0.4,.20,{student:.30,child:.30,adult:.40}),
+     university:P(1.1,.30,{student:.60,adult:.30,worker:.10}),
+     mountain:P(1.8,.25,{senior:.55,adult:.40,child:.05}),
+     terminal:P(1.0,.15,{adult:.55,senior:.20,worker:.15,child:.10})
+   }},
+  {id:'school',label:'하교',clock:'16:00',skyTop:0x6c9fd0,skyBottom:0xf0e2c8,fog:0xdccfba,fogDensity:.0021,
+   sunColor:0xffe6c0,sunIntensity:2.28,sunPos:[-180,180,-300],hemiSky:0xf2e6d4,hemiGround:0x8b8068,hemiIntensity:2.05,exposure:1.2,lamp:.12,headlight:false,
+   demand:{
+     apartment:P(1.2,.30,{student:.30,child:.30,senior:.10,adult:.25,worker:.05}),
+     company:P(0.6,.25,{worker:.60,adult:.30,senior:.10}),
+     market:P(1.4,.30,{senior:.20,adult:.40,student:.25,child:.15}),
+     school:P(3.4,.15,{child:.45,student:.45,adult:.10}),
+     university:P(2.0,.20,{student:.85,adult:.10,worker:.05}),
+     mountain:P(1.1,.20,{senior:.50,adult:.45,child:.05}),
+     terminal:P(1.6,.10,{student:.30,adult:.35,worker:.20,child:.15})
+   }},
+  {id:'evening',label:'퇴근',clock:'18:30',skyTop:0x3c4f7a,skyBottom:0xf2a05e,fog:0xc98a64,fogDensity:.0024,
+   sunColor:0xff9a55,sunIntensity:1.9,sunPos:[-520,60,-120],hemiSky:0xffd9c0,hemiGround:0x6b5a4a,hemiIntensity:1.5,exposure:1.16,lamp:.78,headlight:true,
+   demand:{
+     apartment:P(2.6,.60,{worker:.40,student:.20,child:.15,senior:.05,adult:.20}),
+     company:P(3.2,.20,{worker:.80,adult:.17,senior:.03}),
+     market:P(1.5,.30,{senior:.20,adult:.50,worker:.20,student:.10}),
+     school:P(0.8,.20,{student:.30,child:.20,adult:.40,senior:.10}),
+     university:P(1.6,.30,{student:.70,worker:.15,adult:.15}),
+     mountain:P(0.9,.30,{senior:.50,adult:.45,child:.05}),
+     terminal:P(1.9,.10,{worker:.55,adult:.35,senior:.10})
+   }},
+  {id:'night',label:'야간',clock:'22:00',skyTop:0x040a16,skyBottom:0x12243b,fog:0x101d30,fogDensity:.0030,
+   sunColor:0xa9c4f0,sunIntensity:.72,sunPos:[240,200,160],hemiSky:0x3f5680,hemiGround:0x121820,hemiIntensity:.78,exposure:1.34,lamp:1.85,headlight:true,
+   demand:{
+     apartment:P(0.9,.45,{worker:.40,adult:.45,student:.10,senior:.05}),
+     company:P(0.8,.10,{worker:.50,adult:.45,senior:.05}),
+     market:P(0.5,.20,{adult:.60,senior:.25,worker:.15}),
+     school:P(0.2,.05,{student:.40,adult:.60,worker:0,child:0,senior:0}),
+     university:P(0.7,.20,{student:.60,adult:.35,worker:.05}),
+     mountain:P(0.15,.05,{senior:.40,adult:.60}),
+     terminal:P(0.7,.20,{adult:.55,worker:.30,senior:.15})
+   }}
+];
+export const TIME_BY_ID=Object.fromEntries(TIME_SLOTS.map(t=>[t.id,t]));
+export const slotById=id=>TIME_BY_ID[id]||TIME_SLOTS[0];
+
+export function signalPhase(light,time){const t=((time+light.offset)%light.cycle+light.cycle)%light.cycle;return t<light.green?'green':t<light.green+light.yellow?'yellow':'red';}
+export const phaseName={green:'녹색',yellow:'황색',red:'적색'};
+export function nextSignal(s){if(s.route.id!=='trunk')return null;let best=null;for(const L of intersections){const line=L.x-stopLineOffset,d=line-s.x;if(d>-8&&d<280&&Math.abs(s.z-L.z)<30&&(!best||d<best.dist))best={light:L,dist:d,phase:signalPhase(L,s.time)};}return best;}
+
+/* 지상 철도: 열차 위치와 건널목 차단 상태(시간 기반) */
+export const RAILRUN={x:-330,crossZ:-180,from:-560,length:1120,speed:21};
+export function trainZ(t){return RAILRUN.from+((t*RAILRUN.speed)%RAILRUN.length);}
+export function crossingActive(t){return Math.abs(trainZ(t)-RAILRUN.crossZ)<175;}
+export function crossingInfo(s){if(s.route.id!=='trunk')return null;const line=RAILRUN.x-12,dist=line-s.x;if(dist<-14||dist>210||Math.abs(s.z-RAILRUN.crossZ)>40)return null;return {dist,active:crossingActive(s.time),trainZ:trainZ(s.time)};}
+
+export function createState(route,trans,slotId='morning'){const s=route.stops[0];return {route,trans,slot:slotId,x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,offTime:0,overTime:0};}
 export function gearName(s){return s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D':String(s.gear);}
 export function shift(s,d){const next=clamp(s.gear+d,-1,s.trans==='auto'?1:6);if((next===-1||s.gear===-1)&&Math.abs(s.speed)>.5)return false;s.gear=next;return true;}
 export function stopDistance(s){const p=s.route.stops[s.stopIndex];return p?Math.hypot(s.x-p.x,s.z-p.z):Infinity;}
 export function atStop(s){const p=s.route.stops[s.stopIndex];return !!p&&stopDistance(s)<(s.route.id==='village'?7:9)&&Math.abs(s.speed)<.38&&Math.cos(s.heading)*p.dz+Math.sin(s.heading)*p.dx>.60;}
 export function roadLimit(r){return r.type==='highway'?90:r.type==='alley'||r.type==='old'?30:50;}
-export function tick(s,input,dt,colliders=[]){s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);const r=nearestRoad(s.x,s.z),limit=roadLimit(r);const steerTarget=(input.left?1:0)-(input.right?1:0);s.steer+=(steerTarget-s.steer)*Math.min(1,dt*4.5);const gear=s.gear,manual=s.trans==='manual',ratio=manual?([0,18,33,48,67,85,105][Math.max(0,gear)]||18):100;const speedkm=Math.abs(s.speed)*3.6;let max=gear<0?15:manual?ratio:105;let traction=gear===0?0:gear<0?-1:1;const locked=s.door.some(Boolean)||s.doorAnim.some(v=>v>.04)||s.hand;let a=(input.gas&&!locked?traction*(manual?2.3-(Math.max(1,gear)-1)*.20:2.0)*Math.max(.08,1-speedkm/(max+5)):0);a-=s.speed*.014+Math.sign(s.speed)*.075;if(input.brake||locked)a-=Math.sign(s.speed)*(locked?8:5.4);let next=s.speed+a*dt;if((!input.gas||input.brake||locked||gear===0)&&s.speed*next<=0)next=0;if(locked&&Math.abs(next)<.25)next=0;s.speed=clamp(next,-15/3.6,105/3.6);if(Math.abs(s.speed)>.05){s.heading+=Math.tan(s.steer*(s.route.id==='village'?.55:.49))*s.speed/(s.route.id==='village'?4.3:5.5)*dt/(1+speedkm/48);const nx=s.x+Math.sin(s.heading)*s.speed*dt,nz=s.z+Math.cos(s.heading)*s.speed*dt;const wet=nx>3&&nx<227&&nearestRoad(nx,nz).edge>-.9;const len=s.route.id==='village'?3:4.1;const hit=[-len,0,len].some(offset=>{const x=nx+Math.sin(s.heading)*offset,z=nz+Math.cos(s.heading)*offset;return colliders.some(b=>Math.abs(x-b.x)<b.w/2+1.15&&Math.abs(z-b.z)<b.d/2+1.15);});if(wet||hit||nx< -790||nx>840||Math.abs(nz)>500){s.speed=0;if(!s.crashCooldown){s.score=Math.max(0,s.score-8);s.violations++;s.crashCooldown=2;return '충돌 / 도로를 벗어났습니다.';}}else{s.x=nx;s.z=nz;}}
-for(let i=0;i<2;i++)s.doorAnim[i]+=(Number(s.door[i])-s.doorAnim[i])*Math.min(1,dt*5);s.rpm=Math.round(800+(input.gas?450:0)+speedkm/(manual?Math.max(1,gear):Math.max(1,Math.ceil(speedkm/18)))*52);const p=routeProject(s.route,s.x,s.z,s.progress);s.progress=p.at;
-let warning='';if(r.edge>1.3&&Math.abs(s.speed)>1){s.offTime+=dt;if(s.offTime>3){s.offTime=0;s.score=Math.max(0,s.score-2);warning='차도를 벗어났습니다.';}}else s.offTime=0;if(speedkm>limit+5){s.overTime+=dt;if(s.overTime>4){s.overTime=0;s.score=Math.max(0,s.score-2);warning='제한속도 초과';}}else s.overTime=0;
-if(s.route.id==='express'&&!s.tollPaid&&Math.abs(s.z-toll.z)<15&&Math.abs(s.x-toll.x)<8){s.tollPaid=true;s.revenue-=1200;if(speedkm>32){s.score=Math.max(0,s.score-5);warning='톨게이트 과속 · 통행료 1,200원';}else warning='하이패스 결제 · 1,200원';}return warning;}
+
+export function tick(s,input,dt,colliders=[]){
+  s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);s.prevX=s.x;
+  const r=nearestRoad(s.x,s.z),limit=roadLimit(r),steerTarget=(input.left?1:0)-(input.right?1:0);
+  s.steer+=(steerTarget-s.steer)*Math.min(1,dt*4.5);
+  const gear=s.gear,manual=s.trans==='manual',ratio=manual?([0,18,33,48,67,85,105][Math.max(0,gear)]||18):100,speedkm=Math.abs(s.speed)*3.6;
+  const max=gear<0?15:manual?ratio:105,traction=gear===0?0:gear<0?-1:1,locked=s.door.some(Boolean)||s.doorAnim.some(v=>v>.04)||s.hand;
+  let a=(input.gas&&!locked?traction*(manual?2.3-(Math.max(1,gear)-1)*.20:2.0)*Math.max(.08,1-speedkm/(max+5)):0);
+  a-=s.speed*.014+Math.sign(s.speed)*.075;if(input.brake||locked)a-=Math.sign(s.speed)*(locked?8:5.4);
+  let next=s.speed+a*dt;if((!input.gas||input.brake||locked||gear===0)&&s.speed*next<=0)next=0;if(locked&&Math.abs(next)<.25)next=0;
+  s.speed=clamp(next,-15/3.6,105/3.6);
+  if(Math.abs(s.speed)>.05){
+    s.heading+=Math.tan(s.steer*(s.route.id==='village'?.55:.49))*s.speed/(s.route.id==='village'?4.3:5.5)*dt/(1+speedkm/48);
+    const nx=s.x+Math.sin(s.heading)*s.speed*dt,nz=s.z+Math.cos(s.heading)*s.speed*dt;
+    const wet=nx>3&&nx<227&&nearestRoad(nx,nz).edge>-.9,len=s.route.id==='village'?3:4.1;
+    const hit=[-len,0,len].some(offset=>{const x=nx+Math.sin(s.heading)*offset,z=nz+Math.cos(s.heading)*offset;return colliders.some(b=>Math.abs(x-b.x)<b.w/2+1.15&&Math.abs(z-b.z)<b.d/2+1.15);});
+    if(wet||hit||nx<-790||nx>840||Math.abs(nz)>500){s.speed=0;if(!s.crashCooldown){s.score=Math.max(0,s.score-8);s.violations++;s.crashCooldown=2;return '충돌 / 도로를 벗어났습니다.';}}
+    else{s.x=nx;s.z=nz;}
+  }
+  for(let i=0;i<2;i++)s.doorAnim[i]+=(Number(s.door[i])-s.doorAnim[i])*Math.min(1,dt*5);
+  s.rpm=Math.round(800+(input.gas?450:0)+speedkm/(manual?Math.max(1,gear):Math.max(1,Math.ceil(speedkm/18)))*52);
+  const p=routeProject(s.route,s.x,s.z,s.progress);s.progress=p.at;
+  let warning='';
+  // 신호 위반: 정지선 통과 시점의 신호가 적색이면 감점.
+  for(const L of intersections){
+    const line=L.x-stopLineOffset;
+    if(s.prevX<line&&s.x>=line&&Math.abs(s.z-L.z)<13&&Math.abs(s.speed)>.8&&signalPhase(L,s.time)==='red'){
+      s.score=Math.max(0,s.score-6);s.violations++;s.redRuns++;warning='신호 위반! 적색 신호에 진입했습니다.';
+    }
+  }
+  if(Math.abs(s.z-RAILRUN.crossZ)<13){
+    const cline=RAILRUN.x-12;
+    if(s.prevX<cline&&s.x>=cline&&Math.abs(s.speed)>.8&&crossingActive(s.time)){s.score=Math.max(0,s.score-8);s.violations++;s.crossingRuns++;warning='건널목 통과 위반! 차단기가 내려져 있습니다.';}
+  }
+  if(r.edge>1.3&&Math.abs(s.speed)>1){s.offTime+=dt;if(s.offTime>3){s.offTime=0;s.score=Math.max(0,s.score-2);warning=warning||'차도를 벗어났습니다.';}}else s.offTime=0;
+  if(speedkm>limit+5){s.overTime+=dt;if(s.overTime>4){s.overTime=0;s.score=Math.max(0,s.score-2);warning=warning||'제한속도 초과';}}else s.overTime=0;
+  if(s.route.id==='express'&&!s.tollPaid&&Math.abs(s.z-toll.z)<15&&Math.abs(s.x-toll.x)<8){s.tollPaid=true;s.revenue-=1200;if(speedkm>32){s.score=Math.max(0,s.score-5);warning='톨게이트 과속 · 통행료 1,200원';}else warning='하이패스 결제 · 1,200원';}
+  return warning;
+}
 export function recover(s){const stop=s.route.stops[s.stopIndex];if(!stop)return;const p=routePosition(s.route,Math.min(s.progress,stop.at));const r=nearestRoad(p.x,p.z),lane=r.w/4;s.x=p.x-p.dz*lane;s.z=p.z+p.dx*lane;s.heading=Math.atan2(p.dx,p.dz);s.speed=0;s.score=Math.max(0,s.score-3);s.door=[false,false];s.doorAnim=[0,0];s.hand=false;}
-export function groupsFor(stop,index,route,random=Math.random){if(stop.terminal)return [];const groups=[];const n=route.id==='express'?5:2+Math.floor(random()*3);for(let i=0;i<n;i++){const r=random(),type=r<.23?'student':r<.32?'child':'adult',count=random()<.30?2+Math.floor(random()*3):1,manual=(type!=='adult'||count>1)&&random()<.72;groups.push({type,count,manual,paid:false});}return groups;}
+
+const KIND_BY_CAT={worker:['man','man','woman'],adult:['man','woman','woman'],student:['teen_boy','teen_girl'],child:['boy','boy','girl'],senior:['senior_man','senior_woman']};
+function pickKind(cat,random){const arr=KIND_BY_CAT[cat]||KIND_BY_CAT.adult;return arr[Math.min(arr.length-1,Math.floor(random()*arr.length))];}
+export function demandFor(stop,slotId='morning'){const slot=slotById(slotId);return slot.demand[stop.place]||slot.demand.apartment;}
+/* 장소 + 시간대에 따라 승차 묶음과 구성원(직장인/학생/어린이/노인/일반)을 만든다. */
+export function groupsFor(stop,index,route,slotId='morning',random=Math.random){
+  if(stop.terminal&&index===route.stops.length-1)return [];
+  const p=demandFor(stop,slotId);
+  let n=Math.round(p.n*(0.55+random()*0.9));
+  if(route.id==='express')n=Math.round(n*.85);
+  n=Math.max(0,Math.min(5,n));
+  const totalW=Object.values(p.mix).reduce((a,b)=>a+b,0),groups=[];
+  for(let i=0;i<n;i++){
+    let r=random()*totalW,cat='adult';
+    for(const k in p.mix){r-=p.mix[k];if(r<=0){cat=k;break;}}
+    const kind=pickKind(cat,random),type=kindType(kind);
+    let count=1;
+    if((cat==='child'||cat==='student')&&random()<.42)count=2;
+    else if(cat==='senior'&&random()<.4)count=2;
+    else if(cat==='adult'&&random()<.22)count=2;
+    const manual=(type!=='adult'||count>1)&&random()<.18;
+    groups.push({type,kind,count,manual,paid:false,cat});
+  }
+  return groups;
+}
+export function alightRatio(stop,slotId='morning'){return demandFor(stop,slotId).alight;}
 export function fareAmount(group){return prices[group.type]*group.count;}
 export function verifyFare(group,type,count){return !!group&&group.type===type&&group.count===count;}
