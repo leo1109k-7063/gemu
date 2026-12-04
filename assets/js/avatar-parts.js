@@ -831,14 +831,15 @@ export const PARTS = {
       layer: 'body',
       draw: (k) =>
         `<g style="${FLAT}">` +
-        `<path d="M88 116 L82 123.5 M88 116 L94 123.5 M88 116 V107" stroke="${k.ink}" stroke-width="${(k.sw * 1.2).toFixed(2)}" fill="none"/>` +
-        `<g transform="rotate(-32 88 107)">` +
-        `<rect x="74" y="102" width="28" height="10" rx="5" fill="${k.M}" ${sw(k, 0.9)}/>` +
-        `<rect x="99.5" y="100" width="6" height="14" rx="2.5" fill="${k.D}" ${sw(k, 0.8)}/>` +
-        `<rect x="70" y="103.5" width="6" height="7" rx="2" fill="${k.L}" ${sw(k, 0.8)}/>` +
-        `<path d="M84 104.5 H94" stroke="${k.gold}" stroke-width="${(k.sw * 1.2).toFixed(2)}"/>` +
-        `</g></g>` +
-        spark(104, 96, k.detail ? 3.4 : 4.2, k.sky, 'fx-twinkle', 0.2),
+        `<g transform="rotate(-28 84 100)">` +
+        `<rect x="66" y="94.5" width="34" height="11" rx="5.5" fill="${k.M}" stroke="${k.ink}" stroke-width="${(k.sw * 1.05).toFixed(2)}"/>` +
+        `<rect x="96" y="92.5" width="7.5" height="15" rx="3" fill="${k.D}" stroke="${k.ink}" stroke-width="${(k.sw * 0.9).toFixed(2)}"/>` +
+        `<rect x="61" y="96.5" width="6.5" height="7" rx="2" fill="${k.L}" stroke="${k.ink}" stroke-width="${(k.sw * 0.9).toFixed(2)}"/>` +
+        `<path d="M78 95 H92" stroke="${k.gold}" stroke-width="${(k.sw * 1.5).toFixed(2)}"/>` +
+        `</g>` +
+        `<path d="M84 104 L76 111 M84 104 L84 112 M84 104 L91 110" stroke="${k.ink}" stroke-width="${(k.sw * 1.3).toFixed(2)}" fill="none"/>` +
+        `</g>` +
+        spark(101, 88, k.detail ? 3.2 : 4, k.sky, 'fx-twinkle', 0.2),
     },
 
     acc_crystal: {
