@@ -1,5 +1,6 @@
 // 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
 import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
+import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=20261204d1';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -112,19 +113,32 @@ function setStatus(text, tone = '') {
 
 function render() {
   if (!$('dealer-cards')) return;
+  // 개발자 계정 + 설정 ON 일 때만 딜러 홀카드를 앞면으로 보여 줍니다.
+  // 승패·딜러 스탠드 규칙은 그대로이고 표시만 바뀝니다.
+  const revealHoleCard = isDevRevealEnabled('blackjack');
+  const holeHiddenByRules = game.phase === 'player' && game.dealer.length >= 2;
+
   const dealerEl = $('dealer-cards');
   dealerEl.innerHTML = '';
   game.dealer.forEach((card, i) => {
-    const hide = i === 1 && game.phase === 'player';
-    dealerEl.append(cardEl(card, { hidden: hide }));
+    const hiddenByRules = i === 1 && game.phase === 'player';
+    const el = cardEl(card, { hidden: hiddenByRules && !revealHoleCard });
+    if (hiddenByRules && revealHoleCard) el.classList.add('dev-revealed');
+    dealerEl.append(el);
   });
 
   const playerEl = $('player-cards');
   playerEl.innerHTML = '';
   game.player.forEach(card => playerEl.append(cardEl(card)));
 
-  const dealerShown = game.phase === 'player' ? handValue(game.dealer.slice(0, 1)) : handValue(game.dealer);
-  $('dealer-total').textContent = game.dealer.length ? String(dealerShown) : '-';
+  const dealerShown = game.phase === 'player'
+    ? (revealHoleCard ? handValue(game.dealer) : handValue(game.dealer.slice(0, 1)))
+    : handValue(game.dealer);
+  const dealerTotalEl = $('dealer-total');
+  dealerTotalEl.textContent = game.dealer.length ? String(dealerShown) : '-';
+  dealerTotalEl.classList.toggle('dev-revealed-total', revealHoleCard && holeHiddenByRules);
+  dealerTotalEl.title = revealHoleCard && holeHiddenByRules ? '개발자 디버그: 숨은 카드까지 포함한 합계' : '';
+  setDevRevealBadge(revealHoleCard && holeHiddenByRules);
   $('player-total').textContent = game.player.length ? String(handValue(game.player)) : '-';
   $('chips').textContent = String(game.chips);
   $('bet-amount').textContent = String(game.bet);

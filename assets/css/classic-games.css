@@ -243,6 +243,44 @@
   .cg-stick { width: 13px; height: 54px; }
   .cg-btns-row .btn { flex: 1 1 100%; }
 }
+/* ── 개발자 디버그: 상대 패·배치 공개 ───────────────────────── */
+.dev-reveal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 4px 10px;
+  border: 1px dashed #7c3aed;
+  border-radius: 999px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-size: .74rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.dev-reveal-badge[hidden] { display: none; }
+
+/* 원카드 — 공개된 AI 손패 */
+.oc-card.oc-dev-card {
+  cursor: default;
+  outline: 2px dashed #a78bfa;
+  outline-offset: 2px;
+}
+.oc-hand .oc-card.oc-dev-card:not(.playable) { opacity: 1; }
+
+/* 블랙잭 — 공개된 딜러 홀카드 */
+.cg-card-face.dev-revealed { outline: 2px dashed #a78bfa; outline-offset: 2px; }
+.bj-total.dev-revealed-total { color: #6d28d9; }
+
+/* 배틀쉽 — 아직 맞히지 않은 적 함선 */
+.bs-cell.dev-ship {
+  background: #c4b5fd;
+  box-shadow: inset 0 0 0 1px #7c3aed;
+  outline: 1px dashed #6d28d9;
+  outline-offset: -2px;
+}
+.bs-enemy .bs-cell.dev-ship:not(.hit):not(.miss):not(.ship):hover { background: #b3a1fb; }
+
 @media (prefers-reduced-motion: reduce) {
   .cg-toast, .cg-result-overlay { animation: none; }
   .cg-stick { transition: none; }

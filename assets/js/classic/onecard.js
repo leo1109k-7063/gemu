@@ -1,5 +1,6 @@
 // 원카드 — AI 대전, 공격 카드(2·A·조커) · J 점프 · Q 방향전환 · 7 무늬 변경 · 원카드 선언
 import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
+import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=20261204d1';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const COLOR_LABEL = { red: '빨강', yellow: '노랑', green: '초록', blue: '파랑' };
@@ -188,13 +189,34 @@ function colorOf(card) {
   return card.color;
 }
 
+function cardClass(card, { playable = false, small = false } = {}) {
+  return `oc-card oc-${card.kind} oc-c-${colorOf(card)}${playable ? ' playable' : ''}${small ? ' small' : ''}`;
+}
+
+function cardMarkup(card) {
+  return `<span class="oc-label">${card.label}</span><span class="oc-kind">${kindLabel(card.kind)}</span>`;
+}
+
 function cardEl(card, { playable = false, small = false } = {}) {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = `oc-card oc-${card.kind} oc-c-${colorOf(card)}${playable ? ' playable' : ''}${small ? ' small' : ''}`;
+  el.className = cardClass(card, { playable, small });
   el.dataset.cardId = card.id;
   el.setAttribute('aria-label', `${COLOR_LABEL[card.color] || '조커'} ${card.label}`);
-  el.innerHTML = `<span class="oc-label">${card.label}</span><span class="oc-kind">${kindLabel(card.kind)}</span>`;
+  el.innerHTML = cardMarkup(card);
+  return el;
+}
+
+/**
+ * 개발자 디버그용 — AI 손패를 앞면으로 보여 주는 카드.
+ * 실제 게임 상태나 규칙에는 영향을 주지 않고, 누를 수도 없습니다.
+ */
+function devCardEl(card) {
+  const el = document.createElement('span');
+  el.className = cardClass(card, { small: true }) + ' oc-dev-card';
+  el.dataset.devReveal = 'onecard';
+  el.setAttribute('aria-label', `개발자 공개: ${COLOR_LABEL[card.color] || '조커'} ${card.label}`);
+  el.innerHTML = cardMarkup(card);
   return el;
 }
 
@@ -231,13 +253,22 @@ function render() {
   $('ai-count').textContent = String(aiHand.length);
   $('my-count').textContent = String(me.length);
 
+  // 개발자 계정 + 설정 ON 일 때만 AI 손패를 앞면으로 보여 줍니다.
+  const revealAiHand = isDevRevealEnabled('onecard');
   const aiRow = $('ai-hand');
   aiRow.innerHTML = '';
-  aiHand.forEach(() => {
-    const back = document.createElement('span');
-    back.className = 'oc-card-back';
-    aiRow.append(back);
-  });
+  if (revealAiHand) {
+    aiRow.setAttribute('aria-label', 'AI 손패 (개발자 디버그: 공개됨)');
+    aiHand.forEach(card => aiRow.append(devCardEl(card)));
+  } else {
+    aiRow.setAttribute('aria-label', 'AI 손패');
+    aiHand.forEach(() => {
+      const back = document.createElement('span');
+      back.className = 'oc-card-back';
+      aiRow.append(back);
+    });
+  }
+  setDevRevealBadge(revealAiHand);
 
   const handEl = $('hand');
   handEl.innerHTML = '';

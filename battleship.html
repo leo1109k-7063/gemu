@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="assets/css/design.css">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
-  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
+  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261204d1">
   <style>
     .bs-boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .bs-board-wrap { min-width: 0; }
@@ -79,6 +79,7 @@
           <div class="bs-board-wrap">
             <p class="bs-board-title"><span>🎯 적 함대</span><span class="cg-muted">내 포격</span></p>
             <div id="enemy-board" role="grid" aria-label="적 함대 판"></div>
+            <p class="dev-reveal-badge" id="dev-reveal-badge" hidden>🔍 개발자 디버그: 적 함선 위치 공개</p>
           </div>
         </div>
         <div class="cg-legend">
@@ -124,6 +125,6 @@
     </div>
   </main>
 
-  <script type="module" src="assets/js/classic/battleship.js?v=20261201c"></script>
+  <script type="module" src="assets/js/classic/battleship.js?v=20261204d1"></script>
 </body>
 </html>

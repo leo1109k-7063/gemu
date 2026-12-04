@@ -1,5 +1,6 @@
 // 배틀쉽 — 10×10, 함대 자동/수동 배치, AI와 교대 포격, 침몰 판정
 import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
+import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=20261204d1';
 
 const SIZE = 10;
 export const SHIPS = [
@@ -174,8 +175,12 @@ function setStatus(text) {
 
 function render() {
   if (!$('my-board')) return;
+  // 개발자 계정 + 설정 ON 일 때만 적 함선 위치를 점선으로 보여 줍니다.
+  // 명중·침몰 판정과 게임 규칙은 그대로입니다.
+  const revealEnemyShips = isDevRevealEnabled('battleship');
   renderBoard($('my-board'), ui.myGrid, ui.ai.shots, { own: true });
-  renderBoard($('enemy-board'), ui.aiGrid, ui.myShots, { own: false });
+  renderBoard($('enemy-board'), ui.aiGrid, ui.myShots, { own: false, revealShips: revealEnemyShips });
+  setDevRevealBadge(revealEnemyShips);
   renderShipList();
   updateStats();
   $('start-battle').disabled = ui.phase !== 'place' || ui.myGrid.flat().filter(v => v !== null).length < SHIPS.reduce((n, s) => n + s.size, 0);
@@ -183,7 +188,7 @@ function render() {
   $('auto-place').disabled = ui.phase !== 'place';
 }
 
-function renderBoard(boardEl, grid, shots, { own }) {
+function renderBoard(boardEl, grid, shots, { own, revealShips = false }) {
   boardEl.innerHTML = '';
   boardEl.classList.toggle('bs-grid', true);
   if (!own) boardEl.classList.add('bs-enemy');
@@ -192,6 +197,7 @@ function renderBoard(boardEl, grid, shots, { own }) {
     cell.type = 'button';
     cell.className = 'bs-cell';
     const shot = shots?.[r]?.[c];
+    let devRevealed = false;
     if (own) {
       if (grid[r][c] !== null) cell.classList.add('ship');
       if (shot === 'hit') cell.classList.add('hit');
@@ -201,9 +207,17 @@ function renderBoard(boardEl, grid, shots, { own }) {
       if (shot === 'hit') cell.classList.add('hit');
       else if (shot === 'sunk') cell.classList.add('hit', 'sunk');
       else if (shot === 'miss') cell.classList.add('miss');
-      else if (grid[r][c] !== null && fleetSunk(ui.aiGrid, ui.myShots)) cell.classList.add('ship');
+      else if (grid[r][c] !== null) {
+        if (fleetSunk(ui.aiGrid, ui.myShots)) cell.classList.add('ship');
+        else if (revealShips) {
+          // 아직 맞히지 않은 적 함선 — 개발자 디버그 표시
+          cell.classList.add('dev-ship');
+          cell.dataset.devReveal = 'battleship';
+          devRevealed = true;
+        }
+      }
     }
-    cell.setAttribute('aria-label', `${String.fromCharCode(65 + r)}${c + 1}${shot === 'hit' || shot === 'sunk' ? ' 명중' : shot === 'miss' ? ' 빗나감' : ''}`);
+    cell.setAttribute('aria-label', `${String.fromCharCode(65 + r)}${c + 1}${shot === 'hit' || shot === 'sunk' ? ' 명중' : shot === 'miss' ? ' 빗나감' : ''}${devRevealed ? ' 적 함선(개발자 공개)' : ''}`);
     cell.addEventListener('click', () => onCell(r, c, own));
     boardEl.append(cell);
   }

@@ -90,6 +90,19 @@
       opacity: .8;
     }
 
+    .dev-setting-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .dev-setting-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
     #devSettingsStatus {
       min-height: 1.5em;
       margin-bottom: 0;
@@ -160,7 +173,7 @@
 
       <p>
         현재 제공되는 기능에는 개발자 권한 확인, 코드 설명 문서,
-        계정별 루미큐브 컴퓨터 손패 공개 설정,
+        계정별 카드·보드 게임 패 공개 디버그 설정,
         교사 관리 페이지 바로가기 등이 있습니다.
       </p>
 
@@ -173,33 +186,100 @@
     <h2 class="dev-section-title">개발자 설정</h2>
 
     <section class="new-card" aria-labelledby="devSettingsTitle">
-      <h3 id="devSettingsTitle">🧪 루미큐브 디버그 설정</h3>
+      <h3 id="devSettingsTitle">🃏 카드·보드 게임 패 공개 디버그 툴</h3>
 
       <p>
-        현재 로그인한 개발자 계정으로 루미큐브를 실행할 때
-        컴퓨터가 보유한 타일을 확인할 수 있습니다.
+        현재 로그인한 개발자 계정으로 아래 게임을 실행할 때
+        상대가 보유한 패·배치를 확인할 수 있습니다.
+        게임 규칙과 승패 판정은 그대로이고, 화면 표시만 바뀝니다.
       </p>
 
-      <label class="dev-setting-label">
-        <input
-          id="showCpuHandSetting"
-          type="checkbox"
-        >
+      <div class="dev-setting-list">
+        <label class="dev-setting-label">
+          <input
+            id="devRevealRummikub"
+            data-dev-reveal="rummikub"
+            type="checkbox"
+          >
 
-        <span>
-          <strong>컴퓨터 루미큐브 패 공개</strong>
+          <span>
+            <strong>루미큐브 — 컴퓨터 패 공개</strong>
 
-          <span class="dev-setting-description">
-            활성화하면 루미큐브 게임 화면의
-            '컴퓨터 손패' 영역에 컴퓨터가 보유한 타일이 표시됩니다.
-            비활성화하면 다시 숨겨집니다.
+            <span class="dev-setting-description">
+              활성화하면 루미큐브 게임 화면의
+              '컴퓨터 손패' 영역에 컴퓨터가 보유한 타일이 표시됩니다.
+              비활성화하면 다시 숨겨집니다.
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+
+        <label class="dev-setting-label">
+          <input
+            id="devRevealOnecard"
+            data-dev-reveal="onecard"
+            type="checkbox"
+          >
+
+          <span>
+            <strong>원카드 — AI 손패 공개</strong>
+
+            <span class="dev-setting-description">
+              활성화하면 원카드의 AI 상대 손패(무늬·숫자·특수 카드·조커)를
+              뒷면 대신 앞면으로 표시합니다.
+            </span>
+          </span>
+        </label>
+
+        <label class="dev-setting-label">
+          <input
+            id="devRevealBlackjack"
+            data-dev-reveal="blackjack"
+            type="checkbox"
+          >
+
+          <span>
+            <strong>블랙잭 — 딜러 홀카드 공개</strong>
+
+            <span class="dev-setting-description">
+              활성화하면 딜러의 숨은 카드(홀카드)를 앞면으로 보여 주고
+              숨은 카드까지 포함한 합계를 함께 표시합니다.
+              히트·스탠드와 승패 판정은 그대로입니다.
+            </span>
+          </span>
+        </label>
+
+        <label class="dev-setting-label">
+          <input
+            id="devRevealBattleship"
+            data-dev-reveal="battleship"
+            type="checkbox"
+          >
+
+          <span>
+            <strong>배틀쉽 — 적 함선 위치 공개</strong>
+
+            <span class="dev-setting-description">
+              활성화하면 적 판에서 아직 맞히지 않은 함선 칸을
+              반투명·점선으로 표시합니다.
+              명중·침몰 판정은 그대로입니다.
+            </span>
+          </span>
+        </label>
+      </div>
+
+      <div class="dev-setting-actions">
+        <button id="devRevealAllOn" class="btn btn-line" type="button">
+          전체 켜기
+        </button>
+        <button id="devRevealAllOff" class="btn btn-line" type="button">
+          전체 끄기
+        </button>
+      </div>
 
       <p class="muted">
         이 설정은 개발자 계정별로 현재 브라우저에 저장됩니다.
-        다른 기기나 브라우저에는 자동으로 동기화되지 않습니다.
+        다른 기기나 브라우저에는 자동으로 동기화되지 않으며,
+        개발자 권한이 없는 계정에서는 저장된 값과 관계없이 공개되지 않습니다.
       </p>
 
       <p
@@ -544,7 +624,7 @@
 
 <script
   type="module"
-  src="../assets/js/pages/developer-center.js"
+  src="../assets/js/pages/developer-center.js?v=20261204d1"
 ></script>
 </body>
 </html>
