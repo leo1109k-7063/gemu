@@ -1,6 +1,8 @@
 /* =========================================================
    landing/hud.js — 비행 HUD · 경고 · 관제 로그 · 결과 화면
    ========================================================= */
+import { drawPFD, drawND, drawEICAS } from './textures.js?v=20261204r1';
+
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
 
@@ -14,11 +16,68 @@ export class HUD {
       airport: $('hud-airport'), runway: $('hud-runway'), phase: $('hud-phase'),
       warnings: $('warnings'), callout: $('callout'), message: $('hud-message'),
       atcLog: $('atc-log'), papi: $('papi'), dist: $('hud-dist'), center: $('hud-center'),
-      view: $('hud-view'), result: $('result-overlay'), resultBox: $('result-box'),
+      view: $('hud-view-label'), result: $('result-overlay'), resultBox: $('result-box'),
       score: $('hud-score'), reward: $('hud-reward'), gate: $('hud-gate'),
       vspeeds: $('vspeeds'), flare: $('flare-cue'), events: $('event-panel'),
       windArrow: $('wind-arrow'), windLabel: $('wind-label'), throttle: $('throttle-bar')
     };
+    this.instrumentPanel = $('instrument-panel');
+    this.instrumentMode = false;
+    this.instrumentScreens = [
+      ['instrument-pfd', drawPFD], ['instrument-nd', drawND], ['instrument-eicas', drawEICAS]
+    ].map(([id, draw]) => { const canvas = $(id); return { canvas, ctx: canvas?.getContext('2d'), draw }; });
+    this.instrumentFields = Object.fromEntries(['speed','alt','vs','hdg','n1','thr','gear','flaps','spoiler','brake','wind','score'].map(key => [key, $('ip-' + key)]));
+    this._instrumentDrawAt = -Infinity;
+    if (typeof ResizeObserver !== 'undefined' && this.instrumentPanel) {
+      this._instrumentObserver = new ResizeObserver(() => this.syncInstrumentLayout());
+      this._instrumentObserver.observe(this.instrumentPanel);
+    }
+    addEventListener('resize', () => this.syncInstrumentLayout());
+  }
+
+  setInstrumentMode(mode) {
+    this.instrumentMode = mode === 'instruments';
+    document.body.dataset.hudMode = this.instrumentMode ? 'instruments' : 'classic';
+    if (!this.instrumentPanel) return;
+    this.instrumentPanel.hidden = !this.instrumentMode;
+    // 동일한 PAPI 노드를 옮기므로 원래 계기와 확대 계기의 신호가 항상 동일합니다.
+    if (this.instrumentMode) $('instrument-papi-slot')?.append(this.el.papi);
+    else $('hud-gauges')?.prepend(this.el.papi);
+    if (this.instrumentMode && this._lastInstrumentState) {
+      this._instrumentDrawAt = -Infinity;
+      this.updateInstruments(...this._lastInstrumentState);
+    }
+    this.syncInstrumentLayout();
+  }
+
+  syncInstrumentLayout() {
+    if (!this.instrumentMode || !this.instrumentPanel || !this.instrumentPanel.offsetHeight) return;
+    const box = this.instrumentPanel.getBoundingClientRect();
+    // computed bottom에는 safe-area가 포함되므로 실제 위치와 높이를 하나의 기준으로 사용합니다.
+    const bottom = Math.max(0, innerHeight - box.bottom);
+    const root = document.body.style;
+    root.setProperty('--ip-height', box.height + 'px');
+    root.setProperty('--ip-bottom', bottom + 'px');
+  }
+
+  updateInstruments(state, runwayEnd) {
+    this._lastInstrumentState = [state, runwayEnd];
+    if (!this.instrumentMode) return;
+    const now = performance.now();
+    if (now - this._instrumentDrawAt < 70) return;
+    this._instrumentDrawAt = now;
+    const displayState = { ...state, y: state.onGround ? 0 : state.y, magHdg: runwayEnd.displayHeading, engineCount: 2 };
+    for (const {canvas, ctx, draw} of this.instrumentScreens) {
+      if (!ctx) continue;
+      // 3D 텍스처와 같은 그리기 함수, HUD에서는 좌우 반전 없이 정방향으로 표시합니다.
+      draw(ctx, canvas.width, canvas.height, displayState);
+    }
+    for (const [key, dest] of Object.entries(this.instrumentFields)) {
+      const source = this.el[key];
+      if (dest && source) { dest.textContent = source.textContent; dest.className = source.className; }
+    }
+    $('ip-distance').textContent = this.el.dist?.textContent || '';
+    $('ip-center').textContent = this.el.center?.textContent || '';
   }
 
   setAirport(airport, runwayEnd) {
@@ -87,6 +146,7 @@ export class HUD {
     }
     if (this.el.center) this.el.center.textContent = `중심선 ${state.x >= 0 ? '우' : '좌'} ${Math.abs(state.x).toFixed(0)} m`;
     this.updatePapi(state);
+    this.updateInstruments(state, runwayEnd);
     this.updateWarnings(state, runwayEnd);
     this.updateVspeeds(state);
     this.updateFlare(state);

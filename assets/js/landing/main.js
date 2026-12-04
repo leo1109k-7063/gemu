@@ -10,7 +10,7 @@ import { World } from './world.js?v=20261204r1';
 import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261204r1';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261204r1';
 import { Input } from './input.js?v=20261204r1';
-import { HUD } from './hud.js?v=20261204r1';
+import { HUD } from './hud.js?v=20261204hud2';
 import { Menu } from './menu.js?v=20261204r1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
@@ -76,6 +76,33 @@ const app = {
   matchId: null, claimed: false, selection: { aircraftId: 'a220', airportId: 'ICN', difficulty: 1, view: 'cockpit' },
   hangar: null, preview: null, last: 0, ready: false
 };
+
+/* ---------------- 비행 정보 표시 설정 ---------------- */
+const flightSettings = $('flight-settings');
+const hudModeKey = 'gemu.landing.hudMode';
+function applyHudMode(mode) {
+  const selected = mode === 'instruments' ? 'instruments' : 'classic';
+  hud.setInstrumentMode(selected);
+  flightSettings.querySelectorAll('[name="hud-mode"]').forEach(radio => { radio.checked = radio.value === selected; });
+  $('menu-hud-mode').textContent = selected === 'instruments' ? '확대 계기판식' : '기존 표시';
+  try { localStorage.setItem(hudModeKey, selected); } catch (_) { /* 저장 제한 환경에서도 현재 선택은 유지 */ }
+}
+let initialHudMode = 'classic';
+try { initialHudMode = localStorage.getItem(hudModeKey) || 'classic'; } catch (_) {}
+applyHudMode(initialHudMode);
+function openFlightSettings() {
+  if (flightSettings.open) return;
+  input.releaseAll();
+  flightSettings.showModal();
+}
+$('menu-settings').addEventListener('click', openFlightSettings);
+$('btn-settings').addEventListener('click', openFlightSettings);
+$('settings-close').addEventListener('click', () => flightSettings.close());
+$('settings-done').addEventListener('click', () => flightSettings.close());
+flightSettings.addEventListener('change', e => { if (e.target.name === 'hud-mode') applyHudMode(e.target.value); });
+flightSettings.addEventListener('close', () => input.releaseAll());
+// 설정 키 입력이 기존 비행 조작이나 Enter 시작 키로 전달되지 않도록 합니다.
+for (const type of ['keydown', 'keyup']) flightSettings.addEventListener(type, e => e.stopPropagation());
 
 /* ---------------- 시작 메뉴 미리보기 ---------------- */
 const preview = { group: null, model: null, core: null, orbit: new MenuOrbit(camera), t: 0, radius: 82, height: 28 };
@@ -671,7 +698,7 @@ function frame(now) {
     }
     preview.orbit.update(dt, new THREE.Vector3(0, 6, 0), preview.radius, preview.height);
   } else if (app.sim) {
-    if (!app.paused) {
+    if (!app.paused && !flightSettings.open) {
       lastControls = input.read(dt);
       if (app.mode === 'playing' || app.sim.phase === 'approach' || app.sim.phase === 'takeoff' || app.sim.phase === 'rollout') {
         app.sim.update(dt, lastControls);
