@@ -229,6 +229,27 @@ export const PARTS = {
         `<g class="fx-twinkle" style="--d:.1s">` + shape(k, 'M23 36 L30 32 L28 38 L34 36 L25 43 L27 37 Z', k.gold, 0.65) + `</g>` +
         `<g class="fx-twinkle" style="--d:.6s">` + shape(k, 'M96 35 L89 31 L91 37 L85 35 L94 42 L92 36 Z', k.gold, 0.65) + `</g>`,
     },
+    /* 2026-12-04 추가 (교사 등급·레벨 조절과 함께 넣은 신규 아이템) */
+    hair_comet: {
+      name: '혜성 머리',
+      back: (k) =>
+        shape(k, 'M80 45 C90 31 102 22 115 19 C111 28 108 39 100 48 C94 55 86 57 80 55 Z', k.D) +
+        `<path d="M87 47 C95 39 103 31 111 24" fill="none" stroke="${k.goldL}" stroke-width="${(k.sw * 1.1).toFixed(2)}"/>` +
+        (k.detail ? line(k, 'M90 51 C97 44 103 37 108 30', 0.5) : '') +
+        spark(111, 15, k.detail ? 3.6 : 4.6, k.gold, 'fx-twinkle', 0.2),
+      front: (k) =>
+        shape(k, 'M34 55 C31 36 43 21 60 21 C78 21 89 36 86 55 C84 47 81 42 76 39 C70 34 66 30 63 24 C57 30 47 34 42 38 C38 43 35 48 34 55 Z', k.D) +
+        `<path d="M58 23 C66 26 72 31 75.5 39" fill="none" stroke="${k.goldL}" stroke-width="${(k.sw * 1.2).toFixed(2)}"/>` +
+        spark(74, 12, k.detail ? 3 : 3.8, k.goldL, 'fx-twinkle', 0.7),
+    },
+
+    hair_starclips: {
+      name: '별 머리핀',
+      front: (k) =>
+        shape(k, 'M34.5 56 C31.5 37 43 22 60 22 C77 22 88.5 37 85.5 56 C83.5 48 80.5 44 77 41 C70 44 50 44 43 41 C39.5 44 36.5 48 34.5 56 Z', k.D) +
+        [[46, 34, 5.6], [60, 30, 6.2], [74, 34, 5.6]].map(([x, y, r], i) =>
+          `<path class="fx-twinkle" style="--d:${i * 0.3}s" d="${star5(x, y, r, r * 0.45)}" fill="${i === 1 ? k.goldL : k.gold}" stroke="${k.ink}" stroke-width="${(k.sw * 0.7).toFixed(2)}"/>`).join(''),
+    },
   },
 
   /* ---------- 눈 (왼눈 x=50, 오른눈 x=70) ---------- */
@@ -340,6 +361,26 @@ export const PARTS = {
         `</g>`
       ).join(''),
     },
+    eyes_laser: {
+      name: '레이저 눈',
+      draw: (k) => [50, 70].map((x, i) =>
+        `<ellipse cx="${x}" cy="55" rx="5.6" ry="6.4" fill="${k.ink}"/>` +
+        `<circle cx="${x}" cy="55" r="2.6" fill="${k.coralL}"/>` +
+        (k.detail ? `<circle cx="${x}" cy="55" r="1.1" fill="${k.paper}"/>` : '') +
+        `<g class="fx-pulse" style="--d:${i * 0.2}s">` +
+        `<line x1="${i ? 75 : 44}" y1="55" x2="${i ? 92 : 27}" y2="55" stroke="${k.coralL}" stroke-width="${(k.sw * 1.4).toFixed(2)}"/>` +
+        `<line x1="${i ? 75 : 44}" y1="55" x2="${i ? 88 : 31}" y2="55" stroke="${k.paper}" stroke-width="${(k.sw * 0.55).toFixed(2)}"/>` +
+        `</g>`
+      ).join(''),
+    },
+
+    eyes_pixel: {
+      name: '픽셀 눈',
+      draw: (k) => [50, 70].map((x) =>
+        `<rect x="${x - 4.5}" y="50.5" width="9" height="9" fill="${k.ink}"/>` +
+        `<rect x="${x - 4.5}" y="50.5" width="3.6" height="3.6" fill="${k.paper}"/>` +
+        `<rect x="${x + 2.5}" y="56" width="2" height="3.5" fill="${k.paper}" opacity=".55"/>`).join(''),
+    },
   },
 
   /* ---------- 입 (중심 x=60, y≈67) ---------- */
@@ -441,6 +482,16 @@ export const PARTS = {
         `<path d="M72.8 66 V59.5 L76 61" fill="none" stroke="${k.accent}" stroke-width="${(k.sw * 0.85).toFixed(2)}"/>` +
         `</g>` +
         (k.detail ? `<g class="fx-float" style="--d:.6s"><circle cx="78" cy="62" r="1.8" fill="${k.gold}" ${sw(k, 0.45)}/><path d="M79.5 62 V56.5" fill="none" stroke="${k.gold}" stroke-width="${(k.sw * 0.75).toFixed(2)}"/></g>` : ''),
+    },
+    mouth_sing: {
+      name: '노래하는 입',
+      draw: (k) =>
+        `<ellipse cx="60" cy="68.5" rx="5.8" ry="7" fill="${k.ink}"/>` +
+        `<path d="M55.8 72.5 Q60 76.2 64.2 72.5 Q62 70.6 60 70.6 Q58 70.6 55.8 72.5 Z" fill="${k.coralL}"/>` +
+        `<g class="fx-float"><circle cx="95" cy="52" r="2.9" fill="${k.goldL}" ${sw(k, 0.7)}/>` +
+        `<path d="M97.6 52 V43.5 L103 45" fill="none" stroke="${k.ink}" stroke-width="${(k.sw * 0.8).toFixed(2)}"/></g>` +
+        `<g class="fx-float" style="--d:.6s"><circle cx="24" cy="60" r="2.4" fill="${k.sky}" ${sw(k, 0.7)}/>` +
+        `<path d="M26.3 60 V52.5 L31 54" fill="none" stroke="${k.ink}" stroke-width="${(k.sw * 0.8).toFixed(2)}"/></g>`,
     },
   },
 
@@ -600,6 +651,33 @@ export const PARTS = {
         `<circle class="fx-pulse" cx="60" cy="103" r="6" fill="${k.gold}" ${sw(k, 0.8)}/>` +
         spark(60, 103, 3.5, k.paper, 'fx-twinkle', 0.2),
     },
+    /* 2026-12-04 추가 */
+    outfit_school: {
+      name: '교복',
+      sleeve: 'L',
+      draw: (k) =>
+        shape(k, TEE, k.L) +
+        shape(k, 'M26 124 C26 106 33 95 45 89 L53 97 L45 124 Z M94 124 C94 106 87 95 75 89 L67 97 L75 124 Z', k.D, 0.85) +
+        shape(k, 'M45 89 L53 97 L60 104 L67 97 L75 89 C66 94 54 94 45 89 Z', k.paper, 0.8) +
+        shape(k, 'M54 98.5 L60 102 L54 106 Z M66 98.5 L60 102 L66 106 Z', k.accent, 0.7) +
+        `<circle cx="60" cy="102" r="2" fill="${k.gold}" ${sw(k, 0.5)}/>` +
+        [[44, 112], [44, 118], [76, 112], [76, 118]].map(([x, y]) =>
+          `<circle cx="${x}" cy="${y}" r="1.5" fill="${k.gold}" ${sw(k, 0.45)}/>`).join('') +
+        (k.detail ? line(k, 'M55 114 V124 M65 114 V124', 0.55) : ''),
+    },
+
+    outfit_hero: {
+      name: '히어로 슈트',
+      behind: (k) =>
+        shape(k, 'M30 92 C26 78 40 72 60 72 C80 72 94 78 90 92 L98 124 H22 Z', k.accent),
+      draw: (k) =>
+        shape(k, TEE, k.accent) +
+        shape(k, 'M47 88 C51 94.5 69 94.5 73 88 L70.8 87.4 C67.5 91.6 52.5 91.6 49.2 87.4 Z', k.paper, 0.7) +
+        `<path d="${star5(60, 104, 8, 3.6)}" fill="${k.goldL}" ${sw(k, 0.7)}/>` +
+        `<rect x="36" y="116" width="48" height="6" rx="2" fill="${k.gold}" ${sw(k, 0.6)}/>` +
+        spark(46, 96, k.detail ? 3.4 : 4.4, k.goldL, 'fx-twinkle', 0.2) +
+        spark(75, 98, k.detail ? 3 : 4, k.goldL, 'fx-twinkle', 0.6),
+    },
   },
 
   /* ---------- 소품: layer 'body' = 몸통 위, 없으면 머리 위(머리카락보다 앞) ---------- */
@@ -747,6 +825,35 @@ export const PARTS = {
         spark(97, 96, k.detail ? 3.8 : 4.6, k.violetL, 'fx-twinkle', 0.6) +
         `</g>`,
     },
+    /* 2026-12-04 추가 */
+    acc_telescope: {
+      name: '망원경',
+      layer: 'body',
+      draw: (k) =>
+        `<g style="${FLAT}">` +
+        `<path d="M88 116 L82 123.5 M88 116 L94 123.5 M88 116 V107" stroke="${k.ink}" stroke-width="${(k.sw * 1.2).toFixed(2)}" fill="none"/>` +
+        `<g transform="rotate(-32 88 107)">` +
+        `<rect x="74" y="102" width="28" height="10" rx="5" fill="${k.M}" ${sw(k, 0.9)}/>` +
+        `<rect x="99.5" y="100" width="6" height="14" rx="2.5" fill="${k.D}" ${sw(k, 0.8)}/>` +
+        `<rect x="70" y="103.5" width="6" height="7" rx="2" fill="${k.L}" ${sw(k, 0.8)}/>` +
+        `<path d="M84 104.5 H94" stroke="${k.gold}" stroke-width="${(k.sw * 1.2).toFixed(2)}"/>` +
+        `</g></g>` +
+        spark(104, 96, k.detail ? 3.4 : 4.2, k.sky, 'fx-twinkle', 0.2),
+    },
+
+    acc_crystal: {
+      name: '마법 수정',
+      layer: 'body',
+      draw: (k) =>
+        `<g class="fx-float">` +
+        `<circle class="fx-pulse" cx="84" cy="101" r="13" fill="${k.violetL}" opacity=".22"/>` +
+        `<path d="M84 88 L93 101 L84 116 L75 101 Z" fill="${k.violetL}" ${sw(k, 0.85)}/>` +
+        `<path d="M84 88 L88.5 101 L84 116 L79.5 101 Z" fill="${k.paper}" opacity=".5"/>` +
+        `<path d="M75 101 H93" stroke="${k.violet}" stroke-width="${(k.sw * 0.8).toFixed(2)}"/>` +
+        spark(96, 89, k.detail ? 3.6 : 4.6, k.goldL, 'fx-twinkle', 0.2) +
+        spark(72, 113, k.detail ? 2.8 : 3.6, k.sky, 'fx-twinkle', 0.7) +
+        `</g>`,
+    },
   },
   /* ---------- 모자·머리 장식: 머리카락·소품 위 (id가 acc_로 시작하는 것은 예전 소품 칸에서 옮겨 옴) ---------- */
   hat: {
@@ -866,6 +973,28 @@ export const PARTS = {
         `<circle cx="74" cy="29" r="7" fill="${k.goldL}" ${sw(k, 0.9)}/>` +
         (k.detail ? line(k, 'M43 26 Q45 24 48 24 M71 26 Q73 24 76 24', 0.55) : ''),
     },
+    /* 2026-12-04 추가 */
+    hat_beret: {
+      name: '학교 베레모',
+      draw: (k) =>
+        shape(k, 'M30 34 C32 20 45 12 62 12 C79 12 90 20 90 32 C90 38 76 42 58 42 C42 42 29 38 30 34 Z', k.D) +
+        shape(k, 'M82 21 C86 15 91 14.5 93.5 17.5 C92.5 21.5 87.5 24.5 82.5 25.5 Z', k.D, 0.8) +
+        shape(k, 'M31 33 C46 28 74 28 89 33 L89.5 37.5 C74 32.5 46 32.5 30.5 37.5 Z', k.M, 0.8) +
+        `<circle cx="62" cy="12" r="2.6" fill="${k.gold}" stroke="${k.ink}" stroke-width="${(k.sw * 0.7).toFixed(2)}"/>` +
+        `<path class="fx-twinkle" d="${star5(70, 26, 4.4, 2)}" fill="${k.goldL}" stroke="${k.ink}" stroke-width="${(k.sw * 0.6).toFixed(2)}"/>`,
+    },
+
+    hat_saturn: {
+      name: '토성 모자',
+      draw: (k) =>
+        `<ellipse cx="60" cy="20" rx="26" ry="7.5" transform="rotate(-12 60 20)" fill="none" stroke="${k.ink}" stroke-width="${(k.sw * 1.5).toFixed(2)}" opacity=".4"/>` +
+        `<ellipse cx="60" cy="20" rx="26" ry="7.5" transform="rotate(-12 60 20)" fill="none" stroke="${k.gold}" stroke-width="${(k.sw * 0.9).toFixed(2)}"/>` +
+        `<circle cx="60" cy="18" r="12" fill="${k.M}" stroke="${k.ink}" stroke-width="${k.sw.toFixed(2)}"/>` +
+        `<path d="M49.5 15 C54 12.5 66 12.5 70.5 15 L69.5 20 C65 17.8 55 17.8 50.5 20 Z" fill="${k.goldL}" opacity=".85"/>` +
+        `<path d="M52 12 C56 9 64 9 69 12" fill="none" stroke="${k.paper}" stroke-width="${(k.sw * 0.8).toFixed(2)}" opacity=".7"/>` +
+        `<path d="M36 23 C46 27 74 27 84 23" fill="none" stroke="${k.ink}" stroke-width="${(k.sw * 0.9).toFixed(2)}"/>` +
+        spark(84, 7, k.detail ? 3.6 : 4.6, k.goldL, 'fx-twinkle', 0.2),
+    },
   },
   /* ---------- 짝꿍 펫: 오른쪽 위 (101, 32) 둘레에 그림. avatar.js가 1.5배로 키움 ---------- */
   pet: {
@@ -925,6 +1054,19 @@ export const PARTS = {
         shape(k, 'M96 26 L94 20 L99 25 Z M102 25 L104 19 L105 26 Z', k.gold, 0.7) +
         `<circle cx="98" cy="31" r="1.5" fill="${k.ink}"/>` +
         `<circle class="fx-pulse" cx="90" cy="33" r="3" fill="${k.coralL}"/>` +
+        `</g>`,
+    },
+    /* 2026-12-04 추가 */
+    pet_ufo: {
+      name: 'UFO',
+      draw: (k) =>
+        `<g class="fx-float">` +
+        `<path d="M92 32 C92 24 96 19.5 101 19.5 C106 19.5 110 24 110 32 Z" fill="${k.mintL}" fill-opacity=".65" ${sw(k, 0.8)}/>` +
+        `<circle cx="98" cy="27" r="1.3" fill="${k.ink}"/><circle cx="104" cy="27" r="1.3" fill="${k.ink}"/>` +
+        `<ellipse cx="101" cy="33" rx="14" ry="5" fill="${k.L}" ${sw(k, 0.9)}/>` +
+        `<ellipse cx="101" cy="32" rx="14" ry="3.4" fill="${k.M}"/>` +
+        [[93, 35.5, 0], [101, 37, 0.3], [109, 35.5, 0.6]].map(([x, y, d]) =>
+          `<circle class="fx-twinkle" style="--d:${d}s" cx="${x}" cy="${y}" r="1.9" fill="${d === 0.3 ? k.gold : k.coralL}" ${sw(k, 0.4)}/>`).join('') +
         `</g>`,
     },
   },
@@ -989,6 +1131,19 @@ export const PARTS = {
         `</g>` +
         [[16, 36, 5.5, k.gold, 0.1], [104, 38, 5.5, k.sky, 0.4], [18, 78, 4.5, k.violetL, 0.7], [102, 78, 5, k.gold, 1.0]]
           .map(([x, y, r, c, d]) => spark(x, y, k.detail ? r : r * 1.2, c, 'fx-twinkle', d)).join(''),
+    },
+    /* 2026-12-04 추가 */
+    aura_rainbow: {
+      name: '무지개 오라',
+      draw: (k) =>
+        `<g fill="none" stroke-linecap="round">` +
+        `<path d="M12 88 A48 48 0 0 1 108 88" stroke="${k.coralL}" stroke-width="${(k.sw * 2.2).toFixed(2)}" opacity=".5"/>` +
+        `<path d="M19 88 A41 41 0 0 1 101 88" stroke="${k.goldL}" stroke-width="${(k.sw * 2.2).toFixed(2)}" opacity=".5"/>` +
+        `<path d="M26 88 A34 34 0 0 1 94 88" stroke="${k.mintL}" stroke-width="${(k.sw * 2.2).toFixed(2)}" opacity=".5"/>` +
+        `</g>` +
+        `<circle cx="13" cy="90" r="5.5" fill="${k.paper}" ${sw(k, 0.6)}/><circle cx="20" cy="86" r="4" fill="${k.paper}" ${sw(k, 0.5)}/>` +
+        `<circle cx="107" cy="90" r="5.5" fill="${k.paper}" ${sw(k, 0.6)}/><circle cx="100" cy="86" r="4" fill="${k.paper}" ${sw(k, 0.5)}/>` +
+        spark(60, 18, k.detail ? 4.5 : 5.5, k.gold, 'fx-twinkle', 0.3),
     },
   },
 
@@ -1162,6 +1317,23 @@ export const PARTS = {
         }).join('') +
         `</g></g>` +
         `<circle cx="60" cy="60" r="57" fill="none" stroke="${k.gold}" stroke-width="${(k.sw * 1.1).toFixed(2)}"/>`,
+    },
+
+    /* 2026-12-04 추가 */
+    bg_chalkboard: {
+      name: '칠판',
+      draw: (k) =>
+        `<clipPath id="${k.id}-cb"><circle cx="60" cy="60" r="58"/></clipPath>` +
+        `<circle cx="60" cy="60" r="58" fill="${k.M}" opacity=".6"/>` +
+        `<g clip-path="url(#${k.id}-cb)">` +
+        `<rect x="0" y="0" width="120" height="120" fill="#2C4C3A" opacity=".82"/>` +
+        `<path d="M8 26 H112 M8 94 H112" stroke="#4E6B57" stroke-width="${(k.sw * 2.2).toFixed(2)}"/>` +
+        `<path d="M10 99 H110" stroke="#5C4A33" stroke-width="${(k.sw * 1.8).toFixed(2)}"/>` +
+        `<path d="M20 46 C27 40 34 50 41 44 C46 40 50 46 54 44 M66 40 L73 48 M69.5 40 L76.5 48 M84 44 H102 M20 58 H42 M66 58 H100" fill="none" stroke="${k.paper}" stroke-width="${(k.sw * 0.85).toFixed(2)}" opacity=".82"/>` +
+        `<path d="M86 72 C90 67 96 67 100 72" fill="none" stroke="${k.goldL}" stroke-width="${(k.sw * 0.9).toFixed(2)}" opacity=".9"/>` +
+        `<path d="M20 80 H38 M46 76 V84 M42 80 H50" fill="none" stroke="${k.paper}" stroke-width="${(k.sw * 0.65).toFixed(2)}" opacity=".6"/>` +
+        `</g>` +
+        `<circle cx="60" cy="60" r="57.5" fill="none" stroke="${k.ink}" stroke-width="${(k.sw * 0.9).toFixed(2)}"/>`,
     },
   },
 };

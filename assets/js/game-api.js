@@ -158,6 +158,20 @@ export const teacherGrantCoins = (
     p_reason: reason
   });
 
+/* 교사: XP 지급 (52번 SQL) */
+export const teacherGrantXp = (
+  code,
+  nickname,
+  amount,
+  reason
+) =>
+  rpc('teacher_grant_xp', {
+    p_code: code,
+    p_nickname: nickname,
+    p_amount: amount,
+    p_reason: reason
+  });
+
 export const teacherSaveSettings = (
   code,
   omok,
@@ -309,6 +323,23 @@ export const teacherSetShopPrice = (code, kind, itemId, price) =>
     p_kind: kind,
     p_item_id: itemId,
     p_price: price
+  });
+
+/* 꾸미기 아이템의 가격·등급·필요 레벨을 한 번에 저장합니다 (52번 SQL).
+   null 을 넣은 항목은 지금 값을 그대로 둡니다. */
+export const teacherSetAvatarItemMeta = (
+  code,
+  itemId,
+  price,
+  rarity,
+  minLevel
+) =>
+  rpc('teacher_set_avatar_item_meta', {
+    p_code: code,
+    p_item_id: itemId,
+    p_price: price,
+    p_rarity: rarity,
+    p_min_level: minLevel
   });
 
 export const getShopToolPrices = () =>

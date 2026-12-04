@@ -2,7 +2,9 @@
    교사 페이지 · 상점 가격 관리
    ---------------------------------------------------------
    · 꾸미기 아이템 · 체스 스킨 · 카드 스킨 · 게임 도구의 가격을 한 화면에서 조정합니다.
-   · 서버: supabase-working/50_shop_teacher_price_and_card_skins.sql
+   · 꾸미기 아이템은 가격과 함께 등급(일반/희귀/전설)과 필요 레벨(1~99)도 바꿀 수 있습니다.
+   · 서버: supabase-working/50_shop_teacher_price_and_card_skins.sql (가격)
+           supabase-working/52_teacher_xp_and_item_controls.sql (등급·레벨 · XP)
      (교사 코드 확인은 기존 teacher_code_valid 를 그대로 씁니다)
    · SQL 을 아직 실행하지 않았으면 안내 문구만 보이고 다른 교사 기능은 그대로 동작합니다.
    ========================================================= */
@@ -54,6 +56,15 @@ const teacherSetShopPrice = (code, kind, itemId, price) =>
     p_price: price
   });
 
+const teacherSetAvatarItemMeta = (code, itemId, price, rarity, minLevel) =>
+  rpc('teacher_set_avatar_item_meta', {
+    p_code: code,
+    p_item_id: itemId,
+    p_price: price,
+    p_rarity: rarity,
+    p_min_level: minLevel
+  });
+
 const GROUP_LABEL = {
   avatar: '꾸미기 아이템',
   chess_skin: '체스 스킨',
@@ -63,12 +74,14 @@ const GROUP_LABEL = {
 };
 
 const groupHint = {
-  avatar: '아바타 부품 전체 · 상점·마이페이지 가격이 함께 바뀝니다.',
+  avatar: '아바타 부품 전체 · 가격과 등급(일반/희귀/전설), 필요 레벨을 함께 바꿉니다.',
   chess_skin: '체스 스킨 · 구매 금액이 바로 바뀝니다.',
   card_skin: '포커 카드 스킨 · 구매 금액이 바로 바뀝니다.',
   tool: '공용 무르기 도구 묶음 · 구매 금액이 바로 바뀝니다.',
   aircraft: '착륙 시뮬레이터 3D 기체 · 상점 구매 가격이 바로 바뀝니다.'
 };
+
+const RARITY_LABEL = { common: '일반', rare: '희귀', legend: '전설' };
 
 let teacherCode = '';
 let groups = null;
@@ -105,15 +118,47 @@ function itemLabel(kind, item) {
   };
 }
 
+function rarityOf(item) {
+  const value = String(item.rarity || 'common').toLowerCase();
+  return RARITY_LABEL[value] ? value : 'common';
+}
+
 function renderRow(kind, item) {
   const info = itemLabel(kind, item);
   const price = Number(item.price ?? 0);
+
+  if (kind !== 'avatar') {
+    return `
+      <div class="price-row" data-kind="${esc(kind)}" data-id="${esc(item.id)}" data-price="${price}">
+        <span class="price-name">${esc(info.name)}<small>${esc(info.detail)}</small></span>
+        <input class="price-input" type="number" min="0" max="100000" step="1"
+          value="${price}" ${info.free ? 'disabled' : ''}
+          aria-label="${esc(info.name)} 가격">
+        <button class="btn btn-line price-save" type="button" ${info.free ? 'disabled' : ''}>저장</button>
+        <span class="price-state" role="status">${info.free ? '기본 지급' : ''}</span>
+      </div>`;
+  }
+
+  const rarity = rarityOf(item);
+  const minLevel = Math.min(99, Math.max(1, Number(item.min_level || 1)));
+
   return `
-    <div class="price-row" data-kind="${esc(kind)}" data-id="${esc(item.id)}" data-price="${price}">
+    <div class="price-row price-row--avatar" data-kind="avatar" data-id="${esc(item.id)}"
+      data-price="${price}" data-rarity="${rarity}" data-min-level="${minLevel}">
       <span class="price-name">${esc(info.name)}<small>${esc(info.detail)}</small></span>
       <input class="price-input" type="number" min="0" max="100000" step="1"
         value="${price}" ${info.free ? 'disabled' : ''}
         aria-label="${esc(info.name)} 가격">
+      <select class="price-input meta-rarity" aria-label="${esc(info.name)} 등급">
+        <option value="common"${rarity === 'common' ? ' selected' : ''}>일반</option>
+        <option value="rare"${rarity === 'rare' ? ' selected' : ''}>희귀</option>
+        <option value="legend"${rarity === 'legend' ? ' selected' : ''}>전설</option>
+      </select>
+      <label class="price-level">
+        <span>Lv.</span>
+        <input class="price-input meta-level" type="number" min="1" max="99" step="1"
+          value="${minLevel}" aria-label="${esc(info.name)} 필요 레벨">
+      </label>
       <button class="btn btn-line price-save" type="button" ${info.free ? 'disabled' : ''}>저장</button>
       <span class="price-state" role="status">${info.free ? '기본 지급' : ''}</span>
     </div>`;
@@ -147,20 +192,44 @@ function render() {
 
   box.querySelectorAll('.price-row').forEach(row => {
     const input = row.querySelector('.price-input');
+    const raritySelect = row.querySelector('.meta-rarity');
+    const levelInput = row.querySelector('.meta-level');
     const button = row.querySelector('.price-save');
     const state = row.querySelector('.price-state');
+    const isAvatar = row.dataset.kind === 'avatar';
 
     const save = async () => {
       const value = Number(input.value);
       if (!Number.isInteger(value) || value < 0 || value > 100000) {
-        state.textContent = '0~100000 사이 정수로 넣어 주세요.';
+        state.textContent = '가격은 0~100000 사이 정수로 넣어 주세요.';
         state.style.color = '#b42318';
         return;
       }
+
       const kind = row.dataset.kind;
       const id = row.dataset.id;
-      if (String(value) === row.dataset.price) {
-        state.textContent = '바뀐 가격이 없어요.';
+
+      const rarity = isAvatar
+        ? String(raritySelect?.value || 'common')
+        : null;
+      const minLevel = isAvatar
+        ? Number(levelInput?.value)
+        : null;
+
+      if (isAvatar) {
+        if (!Number.isInteger(minLevel) || minLevel < 1 || minLevel > 99) {
+          state.textContent = '필요 레벨은 1~99 사이 정수로 넣어 주세요.';
+          state.style.color = '#b42318';
+          return;
+        }
+      }
+
+      const priceChanged = String(value) !== row.dataset.price;
+      const rarityChanged = isAvatar && rarity !== row.dataset.rarity;
+      const levelChanged = isAvatar && String(minLevel) !== row.dataset.minLevel;
+
+      if (!priceChanged && !rarityChanged && !levelChanged) {
+        state.textContent = '바뀐 내용이 없어요.';
         state.style.color = '';
         return;
       }
@@ -169,17 +238,41 @@ function render() {
       state.style.color = '';
       state.textContent = '저장 중…';
       try {
-        const result = await teacherSetShopPrice(teacherCode, kind, id, value);
+        let result;
+        if (isAvatar) {
+          try {
+            result = await teacherSetAvatarItemMeta(
+              teacherCode, id, value, rarity, minLevel
+            );
+          } catch (metaError) {
+            // 52번 SQL 이 아직 없으면 가격만이라도 기존 함수로 저장합니다.
+            if (!sqlMissing(metaError) || rarityChanged || levelChanged) {
+              throw metaError;
+            }
+            result = await teacherSetShopPrice(teacherCode, kind, id, value);
+          }
+        } else {
+          result = await teacherSetShopPrice(teacherCode, kind, id, value);
+        }
+
         if (result?.ok === false) throw new Error(result.message || '저장하지 못했습니다.');
+
         row.dataset.price = String(value);
+        if (isAvatar) {
+          row.dataset.rarity = rarity;
+          row.dataset.minLevel = String(minLevel);
+        }
+
         state.textContent = '저장 완료';
         state.style.color = '#157347';
         const shownName = row.querySelector('.price-name')?.textContent?.split('\n')[0]?.trim() || id;
-        say(`${shownName} 가격을 ${value}코인으로 저장했어요.`);
+        say(isAvatar
+          ? `${shownName} · ${value}코인 · ${RARITY_LABEL[rarity]} · Lv.${minLevel} 로 저장했어요.`
+          : `${shownName} 가격을 ${value}코인으로 저장했어요.`);
       } catch (error) {
         state.style.color = '#b42318';
         state.textContent = sqlMissing(error)
-          ? '50번 SQL을 먼저 실행해 주세요.'
+          ? (isAvatar ? '52번 SQL을 먼저 실행해 주세요.' : '50번 SQL을 먼저 실행해 주세요.')
           : (error.message || '저장하지 못했습니다.');
       } finally {
         button.disabled = false;
@@ -189,6 +282,13 @@ function render() {
     button.addEventListener('click', save);
     input.addEventListener('keydown', event => {
       if (event.key === 'Enter') { event.preventDefault(); save(); }
+    });
+    levelInput?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); save(); }
+    });
+    raritySelect?.addEventListener('change', () => {
+      state.textContent = '저장을 누르면 등급이 바뀝니다.';
+      state.style.color = '';
     });
   });
 }

@@ -1,6 +1,7 @@
 import {
   teacherGetAccounts,
   teacherGrantCoins,
+  teacherGrantXp,
   teacherSaveSettings,
   getSettings,
   getAnnouncement,
@@ -11,12 +12,13 @@ import {
   teacherCreateDeleteChallenge,
   teacherDeleteAccount
 } from '../game-api.js';
-import { initShopPrices } from './teacher-shop-prices.js?v=20261202c';
+import { initShopPrices } from './teacher-shop-prices.js?v=20261204t1';
 
 const $ = id => document.getElementById(id);
 
 let teacherCode = '';
 let selectedGrantAccount = null;
+let selectedXpAccount = null;
 
 function show(id, text, error = false) {
   $(id).textContent = text;
@@ -68,7 +70,8 @@ async function loadAccounts() {
       const small = document.createElement('small');
 
       small.textContent =
-        `계정 순번 ${String(account.account_number || 0).padStart(3, '0')} · 🪙 ${Number(account.coins || 0)}`;
+        `계정 순번 ${String(account.account_number || 0).padStart(3, '0')} · 🪙 ${Number(account.coins || 0)}` +
+        ` · ⭐ XP ${Number(account.xp || 0)} · Lv.${Number(account.level || 1)}`;
 
       info.append(small);
 
@@ -82,6 +85,14 @@ async function loadAccounts() {
       grant.className = 'btn btn-primary';
       grant.textContent = '코인 지급';
       grant.onclick = () => openCoinGrant(account);
+
+      // XP 지급 버튼
+      const grantXp = document.createElement('button');
+
+      grantXp.type = 'button';
+      grantXp.className = 'btn btn-line';
+      grantXp.textContent = 'XP 지급';
+      grantXp.onclick = () => openXpGrant(account);
 
       // 부적절한 이름 처리 버튼
       const flag = document.createElement('button');
@@ -182,8 +193,8 @@ async function loadAccounts() {
         }
       };
 
-      // 순서: 코인 지급 → 부적절한 이름 처리 → 계정 삭제
-      actions.append(grant, flag, del);
+      // 순서: 코인 지급 → XP 지급 → 부적절한 이름 처리 → 계정 삭제
+      actions.append(grant, grantXp, flag, del);
       row.append(info, actions);
       list.append(row);
     });
@@ -212,7 +223,35 @@ function closeCoinGrant() {
   selectedGrantAccount = null;
 }
 
+function openXpGrant(account) {
+  selectedXpAccount = account;
+
+  $('xpTargetNickname').textContent = account.nickname;
+  $('xpTargetLevel').textContent =
+    `현재 ⭐ ${Number(account.xp || 0)} XP · Lv.${Number(account.level || 1)}`;
+  $('xpGrantAmount').value = '';
+  $('xpGrantReason').value = '';
+
+  show('xpGrantStatus', '');
+
+  $('xpDialogBackdrop').hidden = false;
+  $('xpGrantAmount').focus();
+}
+
+function closeXpGrant() {
+  $('xpDialogBackdrop').hidden = true;
+  selectedXpAccount = null;
+}
+
 $('cancelCoinGrant').addEventListener('click', closeCoinGrant);
+
+$('cancelXpGrant').addEventListener('click', closeXpGrant);
+
+$('xpDialogBackdrop').addEventListener('click', event => {
+  if (event.target === $('xpDialogBackdrop')) {
+    closeXpGrant();
+  }
+});
 
 $('coinDialogBackdrop').addEventListener('click', event => {
   if (event.target === $('coinDialogBackdrop')) {
@@ -221,11 +260,14 @@ $('coinDialogBackdrop').addEventListener('click', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if (
-    event.key === 'Escape' &&
-    !$('coinDialogBackdrop').hidden
-  ) {
+  if (event.key !== 'Escape') return;
+
+  if (!$('coinDialogBackdrop').hidden) {
     closeCoinGrant();
+  }
+
+  if (!$('xpDialogBackdrop').hidden) {
+    closeXpGrant();
   }
 });
 
@@ -288,6 +330,72 @@ $('coinGrantForm').addEventListener('submit', async event => {
     show(
       'coinGrantStatus',
       error.message || '코인 지급에 실패했어요.',
+      true
+    );
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+// XP 지급 폼 제출
+$('xpGrantForm').addEventListener('submit', async event => {
+  event.preventDefault();
+
+  if (!selectedXpAccount) {
+    show('xpGrantStatus', '지급할 계정을 선택해 주세요.', true);
+    return;
+  }
+
+  const amountText = $('xpGrantAmount').value.trim();
+  const amount = Number(amountText);
+  const reason = $('xpGrantReason').value.trim();
+
+  if (
+    !amountText ||
+    !Number.isInteger(amount) ||
+    amount < 1 ||
+    amount > 100000
+  ) {
+    show(
+      'xpGrantStatus',
+      'XP는 1~100000 사이의 정수로 입력해 주세요.',
+      true
+    );
+    return;
+  }
+
+  if (!reason || reason.length > 200) {
+    show(
+      'xpGrantStatus',
+      '지급 코멘트를 입력해 주세요. (최대 200자)',
+      true
+    );
+    return;
+  }
+
+  const submitButton = $('submitXpGrant');
+
+  submitButton.disabled = true;
+  show('xpGrantStatus', 'XP를 지급하는 중…');
+
+  try {
+    const result = await teacherGrantXp(
+      teacherCode,
+      selectedXpAccount.nickname,
+      amount,
+      reason
+    );
+
+    alert(
+      `${result.nickname} 계정에 ${amount} XP를 지급했어요.\n현재 XP: ${result.xp} · 레벨: ${result.level ?? '-'}`
+    );
+
+    closeXpGrant();
+    await loadAccounts();
+  } catch (error) {
+    show(
+      'xpGrantStatus',
+      error.message || 'XP 지급에 실패했어요.',
       true
     );
   } finally {
@@ -427,6 +535,9 @@ function openAccountDetail(account) {
   $('accountDetail').hidden = false;
   $('detailNickname').textContent = account.nickname;
   $('detailCoins').textContent = Number(account.coins || 0);
+  $('detailXp').textContent = Number(account.xp || 0);
+  $('detailLevel').textContent =
+    `· Lv.${Number(account.level || 1)}`;
 
   $('detailRoles').textContent = [
     account.is_developer ? '개발자' : '',

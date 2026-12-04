@@ -79,7 +79,14 @@ async function rpc(name, body) {
 }
 
 const level = () =>
-  Number(shop?.level || 1);
+  Number(shop?.level?.level ?? shop?.level ?? 1);
+
+const RARITY = { common: '일반', rare: '희귀', legend: '전설' };
+
+const rarityOf = item => {
+  const value = String(item?.rarity || 'common').toLowerCase();
+  return RARITY[value] ? value : 'common';
+};
 
 const owned = id =>
   (shop?.wardrobe || []).some(x => x.id === id);
@@ -108,7 +115,7 @@ function drawPreview() {
   );
 
   $('selected-name').textContent = selected
-    ? `${selected.name} · ${selected.price}코인`
+    ? `${selected.name}${rarityOf(selected) !== 'common' ? ` · ${RARITY[rarityOf(selected)]}` : ''} · ${selected.price}코인`
     : '아이템을 골라 보세요.';
 
   const button = $('action');
@@ -177,12 +184,15 @@ function drawItems() {
           ? `레벨 ${item.min_level}부터`
           : `${item.price} 코인`;
 
+    const rarity = rarityOf(item);
+
     return `
       <button
         type="button"
-        class="shop-item"
+        class="shop-item r-${rarity}${locked ? ' is-locked' : ''}"
         data-id="${item.id}"
         aria-pressed="${selected?.id === item.id}">
+        ${rarity !== 'common' ? `<span class="shop-rarity">${RARITY[rarity]}</span>` : ''}
         ${avatarSVG(
           {
             ...wearing,
