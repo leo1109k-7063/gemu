@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>시뮬레이팅 센터 | 게임 놀이터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <style>
+    .new-head { gap: 12px; flex-wrap: wrap; }
+    .new-head h1 { overflow-wrap: anywhere; }
+    .sim-section { margin: 20px 0 28px; }
+    .sim-section > h2 { margin: 0 0 12px; font-size: clamp(1.05rem, 3vw, 1.3rem); }
+    .sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+    .sim-grid > .game-link { min-width: 0; max-width: 460px; }
+    .sim-grid .game-link > span:first-child { display: inline-block; margin-bottom: 4px; line-height: 1.4; }
+    .sim-grid .game-link h3 { margin: 4px 0 6px; font-size: 1.12rem; }
+    .sim-grid .game-link p { line-height: 1.65; margin: 0; }
+    .sim-grid .game-link .sim-action { display: inline-block; margin-top: 12px; color: var(--accent, #2457E6); font-size: .92rem; font-weight: 700; }
+    .sim-grid .game-link:focus-visible { outline: 3px solid var(--accent, #2457E6); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .sim-grid .game-link { transition: none; } .sim-grid .game-link:hover { transform: none; } }
+  </style>
+</head>
+<body>
+  <main class="new-wrap">
+    <header class="new-head">
+      <h1>✈️ 시뮬레이팅 센터</h1>
+      <a class="btn btn-line" href="index.html">← 홈으로</a>
+    </header>
+
+    <section class="new-card" aria-labelledby="sim-intro-title">
+      <h2 id="sim-intro-title">시뮬레이션</h2>
+      <p>현실 속 다양한 상황을 직접 조작하고 체험해 보세요.</p>
+    </section>
+
+    <section class="sim-section" aria-labelledby="sim-list-title">
+      <h2 id="sim-list-title">시뮬레이터</h2>
+      <div class="sim-grid">
+        <a class="new-card game-link" href="landing.html">
+          <span aria-hidden="true">✈️</span>
+          <h3>항공 시뮬레이션</h3>
+          <p>3D 공항 10곳 · 기체 5종 — 관제 활주로에 착륙하고 게이트까지!</p>
+          <span class="sim-action">게임 시작 →</span>
+        </a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
