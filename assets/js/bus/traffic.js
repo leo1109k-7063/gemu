@@ -2,7 +2,7 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {roads,routes,intersections,stopLineOffset,rail} from './map.js';
 import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js';
 import {destLed} from './textures.js';
-import {signalPhase,crossSignalPhase} from './sim.js';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -176,13 +176,16 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   }
 
   /* -------- 신호/정체 도우미 -------- */
-  function signalsAhead(road,dir,x,z){
-    const horiz=Math.abs(road.b[0]-road.a[0])>Math.abs(road.b[1]-road.a[1]);
-    const travel=dir*((horiz?road.b[0]-road.a[0]:road.b[1]-road.a[1]));
+  /* 도로에 등록된 교차로 목록(road.xs)에서 앞쪽 신호를 찾는다 — 사선 도로도 동일. */
+  function signalsAhead(car,time){
+    const xs=car.road.xs;if(!xs||!xs.length)return null;
     let best=null;
-    for(const L of intersections){
-      if(horiz){if(Math.abs(L.z-z)>L.rwEW/2+6)continue;const d=(L.x-x)*(travel>0?1:-1);if(d>-8&&d<70&&(!best||d<best.d))best={L,d,axis:'ew'};}
-      else{if(Math.abs(L.x-x)>L.rwNS/2+6)continue;const d=(L.z-z)*(travel>0?1:-1);if(d>-8&&d<70&&(!best||d<best.d))best={L,d,axis:'ns'};}
+    for(const it of xs){
+      const d=(it.t-car.t)*car.len*car.dir;
+      if(d>-6&&d<80&&(!best||d<best.d)){
+        const ux=(car.road.b[0]-car.road.a[0])/car.len,uz=(car.road.b[1]-car.road.a[1])/car.len;
+        best={L:it.L,d,phase:signalForDir(it.L,time,ux*car.dir,uz*car.dir)};
+      }
     }
     return best;
   }
@@ -223,16 +226,16 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
         if(gap<2.4)target=0;
       }
       // 신호
-      const sig=signalsAhead(car.road,car.dir,px,pz);
+      const sig=signalsAhead(car,time);
       if(sig){
-        const ph=sig.axis==='ew'?signalPhase(sig.L,time):crossSignalPhase(sig.L,time);
         const stop=sig.d-4.0;
-        if((ph==='red'||(ph==='yellow'&&sig.d>12))&&stop>-1)target=Math.min(target,Math.max(0,(stop-1.5)*.9));
+        if((sig.phase==='red'||(sig.phase==='yellow'&&sig.d>12))&&stop>-1)target=Math.min(target,Math.max(0,(stop-1.5)*.9));
       }
       // 철도 건널목
-      if(Math.abs(pz-rail.crossZ)<20&&Math.abs(px-rail.x)<90){
-        const d=(rail.x-px)*(car.dir*ux>0?1:-1);
-        if(d>-6&&d<40&&crossingBusy(time))target=Math.min(target,Math.max(0,(d-4)*.8));
+      for(const c of CROSSINGS){
+        const along=(c.x-px)*(car.dir*ux)+(c.z-pz)*(car.dir*uz);
+        const lat=Math.abs((c.x-px)*(-car.dir*uz)+(c.z-pz)*(car.dir*ux));
+        if(along>-6&&along<44&&lat<12&&crossingActiveAt(c.z,time))target=Math.min(target,Math.max(0,(along-4)*.8));
       }
       // 가속/감속
       const acc=car.speed<target?2.6:-6.5;
@@ -315,7 +318,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const dx=(seg.b[0]-seg.a[0])/seg.len,dz=(seg.b[1]-seg.a[1])/seg.len;
     return {x:seg.a[0]+dx*seg.len*t-dz*2.4,z:seg.a[1]+dz*seg.len*t+dx*2.4,heading:Math.atan2(dx,dz)};
   }
-  function crossingBusy(time){const z=((time*21)%1120)-560;return Math.abs(z-(-180))<180;}
+
   function status(){
     let moving=0,total=0;
     for(const c of cars){if(!c.vis)continue;total++;if(c.speed>2)moving++;}

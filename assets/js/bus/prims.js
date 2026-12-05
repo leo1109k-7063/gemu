@@ -102,3 +102,45 @@ export function bakeDirect(parent){
     im.instanceMatrix.needsUpdate=true;parent.add(im);
   }
 }
+
+/* ==========================================================================
+   bakeWorld — static world 전체를 재질별 InstancedMesh로 합친다.
+   · userData.dynamic 하위(열차·차량·버스·보행자)는 제외
+   · 박스/원기둥만 대상(평면·라벨은 그대로)
+   ========================================================================== */
+export function bakeWorld(root){
+  root.updateMatrixWorld(true);
+  const buckets=new Map(),remove=[];
+  const pos=new T.Vector3(),quat=new T.Quaternion(),scl=new T.Vector3();
+  root.traverse(o=>{
+    if(!o.isMesh||o.isInstancedMesh||!o.geometry)return;
+    let p=o;
+    while(p&&p!==root){if(p.userData&&p.userData.dynamic)return;p=p.parent;}
+    const g=o.geometry,pr=g.parameters||{};
+    let kind=null,sx=1,sy=1,sz=1;
+    if(g.type==='BoxGeometry'){kind='b';sx=pr.width||1;sy=pr.height||1;sz=pr.depth||1;}
+    else if(g.type==='CylinderGeometry'){if(pr.radiusTop!==pr.radiusBottom)return;kind='c';sx=(pr.radiusTop||1)*2;sy=pr.height||1;sz=sx;}
+    else return;
+    const m=o.material;if(!m||Array.isArray(m)||m.transparent&&m.opacity<.02)return;
+    const k=kind+'|'+matKey(m);
+    let arr=buckets.get(k);if(!arr)buckets.set(k,arr=[]);
+    arr.push({mw:o.matrixWorld.clone(),sx,sy,sz,m,kind});
+    remove.push(o);
+  });
+  const unitBox=new T.BoxGeometry(1,1,1),unitCyl=new T.CylinderGeometry(.5,.5,1,12);
+  for(const [,arr] of buckets){
+    const im=new T.InstancedMesh(arr[0].kind==='c'?unitCyl:unitBox,arr[0].m,arr.length);
+    const mm=new T.Matrix4();
+    arr.forEach((v,i)=>{
+      v.mw.decompose(pos,quat,scl);
+      scl.multiply(new T.Vector3(v.sx,v.sy,v.sz));
+      mm.compose(pos,quat,scl);
+      im.setMatrixAt(i,mm);
+    });
+    im.instanceMatrix.needsUpdate=true;
+    im.receiveShadow=true;im.frustumCulled=false;
+    root.add(im);
+  }
+  for(const o of remove){if(o.parent)o.parent.remove(o);}
+  return buckets.size;
+}

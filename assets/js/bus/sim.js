@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset} from './map.js';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -31,7 +31,7 @@ export const kindType=k=>k==='teen_boy'||k==='teen_girl'?'student':k==='boy'||k=
    ========================================================================== */
 const P=(n,alight,mix)=>({n,alight,mix});
 export const TIME_SLOTS=[
-  {id:'morning',label:'출근',clock:'08:00',skyTop:0x5f9fd8,skyBottom:0xdbe9f2,fog:0xc4d8e6,fogDensity:.0022,
+  {id:'morning',label:'출근',clock:'08:00',skyTop:0x5f9fd8,skyBottom:0xdbe9f2,fog:0xc4d8e6,fogDensity:.0015,
    sunColor:0xffe2b8,sunIntensity:2.42,sunPos:[320,120,-260],hemiSky:0xd8ebff,hemiGround:0x8b8976,hemiIntensity:2.1,exposure:1.2,lamp:.06,headlight:false,
    demand:{
      apartment:P(2.4,.08,{worker:.58,student:.22,child:.08,senior:.02,adult:.10}),
@@ -42,7 +42,7 @@ export const TIME_SLOTS=[
      mountain:P(0.3,.10,{senior:.50,adult:.50}),
      terminal:P(1.4,.10,{worker:.45,adult:.35,senior:.10,student:.10})
    }},
-  {id:'day',label:'낮',clock:'11:30',skyTop:0x4f95de,skyBottom:0xcfe4f4,fog:0xc9dcec,fogDensity:.0020,
+  {id:'day',label:'낮',clock:'11:30',skyTop:0x4f95de,skyBottom:0xcfe4f4,fog:0xc9dcec,fogDensity:.0014,
    sunColor:0xfff6e0,sunIntensity:2.7,sunPos:[60,300,-80],hemiSky:0xe2f0ff,hemiGround:0x8b8976,hemiIntensity:2.35,exposure:1.15,lamp:0,headlight:false,
    demand:{
      apartment:P(0.9,.25,{adult:.45,senior:.20,child:.10,worker:.15,student:.10}),
@@ -53,7 +53,7 @@ export const TIME_SLOTS=[
      mountain:P(1.8,.25,{senior:.55,adult:.40,child:.05}),
      terminal:P(1.0,.15,{adult:.55,senior:.20,worker:.15,child:.10})
    }},
-  {id:'school',label:'하교',clock:'16:00',skyTop:0x6c9fd0,skyBottom:0xf0e2c8,fog:0xdccfba,fogDensity:.0021,
+  {id:'school',label:'하교',clock:'16:00',skyTop:0x6c9fd0,skyBottom:0xf0e2c8,fog:0xdccfba,fogDensity:.0015,
    sunColor:0xffe6c0,sunIntensity:2.28,sunPos:[-180,180,-300],hemiSky:0xf2e6d4,hemiGround:0x8b8068,hemiIntensity:2.05,exposure:1.2,lamp:.12,headlight:false,
    demand:{
      apartment:P(1.2,.30,{student:.30,child:.30,senior:.10,adult:.25,worker:.05}),
@@ -64,7 +64,7 @@ export const TIME_SLOTS=[
      mountain:P(1.1,.20,{senior:.50,adult:.45,child:.05}),
      terminal:P(1.6,.10,{student:.30,adult:.35,worker:.20,child:.15})
    }},
-  {id:'evening',label:'퇴근',clock:'18:30',skyTop:0x3c4f7a,skyBottom:0xf2a05e,fog:0xc98a64,fogDensity:.0024,
+  {id:'evening',label:'퇴근',clock:'18:30',skyTop:0x3c4f7a,skyBottom:0xf2a05e,fog:0xc98a64,fogDensity:.0017,
    sunColor:0xff9a55,sunIntensity:1.9,sunPos:[-520,60,-120],hemiSky:0xffd9c0,hemiGround:0x6b5a4a,hemiIntensity:1.5,exposure:1.16,lamp:.78,headlight:true,
    demand:{
      apartment:P(2.6,.60,{worker:.40,student:.20,child:.15,senior:.05,adult:.20}),
@@ -75,7 +75,7 @@ export const TIME_SLOTS=[
      mountain:P(0.9,.30,{senior:.50,adult:.45,child:.05}),
      terminal:P(1.9,.10,{worker:.55,adult:.35,senior:.10})
    }},
-  {id:'night',label:'야간',clock:'22:00',skyTop:0x040a16,skyBottom:0x12243b,fog:0x101d30,fogDensity:.0030,
+  {id:'night',label:'야간',clock:'22:00',skyTop:0x040a16,skyBottom:0x12243b,fog:0x101d30,fogDensity:.0021,
    sunColor:0xa9c4f0,sunIntensity:.72,sunPos:[240,200,160],hemiSky:0x3f5680,hemiGround:0x121820,hemiIntensity:.78,exposure:1.34,lamp:1.85,headlight:true,
    demand:{
      apartment:P(0.9,.45,{worker:.40,adult:.45,student:.10,senior:.05}),
@@ -95,15 +95,47 @@ export function signalPhase(light,time){const t=((time+light.offset)%light.cycle
 export function crossSignalPhase(light,time){const t=((time+light.offset)%light.cycle+light.cycle)%light.cycle;const n=light.cycle-light.green-light.yellow*2;const s=t-light.green-light.yellow;return s<0?'red':s<n?'green':s<n+light.yellow?'yellow':'red';}
 export function phaseFor(light,time,axis='ew'){return axis==='ns'?crossSignalPhase(light,time):signalPhase(light,time);}
 export const phaseName={green:'녹색',yellow:'황색',red:'적색'};
-export function nextSignal(s){let best=null;for(const L of intersections){const line=L.x-stopLineOffset,d=line-s.x;if(d>-8&&d<260&&Math.abs(s.z-L.z)<(L.rwEW/2+8)&&s.dx>0.35&&(!best||d<best.dist))best={light:L,dist:d,phase:signalPhase(L,s.time),axis:'ew'};}return best;}
+/* 도로 방향 벡터에 맞춰 신호 위상을 고른다 — 사선·곡선 도로도 동일하게 동작. */
+export function signalForDir(L,time,vx,vz){
+  const d1=L.d1||[1,0],dot=Math.abs(vx*d1[0]+vz*d1[1]);
+  return dot>=.5?signalPhase(L,time):crossSignalPhase(L,time);
+}
+export function nextSignal(s){
+  const vx=Math.sin(s.heading),vz=Math.cos(s.heading);let best=null;
+  for(const L of intersections){
+    const along=(L.x-s.x)*vx+(L.z-s.z)*vz;
+    const lat=Math.abs((L.x-s.x)*(-vz)+(L.z-s.z)*vx);
+    if(along>-6&&along<240&&lat<16&&(!best||along<best.dist))best={light:L,dist:along,phase:signalForDir(L,s.time,vx,vz),axis:'a'};
+  }
+  return best;
+}
 
 /* 지상 철도: 열차 위치와 건널목 차단 상태(시간 기반) */
-export const RAILRUN={x:-330,crossZ:-180,from:-560,length:1120,speed:21};
-export function trainZ(t){return RAILRUN.from+((t*RAILRUN.speed)%RAILRUN.length);}
-export function crossingActive(t){return Math.abs(trainZ(t)-RAILRUN.crossZ)<175;}
-export function crossingInfo(s){if(s.route.id!=='trunk')return null;const line=RAILRUN.x-12,dist=line-s.x;if(dist<-14||dist>210||Math.abs(s.z-RAILRUN.crossZ)>40)return null;return {dist,active:crossingActive(s.time),trainZ:trainZ(s.time)};}
+export const RAILRUN={x:-330,crossZ:-180,from:-820,length:1640,
+  trains:[{id:'ktx',speed:44,offset:0,dir:1},{id:'itx',speed:26,offset:430,dir:-1},
+          {id:'mugunghwa',speed:23,offset:880,dir:1},{id:'freight',speed:18,offset:1290,dir:-1}]};
+export const CROSSINGS=[{x:-330,z:-180},{x:-330,z:420}];
+export function trainStates(t){
+  return RAILRUN.trains.map(tr=>{
+    const d=((tr.offset+t*tr.speed)%RAILRUN.length+RAILRUN.length)%RAILRUN.length;
+    const z=tr.dir>0?RAILRUN.from+d:RAILRUN.from+RAILRUN.length-d;
+    return {z,dir:tr.dir,id:tr.id};
+  });
+}
+export function trainZ(t){return trainStates(t)[0].z;}
+export function crossingActiveAt(z,t){return trainStates(t).some(st=>Math.abs(st.z-z)<150);}
+export function crossingActive(t){return crossingActiveAt(RAILRUN.crossZ,t);}
+export function crossingInfo(s){
+  const vx=Math.sin(s.heading),vz=Math.cos(s.heading);let best=null;
+  for(const c of CROSSINGS){
+    const along=(c.x-s.x)*vx+(c.z-s.z)*vz;
+    const lat=Math.abs((c.x-s.x)*(-vz)+(c.z-s.z)*vx);
+    if(along>-16&&along<220&&lat<34&&(!best||along<best.dist))best={dist:along,active:crossingActiveAt(c.z,s.time),trainZ:trainZ(s.time)};
+  }
+  return best;
+}
 
-export function createState(route,trans,slotId='morning',typeId='low'){const s=route.stops[0];return {route,trans,slot:slotId,type:typeId,busType:busTypeById(typeId),x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,offTime:0,overTime:0,bell:false,bellT:0,missedBell:0};}
+export function createState(route,trans,slotId='morning',typeId='low'){const s=route.stops[0];return {route,trans,slot:slotId,type:typeId,busType:busTypeById(typeId),x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,prevZ:s.z,offTime:0,overTime:0,bell:false,bellT:0,missedBell:0};}
 export const GEAR_RATIOS=[0,18,33,48,67,85,105];
 /* 시간대별 교통량·정체 계수 (HUD·AI 차량 공용) */
 export const CONGESTION={morning:{cars:1.6,city:.62,speed:.78,label:'출근 정체'},day:{cars:1.0,city:1.0,speed:1.0,label:'원활'},school:{cars:1.15,city:.92,speed:.95,label:'보통'},evening:{cars:1.75,city:.55,speed:.7,label:'퇴근 정체'},night:{cars:.4,city:1.25,speed:1.12,label:'한산'}};
@@ -116,7 +148,7 @@ export function atStop(s){const p=s.route.stops[s.stopIndex];return !!p&&stopDis
 export function roadLimit(r){return r.type==='highway'?90:r.type==='alley'||r.type==='old'?30:50;}
 
 export function tick(s,input,dt,colliders=[]){
-  s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);s.prevX=s.x;
+  s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);s.prevX=s.x;s.prevZ=s.z;
   const bt=s.busType||busTypeById('low');
   const r=nearestRoad(s.x,s.z),limit=roadLimit(r),steerTarget=(input.left?1:0)-(input.right?1:0);
   s.steer+=(steerTarget-s.steer)*Math.min(1,dt*4.5);
@@ -129,24 +161,31 @@ export function tick(s,input,dt,colliders=[]){
   if(Math.abs(s.speed)>.05){
     s.heading+=Math.tan(s.steer*bt.steer)*s.speed/bt.wheelbase*dt/(1+speedkm/48);
     const nx=s.x+Math.sin(s.heading)*s.speed*dt,nz=s.z+Math.cos(s.heading)*s.speed*dt;
-    const wet=nx>3&&nx<227&&nearestRoad(nx,nz).edge>-.9,len=bt.len/2-.6;
+    const wet=nx>river.x0&&nx<river.x1&&nearestRoad(nx,nz).edge>-.9,len=bt.len/2-.6;
     const hit=[-len,0,len].some(offset=>{const x=nx+Math.sin(s.heading)*offset,z=nz+Math.cos(s.heading)*offset;return colliders.some(b=>Math.abs(x-b.x)<b.w/2+1.15&&Math.abs(z-b.z)<b.d/2+1.15);});
-    if(wet||hit||nx<-790||nx>840||Math.abs(nz)>500){s.speed=0;if(!s.crashCooldown){s.score=Math.max(0,s.score-8);s.violations++;s.crashCooldown=2;return '충돌 / 도로를 벗어났습니다.';}}
+    if(wet||hit||nx<CITY.x0+12||nx>CITY.x1-12||nz<CITY.z0+12||nz>CITY.z1-12){s.speed=0;if(!s.crashCooldown){s.score=Math.max(0,s.score-8);s.violations++;s.crashCooldown=2;return '충돌 / 도로를 벗어났습니다.';}}
     else{s.x=nx;s.z=nz;}
   }
   for(let i=0;i<2;i++)s.doorAnim[i]+=(Number(s.door[i])-s.doorAnim[i])*Math.min(1,dt*5);
   s.rpm=Math.round(800+(input.gas?450:0)+speedkm/(manual?Math.max(1,gear):Math.max(1,Math.ceil(speedkm/18)))*52);
   const p=routeProject(s.route,s.x,s.z,s.progress);s.progress=p.at;
   let warning='';
-  // 신호 위반: 정지선 통과 시점의 신호가 적색이면 감점.
+  // 신호 위반: 진행 방향의 정지선을 적색에 통과하면 감점 (사선·곡선 교차로 포함)
+  const hvx=Math.sin(s.heading),hvz=Math.cos(s.heading);
   for(const L of intersections){
-    const line=L.x-stopLineOffset;
-    if(s.prevX<line&&s.x>=line&&Math.abs(s.z-L.z)<13&&Math.abs(s.speed)>.8&&signalPhase(L,s.time)==='red'){
+    const along=(L.x-s.x)*hvx+(L.z-s.z)*hvz;
+    const lat=Math.abs((L.x-s.x)*(-hvz)+(L.z-s.z)*hvx);
+    const stopD=Math.max(L.w1,L.w2)/2+10;
+    const prevAlong=(L.x-s.prevX)*hvx+(L.z-s.prevZ)*hvz;
+    if(prevAlong>stopD&&along<=stopD&&lat<Math.max(L.w1,L.w2)/2+3&&Math.abs(s.speed)>.8&&signalForDir(L,s.time,hvx,hvz)==='red'){
       s.score=Math.max(0,s.score-6);s.violations++;s.redRuns++;warning='신호 위반! 적색 신호에 진입했습니다.';
     }
-  }  if(Math.abs(s.z-RAILRUN.crossZ)<13){
-    const cline=RAILRUN.x-12;
-    if(s.prevX<cline&&s.x>=cline&&Math.abs(s.speed)>.8&&crossingActive(s.time)){s.score=Math.max(0,s.score-8);s.violations++;s.crossingRuns++;warning='건널목 통과 위반! 차단기가 내려져 있습니다.';}
+  }
+  for(const c of CROSSINGS){
+    const along=(c.x-s.x)*hvx+(c.z-s.z)*hvz;
+    const lat=Math.abs((c.x-s.x)*(-hvz)+(c.z-s.z)*hvx);
+    const prevAlong=(c.x-s.prevX)*hvx+(c.z-s.prevZ)*hvz;
+    if(prevAlong>2&&along<=2&&lat<11&&Math.abs(s.speed)>.8&&crossingActiveAt(c.z,s.time)){s.score=Math.max(0,s.score-8);s.violations++;s.crossingRuns++;warning='건널목 통과 위반! 차단기가 내려져 있습니다.';}
   }
   if(r.edge>1.3&&Math.abs(s.speed)>1){s.offTime+=dt;if(s.offTime>3){s.offTime=0;s.score=Math.max(0,s.score-2);warning=warning||'차도를 벗어났습니다.';}}else s.offTime=0;
   /* 하차벨: 다음 정류장에서 내릴 승객이 있으면 접근 시 벨이 울리고,
