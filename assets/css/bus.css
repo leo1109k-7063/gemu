@@ -516,7 +516,7 @@ button:disabled { opacity: .45; cursor: default }
 /* 세로가 매우 짧은 화면(가로 폰 포함): 메뉴를 한 장에 압축 */
 @media (max-height: 530px) {
   .overlay { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)) }
-  .menuCard { padding: 5px 14px; border-radius: 14px; max-width: 760px }
+  .menuCard { padding: 3px 14px; border-radius: 14px; max-width: 760px }
   .kicker { font-size: 9px; letter-spacing: 1.4px }
   .menuCard h1 { font-size: clamp(19px, 3.2vw, 24px); margin: 2px 0 4px; letter-spacing: -1px }
   .intro { font-size: 10.5px; margin: 2px 0 4px; line-height: 1.4 }
