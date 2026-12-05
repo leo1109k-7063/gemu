@@ -17,18 +17,22 @@ export function makeBus(scene,route,typeId='low'){
   const roofM=mat(livery.roof,{roughness:.45});
   const trim=mat(bt.id==='express'?0x1a2029:0x182b3c);
   const stripeM=mat(livery.stripe,{roughness:.4});
-  const wr=.40+bt.len*.006,winY=FY+1.95,winH=.98;
+  const wr=.40+bt.len*.006,winY=FY+Math.min(1.72,(H-FY)*.60),winH=Math.min(.95,(H-FY)*.30);
   const fz=front-1.30,rz=bt.id==='mini'?back+2.6:-1.05;
 
   /* ---------- 차체 ---------- */
   box(g,W,.34,L,0,wr+.02,0,dark);                              // 하부 프레임
   box(g,W-.18,.34,L-.12,0,wr+.20,0,body);                       // 스커트
-  box(g,W-.14,.12,L-.2,0,FY,0,body);                            // 바닥 슬래브
+  box(g,W-.14,.12,L-.2,0,FY,0,floorM);                           // 바닥 슬래브
   for(const s of [-1,1])box(g,.10,winY-winH/2-FY,L-.14,s*(W/2-.05),(FY+winY-winH/2)/2,0,body);   // 창 아래 측벽
   for(const s of [-1,1])box(g,.10,Math.max(.2,H-.18-(winY+winH/2)),L-.14,s*(W/2-.05),(winY+winH/2+H-.18)/2,0,body); // 창 위 측벽
   for(const s of [-1,1])box(g,.07,.10,L-.2,s*(W/2-.01),FY+1.0,0,cream);   // 허리선
   box(g,W-.05,.08,L-.1,0,FY+.98,0,stripeM);                     // 도색 띠
   box(g,W,.18,L-.06,0,H-.09,0,roofM);                           // 지붕
+  // 실내 라이너(차체색이 실내로 보이지 않게 어두운 마감)
+  box(g,W-.18,winY-winH/2-FY-.06,.04,0,(FY+winY-winH/2)/2+.02,front-.14,mat(0x222b33));
+  box(g,W-.18,Math.max(.1,H-(winY+winH/2)-.12),.04,0,(winY+winH/2+H-.12)/2,front-.14,mat(0x222b33));
+  for(const s of [-1,1])box(g,.04,winY-winH/2-FY-.1,L-.3,s*(W/2-.13),(FY+winY-winH/2)/2,0,mat(0x222b33));
   box(g,W-.3,.16,L-1.6,0,H+.06,0,mat(0xdfe2dc));                // 지붕 패널
   // 창틀 기둥·유리
   for(const s of [-1,1]){
@@ -124,9 +128,10 @@ export function makeBus(scene,route,typeId='low'){
   }
   /* ---------- 운전석 ---------- */
   const dashZ=front-.78;
-  box(g,W-.16,.18,1.05,0,FY+1.06,dashZ-.30,dark);            // 계기판 카울(상단)
-  box(g,W-.24,.06,.5,0,FY+1.16,dashZ-.78,mat(0x101820));      // 카울 앞면
-  box(g,W-.30,.34,.22,0,FY+1.0,dashZ-.86,mat(0x1d2830));     // 프런트 패널
+  const dashTop=FY+Math.min(1.06,(H-FY)*.42);
+  box(g,W-.16,.18,1.05,0,dashTop,dashZ-.30,dark);            // 계기판 카울(상단)
+  box(g,W-.24,.06,.5,0,dashTop+.10,dashZ-.78,mat(0x101820));   // 카울 앞면
+  box(g,W-.30,.34,.22,0,dashTop-.06,dashZ-.86,mat(0x1d2830)); // 프런트 패널
   box(g,W-.2,.18,.66,0,FY+.98,dashZ,dark);                       // 대시보드 상판
   box(g,W-.4,.36,.5,0,FY+.74,dashZ+.16,mat(0x1a232b));           // 하단 패널
   for(let i=0;i<5;i++)box(g,.17,.05,.06,-.4+i*.18,FY+.9,dashZ-.26,mat(0x3c4a54)); // 송풍구
@@ -142,7 +147,7 @@ export function makeBus(scene,route,typeId='low'){
   const dashCtx=dashCv.getContext('2d');
   const dashTex=new T.CanvasTexture(dashCv);dashTex.colorSpace=T.SRGBColorSpace;
   const clusterMesh=new T.Mesh(new T.PlaneGeometry(.9,.4),new T.MeshBasicMaterial({map:dashTex,transparent:true}));
-  clusterMesh.position.set(.30,FY+1.10,dashZ-.32);clusterMesh.rotation.y=Math.PI;clusterMesh.rotation.x=.28;g.add(clusterMesh);
+  clusterMesh.position.set(.30,dashTop+.05,dashZ-.32);clusterMesh.rotation.y=Math.PI;clusterMesh.rotation.x=.28;g.add(clusterMesh);
   let dashAcc=0;
   function drawCluster(s){
     const a=dashCtx,Wc=dashCv.width,Hc=dashCv.height;a.clearRect(0,0,Wc,Hc);
@@ -202,8 +207,8 @@ export function makeBus(scene,route,typeId='low'){
   const readerHit=new T.Mesh(new T.BoxGeometry(.85,1.2,.66),new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));readerHit.userData.anim=true;
   readerHit.position.copy(reader.position);readerHit.position.y+=.1;g.add(readerHit);
   /* ---------- 객실 ---------- */
-  const floorPlate=new T.Mesh(new T.PlaneGeometry(W-.5,L-1.5),floorM);
-  floorPlate.rotation.x=-Math.PI/2;floorPlate.position.set(0,FY+.015,0);g.add(floorPlate);
+  const floorPlate=new T.Mesh(new T.PlaneGeometry(W-.4,L-1.0),floorM);
+  floorPlate.rotation.x=-Math.PI/2;floorPlate.position.set(0,FY+.065,.35);g.add(floorPlate);
   // 좌석 배치(2+2 / 2+1) — 인스턴싱
   const seatXs=bt.seatLayout==='2+1'?[-1.02,-.45,.98]:[-.88,.88];
   const rows=[];for(let z=back+1.1;z<front-2.9;z+=bt.id==='express'?1.02:.94)rows.push(z);
@@ -260,7 +265,7 @@ export function makeBus(scene,route,typeId='low'){
   for(const m of bellMats)m.userData.anim=true;
   bakeStatics(g);
   /* ---------- 단말기 반환 ---------- */
-  return {g,L,W,H,front,back,doors,wheels,steering,turnLights,doorAt:[fz,rz],cluster:{canvas:dashCv,ctx:dashCtx,texture:dashTex},readerHit,type:bt,typeId:bt.id,capacityVisible:bt.visible,seatXs,seatRows:rows,
+  return {g,L,W,H,front,back,eyeY:FY+Math.min(1.45,(H-FY)*.62),doors,wheels,steering,turnLights,doorAt:[fz,rz],cluster:{canvas:dashCv,ctx:dashCtx,texture:dashTex},readerHit,type:bt,typeId:bt.id,capacityVisible:bt.visible,seatXs,seatRows:rows,
     update(dt,s){
       for(let i=0;i<2;i++)for(const {pivot,sign} of doors[i])pivot.rotation.y=sign*(s.doorAnim[i]*1.5);
       for(const {p,wheel,front} of wheels){wheel.rotation.x+=s.speed*dt/wr;if(front)p.rotation.y=s.steer*.42;}
