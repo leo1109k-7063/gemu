@@ -1,6 +1,27 @@
 import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset} from './map.js';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
+/* ==========================================================================
+   차종 — 차체 크기·정원·주행 특성이 실제 3D와 시뮬레이션에 함께 반영된다.
+   recommend: 노선 규모별 추천 차종
+   ========================================================================== */
+export const BUS_TYPES=[
+  {id:'mini',name:'소형 마을버스',short:'소형',len:7.6,width:2.18,height:2.86,floor:.62,capacity:22,visible:12,seats:11,seatLayout:'2+1',maxSpeed:78,accel:2.7,steer:.64,wheelbase:4.4,livery:'village',desc:'골목길에 강한 7.6m 소형차'},
+  {id:'mid',name:'중형 지선버스',short:'중형',len:9.4,width:2.4,height:3.06,floor:.66,capacity:45,visible:18,seats:23,seatLayout:'2+2',maxSpeed:90,accel:2.3,steer:.55,wheelbase:5.1,livery:'branch',desc:'지선·순환에 알맞은 9.4m'},
+  {id:'low',name:'대형 저상 시내버스',short:'대형 저상',len:11.4,width:2.52,height:3.16,floor:.58,capacity:72,visible:26,seats:27,seatLayout:'2+2',maxSpeed:96,accel:2.05,steer:.49,wheelbase:5.7,livery:'trunk',desc:'중앙차로 간선용 저상 11.4m'},
+  {id:'express',name:'우등 고속버스',short:'우등 고속',len:12.2,width:2.55,height:3.5,floor:.78,capacity:34,visible:16,seats:21,seatLayout:'2+1',maxSpeed:112,accel:2.2,steer:.46,wheelbase:6.1,livery:'express',desc:'2+1 우등석 고속 12.2m'}
+];
+export const busTypeById=id=>BUS_TYPES.find(t=>t.id===id)||BUS_TYPES[2];
+export function recommendedTypes(routeId){
+  switch(routeId){
+    case 'village': return ['mini','mid'];
+    case 'branch': return ['mid','low'];
+    case 'loop': return ['low','mid'];
+    case 'express': return ['express'];
+    case 'night': return ['mid','low'];
+    default: return ['low','mid'];
+  }
+}
 export const kindName={man:'남성',woman:'여성',boy:'초등 남',girl:'초등 여',teen_boy:'중·고 남',teen_girl:'중·고 여',senior_man:'노인 남',senior_woman:'노인 여'};
 export const kindType=k=>k==='teen_boy'||k==='teen_girl'?'student':k==='boy'||k==='girl'?'child':'adult';
 
@@ -70,8 +91,11 @@ export const TIME_BY_ID=Object.fromEntries(TIME_SLOTS.map(t=>[t.id,t]));
 export const slotById=id=>TIME_BY_ID[id]||TIME_SLOTS[0];
 
 export function signalPhase(light,time){const t=((time+light.offset)%light.cycle+light.cycle)%light.cycle;return t<light.green?'green':t<light.green+light.yellow?'yellow':'red';}
+/* 남북축 위상: 동서축이 녹색/황색인 동안 적색, 나머지(주기 끝 황색 제외)에 녹색 */
+export function crossSignalPhase(light,time){const t=((time+light.offset)%light.cycle+light.cycle)%light.cycle;const n=light.cycle-light.green-light.yellow*2;const s=t-light.green-light.yellow;return s<0?'red':s<n?'green':s<n+light.yellow?'yellow':'red';}
+export function phaseFor(light,time,axis='ew'){return axis==='ns'?crossSignalPhase(light,time):signalPhase(light,time);}
 export const phaseName={green:'녹색',yellow:'황색',red:'적색'};
-export function nextSignal(s){if(s.route.id!=='trunk')return null;let best=null;for(const L of intersections){const line=L.x-stopLineOffset,d=line-s.x;if(d>-8&&d<280&&Math.abs(s.z-L.z)<30&&(!best||d<best.dist))best={light:L,dist:d,phase:signalPhase(L,s.time)};}return best;}
+export function nextSignal(s){let best=null;for(const L of intersections){const line=L.x-stopLineOffset,d=line-s.x;if(d>-8&&d<260&&Math.abs(s.z-L.z)<(L.rwEW/2+8)&&s.dx>0.35&&(!best||d<best.dist))best={light:L,dist:d,phase:signalPhase(L,s.time),axis:'ew'};}return best;}
 
 /* 지상 철도: 열차 위치와 건널목 차단 상태(시간 기반) */
 export const RAILRUN={x:-330,crossZ:-180,from:-560,length:1120,speed:21};
@@ -79,7 +103,12 @@ export function trainZ(t){return RAILRUN.from+((t*RAILRUN.speed)%RAILRUN.length)
 export function crossingActive(t){return Math.abs(trainZ(t)-RAILRUN.crossZ)<175;}
 export function crossingInfo(s){if(s.route.id!=='trunk')return null;const line=RAILRUN.x-12,dist=line-s.x;if(dist<-14||dist>210||Math.abs(s.z-RAILRUN.crossZ)>40)return null;return {dist,active:crossingActive(s.time),trainZ:trainZ(s.time)};}
 
-export function createState(route,trans,slotId='morning'){const s=route.stops[0];return {route,trans,slot:slotId,x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,offTime:0,overTime:0};}
+export function createState(route,trans,slotId='morning',typeId='low'){const s=route.stops[0];return {route,trans,slot:slotId,type:typeId,busType:busTypeById(typeId),x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,offTime:0,overTime:0,bell:false,bellT:0,missedBell:0};}
+export const GEAR_RATIOS=[0,18,33,48,67,85,105];
+/* 시간대별 교통량·정체 계수 (HUD·AI 차량 공용) */
+export const CONGESTION={morning:{cars:1.6,city:.62,speed:.78,label:'출근 정체'},day:{cars:1.0,city:1.0,speed:1.0,label:'원활'},school:{cars:1.15,city:.92,speed:.95,label:'보통'},evening:{cars:1.75,city:.55,speed:.7,label:'퇴근 정체'},night:{cars:.4,city:1.25,speed:1.12,label:'한산'}};
+export const congestionFor=id=>CONGESTION[id]||CONGESTION.day;
+export function trafficStatus(level){return level<.55?'정체':level<.82?'서행':'원활';}
 export function gearName(s){return s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D':String(s.gear);}
 export function shift(s,d){const next=clamp(s.gear+d,-1,s.trans==='auto'?1:6);if((next===-1||s.gear===-1)&&Math.abs(s.speed)>.5)return false;s.gear=next;return true;}
 export function stopDistance(s){const p=s.route.stops[s.stopIndex];return p?Math.hypot(s.x-p.x,s.z-p.z):Infinity;}
@@ -88,18 +117,19 @@ export function roadLimit(r){return r.type==='highway'?90:r.type==='alley'||r.ty
 
 export function tick(s,input,dt,colliders=[]){
   s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);s.prevX=s.x;
+  const bt=s.busType||busTypeById('low');
   const r=nearestRoad(s.x,s.z),limit=roadLimit(r),steerTarget=(input.left?1:0)-(input.right?1:0);
   s.steer+=(steerTarget-s.steer)*Math.min(1,dt*4.5);
   const gear=s.gear,manual=s.trans==='manual',ratio=manual?([0,18,33,48,67,85,105][Math.max(0,gear)]||18):100,speedkm=Math.abs(s.speed)*3.6;
-  const max=gear<0?15:manual?ratio:105,traction=gear===0?0:gear<0?-1:1,locked=s.door.some(Boolean)||s.doorAnim.some(v=>v>.04)||s.hand;
-  let a=(input.gas&&!locked?traction*(manual?2.3-(Math.max(1,gear)-1)*.20:2.0)*Math.max(.08,1-speedkm/(max+5)):0);
+  const max=gear<0?15:manual?ratio:bt.maxSpeed,traction=gear===0?0:gear<0?-1:1,locked=s.door.some(Boolean)||s.doorAnim.some(v=>v>.04)||s.hand;
+  let a=(input.gas&&!locked?traction*(manual?bt.accel*.98-(Math.max(1,gear)-1)*.18:bt.accel)*Math.max(.08,1-speedkm/(max+5)):0);
   a-=s.speed*.014+Math.sign(s.speed)*.075;if(input.brake||locked)a-=Math.sign(s.speed)*(locked?8:5.4);
   let next=s.speed+a*dt;if((!input.gas||input.brake||locked||gear===0)&&s.speed*next<=0)next=0;if(locked&&Math.abs(next)<.25)next=0;
-  s.speed=clamp(next,-15/3.6,105/3.6);
+  s.speed=clamp(next,-15/3.6,bt.maxSpeed/3.6);
   if(Math.abs(s.speed)>.05){
-    s.heading+=Math.tan(s.steer*(s.route.id==='village'?.55:.49))*s.speed/(s.route.id==='village'?4.3:5.5)*dt/(1+speedkm/48);
+    s.heading+=Math.tan(s.steer*bt.steer)*s.speed/bt.wheelbase*dt/(1+speedkm/48);
     const nx=s.x+Math.sin(s.heading)*s.speed*dt,nz=s.z+Math.cos(s.heading)*s.speed*dt;
-    const wet=nx>3&&nx<227&&nearestRoad(nx,nz).edge>-.9,len=s.route.id==='village'?3:4.1;
+    const wet=nx>3&&nx<227&&nearestRoad(nx,nz).edge>-.9,len=bt.len/2-.6;
     const hit=[-len,0,len].some(offset=>{const x=nx+Math.sin(s.heading)*offset,z=nz+Math.cos(s.heading)*offset;return colliders.some(b=>Math.abs(x-b.x)<b.w/2+1.15&&Math.abs(z-b.z)<b.d/2+1.15);});
     if(wet||hit||nx<-790||nx>840||Math.abs(nz)>500){s.speed=0;if(!s.crashCooldown){s.score=Math.max(0,s.score-8);s.violations++;s.crashCooldown=2;return '충돌 / 도로를 벗어났습니다.';}}
     else{s.x=nx;s.z=nz;}
@@ -114,12 +144,25 @@ export function tick(s,input,dt,colliders=[]){
     if(s.prevX<line&&s.x>=line&&Math.abs(s.z-L.z)<13&&Math.abs(s.speed)>.8&&signalPhase(L,s.time)==='red'){
       s.score=Math.max(0,s.score-6);s.violations++;s.redRuns++;warning='신호 위반! 적색 신호에 진입했습니다.';
     }
-  }
-  if(Math.abs(s.z-RAILRUN.crossZ)<13){
+  }  if(Math.abs(s.z-RAILRUN.crossZ)<13){
     const cline=RAILRUN.x-12;
     if(s.prevX<cline&&s.x>=cline&&Math.abs(s.speed)>.8&&crossingActive(s.time)){s.score=Math.max(0,s.score-8);s.violations++;s.crossingRuns++;warning='건널목 통과 위반! 차단기가 내려져 있습니다.';}
   }
   if(r.edge>1.3&&Math.abs(s.speed)>1){s.offTime+=dt;if(s.offTime>3){s.offTime=0;s.score=Math.max(0,s.score-2);warning=warning||'차도를 벗어났습니다.';}}else s.offTime=0;
+  /* 하차벨: 다음 정류장에서 내릴 승객이 있으면 접근 시 벨이 울리고,
+     정차·하차 없이 지나치면 무정차 감점. */
+  const curStop=s.route.stops[s.stopIndex];
+  if(curStop&&s.stopIndex>0&&s.passengers>0&&!s.bell){
+    const d=stopDistance(s);
+    if(d<72&&d>4&&alightRatio(curStop,s.slot)>.10){s.bell=true;s.bellT=0;}
+  }
+  if(s.bell&&curStop){
+    s.bellT+=dt;
+    if(!atStop(s)&&s.progress>curStop.at+26&&Math.abs(s.speed)>1.2){
+      s.bell=false;s.missedBell++;s.violations++;s.score=Math.max(0,s.score-5);
+      warning='하차벨 무정차! 승객이 내리지 못했습니다 · 안전점수 −5';
+    }
+  }
   if(speedkm>limit+5){s.overTime+=dt;if(s.overTime>4){s.overTime=0;s.score=Math.max(0,s.score-2);warning=warning||'제한속도 초과';}}else s.overTime=0;
   if(s.route.id==='express'&&!s.tollPaid&&Math.abs(s.z-toll.z)<15&&Math.abs(s.x-toll.x)<8){s.tollPaid=true;s.revenue-=1200;if(speedkm>32){s.score=Math.max(0,s.score-5);warning='톨게이트 과속 · 통행료 1,200원';}else warning='하이패스 결제 · 1,200원';}
   return warning;

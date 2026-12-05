@@ -1,0 +1,104 @@
+import * as T from '../landing/vendor/three.module.min.js';
+
+/* 공용 재질·프리미티브·인스턴싱 배치 */
+export const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.78,...extra});
+export function box(parent,w,h,d,x,y,z,m,ry=0){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);if(ry)o.rotation.y=ry;parent.add(o);return o;}
+export function cyl(parent,r1,r2,h,x,y,z,m,n=12){const o=new T.Mesh(new T.CylinderGeometry(r1,r2,h,n),m);o.position.set(x,y,z);parent.add(o);return o;}
+let _seed=81473;
+export const rand=()=>{_seed=(Math.imul(_seed,1664525)+1013904223)>>>0;return _seed/4294967296;};
+export function resetSeed(v=81473){_seed=v;}
+const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
+export function labelTexture(text,bg='#1b3e6a',fg='#fff',w=512,h=128){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const a=c.getContext('2d');
+  a.fillStyle=bg;a.fillRect(0,0,w,h);a.fillStyle=fg;a.font=`bold ${Math.floor(h*.5)}px ${KFONT}`;
+  a.textAlign='center';a.textBaseline='middle';a.fillText(text,w/2,h/2,w*.94);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
+}
+
+/* ==========================================================================
+   Batcher — 같은 재질의 박스/원기둥/평면을 InstancedMesh 한 번에 그린다.
+   도시 규모 디테일(창틀·몰딩·간판·가로등·노면표시)을 드로우콜 부담 없이 쌓기 위한 장치.
+   ========================================================================== */
+const unitBox=new T.BoxGeometry(1,1,1);
+const unitCyl=new T.CylinderGeometry(.5,.5,1,12);
+const unitPlane=new T.PlaneGeometry(1,1);
+/* 같은 모양의 재질은 하나의 InstancedMesh로 합친다(드로우콜 절감). */
+function matKey(m){
+  return [m.type,m.color?m.color.getHexString():'',m.roughness,m.metalness,m.emissive?m.emissive.getHexString():'',m.emissiveIntensity,m.transparent,m.opacity,m.side,m.map?m.map.uuid:''].join('|');
+}
+export class Batch{
+  constructor(parent){this.parent=parent;this.boxes=new Map();this.cyls=new Map();this.planes=new Map();this.obj=new T.Object3D();this.mats=new Map();}
+  mat(m){const k=matKey(m);let v=this.mats.get(k);if(!v)this.mats.set(k,v=m);return {k,m:v};}
+  box(m,x,y,z,w,h,d,ry=0){const {k,m:mm}=this.mat(m);let a=this.boxes.get(k);if(!a)this.boxes.set(k,a=[]);a.push([x,y,z,w,h,d,ry,0,0,mm]);}
+  boxRot(m,x,y,z,w,h,d,rx,ry,rz){const {k,m:mm}=this.mat(m);let a=this.boxes.get(k);if(!a)this.boxes.set(k,a=[]);a.push([x,y,z,w,h,d,ry,rx,rz,mm]);}
+  cyl(m,x,y,z,dia,h,ry=0){const {k,m:mm}=this.mat(m);let a=this.cyls.get(k);if(!a)this.cyls.set(k,a=[]);a.push([x,y,z,dia,h,ry,mm]);}
+  plane(m,x,y,z,w,h,rx=0,ry=0,rz=0){const {k,m:mm}=this.mat(m);let a=this.planes.get(k);if(!a)this.planes.set(k,a=[]);a.push([x,y,z,w,h,rx,ry,rz,mm]);}
+  flush(){
+    for(const [k,arr] of this.boxes){
+      const m=arr[0][9];const im=new T.InstancedMesh(unitBox,m,arr.length);im.receiveShadow=true;im.userData.batchKey=k;
+      for(let i=0;i<arr.length;i++){const [x,y,z,w,h,d,ry,rx,rz]=arr[i];this.obj.position.set(x,y,z);this.obj.rotation.set(rx||0,ry||0,rz||0);this.obj.scale.set(w,h,d);this.obj.updateMatrix();im.setMatrixAt(i,this.obj.matrix);}
+      im.instanceMatrix.needsUpdate=true;this.parent.add(im);
+    }
+    for(const [k,arr] of this.cyls){
+      const m=arr[0][6];const im=new T.InstancedMesh(unitCyl,m,arr.length);im.receiveShadow=true;im.userData.batchKey=k;
+      for(let i=0;i<arr.length;i++){const [x,y,z,dia,h,ry]=arr[i];this.obj.position.set(x,y,z);this.obj.rotation.set(0,ry||0,0);this.obj.scale.set(dia,h,dia);this.obj.updateMatrix();im.setMatrixAt(i,this.obj.matrix);}
+      im.instanceMatrix.needsUpdate=true;this.parent.add(im);
+    }
+    for(const [k,arr] of this.planes){
+      const m=arr[0][8];const im=new T.InstancedMesh(unitPlane,m,arr.length);im.userData.batchKey=k;
+      for(let i=0;i<arr.length;i++){const [x,y,z,w,h,rx,ry,rz]=arr[i];this.obj.position.set(x,y,z);this.obj.rotation.set(rx,ry,rz);this.obj.scale.set(w,h,1);this.obj.updateMatrix();im.setMatrixAt(i,this.obj.matrix);}
+      im.instanceMatrix.needsUpdate=true;this.parent.add(im);
+    }
+  }
+}
+
+/* 정적 박스 메시를 재질별 InstancedMesh로 구워 드로우콜을 줄인다.
+   userData.anim 이 붙은 그룹(바퀴·문·계기 등)의 자식은 제외한다. */
+export function bakeStatics(root){
+  const buckets=new Map(),remove=[];
+  root.traverse(o=>{
+    if(!o.isMesh||!o.geometry||o.geometry.type!=='BoxGeometry')return;
+    let p=o;
+    while(p&&p!==root){if(p.userData&&p.userData.anim)return;p=p.parent;}
+    const k=matKey(o.material);
+    let arr=buckets.get(k);if(!arr)buckets.set(k,arr=[]);
+    const pos=new T.Vector3(),quat=new T.Quaternion(),scl=new T.Vector3();
+    o.updateMatrix();o.matrix.decompose(pos,quat,scl);
+    const gp=o.geometry.parameters||{width:1,height:1,depth:1};
+    scl.set((gp.width||1)*scl.x,(gp.height||1)*scl.y,(gp.depth||1)*scl.z);
+    arr.push({pos,quat,scl,m:o.material});
+    remove.push(o);
+  });
+  for(const o of remove)o.parent&&o.parent.remove(o);
+  const unit=new T.BoxGeometry(1,1,1);
+  for(const [k,arr] of buckets){
+    if(!arr.length)continue;
+    const im=new T.InstancedMesh(unit,arr[0].m,arr.length);
+    const mm=new T.Matrix4();
+    arr.forEach((v,i)=>{mm.compose(v.pos,v.quat,v.scl);im.setMatrixAt(i,mm);});
+    im.instanceMatrix.needsUpdate=true;root.add(im);
+  }
+  return root;
+}
+
+/* parent의 직계 자식 박스 메시만 재질별로 합친다(그룹 내부 애니메이션은 보존). */
+export function bakeDirect(parent){
+  const buckets=new Map(),remove=[];
+  for(const o of parent.children){
+    if(!o.isMesh||o.isInstancedMesh||!o.geometry||o.geometry.type!=='BoxGeometry')continue;
+    const k=matKey(o.material);
+    let arr=buckets.get(k);if(!arr)buckets.set(k,arr=[]);
+    const pos=new T.Vector3(),quat=new T.Quaternion(),scl=new T.Vector3();
+    o.updateMatrix();o.matrix.decompose(pos,quat,scl);
+    const gp=o.geometry.parameters||{width:1,height:1,depth:1};
+    scl.set((gp.width||1)*scl.x,(gp.height||1)*scl.y,(gp.depth||1)*scl.z);
+    arr.push({pos,quat,scl,m:o.material});remove.push(o);
+  }
+  for(const o of remove)parent.remove(o);
+  const unit=new T.BoxGeometry(1,1,1),mm=new T.Matrix4();
+  for(const [k,arr] of buckets){
+    const im=new T.InstancedMesh(unit,arr[0].m,arr.length);
+    arr.forEach((v,i)=>{mm.compose(v.pos,v.quat,v.scl);im.setMatrixAt(i,mm);});
+    im.instanceMatrix.needsUpdate=true;parent.add(im);
+  }
+}

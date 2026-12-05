@@ -1,125 +1,275 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import {box,cyl,mat,labelTexture} from './world.js';
-const dark=mat(0x24303a),rubber=mat(0x202326),silver=mat(0xa6afb5,{metalness:.68,roughness:.32}),cream=mat(0xe1e3e0),seat=mat(0x344d72),floor=mat(0x646b70),metal=mat(0x8d99a2,{metalness:.42,roughness:.4}),black=mat(0x10171e),glass=mat(0x7fabc4,{transparent:true,opacity:.20,roughness:.14,depthWrite:false}),amber=mat(0xffa621,{emissive:0xff9a12,emissiveIntensity:.5}),red=mat(0xc93037,{emissive:0xcc1010,emissiveIntensity:.25}),whiteLight=mat(0xf4f4e9,{emissive:0xfff4cf,emissiveIntensity:.65});
-export function makeBus(scene,route){const g=new T.Group();scene.add(g);const body=mat(route.color,{roughness:.37,metalness:.12}),roof=mat(0xf0f1ed,{roughness:.42}),trim=mat(0x182b3c),L=route.id==='village'?8.8:11.4,H=3.2,W=2.52;const front=L/2,back=-L/2;const fz=front-1.28,rz=-1.05;
-box(g,W,.36,L,0,.67,0,dark);box(g,W-.22,.28,L-.12,0,.90,0,body);box(g,.12,.92,L-.12,1.20,1.26,0,body);for(const [a,b] of [[back,rz-.55],[rz+.55,fz-.55],[fz+.55,front]])box(g,.12,.92,b-a,-1.20,1.26,(a+b)/2,body);for(const z of [front-.07,back+.07])box(g,W-.1,.92,.13,0,1.26,z,body);box(g,W,.22,L-.16,0,H-.13,0,roof);box(g,W-.04,.1,L-.55,0,.91,0,floor);box(g,.1,.18,L-.15,1.20,1.69,0,cream);for(const [a,b] of [[back,rz-.55],[rz+.55,fz-.55],[fz+.55,front]])box(g,.1,.18,b-a,-1.20,1.69,(a+b)/2,cream);box(g,2.48,.18,L-.1,0,2.94,0,trim);box(g,2.38,.19,.28,0,3.13,front-.3,body);box(g,2.38,.19,.28,0,3.13,back+.3,body);
-// Soft contact shadow, independent of device shadow-map support.
-const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;const ctx=shadowCanvas.getContext('2d'),grad=ctx.createRadialGradient(64,64,13,64,64,62);grad.addColorStop(0,'rgba(0,0,0,.55)');grad.addColorStop(.55,'rgba(0,0,0,.32)');grad.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);const shadow=new T.Mesh(new T.PlaneGeometry(W*1.8,L*1.25),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.014;g.add(shadow);
-// Cab and body glazing, side posts, destination signage.
-for(const s of [-1,1]){for(let z=back+.22;z<front-.12;z+=1.35){if(s===-1&&(Math.abs(z-fz)<.9||Math.abs(z-rz)<.9))continue;box(g,.095,1.18,.09,s*1.22,2.31,z,trim);}for(let z=back+.8;z<front-.4;z+=1.35){if(s===-1&&(Math.abs(z-fz)<1.0||Math.abs(z-rz)<1.0))continue;box(g,.035,1.07,1.25,s*1.235,2.32,z,glass);}box(g,.08,.10,L-.15,s*1.265,1.18,0,cream);box(g,.11,.16,L-.25,s*1.26,.88,0,black);}
-box(g,W-.12,1.12,.035,0,2.36,front-.035,glass);box(g,W-.14,.96,.035,0,2.32,back+.04,glass);for(const x of [-1.20,1.20]){box(g,.11,1.29,.11,x,2.32,front-.045,trim);box(g,.11,1.29,.11,x,2.32,back+.045,trim);}box(g,.045,1.14,.06,0,2.33,front-.04,trim);box(g,W-.1,.29,.09,0,2.91,front,trim);const frontSign=new T.Mesh(new T.PlaneGeometry(2.12,.28),new T.MeshBasicMaterial({map:labelTexture(`${route.no}  ${route.name}`,'#142329','#ffce63')}));frontSign.position.set(0,2.92,front+.055);g.add(frontSign);const rearSign=frontSign.clone();rearSign.rotation.y=Math.PI;rearSign.position.set(0,2.92,back-.055);g.add(rearSign);
-for(const z of [front,back]){box(g,W+.03,.26,.22,0,.68,z,dark);box(g,1.12,.27,.055,0,1.20,z+(z>0?.06:-.06),dark);for(const x of [-.92,.92]){box(g,.38,.25,.07,x,1.1,z+(z>0?.065:-.065),z>0?whiteLight:red);box(g,.22,.13,.08,x,1.43,z+(z>0?.07:-.07),amber);}}const plate=new T.Mesh(new T.PlaneGeometry(.54,.15),new T.MeshBasicMaterial({map:labelTexture('서울 74  1021','#f5cc4f','#222')}));plate.position.set(0,.86,front+.12);g.add(plate);
-box(g,1.55,.20,2.3,0,3.27,-1,cream);for(let j=0;j<9;j++)box(g,1.2,.025,.045,0,3.38,-1.8+j*.18,dark);
-const wheels=[];for(const z of [front-2.0,back+1.9])for(const s of [-1,1]){const p=new T.Group();p.position.set(s*1.13,.49,z);g.add(p);const wheel=new T.Group();p.add(wheel);const tire=cyl(wheel,.49,.49,.32,0,0,0,rubber,28);tire.rotation.z=Math.PI/2;const rim=cyl(wheel,.32,.32,.34,0,0,0,silver,24);rim.rotation.z=Math.PI/2;const hub=cyl(wheel,.12,.12,.36,0,0,0,dark,12);hub.rotation.z=Math.PI/2;for(let i=0;i<6;i++){const a=i*Math.PI/3;cyl(wheel,.028,.028,.37,0,Math.cos(a)*.21,Math.sin(a)*.21,silver,6).rotation.z=Math.PI/2;}wheels.push({p,wheel,front:z>0});}
-// Folding passenger doors mounted on the right side (negative local X).
-function door(z){const d=new T.Group();d.position.set(-1.27,.75,z);g.add(d);const leaves=[];for(const sign of [-1,1]){const pivot=new T.Group();pivot.position.z=sign*.53;d.add(pivot);for(const dz of [-.03,-sign*.49])box(pivot,.075,2.11,.055,0,1.05,dz,trim);box(pivot,.075,.09,.52,0,2.07,-sign*.26,trim);box(pivot,.075,.09,.52,0,.05,-sign*.26,trim);box(pivot,.085,.94,.42,-.01,1.51,-sign*.26,glass);box(pivot,.09,.46,.44,0,.27,-sign*.26,body);box(pivot,.10,.035,.44,-.02,.99,-sign*.26,cream);leaves.push({pivot,sign});}return leaves;}
-// Hide the side body strip in the door opening by overlaying a step and door recess.
-const doors=[door(fz),door(rz)];for(const z of [fz,rz]){box(g,.42,.08,1.07,-1.1,.7,z,black);box(g,.06,.08,1.08,-1.29,.75,z,amber);}
-// Cockpit, passenger seats, grab poles and ceiling lights.
-box(g,1.18,.44,.73,.62,1.52,front-.77,dark);box(g,.88,.12,.42,.63,1.82,front-.68,black);box(g,.33,.16,.24,.65,1.90,front-.66,mat(0x536b78));box(g,.46,.08,.14,.65,1.91,front-.83,black);const steering=new T.Group();steering.position.set(.65,1.83,front-1.1);steering.rotation.x=-.67;g.add(steering);const wheel=new T.Mesh(new T.TorusGeometry(.25,.033,10,32),black);steering.add(wheel);box(steering,.46,.05,.05,0,0,0,black);box(steering,.05,.23,.05,0,-.11,0,black);cyl(steering,.075,.075,.06,0,0,0,dark).rotation.x=Math.PI/2;box(g,.42,.11,.45,.65,1.1,front-1.9,seat);box(g,.42,.60,.13,.65,1.42,front-2.12,seat);
-for(let z=back+.75;z<front-2.8;z+=.93)for(const s of [-1,1]){if(s===-1&&Math.abs(z-rz)<.95)continue;box(g,.59,.12,.52,s*.86,1.12,z,seat);box(g,.59,.60,.12,s*.86,1.46,z-.22,seat);box(g,.09,.38,.12,s*.86,.98,z,silver);}for(const x of [-.51,.51]){box(g,.06,.06,L-2.3,x,2.82,-.2,amber);for(let z=back+1;z<front-3.4;z+=2.7)box(g,.05,1.82,.05,x,1.89,z,amber);}for(let z=back+1;z<front-1;z+=2)box(g,.55,.04,.43,0,2.90,z,whiteLight);
-const reader=new T.Group();reader.position.set(-.50,1.64,fz+.42);reader.rotation.y=Math.PI*.14;g.add(reader);box(reader,.09,.73,.09,0,-.34,0,amber);box(reader,.32,.38,.19,0,.18,0,mat(0x233741));box(reader,.23,.15,.025,0,.25,-.109,mat(0x9cdaa8,{emissive:0x81cf8a,emissiveIntensity:.35}));box(reader,.17,.07,.025,0,.07,-.11,amber);
-for(const x of [-1.45,1.45]){box(g,.45,.07,.07,x*.89,2.64,front-.3,black);box(g,.16,.45,.20,x,2.48,front-.25,black);box(g,.13,.34,.02,x,2.48,front-.36,silver);}
-/* ---------- 운전석 계기판(실시간 캔버스) ---------- */
-const dashCv=document.createElement('canvas');dashCv.width=512;dashCv.height=256;
-const dashCtx=dashCv.getContext('2d');
-const dashTex=new T.CanvasTexture(dashCv);dashTex.colorSpace=T.SRGBColorSpace;
-const dashMat=new T.MeshBasicMaterial({map:dashTex,transparent:true});
-const clusterMesh=new T.Mesh(new T.PlaneGeometry(.86,.38),dashMat);
-clusterMesh.position.set(.34,1.80,front-.72);clusterMesh.rotation.y=Math.PI;clusterMesh.rotation.x=.30;g.add(clusterMesh);
-let dashAcc=0;
-function drawCluster(s){
-  const a=dashCtx,W=dashCv.width,H=dashCv.height;
-  a.clearRect(0,0,W,H);
-  a.fillStyle='#071019';a.fillRect(0,0,W,H);
-  a.strokeStyle='#22323d';a.lineWidth=6;a.strokeRect(4,4,W-8,H-8);
-  const kmh=Math.round(Math.abs(s.speed)*3.6),frac=Math.min(1,kmh/90);
-  const cx=132,cy=140,r=86;
-  a.lineWidth=13;a.strokeStyle='#1b2b36';a.beginPath();a.arc(cx,cy,r,Math.PI*.75,Math.PI*2.25);a.stroke();
-  a.strokeStyle='#49c8ff';a.beginPath();a.arc(cx,cy,r,Math.PI*.75,Math.PI*.75+Math.PI*1.5*frac);a.stroke();
-  a.fillStyle='#eaf7ff';a.font='bold 62px system-ui,sans-serif';a.textAlign='center';a.textBaseline='middle';a.fillText(kmh,cx,cy-2);
-  a.font='bold 18px system-ui,sans-serif';a.fillStyle='#79a6c0';a.fillText('km/h',cx,cy+44);
-  // RPM 막대
-  const rpm=Math.min(1,s.rpm/2600),bx=270,by=60,bw=196,bh=26;
-  a.fillStyle='#12202a';a.fillRect(bx,by,bw,bh);
-  for(let i=0;i<20;i++){const on=i/20<rpm;a.fillStyle=on?(i>15?'#ff5a4a':'#5ce0a0'):'#1b2b36';a.fillRect(bx+4+i*(bw-8)/20,by+4,(bw-8)/20-2,bh-8);}
-  a.fillStyle='#8fb4c9';a.font='bold 15px system-ui,sans-serif';a.textAlign='left';a.fillText('RPM  '+(s.rpm/1000).toFixed(1)+' ×1000',bx,by-8);
-  // 기어
-  a.fillStyle='#0e1a24';a.fillRect(bx,by+40,60,62);
-  a.fillStyle='#7dffb0';a.font='bold 46px system-ui,sans-serif';a.textAlign='center';a.fillText(s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D':String(s.gear),bx+30,by+72);
-  // 문·방향등·주차
-  const sy=by+48;
-  const lamp=(x,on,label,col)=>{a.fillStyle=on?col:'#1b2b36';a.fillRect(x,sy,34,26);a.fillStyle=on?'#07131c':'#4d6675';a.font='bold 17px system-ui,sans-serif';a.textAlign='center';a.fillText(label,x+17,sy+19);};
-  lamp(bx+72,s.door[0],'앞','#ffc23a');lamp(bx+112,s.door[1],'뒤','#ffc23a');
-  a.fillStyle=s.signal==='left'?'#3dff8a':'#16301f';a.beginPath();a.moveTo(bx+156,sy+13);a.lineTo(bx+186,sy);a.lineTo(bx+186,sy+26);a.closePath();a.fill();
-  a.fillStyle=s.signal==='right'?'#3dff8a':'#16301f';a.beginPath();a.moveTo(bx+230,sy+13);a.lineTo(bx+200,sy);a.lineTo(bx+200,sy+26);a.closePath();a.fill();
-  a.fillStyle=s.hand?'#ff4d4d':'#16301f';a.fillRect(bx+72,sy+34,74,22);
-  a.fillStyle=s.hand?'#fff':'#4d6675';a.font='bold 14px system-ui,sans-serif';a.textAlign='center';a.fillText('P',bx+109,sy+50);
-  a.fillStyle='#7c95a6';a.font='bold 14px system-ui,sans-serif';a.textAlign='left';a.fillText('BUS 101  ·  ECO DRIVE',bx+2,H-16);
-}
-drawCluster({speed:0,rpm:800,gear:1,trans:'auto',door:[false,false],signal:'off',hand:false});
-/* ---------- 대시보드 · 스위치 · 송풍구 · 페달 ---------- */
-box(g,1.05,.16,.55,.36,1.70,front-.95,mat(0x1a232b));
-for(let i=0;i<4;i++)box(g,.16,.05,.06,-.02+i*.14,1.80,front-.98,mat(0x3c4a54));
-box(g,.30,.13,.22,-.42,1.74,front-.86,mat(0x213039));
-const swCols=[0xff5a4a,0xffc23a,0x5ce0a0,0x49c8ff];
-for(let i=0;i<4;i++)box(g,.055,.05,.03,.72+i*.10,1.80,front-.72,new T.MeshBasicMaterial({color:swCols[i]}));
-const colM=new T.Mesh(new T.CylinderGeometry(.055,.075,.52,10),mat(0x2b3843));
-colM.position.set(.65,1.62,front-1.02);colM.rotation.x=1.05;g.add(colM);
-const lever=new T.Group();lever.position.set(.40,1.70,front-1.02);g.add(lever);
-box(lever,.045,.045,.42,0,0,0,mat(0x333f49));
-box(lever,.07,.07,.10,0,0,.22,mat(0x8aa0ae));
-box(g,.16,.05,.30,.95,.92,front-1.66,black);
-box(g,.16,.05,.30,.45,.92,front-1.90,black);
-box(g,.06,.22,.06,.95,.80,front-1.72,metal);box(g,.06,.22,.06,.45,.80,front-1.96,metal);
-box(g,1.7,.05,.22,0,3.02,front-1.42,mat(0x232a30));      // 선바이저
-const mirrorStalk=new T.Mesh(new T.CylinderGeometry(.02,.02,.22,6),black);mirrorStalk.position.set(.1,3.0,front-.46);mirrorStalk.rotation.x=.4;g.add(mirrorStalk);
-box(g,.34,.14,.05,.1,2.92,front-.42,black);
-box(g,.29,.10,.012,.1,2.92,front-.393,mat(0xb9d2de,{metalness:.9,roughness:.08}));
-for(const s of [-1,1]){
-  const arm=new T.Mesh(new T.CylinderGeometry(.022,.022,.34,6),black);arm.position.set(s*1.30,2.30,front+.02);arm.rotation.z=s*1.4;g.add(arm);
-  box(g,.08,.36,.22,s*1.44,2.12,front+.03,black);
-  box(g,.012,.29,.17,s*1.40,2.12,front+.03,mat(0xc6dae4,{metalness:.95,roughness:.06}));
-  const wiper=new T.Mesh(new T.BoxGeometry(.022,.022,.62),black);wiper.position.set(s*.60,2.02,front+.01);wiper.rotation.x=1.22;wiper.rotation.z=s*.26;g.add(wiper);
-}
-box(g,.03,1.5,1.1,-.62,1.75,front-2.35,glass);           // 운전석 보호 칸막이
-box(g,.03,.05,1.1,-.62,2.52,front-2.35,metal);
-/* ---------- 교통카드 단말기 LCD/LED ---------- */
-box(reader,.20,.10,.02,0,.25,-.112,mat(0x1b2f23,{emissive:0x2f6b3f,emissiveIntensity:.5}));
-for(let i=0;i<3;i++)box(reader,.03,.03,.02,-.08+i*.06,.13,-.112,new T.MeshBasicMaterial({color:i===0?0x7dffb0:0x2b4a38}));
-box(reader,.14,.02,.02,0,-.05,-.112,mat(0x0d1418));
-const readerHit=new T.Mesh(new T.BoxGeometry(.80,1.15,.62),new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
-readerHit.position.copy(reader.position);readerHit.position.y+=.12;g.add(readerHit);
-/* ---------- 객실: 덕트·실내등·손잡이 스트랩·하차벨·노선도·좌석 ---------- */
-for(const s of [-1,1]){
-  box(g,.24,.14,L-4.6,s*1.08,2.87,-.9,mat(0xd9dcd6));
-  for(let z=back+1.4;z<front-3.6;z+=1.1)box(g,.14,.02,.09,s*1.08,2.79,z,mat(0x8794a0));
-  box(g,.045,.035,L-5,s*.80,2.90,-1.0,mat(0xfff0c8,{emissive:0xffe8b0,emissiveIntensity:.9}));
-  for(let z=back+1.2;z<front-3.6;z+=1.15){
-    box(g,.035,.22,.035,s*.80,2.55,z,mat(0x2a3138));
-    const ring=new T.Mesh(new T.TorusGeometry(.055,.014,6,12),mat(0xe8e6de));ring.position.set(s*.80,2.40,z);g.add(ring);
-  }
-  box(g,.09,.12,.09,s*.51,1.42,back+3.2,mat(0xd84a4a));
-  box(g,.03,.05,.03,s*.556,1.42,back+3.2,new T.MeshBasicMaterial({color:0xff8080}));
-}
-for(let z=back+.75;z<front-2.8;z+=.93)for(const s of [-1,1]){
-  if(s===-1&&Math.abs(z-rz)<.95)continue;
-  box(g,.50,.16,.46,s*.86,1.72,z-.20,seat);            // 헤드레스트
-  box(g,.05,.34,.05,s*.86,1.44,z-.02,silver);           // 프레임
-}
-const mapCv=document.createElement('canvas');mapCv.width=512;mapCv.height=128;
-{const a=mapCv.getContext('2d');a.fillStyle='#0f2b3d';a.fillRect(0,0,512,128);a.fillStyle='#fff';a.font='bold 22px system-ui,sans-serif';a.fillText('노선도  '+route.no+'  '+route.name,14,32);let x=14;for(const st of route.stops){a.fillStyle='#'+route.color.toString(16).padStart(6,'0');a.beginPath();a.arc(x,78,8,0,Math.PI*2);a.fill();a.fillStyle='#cfe6f5';a.font='bold 13px system-ui,sans-serif';a.fillText(st.name.slice(0,6),x-12,108);x+=Math.min(96,430/route.stops.length);}}
-const mapTex=new T.CanvasTexture(mapCv);mapTex.colorSpace=T.SRGBColorSpace;
-const routeMap=new T.Mesh(new T.PlaneGeometry(1.7,.42),new T.MeshBasicMaterial({map:mapTex}));
-routeMap.position.set(-1.02,2.55,front-4.2);routeMap.rotation.y=Math.PI/2;g.add(routeMap);
-const floorCv=document.createElement('canvas');floorCv.width=64;floorCv.height=64;
-{const a=floorCv.getContext('2d');a.fillStyle='#5c6a72';a.fillRect(0,0,64,64);a.strokeStyle='#4a565d';a.lineWidth=3;for(let i=-64;i<64;i+=16){a.beginPath();a.moveTo(i,0);a.lineTo(i+64,64);a.stroke();a.beginPath();a.moveTo(i+64,0);a.lineTo(i,64);a.stroke();}}
-const floorTex=new T.CanvasTexture(floorCv);floorTex.wrapS=floorTex.wrapT=T.RepeatWrapping;floorTex.repeat.set(2,L/2);floorTex.colorSpace=T.SRGBColorSpace;
-const floorPlate=new T.Mesh(new T.PlaneGeometry(W-.5,L-1.2),new T.MeshStandardMaterial({map:floorTex,roughness:.9}));
-floorPlate.rotation.x=-Math.PI/2;floorPlate.position.set(0,.965,0);g.add(floorPlate);
+import {bakeStatics} from './prims.js';
+import {BUS_TYPES,busTypeById} from './sim.js';
+import {seatFabric,floorGrip,destLed,busPanel} from './textures.js';
 
-const turnLights=[];for(const x of [-1.1,1.1])for(const z of [front+.07,back-.07]){const m=mat(0xffa422,{emissive:0xffa422,emissiveIntensity:0});turnLights.push({x,m});box(g,.13,.13,.07,x,1.42,z,m);}
-return {g,L,front,back,doors,wheels,steering,turnLights,doorAt:[fz,rz],cluster:{canvas:dashCv,ctx:dashCtx,texture:dashTex},readerHit,update(dt,s){for(let i=0;i<2;i++)for(const {pivot,sign} of doors[i])pivot.rotation.y=sign*(s.doorAnim[i]*1.46);for(const {p,wheel,front} of wheels){wheel.rotation.x+=s.speed*dt/.49;if(front)p.rotation.y=s.steer*.42;}steering.rotation.z=-s.steer*1.7;lever.rotation.z=s.signal==='left'?.28:s.signal==='right'?-.28:0;dashAcc+=dt;if(dashAcc>.12){dashAcc=0;drawCluster(s);dashTex.needsUpdate=true;}for(const l of turnLights)l.m.emissiveIntensity=(s.signal===(l.x<0?'right':'left')&&Math.floor(s.time*2.5)%2===0)?2.1:.05;}};}
+const dark=mat(0x24303a),rubber=mat(0x202326),silver=mat(0xa6afb5,{metalness:.68,roughness:.32}),cream=mat(0xe1e3e0),seatM=mat(0xffffff,{map:seatFabric(0x30496e),roughness:.9}),seatBlue=mat(0xffffff,{map:seatFabric(0x2f5588),roughness:.9}),seatRed=mat(0xffffff,{map:seatFabric(0x8a3a44),roughness:.9}),floorM=mat(0xffffff,{map:floorGrip(),roughness:.96}),metal=mat(0x8d99a2,{metalness:.42,roughness:.4}),black=mat(0x10171e),glass=mat(0x7fabc4,{transparent:true,opacity:.20,roughness:.14,depthWrite:false}),amber=mat(0xffa621,{emissive:0xff9a12,emissiveIntensity:.5}),red=mat(0xc93037,{emissive:0xcc1010,emissiveIntensity:.25}),whiteLight=mat(0xf4f4e9,{emissive:0xfff4cf,emissiveIntensity:.65});
+const unit=new T.BoxGeometry(1,1,1);
+const LV={village:{roof:0xf4f5f0,stripe:0xffffff},branch:{roof:0xf0f1ec,stripe:0xffffff},trunk:{roof:0xeff0ec,stripe:0xdce6f4},express:{roof:0x252b36,stripe:0xd8b45a}};
+
+export function makeBus(scene,route,typeId='low'){
+  const bt=busTypeById(typeId),L=bt.len,W=bt.width,H=bt.height,FY=bt.floor,front=L/2,back=-L/2;
+  const g=new T.Group();scene.add(g);
+  const livery=LV[bt.livery]||LV.trunk;
+  const bodyColor=bt.id==='express'?0x2c3448:route.color;
+  const body=mat(bodyColor,{roughness:.34,metalness:.16});
+  const roofM=mat(livery.roof,{roughness:.45});
+  const trim=mat(bt.id==='express'?0x1a2029:0x182b3c);
+  const stripeM=mat(livery.stripe,{roughness:.4});
+  const wr=.40+bt.len*.006,winY=FY+1.95,winH=.98;
+  const fz=front-1.30,rz=bt.id==='mini'?back+2.6:-1.05;
+
+  /* ---------- 차체 ---------- */
+  box(g,W,.34,L,0,wr+.02,0,dark);                              // 하부 프레임
+  box(g,W-.18,.34,L-.12,0,wr+.20,0,body);                       // 스커트
+  box(g,W-.14,.12,L-.2,0,FY,0,body);                            // 바닥 슬래브
+  for(const s of [-1,1])box(g,.10,winY-winH/2-FY,L-.14,s*(W/2-.05),(FY+winY-winH/2)/2,0,body);   // 창 아래 측벽
+  for(const s of [-1,1])box(g,.10,Math.max(.2,H-.18-(winY+winH/2)),L-.14,s*(W/2-.05),(winY+winH/2+H-.18)/2,0,body); // 창 위 측벽
+  for(const s of [-1,1])box(g,.07,.10,L-.2,s*(W/2-.01),FY+1.0,0,cream);   // 허리선
+  box(g,W-.05,.08,L-.1,0,FY+.98,0,stripeM);                     // 도색 띠
+  box(g,W,.18,L-.06,0,H-.09,0,roofM);                           // 지붕
+  box(g,W-.3,.16,L-1.6,0,H+.06,0,mat(0xdfe2dc));                // 지붕 패널
+  // 창틀 기둥·유리
+  for(const s of [-1,1]){
+    for(let z=back+.5;z<front-.6;z+=1.42){
+      if(s===-1&&(Math.abs(z-fz)<.95||Math.abs(z-rz)<.95))continue;
+      box(g,.09,winH+.05,.09,s*(W/2-.06),winY,z,trim);
+      const wg=box(g,.035,winH,1.32,s*(W/2-.025),winY,z,glass);
+      box(g,.05,.06,1.36,s*(W/2-.02),winY+winH/2+.02,z,trim);   // 상단 몰딩
+      box(g,.06,.09,1.36,s*(W/2-.02),winY-winH/2-.03,z,mat(0xd9dcd6)); // 창턱
+    }
+    box(g,.10,.16,L-.3,s*(W/2+.01),FY+.25,0,black);             // 측면 범퍼
+    // 휠 아치
+    for(const z of [front-2.0,back+1.9])box(g,.08,.5,1.35,s*(W/2+.02),wr+.25,z,trim);
+    // 패널 이음새
+    for(let z=back+1.2;z<front-1;z+=2.4)box(g,.02,.62,.03,s*(W/2+.035),FY+.62,z,trim);
+  }
+  // 전·후면
+  box(g,W,.86,.1,0,FY+.55,front-.02,body);
+  box(g,W,winY-winH/2-FY-.2,.12,0,FY+.2+(winY-winH/2-FY-.2)/2,front-.06,body);   // 앞 하부 패널
+  box(g,W,H-(winY+winH/2)-.08,.12,0,H-.04-(H-(winY+winH/2)-.08)/2,front-.06,body); // 앞 상부 패널
+  for(const s of [-1,1])box(g,.16,winH+.1,.12,s*(W/2-.08),winY,front-.06,trim);
+  box(g,W,.3,.14,0,H-.22,front,trim);
+  box(g,W-.16,winH,.04,0,winY,front-.03,glass);
+  box(g,.1,1.1,.1,-W/2+.12,winY,front-.04,trim);box(g,.1,1.1,.1,W/2-.12,winY,front-.04,trim);
+  box(g,W,.9,.1,0,FY+.5,back+.02,body);box(g,W-.12,.86,.04,0,winY,back+.03,glass);
+  // 도색 띠(앞뒤)
+  box(g,W-.05,.22 ,.06,0,FY+1.0,front+.01,stripeM);box(g,W-.05,.22,.06,0,FY+1.0,back-.01,stripeM);
+  // LED 행선판
+  const destTex=destLed(route.no,route.name,bt.id==='express'?'#ffd27a':'#ffc23a');
+  const dest=new T.Mesh(new T.PlaneGeometry(2.1,.32),new T.MeshBasicMaterial({map:destTex}));
+  dest.position.set(0,H-.42,front+.075);g.add(dest);
+  const destR=dest.clone();destR.rotation.y=Math.PI;destR.position.set(0,H-.42,back-.075);g.add(destR);
+  // 측면 노선번호
+  for(const s of [-1,1]){
+    const num=new T.Mesh(new T.PlaneGeometry(1.6,.5),new T.MeshBasicMaterial({map:labelTexture(`${route.no} ${route.name}`,'#10202e','#ffe28a',512,96)}));
+    num.position.set(s*(W/2+.04),FY+.72,front-3.1);num.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(num);
+  }
+  // 전조등·후미등·방향지시등
+  const turnLights=[];
+  for(const z of [front,back]){
+    box(g,W+.02,.24,.2,0,wr+.18,z,dark);
+    for(const x of [-.92,.92]){
+      box(g,.36,.2,.07,x,FY+.42,z+(z>0?.055:-.055),z>0?whiteLight:red);
+      const tm=mat(0xffa422,{emissive:0xffa422,emissiveIntensity:0});
+      box(g,.22,.14,.07,x,FY+.72,z+(z>0?.06:-.06),tm);turnLights.push({x,m:tm});
+    }
+    box(g,1.1,.3,.05,0,FY+.42,z+(z>0?.058:-.058),dark);
+  }
+  // 번호판
+  const plate=new T.Mesh(new T.PlaneGeometry(.56,.15),new T.MeshBasicMaterial({map:labelTexture(bt.id==='express'?'서울 74 9001':'서울 74 1021','#f5cc4f','#222')}));
+  plate.position.set(0,FY+.16,front+.08);g.add(plate);
+  // 루프 AC·안테나
+  box(g,W*.66,.26,L*.38,0,H+.22,-L*.1,mat(0xe8eae6));
+  for(let i=0;i<5;i++)box(g,W*.6,.04,.06,0,H+.36,-L*.22+i*.34,mat(0xb9bebc));
+  box(g,.04,.5,.04,W*.2,H+.45,-L*.36,black);
+  /* ---------- 바퀴 ---------- */
+  const wheels=[];
+  for(const z of [front-2.0,back+1.9])for(const s of [-1,1]){
+    const p=new T.Group();p.position.set(s*(W/2-.13),wr,z);g.add(p);
+    const wheel=new T.Group();p.add(wheel);
+    const tire=cyl(wheel,wr,wr,.32,0,0,0,rubber,24);tire.rotation.z=Math.PI/2;
+    const rim=cyl(wheel,wr*.62,wr*.62,.34,0,0,0,silver,20);rim.rotation.z=Math.PI/2;
+    cyl(wheel,wr*.16,wr*.16,.36,0,0,0,dark,10).rotation.z=Math.PI/2;
+    for(let i=0;i<6;i++){const a=i*Math.PI/3;cyl(wheel,.026,.026,.37,0,Math.cos(a)*wr*.4,Math.sin(a)*wr*.4,silver,6).rotation.z=Math.PI/2;}
+    wheels.push({p,wheel,front:z>0});
+  }
+  /* ---------- 출입문 (접이식 + 공압 암) ---------- */
+  function door(z,width=1.05){
+    const d=new T.Group();d.position.set(-W/2+.02,FY-.02,z);g.add(d);
+    const leaves=[];
+    for(const sign of [-1,1]){
+      const pivot=new T.Group();pivot.position.z=sign*.52;d.add(pivot);
+      box(pivot,.07,H-FY-.45,.06,0,(H-FY)/2-.1,-sign*.49,trim);
+      box(pivot,.06,.09,.5,0,H-FY-.33,-sign*.26,trim);
+      box(pivot,.06,.09,.5,0,.04,-sign*.26,trim);
+      box(pivot,.08,1.15,.42,-.01,1.52,-sign*.26,glass);
+      box(pivot,.09,.42,.44,0,.28,-sign*.26,body);
+      box(pivot,.10,.05,.46,-.02,1.02,-sign*.26,stripeM);
+      box(pivot,.02,.72,.7,.045,(H-FY)/2-.1,-sign*.3,mat(0x9fc0d0,{transparent:true,opacity:.16,depthWrite:false}));
+      leaves.push({pivot,sign});
+    }
+    return leaves;
+  }
+  const doors=[door(fz,1.05),door(rz,1.15)];
+  for(const z of [fz,rz]){
+    box(g,.5,.10,1.2,-W/2+.10,FY+.02,z,black);                 // 문턱
+    box(g,.13,.05,1.22,-W/2+.04,FY+.09,z,mat(0xe8c33a));       // 미끄럼 방지 노랑
+    box(g,.06,.1,1.0,-W/2-.01,FY+.62,z,amber);                 // 하차벨 표시등
+    // 공압 실린더(문 개폐 암)
+    const cylA=new T.Mesh(new T.CylinderGeometry(.045,.045,.95,8),metal);
+    cylA.position.set(-W/2+.16,FY+1.6,z);cylA.rotation.z=.5;g.add(cylA);
+    box(g,.12,.16,.12,-W/2+.16,FY+2.05,z,black);
+  }
+  /* ---------- 운전석 ---------- */
+  const dashZ=front-.78;
+  box(g,W-.16,.18,1.05,0,FY+1.06,dashZ-.30,dark);            // 계기판 카울(상단)
+  box(g,W-.24,.06,.5,0,FY+1.16,dashZ-.78,mat(0x101820));      // 카울 앞면
+  box(g,W-.30,.34,.22,0,FY+1.0,dashZ-.86,mat(0x1d2830));     // 프런트 패널
+  box(g,W-.2,.18,.66,0,FY+.98,dashZ,dark);                       // 대시보드 상판
+  box(g,W-.4,.36,.5,0,FY+.74,dashZ+.16,mat(0x1a232b));           // 하단 패널
+  for(let i=0;i<5;i++)box(g,.17,.05,.06,-.4+i*.18,FY+.9,dashZ-.26,mat(0x3c4a54)); // 송풍구
+  for(let i=0;i<4;i++)box(g,.05,.05,.03,.62+i*.10,FY+1.02,dashZ-.28,new T.MeshBasicMaterial({color:[0xff5a4a,0xffc23a,0x5ce0a0,0x49c8ff][i]}));
+  box(g,.5,.2,.26,.34,FY+.92,dashZ-.34,mat(0x2b3843));           // 라디오
+  box(g,.16,.06,.02,.34,FY+.98,dashZ-.48,mat(0x7de0ff,{emissive:0x3aa0c0,emissiveIntensity:.4}));
+  box(g,.24,.26,.2,-.55,FY+.86,dashZ-.30,mat(0x213039));         // 통신 마이크 거치대
+  box(g,.34,.24,.18,-.30,FY+1.62,dashZ-.02,black);               // 도어 카메라 모니터
+  box(g,.3,.2,.02,-.30,FY+1.62,dashZ-.12,mat(0x22303a));
+  box(g,.26,.16,.01,-.30,FY+1.62,dashZ-.13,mat(0x6f8fa3,{emissive:0x2a4a5a,emissiveIntensity:.25}));
+  // 계기판
+  const dashCv=document.createElement('canvas');dashCv.width=512;dashCv.height=256;
+  const dashCtx=dashCv.getContext('2d');
+  const dashTex=new T.CanvasTexture(dashCv);dashTex.colorSpace=T.SRGBColorSpace;
+  const clusterMesh=new T.Mesh(new T.PlaneGeometry(.9,.4),new T.MeshBasicMaterial({map:dashTex,transparent:true}));
+  clusterMesh.position.set(.30,FY+1.10,dashZ-.32);clusterMesh.rotation.y=Math.PI;clusterMesh.rotation.x=.28;g.add(clusterMesh);
+  let dashAcc=0;
+  function drawCluster(s){
+    const a=dashCtx,Wc=dashCv.width,Hc=dashCv.height;a.clearRect(0,0,Wc,Hc);
+    a.fillStyle='#071019';a.fillRect(0,0,Wc,Hc);a.strokeStyle='#22323d';a.lineWidth=6;a.strokeRect(4,4,Wc-8,Hc-8);
+    const kmh=Math.round(Math.abs(s.speed)*3.6),frac=Math.min(1,kmh/bt.maxSpeed),cx=132,cy=140,r=86;
+    a.lineWidth=13;a.strokeStyle='#1b2b36';a.beginPath();a.arc(cx,cy,r,Math.PI*.75,Math.PI*2.25);a.stroke();
+    a.strokeStyle='#49c8ff';a.beginPath();a.arc(cx,cy,r,Math.PI*.75,Math.PI*.75+Math.PI*1.5*frac);a.stroke();
+    a.fillStyle='#eaf7ff';a.font='bold 62px system-ui,sans-serif';a.textAlign='center';a.textBaseline='middle';a.fillText(kmh,cx,cy-2);
+    a.font='bold 18px system-ui,sans-serif';a.fillStyle='#79a6c0';a.fillText('km/h',cx,cy+44);
+    const rpm=Math.min(1,s.rpm/2600),bx=270,by=60,bw=196,bh=26;
+    a.fillStyle='#12202a';a.fillRect(bx,by,bw,bh);
+    for(let i=0;i<20;i++){const on=i/20<rpm;a.fillStyle=on?(i>15?'#ff5a4a':'#5ce0a0'):'#1b2b36';a.fillRect(bx+4+i*(bw-8)/20,by+4,(bw-8)/20-2,bh-8);}
+    a.fillStyle='#8fb4c9';a.font='bold 15px system-ui,sans-serif';a.textAlign='left';a.fillText('RPM  '+(s.rpm/1000).toFixed(1)+' ×1000',bx,by-8);
+    a.fillStyle='#0e1a24';a.fillRect(bx,by+40,60,62);
+    a.fillStyle='#7dffb0';a.font='bold 46px system-ui,sans-serif';a.textAlign='center';a.fillText(s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D':String(s.gear),bx+30,by+72);
+    const sy=by+48,lamp=(x,on,label,col)=>{a.fillStyle=on?col:'#1b2b36';a.fillRect(x,sy,34,26);a.fillStyle=on?'#07131c':'#4d6675';a.font='bold 17px system-ui,sans-serif';a.textAlign='center';a.fillText(label,x+17,sy+19);};
+    lamp(bx+72,s.door[0],'앞','#ffc23a');lamp(bx+112,s.door[1],'뒤','#ffc23a');
+    a.fillStyle=s.signal==='left'?'#3dff8a':'#16301f';a.beginPath();a.moveTo(bx+156,sy+13);a.lineTo(bx+186,sy);a.lineTo(bx+186,sy+26);a.closePath();a.fill();
+    a.fillStyle=s.signal==='right'?'#3dff8a':'#16301f';a.beginPath();a.moveTo(bx+230,sy+13);a.lineTo(bx+200,sy);a.lineTo(bx+200,sy+26);a.closePath();a.fill();
+    a.fillStyle=s.hand?'#ff4d4d':'#16301f';a.fillRect(bx+72,sy+34,74,22);a.fillStyle=s.hand?'#fff':'#4d6675';a.font='bold 14px system-ui,sans-serif';a.textAlign='center';a.fillText('P',bx+109,sy+50);
+    a.fillStyle=s.bell?'#ff3524':'#2a1414';a.fillRect(bx+150,by+34,30,22);a.fillStyle=s.bell?'#fff':'#4d6675';a.font='bold 13px system-ui,sans-serif';a.textAlign='center';a.fillText('벨',bx+165,by+50);
+    a.fillStyle='#7c95a6';a.font='bold 13px system-ui,sans-serif';a.textAlign='left';a.fillText(`${bt.id==='express'?'EXPRESS':'BUS'} ${route.no} · ${bt.short} · ${bt.capacity}인승`,bx+2,Hc-14);
+  }
+  drawCluster({speed:0,rpm:800,gear:1,trans:'auto',door:[false,false],signal:'off',hand:false});
+  // 스티어링·페달·운전석
+  const steering=new T.Group();steering.position.set(.62,FY+1.02,front-1.18);steering.rotation.x=-.62;g.add(steering);
+  const swheel=new T.Mesh(new T.TorusGeometry(.25,.035,10,28),black);steering.add(swheel);
+  box(steering,.46,.05,.05,0,0,0,black);box(steering,.05,.23,.05,0,-.11,0,black);
+  cyl(steering,.075,.075,.06,0,0,0,dark).rotation.x=Math.PI/2;
+  box(g,.16,.05,.3,.95,FY+.66,front-1.7,black);box(g,.16,.05,.3,.45,FY+.66,front-1.94,black);
+  box(g,.06,.22,.06,.95,FY+.54,front-1.76,metal);box(g,.06,.22,.06,.45,FY+.54,front-2.0,metal);
+  box(g,.44,.12,.46,.62,FY+.52,front-2.0,seatM);                // 운전석 쿠션
+  box(g,.44,.62,.14,.62,FY+.88,front-2.22,seatM);              // 운전석 등받이
+  box(g,.36,.2,.12,.62,FY+1.25,front-2.24,seatM);              // 헤드레스트
+  box(g,.06,.4,.06,.4,FY+.68,front-2.18,silver);
+  // 선바이저·미러·와이퍼
+  box(g,.95,.04,.2,0,H-.11,front-1.55,mat(0x232a30));
+  const mstalk=new T.Mesh(new T.CylinderGeometry(.02,.02,.24,6),black);mstalk.position.set(.1,H-.55,front-.5);mstalk.rotation.x=.4;g.add(mstalk);
+  box(g,.36,.15,.05,.1,H-.66,front-.44,black);box(g,.3,.11,.012,.1,H-.66,front-.415,mat(0xb9d2de,{metalness:.9,roughness:.08}));
+  for(const s of [-1,1]){
+    const arm=new T.Mesh(new T.CylinderGeometry(.022,.022,.36,6),black);arm.position.set(s*(W/2-.14),winY,front+.02);arm.rotation.z=s*1.4;g.add(arm);
+    box(g,.09,.4,.24,s*(W/2+.14),winY-.16,front+.03,black);
+    box(g,.012,.32,.19,s*(W/2+.10),winY-.16,front+.03,mat(0xc6dae4,{metalness:.95,roughness:.06}));
+    const wiper=new T.Mesh(new T.BoxGeometry(.022,.022,.7),black);wiper.position.set(s*.55,winY-.45,front+.02);wiper.rotation.x=1.2;wiper.rotation.z=s*.26;g.add(wiper);
+  }
+  // 소화기·컵홀더·티켓 단말기
+  box(g,.18,.46,.18,-W/2+.42,FY+.34,dashZ-.5,mat(0xc4382f));
+  box(g,.1,.1,.1,-W/2+.42,FY+.6,dashZ-.5,black);
+  box(g,.22,.12,.22,.82,FY+1.0,dashZ-.5,mat(0x1a232b));
+  const bellMats=[];
+  const reader=new T.Group();reader.position.set(-.48,FY+1.0,fz+.55);reader.rotation.y=Math.PI*.16;g.add(reader);
+  box(reader,.1,.8,.1,0,-.36,0,amber);
+  box(reader,.34,.4,.2,0,.2,0,mat(0x233741));
+  box(reader,.25,.16,.025,0,.27,-.114,mat(0x9cdaa8,{emissive:0x81cf8a,emissiveIntensity:.35}));
+  box(reader,.18,.07,.025,0,.08,-.115,amber);
+  for(let i=0;i<3;i++)box(reader,.03,.03,.02,-.08+i*.06,.13,-.114,new T.MeshBasicMaterial({color:i===0?0x7dffb0:0x2b4a38}));
+  const readerHit=new T.Mesh(new T.BoxGeometry(.85,1.2,.66),new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));readerHit.userData.anim=true;
+  readerHit.position.copy(reader.position);readerHit.position.y+=.1;g.add(readerHit);
+  /* ---------- 객실 ---------- */
+  const floorPlate=new T.Mesh(new T.PlaneGeometry(W-.5,L-1.5),floorM);
+  floorPlate.rotation.x=-Math.PI/2;floorPlate.position.set(0,FY+.015,0);g.add(floorPlate);
+  // 좌석 배치(2+2 / 2+1) — 인스턴싱
+  const seatXs=bt.seatLayout==='2+1'?[-1.02,-.45,.98]:[-.88,.88];
+  const rows=[];for(let z=back+1.1;z<front-2.9;z+=bt.id==='express'?1.02:.94)rows.push(z);
+  const seats=[];
+  for(const z of rows)for(const x of seatXs)seats.push({x,z,priority:z<back+3.0});
+  const cushion=new T.InstancedMesh(unit,seatM,seats.length),backr=new T.InstancedMesh(unit,seatM,seats.length),headr=new T.InstancedMesh(unit,seatM,seats.length),legs=new T.InstancedMesh(unit,silver,seats.length*2);
+  const o=new T.Object3D();
+  const prio=new T.InstancedMesh(unit,seatBlue,seats.length);
+  seats.forEach((st,i)=>{
+    const m=st.priority?seatBlue:seatM;
+    o.position.set(st.x,FY+.36,st.z);o.rotation.set(0,0,0);o.scale.set(.56,.13,.5);o.updateMatrix();cushion.setMatrixAt(i,o.matrix);
+    o.position.set(st.x,FY+.62,st.z-.22);o.scale.set(.56,.56,.12);o.updateMatrix();backr.setMatrixAt(i,o.matrix);
+    o.position.set(st.x,FY+.95,st.z-.24);o.scale.set(.5,.17,.13);o.updateMatrix();headr.setMatrixAt(i,o.matrix);
+    o.position.set(st.x-.22,FY+.22,st.z);o.scale.set(.05,.36,.05);o.updateMatrix();legs.setMatrixAt(i*2,o.matrix);
+    o.position.set(st.x+.22,FY+.22,st.z);o.updateMatrix();legs.setMatrixAt(i*2+1,o.matrix);
+    if(st.priority){o.position.set(st.x,FY+.62,st.z+.02);o.scale.set(.34,.2,.02);o.updateMatrix();prio.setMatrixAt(i,o.matrix);}
+  });
+  g.add(cushion,backr,headr,legs);
+  // 우등석: 팔걸이·커튼·독서등
+  if(bt.id==='express'){
+    const arm=new T.InstancedMesh(unit,metal,seats.length*2);const arm2=new T.InstancedMesh(unit,metal,seats.length*2);
+    seats.forEach((st,i)=>{o.position.set(st.x-.24,FY+.56,st.z+.12);o.scale.set(.07,.08,.36);o.updateMatrix();arm.setMatrixAt(i,o.matrix);o.position.set(st.x+.24,FY+.56,st.z+.12);o.updateMatrix();arm2.setMatrixAt(i,o.matrix);});
+    g.add(arm,arm2);
+    for(const s of [-1,1])box(g,.03,.62,1.1,s*(W/2-.12),winY+.42,-L*.1,mat(0x8a2b3a,{roughness:.9}));
+    for(let z=back+1.4;z<front-3;z+=2.4)for(const s of [-1,1])box(g,.12,.1,.18,s*(W/2-.28),FY+1.55,z,mat(0xfff0c0,{emissive:0xffe8b0,emissiveIntensity:.5}));
+  }
+  // 손잡이 봉·스트랩·하차벨·냉방 덕트·조명
+  for(const s of [-1,1]){
+    box(g,.24,.14,L-3.2,s*(W/2-.30),H-.42,-.4,mat(0xd9dcd6));
+    for(let z=back+1.4;z<front-3.4;z+=1.05)box(g,.15,.03,.08,s*(W/2-.30),H-.52,z,mat(0x8794a0));
+    box(g,.045,.04,L-4.0,s*(W/2-.52),H-.30,-.7,mat(0xfff0c8,{emissive:0xffe8b0,emissiveIntensity:.9}));
+    const strap=new T.InstancedMesh(new T.TorusGeometry(.055,.012,6,10),mat(0xe8e6de),Math.floor((L-5)/1.05));
+    let si=0;
+    for(let z=back+1.4;z<front-3.4&&si<strap.count;z+=1.05){
+      o.position.set(s*(W/2-.52),H-.62,z);o.rotation.set(0,0,0);o.scale.set(1,1,1);o.updateMatrix();strap.setMatrixAt(si++,o.matrix);
+      box(g,.035,.22,.035,s*(W/2-.52),H-.50,z,mat(0x2a3138));
+    }
+    g.add(strap);
+    for(let z=back+2.0;z<front-4;z+=3.6){const bm=new T.MeshBasicMaterial({color:0x7a1a14});box(g,.09,.12,.09,s*(W/2-.28),FY+1.45,z,bm);bellMats.push(bm);}
+  }
+  // 노선도·안내 표지·정류장 표시
+  const mapCv=document.createElement('canvas');mapCv.width=512;mapCv.height=128;
+  {const a=mapCv.getContext('2d');a.fillStyle='#0f2b3d';a.fillRect(0,0,512,128);a.fillStyle='#fff';a.font='bold 21px "Noto Sans KR",sans-serif';a.fillText(`노선도  ${route.no}  ${route.name}`,14,30);let x=18;for(const st of route.stops){a.fillStyle='#'+route.color.toString(16).padStart(6,'0');a.beginPath();a.arc(x,76,8,0,Math.PI*2);a.fill();a.fillStyle='#cfe6f5';a.font='bold 12px "Noto Sans KR",sans-serif';a.fillText(st.name.slice(0,6),x-13,110);x+=Math.min(96,430/route.stops.length);}}
+  const mapTex=new T.CanvasTexture(mapCv);mapTex.colorSpace=T.SRGBColorSpace;
+  const routeMap=new T.Mesh(new T.PlaneGeometry(1.8,.45),new T.MeshBasicMaterial({map:mapTex}));
+  routeMap.position.set(-W/2+.10,FY+1.72,-L*.28);routeMap.rotation.y=-Math.PI/2;g.add(routeMap);
+  const capSign=new T.Mesh(new T.PlaneGeometry(.8,.3),new T.MeshBasicMaterial({map:labelTexture(`${bt.capacity}인승`,'#f0f2ee','#1b344e',256,96)}));
+  capSign.position.set(W/2-.09,FY+1.75,-L*.30);capSign.rotation.y=Math.PI/2;g.add(capSign);
+  /* 애니메이션 부품 표시 후 정적 박스 베이킹 */
+  for(const w of wheels)w.p.userData.anim=true;
+  for(const d of doors)for(const l of d)l.pivot.userData.anim=true;
+  steering.userData.anim=true;reader.userData.anim=true;clusterMesh.userData.anim=true;
+  for(const l of turnLights){l.m.userData.anim=true;}
+  for(const m of bellMats)m.userData.anim=true;
+  bakeStatics(g);
+  /* ---------- 단말기 반환 ---------- */
+  return {g,L,W,H,front,back,doors,wheels,steering,turnLights,doorAt:[fz,rz],cluster:{canvas:dashCv,ctx:dashCtx,texture:dashTex},readerHit,type:bt,typeId:bt.id,capacityVisible:bt.visible,seatXs,seatRows:rows,
+    update(dt,s){
+      for(let i=0;i<2;i++)for(const {pivot,sign} of doors[i])pivot.rotation.y=sign*(s.doorAnim[i]*1.5);
+      for(const {p,wheel,front} of wheels){wheel.rotation.x+=s.speed*dt/wr;if(front)p.rotation.y=s.steer*.42;}
+      steering.rotation.z=-s.steer*1.7;
+      dashAcc+=dt;if(dashAcc>.12){dashAcc=0;drawCluster(s);dashTex.needsUpdate=true;}
+      for(const l of turnLights)l.m.emissiveIntensity=(s.signal===(l.x<0?'right':'left')&&Math.floor(s.time*2.5)%2===0)?2.1:.05;
+      const bellOn=s.bell&&Math.floor(s.time*3)%2===0;for(const m of bellMats)m.color.setHex(bellOn?0xff3524:0x7a1a14);
+    }};
+}
 
 /* ==========================================================================
    보행자 NPC — 성인 남/여, 초등 남/여, 중·고 남/여, 노인 남/여
@@ -203,6 +353,9 @@ export function person(parent,profile,index=0){
   if(K.bag==='shoulder'){part(torso,pick(M.bag,index+1),.24,.28,.10,.25,1.18,-.02);part(torso,M.belt,.04,.42,.02,.14,1.22,-.02);}
   // 노인: 지팡이·굽은 등
   if(K.stoop){torso.rotation.x=K.stoop;head.position.z=.02;}
+  for(const l of legs)l.userData.anim=true;
+  for(const a of arms)a.userData.anim=true;
+  bakeStatics(g);
   const stride=kind==='senior_man'||kind==='senior_woman'?.6:kind.startsWith('teen')?.85:1;
   return {g,kind,walk(t,moving,speed=1){const f=t*(7.2+speed*1.6)*stride;for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(f+i*Math.PI)*.52*stride:0;arms[i].rotation.x=moving?-Math.sin(f+i*Math.PI)*.34*stride:0;}}};
 }
