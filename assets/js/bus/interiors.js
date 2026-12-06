@@ -12,7 +12,7 @@ const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const FLOOR=0.0,WALLH=4.2;
 
 const M={
-  wallT:mat(0xe9e5da,{roughness:.92}),
+  wallT:mat(0xdcd7ca,{roughness:.92}),
   wallG:mat(0xcfd6d8,{roughness:.9}),
   brick:mat(0xb08968,{roughness:.95}),
   wood:mat(0x9a7048,{roughness:.9}),
@@ -23,7 +23,7 @@ const M={
   steel:mat(0x9aa4ac,{metalness:.6,roughness:.35}),
   darkSteel:mat(0x4a5258,{metalness:.5,roughness:.45}),
   black:mat(0x22282c,{roughness:.7}),
-  white:mat(0xf2f4f2,{roughness:.6}),
+  white:mat(0xdfe3e0,{roughness:.68}),
   glass:mat(0x9dc3d4,{transparent:true,opacity:.28,depthWrite:false,roughness:.1,metalness:.3}),
   neon:mat(0xfff2c8,{emissive:0xffe9b0,emissiveIntensity:1.1}),
   neonBlue:mat(0xbfe6ff,{emissive:0x8fd4ff,emissiveIntensity:.9}),
@@ -261,16 +261,16 @@ function subwayRoom(station){
   const gateS=textPlane('개찰구 · TAP',{w:4.4,h:.7,bg:'#123a5c',fg:'#eaf4ff'});
   gateS.position.set(9,2.6,.2);g.add(gateS);
   const bigName=textPlane(`${lineNo}  ${stName}`,{w:12,h:2.2,bg:cHex,fg:'#ffffff'});
-  bigName.position.set(0,3.7,1.2);bigName.rotation.y=Math.PI;g.add(bigName);
+  bigName.position.set(0,3.7,1.4);g.add(bigName);
   // 자판기·화분·안내 입간판
   for(const x of [-20,-16]){
     box(g,1.6,2.0,1.0,x,1.0,12,M.white);
     box(g,1.2,1.4,.08,x,1.2,12.52,mat(0x9fd7ff,{emissive:0x6fb8e8,emissiveIntensity:.55}));
   }
   for(const x of [-13,13]){cyl(g,.8,.6,.8,x,.4,13,M.darkWood,14);cyl(g,1.2,1.4,1.6,x,1.6,13,M.green,10);}
-  for(const [x,z] of [[-4,10],[4,10]]){
-    box(g,.9,1.3,.5,x,.65,z,mat(0x1b2a33));
-    box(g,.8,.5,.06,x,1.5,z+.26,mat(0xbfe6ff,{emissive:0x8fd4ff,emissiveIntensity:.5}));
+  for(const [x,z] of [[-9,11],[9,11]]){
+    box(g,.7,.95,.42,x,.48,z,mat(0x1b2a33));
+    box(g,.62,.4,.06,x,1.15,z+.22,mat(0xbfe6ff,{emissive:0x8fd4ff,emissiveIntensity:.5}));
   }
   for(const x of [-8,8]){cyl(g,.34,.34,.9,x,.45,6,M.darkSteel,10);}
   // 발매기·충전기 (왼쪽 벽)
@@ -543,9 +543,9 @@ export function createInteriorHost(scene){
       default: r=lobbyRoom();
     }
     // 실내 전용 조명 — 도시 태양광이 벽에 가려 어두워지지 않도록
-    const amb=new T.HemisphereLight(0xffffff,0x9a948a,.95);
+    const amb=new T.HemisphereLight(0xffffff,0x9a948a,.58);
     r.group.add(amb);
-    const dir=new T.DirectionalLight(0xfff6e8,.55);
+    const dir=new T.DirectionalLight(0xfff6e8,.32);
     dir.position.set(6,12,8);r.group.add(dir);
     r.group.visible=false;
     root.add(r.group);
