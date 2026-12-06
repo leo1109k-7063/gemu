@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail} from './map.js?v=20261206v5';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261206v5';
-import {destLed} from './textures.js?v=20261206v5';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261206v5';
+import {roads,routes,intersections,stopLineOffset,rail} from './map.js?v=20261206v6';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261206v6';
+import {destLed} from './textures.js?v=20261206v6';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261206v6';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -133,7 +133,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   const roadPool=[];
   for(const r of roads){
     const len=Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1]);
-    if(len<25||r.type==='depot')continue;
+    if(len<25||r.type==='depot'||r.w<7)continue;
     const weight=Math.max(1,Math.round(len/120))*(r.type==='highway'?2:1)*(r.w>=12?2:1);
     for(let i=0;i<weight;i++)roadPool.push(r);
   }

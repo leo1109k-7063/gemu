@@ -78,8 +78,8 @@ export class RibbonBatch{
       const p=pts[i],d=dirs[i];
       const px=-d[1],pz=d[0];
       if(i>0)acc+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]);
-      const y=p[2]+lift;
-      g.pos.push(p[0]+px*halfW,y,p[1]+pz*halfW, p[0]-px*halfW,y,p[1]-pz*halfW);
+      const y=p[2]+lift,hw=Array.isArray(halfW)?halfW[i]:halfW;
+      g.pos.push(p[0]+px*hw,y,p[1]+pz*hw, p[0]-px*hw,y,p[1]-pz*hw);
       g.nor.push(0,1,0,0,1,0);
       g.uv.push(0,acc*uvScale,1,acc*uvScale);
     }

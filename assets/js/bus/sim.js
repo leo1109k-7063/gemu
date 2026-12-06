@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261206v5';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261206v6';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -103,6 +103,7 @@ export function signalForDir(L,time,vx,vz){
 export function nextSignal(s){
   const vx=Math.sin(s.heading),vz=Math.cos(s.heading);let best=null;
   for(const L of intersections){
+    if(!L.light)continue;
     const along=(L.x-s.x)*vx+(L.z-s.z)*vz;
     const lat=Math.abs((L.x-s.x)*(-vz)+(L.z-s.z)*vx);
     if(along>-6&&along<240&&lat<16&&(!best||along<best.dist))best={light:L,dist:along,phase:signalForDir(L,s.time,vx,vz),axis:'a'};
@@ -173,6 +174,7 @@ export function tick(s,input,dt,colliders=[]){
   // 신호 위반: 진행 방향의 정지선을 적색에 통과하면 감점 (사선·곡선 교차로 포함)
   const hvx=Math.sin(s.heading),hvz=Math.cos(s.heading);
   for(const L of intersections){
+    if(!L.light)continue;
     const along=(L.x-s.x)*hvx+(L.z-s.z)*hvz;
     const lat=Math.abs((L.x-s.x)*(-hvz)+(L.z-s.z)*hvx);
     const stopD=Math.max(L.w1,L.w2)/2+10;

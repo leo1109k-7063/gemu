@@ -1,20 +1,23 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,highwayIC,highway} from './map.js?v=20261206v5';
-import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261206v5';
-import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261206v5';
-import {Y,offsetPoly} from './roads.js?v=20261206v5';
+import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,highwayIC,highway} from './map.js?v=20261206v6';
+import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261206v6';
+import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261206v6';
+import {Y,offsetPoly} from './roads.js?v=20261206v6';
 
 /* ==========================================================================
    건물 — 개성 있는 7가지 유형 + 모든 가로변 건물 실내 출입
    배치는 점유 그리드로 보장한다: 도로·건물·공원 위에 겹쳐 놓지 않는다.
    ========================================================================== */
-const CELL=6;
+const CELL=1.5; // 1.5m 점유 그리드 — 4m 골목 양옆에 건물이 바짝 붙을 수 있다
+/* 햇살빨래방 자리 — 중앙대로 남쪽, 경인로 동쪽 (건물 배치 전에 미리 비워 둔다) */
+const LAUNDRO={x:-393,z:-30};
 const GX=Math.ceil((CITY.x1-CITY.x0)/CELL)+2,GZ=Math.ceil((CITY.z1-CITY.z0)/CELL)+2;
 const grid=new Uint8Array(GX*GZ);
 const gidx=(x,z)=>Math.floor((x-CITY.x0)/CELL)+Math.floor((z-CITY.z0)/CELL)*GX;
 
 export function buildBuildings(world,B,ctx){
-  const {colliders,facilities,enterables,addTree,occupied}=ctx;
+  const {colliders,facilities,enterables,addTree}=ctx;
+  const occupied=(ctx.occupied&&ctx.occupied.length===GX*GZ)?ctx.occupied:new Uint8Array(GX*GZ);
   occupied.fill(0);
 
   /* ---------- 점유 마킹 ---------- */
@@ -42,9 +45,10 @@ export function buildBuildings(world,B,ctx){
   // 도로변(보도 바깥 2.2m까지) 점유
   for(const r of roads){
     const len=r.len,ux=(r.b[0]-r.a[0])/len,uz=(r.b[1]-r.a[1])/len;
+    const pad=r.w<5.4?0.3:r.w<8.2?1.2:2.6;
     for(let t=0;t<=len;t+=CELL*.7){
       const x=r.a[0]+ux*t,z=r.a[1]+uz*t;
-      markCircle(x,z,r.w/2+2.6);
+      markCircle(x,z,r.w/2+pad);
     }
   }
   // 특수 구역
@@ -55,7 +59,13 @@ export function buildBuildings(world,B,ctx){
   markRect((river.x0+river.x1)/2,0,river.x1-river.x0+40,1700);
   for(const ic of highwayIC)markCircle(ic.x,180,90);
   // 지하철 출입구 자리
-  for(const ln of metroLines)for(const st of ln.stations){markCircle(st.ex||st.x,st.ez||st.z,10);}
+  for(const ln of metroLines)for(const st of ln.stations){
+    markCircle(st.ex||st.x,st.ez||st.z,11);
+    if(st.type==='cut')markCircle(st.x,st.z,40);
+    else if(st.type==='elev')markCircle(st.x,st.z,36);
+    else if(st.type==='yard')markRect(st.x,st.z,120,70);
+  }
+  markRect(LAUNDRO.x,LAUNDRO.z,LAUNDRO.w+16,LAUNDRO.d+16);
 
   /* ---------- 재질 팔레트 ---------- */
   const facades=[
@@ -273,7 +283,9 @@ export function buildBuildings(world,B,ctx){
   }
 
   /* ---------- 배치 ---------- */
+  const stats={try:0,free:0,placed:0};
   function place(link,side,t,idx,kind){
+    stats.try++;
     const a=[link.pts[0][0],link.pts[0][1]];
     // 링크 위 점
     let acc=0,p=null,dir=[0,1];
@@ -289,13 +301,17 @@ export function buildBuildings(world,B,ctx){
     }
     if(!p)return;
     const nx=-dir[1]*side,nz=dir[0]*side;
-    const sw=link.type==='alley'?1.6:link.type==='old'?1.5:3.0;
-    const setback=link.w/2+sw+2.2;
+    const lw=link.wAt?link.wAt(t):link.w;
+    const narrow=lw<5.4;
+    const sw=narrow?3.6:lw<8.2?1.2:link.type==='old'?1.5:3.0;
+    const gap=narrow?0.4:1.6;
+    const setback=lw/2+sw+(narrow?0:2.0);
     const ry=Math.atan2(-nx,-nz);         // 정면이 도로를 향한다
-    const w=(kind==='house'?8.5:kind==='villa'?11:12+rand()*7);
-    const d=(kind==='house'?9:kind==='villa'?12:11+rand()*7);
+    const w=narrow?(kind==='house'?4.8+rand()*2.2:5.6+rand()*3.0):(kind==='house'?8.5:kind==='villa'?11:12+rand()*7);
+    const d=narrow?7.4+rand()*3.4:(kind==='house'?9:kind==='villa'?12:11+rand()*7);
     const cx=p[0]+nx*(setback+d/2),cz=p[1]+nz*(setback+d/2);
-    if(!free(cx,cz,w+2,d+2))return;
+    if(!free(cx,cz,w+gap,d+gap))return;
+    stats.free++;
     if(Math.hypot(cx-0,cz-0)>50&&cx>river.x0-16&&cx<river.x1+16)return;
     const front={x:cx+nx*(d/2),z:cz+nz*(d/2),ry};
     const h=kind==='office'?officeTower(cx,cz,w,d,ry,front,idx)
@@ -305,8 +321,26 @@ export function buildBuildings(world,B,ctx){
       :kind==='house'?house(cx,cz,w,d,ry,front,idx,false)
       :kind==='villa'?house(cx,cz,w,d,ry,front,idx,true)
       :shopBuilding(cx,cz,w,d,ry,front,idx);
-    markRect(cx,cz,w+3,d+3);
+    markRect(cx,cz,w+(narrow?1.2:3),d+(narrow?1.2:3));
+    stats.placed++;
     facilities.push({kind:'building',name:'',x:cx,z:cz,w,d,h});
+    /* 골목 뒤채 — 블록 안쪽을 한 겹 더 채워 대림동처럼 다닥다닥하게 */
+    if(narrow&&rand()<.62){
+      const bw=6.2+rand()*2.6,bd=6.4+rand()*2.8;
+      const bset=setback+d+2.4;
+      const bx=p[0]+nx*(bset+bd/2),bz=p[1]+nz*(bset+bd/2);
+      if(free(bx,bz,bw+.4,bd+.4)){
+        const bh=3+rand()*5;
+        const bm=facadeFor(idx+3);
+        B.box(mat(0xc3bfb4,{roughness:.9}),bx,Y.pad-.07,bz,bw+1.6,.14,bd+1.6,ry);
+        B.box(bm,bx,Y.pad+bh/2,bz,bw,bh,bd,ry);
+        rooftop(bx,bz,bw,bd,bh,rand()<.5?'house':'villa');
+        colliders.push({x:bx,z:bz,w:bw+.3,d:bd+.3,ry});
+        markRect(bx,bz,bw+1.2,bd+1.2);
+        stats.placed++;
+        facilities.push({kind:'building',name:'',x:bx,z:bz,w:bw,d:bd,h:bh});
+      }
+    }
     // 옥상 간판(도로 쪽)
     if(h>18&&rand()<.5){
       const t=signMats[Math.floor(rand()*signMats.length)];
@@ -320,11 +354,12 @@ export function buildBuildings(world,B,ctx){
     if(link.type==='highway'||link.type==='ramp'||link.noSidewalk)continue;
     if(link.bridge)continue;
     const total=link.total;
-    const step=link.type==='alley'?22:26;
+    const step=link.w<5.4?8.6:link.type==='alley'?16:22;
     for(const side of [-1,1]){
-      for(let t=12;t<total-12;t+=step){
+      for(let t=link.w<5.4?5:12;t<total-(link.w<5.4?5:12);t+=step){
         const r=rand();
-        const kind=link.type==='alley'?(r<.5?'house':r<.8?'villa':'shop')
+        const kind=link.w<5.4?(r<.42?'shop':r<.72?'house':'villa')
+          :link.type==='alley'?(r<.5?'house':r<.8?'villa':'shop')
           :link.type==='old'?(r<.35?'house':r<.7?'villa':'shop')
           :link.type==='avenue'?(r<.3?'office':r<.5?'apartment':r<.72?'mall':'shop')
           :(r<.18?'office':r<.34?'apartment':r<.46?'mall':r<.58?'piloti':'shop');
@@ -333,7 +368,7 @@ export function buildBuildings(world,B,ctx){
     }
   }
   /* 2) 블록 내부 — 비어 있는 곳을 채운다 */
-  for(let x=CITY.x0+40;x<CITY.x1-30;x+=34)for(let z=CITY.z0+30;z<CITY.z1-30;z+=34){
+  for(let x=CITY.x0+40;x<CITY.x1-30;x+=26)for(let z=CITY.z0+30;z<CITY.z1-30;z+=26){
     if(x>river.x0-20&&x<river.x1+20)continue;
     const xx=x+(rand()-.5)*7,zz=z+(rand()-.5)*7;
     if(!free(xx,zz,20,20))continue;
@@ -358,7 +393,7 @@ export function buildBuildings(world,B,ctx){
 
   /* 박공지붕 인스턴싱 */
   flushGables(world,gableParts);
-  return {grid,markRect,markCircle,free};
+  return {grid,markRect,markCircle,free,stats};
 }
 
 /* ---------- 박공지붕 지오메트리 ---------- */
@@ -402,7 +437,7 @@ function flushGables(world,parts){
    햇살빨래방 — 유리 너머 세탁기가 보이는 2층 벽돌 상가 + 실내 출입
    ========================================================================== */
 function buildLaundromat(world,B,colliders,enterables,facilities,M){
-  const x=-560,z=-118,w=26,d=17,h=9.2;
+  const x=LAUNDRO.x,z=LAUNDRO.z,w=26,d=17,h=9.2;
   const brickM=mat(0xffffff,{map:brick(3),roughness:.9});
   B.box(brickM,x,h/2+Y.pad,z,w,h,d);
   B.box(M.trimWhite,x,h+.3,z,w+.6,.6,d+.6);

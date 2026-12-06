@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261206v5';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261206v5';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261206v5';
-import {buildTransit,updateTransit} from './transit.js?v=20261206v5';
-import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261206v5';
-import {buildRoads,Y} from './roads.js?v=20261206v5';
-import {buildBuildings} from './buildings.js?v=20261206v5';
-import {buildLandmarks} from './landmarks.js?v=20261206v5';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261206v5';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261206v6';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261206v6';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261206v6';
+import {buildTransit,updateTransit} from './transit.js?v=20261206v6';
+import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261206v6';
+import {buildRoads,Y} from './roads.js?v=20261206v6';
+import {buildBuildings} from './buildings.js?v=20261206v6';
+import {buildLandmarks} from './landmarks.js?v=20261206v6';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261206v6';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -186,7 +186,7 @@ export function buildWorld(scene){
 
   /* ---------- 교차로 횡단보도 화살표 데칼 ---------- */
   for(const L of intersections){
-    if(L.elevated)continue;
+    if(L.elevated||!L.light)continue;
     for(let k=0;k<L.roads.length;k++){
       const rw=L.roads[k].road,ow=k===0?L.w2:L.w1;
       const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
@@ -213,21 +213,26 @@ export function buildWorld(scene){
   }
   for(const L of intersections){
     if(!L.light)continue;
-    for(let li=0;li<L.roads.length&&li<2;li++){
-      const rw=L.roads[li].road,ow=li===0?L.w2:L.w1;
-      const lx=rw.len;
-      const ux=(rw.b[0]-rw.a[0])/lx,uz=(rw.b[1]-rw.a[1])/lx,ang=Math.atan2(ux,uz);
+    /* 진입 도로마다 실제 각도(atan2)에 맞춰 기둥·헤드를 개별 배치 — Y자·오거리·사선 사거리 포함 */
+    for(let li=0;li<L.roads.length;li++){
+      const rw=L.roads[li].road;
+      if(rw.w<8)continue;                       // 골목 진입로엔 신호등을 세우지 않는다
+      const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
+      const otherW=Math.max(...L.roads.filter((o,k)=>k!==li).map(o=>o.road.w),rw.w);
+      const junctionHalf=Math.max(rw.w/2,otherW/2);
       for(const s of [-1,1]){
-        const dx=ux*s,dz=uz*s;
-        const rx=dz,rz=-dx;
-        const armLen=Math.min(rw.w/2+2.4,13);
-        const px0=L.x+dx*(ow/2+2.8)+rx*(rw.w/2-1.0),pz0=L.z+dz*(ow/2+2.8)+rz*(rw.w/2-1.0);
+        const dx=ux*s,dz=uz*s;                  // 이 진입 방향(교차로로 들어오는 쪽)
+        const rx=dz,rz=-dx;                     // 진행 방향의 오른쪽
+        const px0=L.x-dx*(junctionHalf+3.0)+rx*(rw.w/2+1.7);
+        const pz0=L.z-dz*(junctionHalf+3.0)+rz*(rw.w/2+1.7);
+        const armLen=Math.min(rw.w/2+2.6,13);
         B.cyl(rm.poleM,px0,3.1,pz0,.18,6.2);
-        B.box(rm.poleM,px0-rx*armLen/2,6.25,pz0-rz*armLen/2,.14,.14,armLen,ang+Math.PI/2);
-        const hx=px0-rx*armLen,hz=pz0-rz*armLen,ry2=ang+Math.PI;
+        B.box(rm.poleM,px0-rx*armLen/2,6.25,pz0-rz*armLen/2,.14,.14,armLen,Math.atan2(-rx,-rz));
+        const hx=px0-rx*armLen,hz=pz0-rz*armLen;
+        const ry2=Math.atan2(-dx,-dz);           // 다가오는 차량을 향한다
         B.box(signalCaseM,hx,6.25,hz,2.3,.62,.14,ry2);
         B.box(signalHoodM,hx,6.58,hz,2.34,.1,.34,ry2);
-        addHead(s>0?'a':'b',L,hx+dx*.09,6.25,hz+dz*.09,ry2);
+        addHead(s>0?'a':'b',L,hx-dx*.09,6.25,hz-dz*.09,ry2);
       }
     }
     // 보행 신호등
@@ -242,9 +247,9 @@ export function buildWorld(scene){
 
   /* ---------- 가로등·가로수·맨홀 ---------- */
   for(const link of links){
-    if(link.type==='highway')continue;
+    if(link.type==='highway'||link.w<5.4)continue;   // 좁은 골목엔 가로등·가로수를 세우지 않는다
     const total=link.total;
-    const step=link.type==='alley'?52:44;
+    const step=link.w<8.2?60:44;
     for(let t=20;t<total-14;t+=step){
       let acc=0,p=null,dir=[0,1];
       for(let i=1;i<link.pts.length;i++){
@@ -460,8 +465,7 @@ export function buildWorld(scene){
   buildDepot(world,B,colliders,facilities,rm);
 
   /* ---------- 건물·랜드마크 ---------- */
-  const occupied=new Uint8Array(Math.ceil((CITY.x1-CITY.x0)/6+2)*Math.ceil((CITY.z1-CITY.z0)/6+2));
-  const bctx={colliders,facilities,enterables,addTree,occupied,nearRoad:nearestRoad};
+  const bctx={colliders,facilities,enterables,addTree,occupied:null,nearRoad:nearestRoad};
   const bgrid=buildBuildings(world,B,bctx);
   buildLandmarks(world,B,colliders,facilities,enterables);
 

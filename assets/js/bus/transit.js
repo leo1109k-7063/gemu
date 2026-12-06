@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261206v5';
-import {rail,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261206v5';
-import {subwayTile,stoneLedge} from './textures.js?v=20261206v5';
+import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261206v6';
+import {rail,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261206v6';
+import {subwayTile,stoneLedge} from './textures.js?v=20261206v6';
 
 /* ==========================================================================
    철도 · 지하철 에셋
@@ -298,13 +298,15 @@ export function buildTransit(world,B){
       else if(st.type==='elev'){const g=elevStation(st,line,ang);world.add(g);}
       else if(st.type==='yard'){buildYard(st,line,ang,world);}
       // 출입구: 선로 직각 방향으로 16~32m 중 도로에 붙지 않는 자리
-      const px=Math.cos(ang),pz=-Math.sin(ang);
-      let ex=st.x+pz*18,ez=st.z-px*18;
-      for(const [ox,oz] of [[0,18],[0,-18],[18,0],[-18,0],[26,-8],[-26,8],[14,26],[-14,-26]]){
-        const cx=st.x+ox,cz=st.z+oz;
-        if(nearestEdge(cx,cz)>4.5){ex=cx;ez=cz;break;}
+      if(!st.ex||!st.ez){
+        const px=Math.cos(ang),pz=-Math.sin(ang);
+        let ex=st.x+pz*18,ez=st.z-px*18;
+        for(const [ox,oz] of [[0,18],[0,-18],[18,0],[-18,0],[26,-8],[-26,8],[14,26],[-14,-26]]){
+          const cx=st.x+ox,cz=st.z+oz;
+          if(nearestEdge(cx,cz)>4.5){ex=cx;ez=cz;break;}
+        }
+        st.ex=ex;st.ez=ez;
       }
-      st.ex=ex;st.ez=ez;
       const eg=entrance(st,line,ang);world.add(eg);
       out.stations.push(st);
     }
@@ -315,12 +317,23 @@ export function buildTransit(world,B){
       out.metro.lines.push({line,train:tr,dir:k===0?1:-1,offset:k*line.total*.45});
     }
   }
-  /* L2 고가 구간(동측 x=520) 교각·상판 */
-  const conc=mat(0xc3c6c0,{roughness:.88}),deckM=mat(0x9aa3a9,{roughness:.7}),line2=metroLines.find(l=>l.id==='L2');
-  for(let z=-300;z<=300;z+=26){
-    B.box(conc,520,4.6,z,2.6,9.2,2.6);
-    B.box(deckM,520,9.35,z,17,.7,26);
-    for(const s of [-1,1])B.box(line2.color,520+s*8.2,9.9,z,.3,.4,26);
+  /* 고가역이 있는 노선은 그 구간을 고가 교각·상판으로 받친다 */
+  for(const line of metroLines){
+    const el=line.stations.find(st=>st.type==='elev');
+    if(!el)continue;
+    const sg=line.segs.find(v=>el.d>=v.start-1&&el.d<=v.start+v.len+1)||line.segs[0];
+    const ux=(sg.b[0]-sg.a[0])/sg.len,uz=(sg.b[1]-sg.a[1])/sg.len,ang=Math.atan2(ux,uz);
+    for(let d=el.d-126;d<el.d+126;d+=26){
+      let acc=0,p=null;
+      for(const s2 of line.segs){
+        if(d<=acc+s2.len){const t=Math.max(0,Math.min(1,(d-acc)/s2.len));p=[s2.a[0]+(s2.b[0]-s2.a[0])*t,s2.a[1]+(s2.b[1]-s2.a[1])*t];break;}
+        acc+=s2.len;
+      }
+      if(!p)continue;
+      B.box(mat(0xc3c6c0,{roughness:.88}),p[0],4.6,p[1],2.6,9.2,2.6);
+      B.box(mat(0x9aa3a9,{roughness:.7}),p[0],9.35,p[1],17,.7,26,ang);
+      for(const s2 of [-1,1])B.box(line.color,p[0]+Math.cos(ang)*s2*8.2,9.9,p[1]-Math.sin(ang)*s2*8.2,.3,.4,26,ang);
+    }
   }
   return out;
 }

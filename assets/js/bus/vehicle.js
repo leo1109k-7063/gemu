@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture} from './world.js?v=20261206v5';
-import {bakeStatics} from './prims.js?v=20261206v5';
-import {BUS_TYPES,busTypeById} from './sim.js?v=20261206v5';
-import {seatFabric,floorGrip,destLed,busPanel} from './textures.js?v=20261206v5';
+import {box,cyl,mat,labelTexture} from './world.js?v=20261206v6';
+import {bakeStatics} from './prims.js?v=20261206v6';
+import {BUS_TYPES,busTypeById} from './sim.js?v=20261206v6';
+import {seatFabric,floorGrip,destLed,busPanel} from './textures.js?v=20261206v6';
 
 const dark=mat(0x24303a),rubber=mat(0x202326),silver=mat(0xa6afb5,{metalness:.68,roughness:.32}),cream=mat(0xe1e3e0),seatM=mat(0xffffff,{map:seatFabric(0x30496e),roughness:.9}),seatBlue=mat(0xffffff,{map:seatFabric(0x2f5588),roughness:.9}),seatRed=mat(0xffffff,{map:seatFabric(0x8a3a44),roughness:.9}),floorM=mat(0xffffff,{map:floorGrip(),roughness:.96}),metal=mat(0x8d99a2,{metalness:.42,roughness:.4}),black=mat(0x10171e),glass=mat(0x7fabc4,{transparent:true,opacity:.20,roughness:.14,depthWrite:false}),amber=mat(0xffa621,{emissive:0xff9a12,emissiveIntensity:.5}),red=mat(0xc93037,{emissive:0xcc1010,emissiveIntensity:.25}),whiteLight=mat(0xf4f4e9,{emissive:0xfff4cf,emissiveIntensity:.65});
 const unit=new T.BoxGeometry(1,1,1);
@@ -374,7 +374,7 @@ export function createWalkers(parent,count,roads,stops=[]){
   let guard=0;
   while(list.length<count&&guard++<count*14&&cands.length){
     const r=cands[Math.floor(Math.random()*cands.length)],dx=r.b[0]-r.a[0],dz=r.b[1]-r.a[1],len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len,rx=-uz,rz=ux;
-    const side=Math.random()<.5?-1:1,off=r.w/2+1.5;
+    const side=Math.random()<.5?-1:1,off=r.w<5.4?0.7:r.w/2+1.5;
     const t0=.06+Math.random()*.22,t1=Math.max(t0+.18,.58+Math.random()*.34);
     const ax=r.a[0]+ux*len*t0+rx*off*side,az=r.a[1]+uz*len*t0+rz*off*side,bx=r.a[0]+ux*len*t1+rx*off*side,bz=r.a[1]+uz*len*t1+rz*off*side;
     if(Math.hypot(ax-bx,az-bz)<8)continue;
