@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture} from './world.js';
-import {bakeStatics} from './prims.js';
-import {BUS_TYPES,busTypeById} from './sim.js';
-import {seatFabric,floorGrip,destLed,busPanel} from './textures.js';
+import {box,cyl,mat,labelTexture} from './world.js?v=20261206v5';
+import {bakeStatics} from './prims.js?v=20261206v5';
+import {BUS_TYPES,busTypeById} from './sim.js?v=20261206v5';
+import {seatFabric,floorGrip,destLed,busPanel} from './textures.js?v=20261206v5';
 
 const dark=mat(0x24303a),rubber=mat(0x202326),silver=mat(0xa6afb5,{metalness:.68,roughness:.32}),cream=mat(0xe1e3e0),seatM=mat(0xffffff,{map:seatFabric(0x30496e),roughness:.9}),seatBlue=mat(0xffffff,{map:seatFabric(0x2f5588),roughness:.9}),seatRed=mat(0xffffff,{map:seatFabric(0x8a3a44),roughness:.9}),floorM=mat(0xffffff,{map:floorGrip(),roughness:.96}),metal=mat(0x8d99a2,{metalness:.42,roughness:.4}),black=mat(0x10171e),glass=mat(0x7fabc4,{transparent:true,opacity:.20,roughness:.14,depthWrite:false}),amber=mat(0xffa621,{emissive:0xff9a12,emissiveIntensity:.5}),red=mat(0xc93037,{emissive:0xcc1010,emissiveIntensity:.25}),whiteLight=mat(0xf4f4e9,{emissive:0xfff4cf,emissiveIntensity:.65});
 const unit=new T.BoxGeometry(1,1,1);
@@ -387,8 +387,13 @@ export function createWalkers(parent,count,roads,stops=[]){
   }
   return list;
 }
-export function updateWalkers(walkers,dt,time){
+export function updateWalkers(walkers,dt,time,focus){
   for(const w of walkers){
+    if(focus){
+      const d=Math.hypot(w.npc.g.position.x-focus.x,w.npc.g.position.z-focus.z);
+      w.npc.g.visible=d<(focus.near||230);
+      if(!w.npc.g.visible)continue;
+    }
     if(w.pause>0){w.pause-=dt;w.npc.walk(time,false);continue;}
     const len=Math.hypot(w.bx-w.ax,w.bz-w.az)||1;
     w.t+=w.dir*w.speed*dt/len;

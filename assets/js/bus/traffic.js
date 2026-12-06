@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail} from './map.js';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js';
-import {destLed} from './textures.js';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js';
+import {roads,routes,intersections,stopLineOffset,rail} from './map.js?v=20261206v5';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261206v5';
+import {destLed} from './textures.js?v=20261206v5';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261206v5';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -191,16 +191,19 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   }
   /* -------- 매 프레임 -------- */
   let lastSlot='day',cap=maxCars;
-  function update(dt,time,slot,congestion){
+  function update(dt,time,slot,congestion,focus){
     lastSlot=slot;
+    const fx=focus?focus.x:null,fz=focus?focus.z:null;
     const active=Math.min(cap,Math.round(maxCars*Math.min(1,congestion.cars/1.75)));
     // 차량 그룹(도로·방향·차로)
     const groups=new Map();
     for(const car of cars){
-      car.g.visible=car.vis=(cars.indexOf(car)<active);
+      const near=fx===null||Math.hypot(car.g.position.x-fx,car.g.position.z-fz)<460;
+      car.moving=(cars.indexOf(car)<active);
+      car.g.visible=car.vis=car.moving&&near;
     }
     for(const car of cars){
-      if(!car.vis)continue;
+      if(!car.moving)continue;
       const k=`${car.road.idx}|${car.dir}|${Math.round(car.lane)}`;
       let arr=groups.get(k);if(!arr)groups.set(k,arr=[]);arr.push(car);
     }
@@ -208,7 +211,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const speedScale={morning:.8,day:1,school:.9,evening:.72,night:1.12}[slot]||1;
     let sumRatio=0,sumCars=0;
     for(const car of cars){
-      if(!car.vis)continue;
+      if(!car.moving)continue;
       const base={sedan:12.5,suv:12,taxi:13.5,truck:9.5,sports:15.5,van:11.5}[car.kind]||12;
       let target=base*speedScale;
       // 교차로 근처 감속
@@ -249,14 +252,13 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       const p=carPos(car);
       // 회전 보정(코너에서 차선 이동을 부드럽게)
       if(car.fixT>0){car.fixT-=dt;const f=Math.max(0,car.fixT)/.55;p.x+=car.fixX*f;p.z+=car.fixZ*f;}
-      car.g.position.set(p.x,.26,p.z);
-      car.visual+=(p.heading-car.visual)*Math.min(1,dt*7);
-      car.g.rotation.y=car.visual;
-      // 바퀴·브레이크등
-      for(const w of car.wheels)w.rotation.y+=car.speed*dt/.33;
-      if(car.tail)for(const t of car.tail)t.material=car.brake?tailOn:tailOff;
-      const night=slot==='night'||slot==='evening';
-      if(car.head)for(const h of car.head)h.material=night?lampOn:lampOff;
+      car.g.position.set(p.x,.26,p.z);car.visual+=(p.heading-car.visual)*Math.min(1,dt*7);car.g.rotation.y=car.visual;
+      if(car.vis){
+        for(const w of car.wheels)w.rotation.y+=car.speed*dt/.33;
+        if(car.tail)for(const t of car.tail)t.material=car.brake?tailOn:tailOff;
+        const night=slot==='night'||slot==='evening';
+        if(car.head)for(const h of car.head)h.material=night?lampOn:lampOff;
+      }
     }
     /* -------- AI 버스 -------- */
     for(const b of buses){
@@ -270,8 +272,9 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       if(nextStop&&b.wait<=0&&nextStop.at-b.s<6){b.wait=5.5;b.s=nextStop.at;}
       if(b.wait>0){b.wait-=dt;targetSpeed=0;}
       b.speed+=(targetSpeed-b.speed)*Math.min(1,dt*(targetSpeed>b.speed?1.2:3));
-      b.mesh.g.position.set(p.x,.26,p.z);
-      b.mesh.g.rotation.y=p.heading;
+      const bnear=fx===null||Math.hypot(p.x-fx,p.z-fz)<520;
+      b.mesh.g.visible=bnear;
+      if(bnear){b.mesh.g.position.set(p.x,.26,p.z);b.mesh.g.rotation.y=p.heading;}
       for(const w of b.mesh.g.children)if(w.type==='Group')w.rotation.y+=b.speed*dt/.46;
     }
     /* -------- 자전거 -------- */

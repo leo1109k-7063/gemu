@@ -54,6 +54,57 @@ export class Batch{
 
 /* 정적 박스 메시를 재질별 InstancedMesh로 구워 드로우콜을 줄인다.
    userData.anim 이 붙은 그룹(바퀴·문·계기 등)의 자식은 제외한다. */
+/* ==========================================================================
+   RibbonBatch — 폴리라인을 따라 폭이 일정한 띠(도로·보도·차선)를 만든다.
+   세그먼트를 겹쳐 쌓지 않으므로 z-fighting·틈이 생기지 않는다.
+   재질별로 하나의 BufferGeometry로 합쳐 드로우콜도 적다.
+   ========================================================================== */
+export class RibbonBatch{
+  constructor(){this.groups=new Map();}
+  add(material,pts,halfW,lift=0,uvScale=.12){
+    if(!pts||pts.length<2)return;
+    const key=matKey(material);
+    let g=this.groups.get(key);
+    if(!g)this.groups.set(key,g={m:material,pos:[],nor:[],uv:[],idx:[],base:0});
+    const n=pts.length;
+    const dirs=[];
+    for(let i=0;i<n;i++){
+      const a=pts[Math.max(0,i-1)],b=pts[Math.min(n-1,i+1)];
+      let dx=b[0]-a[0],dz=b[1]-a[1];const len=Math.hypot(dx,dz)||1;
+      dirs.push([dx/len,dz/len]);
+    }
+    let acc=0;const v0=g.base;
+    for(let i=0;i<n;i++){
+      const p=pts[i],d=dirs[i];
+      const px=-d[1],pz=d[0];
+      if(i>0)acc+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]);
+      const y=p[2]+lift;
+      g.pos.push(p[0]+px*halfW,y,p[1]+pz*halfW, p[0]-px*halfW,y,p[1]-pz*halfW);
+      g.nor.push(0,1,0,0,1,0);
+      g.uv.push(0,acc*uvScale,1,acc*uvScale);
+    }
+    for(let i=0;i<n-1;i++){
+      const a=v0+i*2;
+      g.idx.push(a,a+2,a+1, a+1,a+2,a+3);
+    }
+    g.base+=n*2;
+  }
+  flush(parent){
+    for(const [,g] of this.groups){
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(g.pos,3));
+      geo.setAttribute('normal',new T.Float32BufferAttribute(g.nor,3));
+      geo.setAttribute('uv',new T.Float32BufferAttribute(g.uv,2));
+      geo.setIndex(g.idx);
+      const mesh=new T.Mesh(geo,g.m);
+      mesh.receiveShadow=true;mesh.frustumCulled=false;
+      parent.add(mesh);
+    }
+    this.groups.clear();
+  }
+}
+
+/* 정적 박스 메시를 재질별 InstancedMesh로 굽는다(도시 전체 배칭). */
 export function bakeStatics(root){
   const buckets=new Map(),remove=[];
   root.traverse(o=>{

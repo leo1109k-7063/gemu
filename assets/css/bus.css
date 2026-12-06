@@ -453,26 +453,40 @@ button:disabled { opacity: .45; cursor: default }
     font-size: 11px;
     padding: 7px 12px;
   }
+  /* 가로: 버튼 묶음을 화면 맨 아래 가장자리에 낮게 한 줄로 붙인다 */
   .actions {
-    left: max(140px, calc(2 * var(--controls-h) + 36px));
-    right: max(140px, calc(2 * var(--controls-h) + 36px));
+    left: 118px;
+    right: 138px;
+    bottom: 2px;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
+    align-items: flex-end;
+    gap: 4px;
     max-width: none;
+    z-index: 7;
   }
-  .actions button { font-size: 10px; padding: 6px 8px }
+  .actions button {
+    font-size: 9px; padding: 3px 5px; line-height: 1.1; border-radius: 7px;
+    height: 25px; white-space: nowrap; flex: 0 1 auto; min-width: 0;
+  }
+  .controls { bottom: 2px }
+  .controls button { width: 46px; height: 46px; font-size: 14px }
   .dash {
+    bottom: 31px;
     width: max-content;
     max-width: calc(100vw - 24px);
     min-width: 0;
-    gap: 9px;
-    padding: 6px 10px;
+    gap: 8px;
+    padding: 3px 9px;
+    border-radius: 10px;
   }
-  .speed { min-width: 42px }
-  .speed strong { font-size: 28px }
-  .gauges { font-size: 10px; gap: 2px 8px }
-  .doorstatus { font-size: 9px; gap: 1px }
+  .speed { min-width: 38px }
+  .speed strong { font-size: 21px }
+  .speed small { font-size: 9px }
+  .gauges { font-size: 9px; gap: 1px 7px; grid-template-columns: repeat(4, auto) }
+  .gauges #gear { font-size: 14px }
+  .doorstatus { display: none }
 }
 
 /* ---------- 데스크톱 2단 메뉴 (세로 스크롤 없이) ---------- */
@@ -683,4 +697,69 @@ button:disabled { opacity: .45; cursor: default }
   .actions button { font-size: 9px; padding: 7px 1px }
   .nav { width: min(56vw, 220px) }
   .map canvas { width: 100px; height: 68px }
+}
+
+/* ==========================================================================
+   도보 모드 · 실내 — 하단 안내 바 / 모바일 조이스틱 / 화면 전환 페이드
+   ========================================================================== */
+#fade {
+  position: fixed; inset: 0; background: #05080c; opacity: 0; pointer-events: none;
+  transition: opacity .22s ease; z-index: 60;
+}
+#fade.on { opacity: 1 }
+#hud.walking .nav { opacity: .92 }
+
+#walkBar {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--bb) + 8px);
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(10, 20, 32, .9); border: 1px solid #ffffff2a; border-radius: 14px;
+  padding: 8px 10px; max-width: calc(100vw - 20px); z-index: 20;
+}
+#walkBar span { font-size: 12px; color: #cfe0f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#walkBar button { font-size: 12px; padding: 8px 12px; border-radius: 10px; background: #2457e6 }
+#walkBar button#walkBoard { background: #1d7a52 }
+
+#joy {
+  position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: calc(var(--bb) + 12px);
+  width: 116px; height: 116px; border-radius: 50%; z-index: 21;
+  background: rgba(12, 26, 42, .5); border: 2px solid #ffffff45;
+  touch-action: none; display: grid; place-items: center;
+}
+#joy i {
+  width: 46px; height: 46px; border-radius: 50%; background: #eaf2fbcc;
+  border: 2px solid #ffffff; display: block; transform: translate(0, 0);
+}
+
+/* 모바일 세로: 도보 바 */
+@media (pointer: coarse), (max-width: 760px) {
+  #walkBar { bottom: calc(var(--bb) + 140px); font-size: 11px }
+  #walkBar span { display: none }
+}
+/* 모바일 가로: 하단 가장자리에 낮게 밀착 */
+@media (pointer: coarse) and (orientation: landscape), (max-width: 900px) and (max-height: 530px) {
+  #walkBar { bottom: 6px; left: 50%; padding: 5px 8px; gap: 6px }
+  #walkBar button { padding: 6px 10px; font-size: 11px }
+  #joy { width: 96px; height: 96px; bottom: 6px }
+  #joy i { width: 38px; height: 38px }
+}
+
+/* ---------- 도시 맵 확대/축소 컨트롤 ---------- */
+.mapCanvasWrap { position: relative; min-height: 0 }
+.mapZoom {
+  position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 5;
+}
+.mapZoom button {
+  width: 40px; height: 40px; border-radius: 11px; font-size: 17px; padding: 0;
+  background: #12283ae6; border: 1px solid #ffffff33;
+}
+.mapZoom button#mapReset { width: 40px; height: 30px; font-size: 10px }
+.map { cursor: pointer }
+.map:hover { border-color: #8ab6ff }
+
+/* 가로 모드 페달·조향 크기 보정(글자 줄바꿈 없이) */
+@media (pointer: coarse) and (orientation: landscape), (max-width: 900px) and (max-height: 530px) {
+  .controls button { width: 44px; height: 44px; font-size: 13px }
+  .pedals button { width: 56px; height: 44px; border-radius: 16px; font-size: 10px; line-height: 1.15 }
+  .steering button { width: 44px; height: 44px }
 }
