@@ -188,33 +188,58 @@ export class HUD {
     }
   }
 
-  /** V1 / VR / VREF 속도 띠 (이륙·롤아웃에서 현재 속도 위치) */
+  /** 단계별 속도 안내: 실제 운항 성능표가 아닌 게임용 추정값. */
   updateVspeeds(state) {
     const el = this.el.vspeeds;
     if (!el) return;
-    const kt = Math.round((state.V || 0) * 1.944);
-    if (!this._vsBuilt) {
-      el.innerHTML = `<div class="vs-track">
-        <i class="vs-mark v1" data-k="v1">V1</i>
-        <i class="vs-mark vr" data-k="vr">VR</i>
-        <i class="vs-mark vref" data-k="vref">VREF</i>
-        <span class="vs-needle"></span><span class="vs-now">0</span>
-      </div>`;
-      this._vsBuilt = true;
-      this._vsEls = {
-        v1: el.querySelector('[data-k="v1"]'), vr: el.querySelector('[data-k="vr"]'),
-        vref: el.querySelector('[data-k="vref"]'), needle: el.querySelector('.vs-needle'),
-        now: el.querySelector('.vs-now')
-      };
+    const kt = Math.max(0, Math.round((state.V || 0) * 1.944));
+    const ref = state.vref;
+    const v2 = state.vr + 10;
+    const windAdd = Math.round(Math.max(5, Math.min(15, (state.headwind || 0) * 1.944 / 2)));
+    const flap = Math.max(0, Math.min(3, state.flaps || 0));
+    const approach = Math.round(ref + windAdd + (3 - flap) * 12);
+    let marks = [], target = 0;
+    const phase = state.phase;
+    if (phase === 'takeoff' && state.onGround) {
+      marks = [['V1',state.v1],['VR',state.vr],['V2',v2]];
+      target = v2;
+    } else if (phase === 'takeoff' || phase === 'takeoffDone') {
+      target = v2 + 10;
+      marks = [['V2',v2],['CLB',target]];
+    } else if (phase === 'approach' && state.gaStarted) {
+      target = Math.max(ref + 15, approach);
+      marks = [['GA',target]];
+    } else if (phase === 'approach') {
+      target = approach;
+      marks = flap >= 2.9 ? [['VREF',ref],['VAPP',target]] : [['APP',target]];
+    } else if (phase === 'rollout') {
+      target = 0;
+      marks = [['STOP',0],['TAXI',20],['60 KT',60]];
+    } else if (phase === 'tow' || phase === 'push') {
+      target = phase === 'push' ? 5 : 15;
+      marks = [[phase === 'push' ? 'PUSH' : 'TOW',target]];
+    } else if (phase === 'stopped') {
+      marks = [['STOP',0]];
     }
-    const max = 200;
-    const pos = v => Math.max(2, Math.min(98, (v || 0) / max * 100));
-    this._vsEls.v1.style.left = pos(state.v1) + '%';
-    this._vsEls.vr.style.left = pos(state.vr) + '%';
-    this._vsEls.vref.style.left = pos(state.vref) + '%';
-    this._vsEls.needle.style.left = Math.max(0, Math.min(100, kt / max * 100)) + '%';
-    this._vsEls.now.textContent = kt;
-    el.classList.toggle('hidden', !(state.phase === 'takeoff' || state.phase === 'rollout' || state.phase === 'approach'));
+    el.classList.toggle('hidden', !marks.length);
+    if (!marks.length) return;
+    if (!this._vsBuilt) {
+      el.innerHTML = `<div class="vs-summary"><b class="vs-now"></b><span class="vs-labels"></span></div><div class="vs-track"><span class="vs-ticks"></span><span class="vs-needle"></span></div>`;
+      this._vsBuilt = true;
+      this._vsEls = { labels: el.querySelector('.vs-labels'), ticks: el.querySelector('.vs-ticks'), needle: el.querySelector('.vs-needle'), now: el.querySelector('.vs-now') };
+    }
+    const ground = ['rollout','tow','push','stopped'].includes(phase);
+    const max = Math.max(ground ? 40 : 200, Math.ceil((Math.max(kt, ...marks.map(m => m[1])) + 5) / 20) * 20);
+    const pos = v => Math.max(0, Math.min(100, v / max * 100));
+    const colors = ['#ffcf40','#5ee08a','#9fe7ff'];
+    const key = JSON.stringify([marks,max]);
+    if (key !== this._vsKey) {
+      this._vsKey = key;
+      this._vsEls.labels.innerHTML = marks.map(([name,v],i) => `<span style="color:${colors[i]}">${name} ${v}</span>`).join('');
+      this._vsEls.ticks.innerHTML = marks.map(([name,v],i) => `<i class="vs-tick" style="left:${pos(v)}%;background:${colors[i]}"></i>`).join('');
+    }
+    this._vsEls.needle.style.left = pos(kt) + '%';
+    this._vsEls.now.textContent = kt + ' KT';
   }
 
   /** 플레어 타이밍 안내 */
