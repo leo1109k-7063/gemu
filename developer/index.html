@@ -185,6 +185,21 @@
     <!-- 개발자 설정 -->
     <h2 class="dev-section-title">개발자 설정</h2>
 
+    <section class="new-card" aria-labelledby="bankRateTitle" id="bankRateCard">
+      <h3 id="bankRateTitle">은행 이자율 관리</h3>
+      <p>전체 계정에 적용됩니다. 한국 시간 기준 다음 날짜부터 변경되며 과거 이자에는 소급 적용하지 않습니다.</p>
+      <p id="bankRateCurrent" class="muted" role="status">이자율을 불러오는 중…</p>
+      <form id="bankRateUnlock" hidden><label for="bankRatePassword">은행 인증용 계정 비밀번호</label><input id="bankRatePassword" type="password" autocomplete="current-password" required maxlength="8" style="width:100%;max-width:320px;display:block;padding:10px;margin:8px 0;border:1px solid #cbd5e1;border-radius:10px"><button class="btn btn-primary" type="submit">인증하기</button></form>
+      <form id="bankRateForm" hidden>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0">
+          <label>일 예금 이자율 (%)<input id="bankDepositRate" type="number" min="0" max="10" step="0.0001" required style="display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-top:5px"></label>
+          <label>일 대출 이자율 (%)<input id="bankLoanRate" type="number" min="0" max="10" step="0.0001" required style="display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;margin-top:5px"></label>
+        </div>
+        <button class="btn btn-primary" type="submit">이자율 저장</button> <button class="btn" type="button" id="bankRateReload">새로고침</button>
+      </form>
+      <p id="bankRateStatus" role="status" aria-live="polite"></p>
+    </section>
+
     <section class="new-card" aria-labelledby="devSettingsTitle">
       <h3 id="devSettingsTitle">🃏 카드·보드 게임 패 공개 디버그 툴</h3>
 
@@ -626,5 +641,6 @@
   type="module"
   src="../assets/js/pages/developer-center.js?v=20261204d1"
 ></script>
+<script type="module" src="../assets/js/pages/developer-bank.js?v=2"></script>
 </body>
 </html>

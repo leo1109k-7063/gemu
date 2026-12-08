@@ -245,7 +245,7 @@
       if (!getBankToken()) throw new Error('BANK_AUTH_REQUIRED');
       const state = await getBankState();
       $('coins').textContent = formatCoins(state.total);
-      note.textContent = `현금 ${formatCoins(state.cash)} · 예금 ${formatCoins(state.balance)} 코인`;
+      note.textContent = `현금 ${formatCoins(state.cash)} · 예금 ${formatCoins(state.balance)} 코인` + (state.loan_payoff != null ? ` · 상환할 대출 ${formatCoins(state.loan_payoff)} 코인 (전체 코인에서 미차감)` : "");
     } catch (error) {
       $('coins').textContent = '—';
       note.textContent = '전체 잔액을 조회하려면 ';
