@@ -134,7 +134,7 @@ function drawPreview() {
       `레벨 ${selected.min_level}부터`;
     button.disabled = true;
   } else if (shop.coins < selected.price) {
-    button.textContent = '코인 부족';
+    button.textContent = '현금 부족';
     button.disabled = true;
   } else {
     button.textContent =
@@ -483,7 +483,7 @@ $('chess-shop-items').addEventListener('click', async event => {
     return;
   }
   if (Number(chessShopData.coins) < item.price) {
-    $('chess-shop-status').textContent = '코인이 부족해요.'; return;
+    $('chess-shop-status').textContent = '현금이 부족해요. 은행에서 출금할 수 있어요.'; return;
   }
   if (!confirm(`${item.name} 스킨을 ${item.price}코인으로 구매할까요?`)) return;
   chessShopBusy = true;
@@ -584,7 +584,7 @@ $('card-shop-items').addEventListener('click', async event => {
   const serverSkin = cardShopData.skins.find(x => x.id === item.id);
   const price = serverSkin ? Number(serverSkin.price) : item.price;
   if (Number(cardShopData.coins) < price) {
-    $('card-shop-status').textContent = '코인이 부족해요.';
+    $('card-shop-status').textContent = '현금이 부족해요. 은행에서 출금할 수 있어요.';
     return;
   }
   if (!confirm(`${item.name} 카드 스킨을 ${price}코인으로 구매할까요?`)) return;
@@ -714,7 +714,7 @@ $('aircraft-shop-items').addEventListener('click', async event => {
     return;
   }
   if (Number(aircraftShopData.coins) < Number(item.price)) {
-    $('aircraft-shop-status').textContent = '코인이 부족해요.';
+    $('aircraft-shop-status').textContent = '현금이 부족해요. 은행에서 출금할 수 있어요.';
     return;
   }
   if (!confirm(`${item.name} 기체를 ${item.price}코인으로 구매할까요?`)) return;

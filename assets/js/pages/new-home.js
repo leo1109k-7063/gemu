@@ -8,8 +8,9 @@ import {
   saveSession,
   clearSession,
   requirePassword,
-  requireNickname
-} from '../game-api.js';
+  requireNickname,
+  saveBankToken, getCashStats, formatCoins
+} from '../game-api.js?v=20261208bank1';
 
 const $ = id => document.getElementById(id);
 
@@ -49,7 +50,11 @@ async function render() {
   if (!profile) return;
 
   $('hello').textContent = profile.nickname;
-  $('coins').textContent = Number(profile.coins || 0);
+  $('coins').textContent = '조회 중…';
+  getCashStats(profile.nickname).then(stats => {
+    if (getSession()?.id !== profile.id) return;
+    $('coins').textContent = formatCoins(stats.coins);
+  }).catch(() => { if (getSession()?.id === profile.id) $('coins').textContent = '조회 실패'; });
   $('game-xp').textContent = Number(profile.xp || 0);
 
   // 공지사항은 로그인 후 인사말 바로 위에 표시합니다.
@@ -146,6 +151,7 @@ async function authenticate(kind) {
       is_teacher: result.profile.is_teacher
     });
 
+    saveBankToken(result.profile.id, result.bank_token);
     $('nickname').value = '';
     $('password').value = '';
 
@@ -316,3 +322,5 @@ $('suggestionForm').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+
+window.addEventListener('pageshow', event => { if (event.persisted) render(); });
