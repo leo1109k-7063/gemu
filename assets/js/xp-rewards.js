@@ -11,7 +11,7 @@ function notice(message, fail = false) {
 }
 export async function claimGameXP(game,mode,outcome,matchId,milestone=0) {
   const profile = getSession();
-  if (!profile?.nickname) { notice('XP 지급은 게임놀이터 로그인 후 이용할 수 있어요.',true); return null; }
+  if (!profile?.nickname) { notice('XP 지급은 아케이드 로그인 후 이용할 수 있어요.',true); return null; }
   try {
     const response = await fetch(`${SUPABASE_URL.replace(/\/$/,'')}/rest/v1/rpc/claim_game_xp_20261108`, {
       method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},

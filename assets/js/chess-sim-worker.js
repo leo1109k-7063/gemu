@@ -1,4 +1,4 @@
-/* 게임놀이터 체스 AI와 동일한 엔진. 서비스 계정/보상과 완전히 분리. */
+/* 아케이드 체스 AI와 동일한 엔진. 서비스 계정/보상과 완전히 분리. */
 importScripts('./chess-sim-engine.js');
 let busy=false;
 self.onmessage = function(evt) {

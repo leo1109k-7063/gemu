@@ -15,7 +15,7 @@
   window.gameXpClaim = function (...args) {
     loading ||= import('./xp-rewards.js').catch(e => {loading=null;throw e;});
     return loading.then(m => m.claimGameXP(...args)).catch(e => {
-      console.error('[게임놀이터 XP 모듈 연결 실패]', e);
+      console.error('[아케이드 XP 모듈 연결 실패]', e);
       notify('XP 기능 연결 실패: ' + (e?.message || '모듈 오류'));
       return null;
     });
