@@ -1,5 +1,5 @@
 /* =========================================================
-   landing/main.js — 게임 놀이터 · 비행기 착륙시키기 3D
+   landing/main.js — 아케이드 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
