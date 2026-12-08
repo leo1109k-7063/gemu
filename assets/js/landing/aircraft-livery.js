@@ -23,9 +23,9 @@ function logo(g,img,x,y,w,h){
   const scale=Math.min(w/iw,h/ih);g.drawImage(img,x-iw*scale/2,y-ih*scale/2,iw*scale,ih*scale);return true;
 }
 function label(g,t,x,y,size,color){g.font=`600 ${size}px Arial, sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=color;g.fillText(t,x,y);}
-export function createExteriorLivery(spec){
+export function createExteriorLivery(spec, {high=true}={}){
   const d=details[spec.id]||details.a220;
-  const body=texture(1024,4096),tail=texture(512,512),wing=texture(512,512),engine=texture(512,512);
+  const body=texture(high?1024:512,high?4096:2048),tail=texture(512,512),wing=texture(512,512),engine=texture(512,512);
   let config={title:d.title,registration:d.reg,bodyLogo:null,tailLogo:null};
   const draw=()=>{
     const {body:base,stripe,accent}=spec.livery;
@@ -58,12 +58,13 @@ export function createExteriorLivery(spec){
       sideMark(x-side*.045*w,L*.87*v,()=>label(g,config.registration,0,0,.24*u,'#455363'));
     }
     // Six windshield panes across the crown and shoulders. Angled outlines follow the nose.
-    const center=spec.noseLen*.72*v, height=spec.noseLen*.30*v;
+    const glass=high?({a220:[.74,.27,.056,.10],b737:[.75,.28,.057,.22],a320:[.72,.27,.060,.04],b787:[.81,.32,.065,.08],b777:[.76,.29,.058,.16]}[spec.id]||[.72,.30,.057,.12]):[.72,.30,.057,.12];
+    const center=spec.noseLen*glass[0]*v, height=spec.noseLen*glass[1]*v;
     for(const side of [-1,1])for(let j=0;j<3;j++){
-      const a=.012+j*.057,b=a+.050;
+      const a=.012+j*glass[2],b=a+glass[2]-.007;
       for(const off of [-w,0,w]){
         const X=q=>off+side*q*w;
-        g.beginPath();g.moveTo(X(a),center-height*.47+j*height*.12);g.lineTo(X(b),center-height*.37+j*height*.20);g.lineTo(X(b+.008),center+height*.47+j*height*.09);g.lineTo(X(a+.004),center+height*.50);g.closePath();
+        g.beginPath();g.moveTo(X(a),center-height*.47+j*height*glass[3]);g.lineTo(X(b),center-height*.37+j*height*(glass[3]+.08));g.lineTo(X(b+.008),center+height*.47+j*height*.09);g.lineTo(X(a+.004),center+height*.50);g.closePath();
         const grad=g.createLinearGradient(0,center-height/2,0,center+height/2);grad.addColorStop(0,'#708da5');grad.addColorStop(.4,'#263d50');grad.addColorStop(1,'#101b28');g.fillStyle=grad;g.fill();g.strokeStyle='#53616d';g.lineWidth=2.5;g.stroke();
       }
     }
@@ -76,5 +77,5 @@ export function createExteriorLivery(spec){
     g=engine.image.getContext('2d');g.fillStyle=base;g.fillRect(0,0,512,512);g.fillStyle='#c7cfd5';g.fillRect(0,0,512,25);g.fillStyle='#707e89';g.fillRect(0,470,512,42);g.strokeStyle='rgba(65,80,92,.22)';g.strokeRect(0,180,512,2);g.strokeRect(0,355,512,2);engine.needsUpdate=true;
   };
   draw();
-  return {body,tail,wing,engine,update(options={}){config={...config,...options};draw();},dispose(){for(const t of [body,tail,wing,engine])t.dispose();}};
+  return {body,tail,wing,engine,getOptions(){return {...config};},update(options={}){config={...config,...options};draw();},dispose(){for(const t of [body,tail,wing,engine])t.dispose();}};
 }

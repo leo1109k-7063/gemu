@@ -4,13 +4,13 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261208roll1';
+import { FlightSim } from './physics.js?v=20261204r1';
 import { ATC } from './atc.js?v=20261204r1';
 import { World } from './world.js?v=20261204r1';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261208roll1';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261208roll1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261208r12';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261204r1';
 import { Input } from './input.js?v=20261204r1';
-import { HUD } from './hud.js?v=20261208roll1';
+import { HUD } from './hud.js?v=20261204hud2';
 import { Menu } from './menu.js?v=20261204r1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
@@ -80,6 +80,39 @@ const app = {
 /* ---------------- 비행 정보 표시 설정 ---------------- */
 const flightSettings = $('flight-settings');
 const hudModeKey = 'gemu.landing.hudMode';
+const graphicsKey = 'gemu.landing.aircraftGraphics';
+let aircraftGraphics=coarse?'economy':'high';
+try { const saved=localStorage.getItem(graphicsKey); if(saved==='high'||saved==='economy')aircraftGraphics=saved; } catch (_) {}
+function syncGraphicsChoice(){flightSettings.querySelectorAll('[name="aircraft-graphics"]').forEach(r=>r.checked=r.value===aircraftGraphics);}
+syncGraphicsChoice();
+function applyAircraftGraphics(mode){
+  const selected=mode==='economy'?'economy':'high';
+  if(selected===aircraftGraphics)return;
+  const isMenu=app.mode==='menu';
+  const old=isMenu?preview.model:app.aircraft;
+  // Build first: a failed allocation leaves the existing model/setting intact.
+  if(old){
+    let next;
+    try {
+      next=buildAircraft(old.spec,{graphics:selected,cockpit:old.cockpit});
+      next.parts.livery.update(old.parts.livery.getOptions());
+      next.group.position.copy(old.group.position);next.group.quaternion.copy(old.group.quaternion);
+      next.group.scale.copy(old.group.scale);next.group.visible=old.group.visible;
+      next._rev=old._rev;
+      next.group.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+      for(let i=0;i<next.parts.engines.length;i++)next.parts.engines[i].userData.fan.rotation.copy(old.parts.engines[i].userData.fan.rotation);
+      scene.add(next.group);scene.remove(old.group);disposeGroup(old.group);
+      if(isMenu)preview.model=next;else app.aircraft=next;
+      if(!isMenu&&app.sim)placeAircraft();
+    } catch(err){
+      // Keep the cockpit attached to the previous model if construction failed.
+      if(!next || (isMenu?preview.model:app.aircraft)===old){old.group.add(old.cockpit.group);if(next){scene.remove(next.group);disposeGroup(next.group);}syncGraphicsChoice();console.error('Aircraft graphics change failed',err);return;}
+      console.error(err);
+    }
+  }
+  aircraftGraphics=selected;syncGraphicsChoice();
+  try{localStorage.setItem(graphicsKey,selected);}catch(_){}
+}
 function applyHudMode(mode) {
   const selected = mode === 'instruments' ? 'instruments' : 'classic';
   hud.setInstrumentMode(selected);
@@ -99,7 +132,7 @@ $('menu-settings').addEventListener('click', openFlightSettings);
 $('btn-settings').addEventListener('click', openFlightSettings);
 $('settings-close').addEventListener('click', () => flightSettings.close());
 $('settings-done').addEventListener('click', () => flightSettings.close());
-flightSettings.addEventListener('change', e => { if (e.target.name === 'hud-mode') applyHudMode(e.target.value); });
+flightSettings.addEventListener('change', e => { if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); });
 flightSettings.addEventListener('close', () => input.releaseAll());
 // 설정 키 입력이 기존 비행 조작이나 Enter 시작 키로 전달되지 않도록 합니다.
 for (const type of ['keydown', 'keyup']) flightSettings.addEventListener(type, e => e.stopPropagation());
@@ -160,7 +193,7 @@ function buildPreview(aircraftId) {
   scene.add(hemi, sun);
   preview.core = [hemi, sun];
 
-  const model = buildAircraft(spec);
+  const model = buildAircraft(spec, {graphics:aircraftGraphics});
   model.group.position.set(0, spec.gearH + 0.2, 0);
   model.group.rotation.y = 0.55;
   model.cockpit.group.visible = false;
@@ -253,7 +286,7 @@ function startGame(selection = menu.selection()) {
 
     app.world = new World(scene, renderer, app.airport, runwayEnd);
     app.gate = pickGate(app.airport, runwayEnd);
-    app.aircraft = buildAircraft(app.spec);
+    app.aircraft = buildAircraft(app.spec, {graphics:aircraftGraphics});
     app.aircraft.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
     scene.add(app.aircraft.group);
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: TX.shadowTexture(), transparent: true, depthWrite: false, opacity: 0.7 }));
