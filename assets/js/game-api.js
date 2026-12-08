@@ -78,7 +78,7 @@ export const registerAccount = (nickname, password) => {
   const passwordOnly = slash >= 0 ? password.slice(0, slash) : password;
   const specialCode = slash >= 0 ? password.slice(slash + 1) : '';
 
-  return rpc('register_game_account', {
+  return rpc('gemu_bank_register', {
     p_nickname: nickname,
     p_password: passwordOnly,
     p_owner_code: specialCode,
@@ -87,7 +87,7 @@ export const registerAccount = (nickname, password) => {
 };
 
 export const loginAccount = (nickname, password) =>
-  rpc('login_game_account', {
+  rpc('gemu_bank_login', {
     p_nickname: nickname,
     p_password: password
   });
@@ -262,7 +262,10 @@ export function saveSession(profile) {
 }
 
 export function clearSession() {
+  const token = getBankToken();
   localStorage.removeItem('arcade-profile');
+  localStorage.removeItem(BANK_KEY);
+  if (token) rpc('gemu_bank_logout', { p_token: token }).catch(() => {});
 }
 
 export function requirePassword(password) {
@@ -344,3 +347,27 @@ export const teacherSetAvatarItemMeta = (
 
 export const getShopToolPrices = () =>
   rpc('get_shop_tool_prices', {});
+
+/* 은행 인증은 기존 프로필 캐시와 별도로 저장: 게임 보상/상점 저장에 덮이지 않음. */
+const BANK_KEY = 'gemu-bank-auth-v1';
+export function saveBankToken(id, token) {
+  if (id && /^[0-9a-f]{64}$/.test(token || '')) {
+    localStorage.setItem(BANK_KEY, JSON.stringify({ id, token }));
+  } else { localStorage.removeItem(BANK_KEY); }
+}
+export function getBankToken() {
+  try {
+    const a = JSON.parse(localStorage.getItem(BANK_KEY) || 'null');
+    return a && a.id === getSession()?.id && /^[0-9a-f]{64}$/.test(a.token) ? a.token : null;
+  } catch { return null; }
+}
+export const getCashStats = nickname => rpc('get_arcade_game_stats', { p_nickname: nickname });
+export const getBankState = () => rpc('gemu_bank_state', { p_token: getBankToken() });
+export const searchBankUsers = query => rpc('gemu_bank_search', { p_token: getBankToken(), p_query: query });
+export const bankMove = (kind, amount, requestId, recipient = null) => rpc('gemu_bank_move', {
+  p_token: getBankToken(), p_kind: kind, p_amount: amount, p_request_id: requestId,
+  p_recipient: recipient?.id ?? null, p_recipient_nickname: recipient?.nickname ?? null
+});
+export const formatCoins = value => {
+  try { return BigInt(value).toLocaleString('ko-KR'); } catch { return '—'; }
+};
