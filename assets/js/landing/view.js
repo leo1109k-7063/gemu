@@ -101,7 +101,7 @@ export class ViewController {
     const cam = this.camera;
     if (!group) return;
     if (this.mode === 'cockpit') {
-      const eyeLocal = new THREE.Vector3(0, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
+      const eyeLocal = new THREE.Vector3(0.52, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
       const eye = group.localToWorld(eyeLocal.clone());
       const dir = new THREE.Vector3(
         Math.sin(this.yaw) * Math.cos(this.pitch),
@@ -133,8 +133,7 @@ export class ViewController {
       cam.updateProjectionMatrix();
       cam.lookAt(eye.clone().add(dir));
       // 고개를 돌리면 조종실 프레임이 시야를 가리지 않도록 약간 앞으로
-      cam.position.addScaledVector(dir, portrait ? -0.36 : 0.02);
-      if (portrait) cam.position.y += 0.04;
+      // Fixed pilot eye point: no world-axis displacement when rolling or looking around.
     } else {
       const dist = this.chaseDist;
       const offset = new THREE.Vector3(

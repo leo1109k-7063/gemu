@@ -173,10 +173,10 @@ export class HUD {
     const list = [];
     const ra = state.y * 3.281;
     if (!state.onGround) {
-      if (state.al > 0.22) list.push(['STALL', '실속 — 기수를 내리세요']);
+      if (state.stalled || Math.abs(state.al) > 0.22) list.push(['STALL', '실속 위험 — 받음각을 줄이세요']);
       if (state.y < 900 && state.z < runwayEnd.length + 500 && state.gear < 0.1) list.push(['GEAR', '랜딩기어를 내리세요 (G)']);
       if (state.V * Math.sin(state.gam) < -6 && ra < 1200) list.push(['SINK', '강하율 과다']);
-      if (Math.abs(state.ph) > 0.5 && ra < 400) list.push(['BANK', '기울기 과다']);
+      if (Math.abs(state.ph) > 0.65) list.push(['BANK', '기울기 과다']);
       if (state.z < -30 && ra < 30 && state.thr > 0.15 && state.gear > 0.9) list.push(['RETARD', '스로틀을 줄이세요']);
       if (state.gaStarted) list.push(['GO AROUND', '복행 — 스로틀 TOGA · 기수 올림']);
       if (state.traffic && state.z > -1800) list.push(['TRAFFIC', '활주로에 항공기가 있습니다']);

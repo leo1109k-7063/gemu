@@ -4,13 +4,13 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261204r1';
+import { FlightSim } from './physics.js?v=20261208roll1';
 import { ATC } from './atc.js?v=20261204r1';
 import { World } from './world.js?v=20261204r1';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261204r1';
-import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261204r1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261208roll1';
+import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261208roll1';
 import { Input } from './input.js?v=20261204r1';
-import { HUD } from './hud.js?v=20261208speed1';
+import { HUD } from './hud.js?v=20261208roll1';
 import { Menu } from './menu.js?v=20261204r1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';

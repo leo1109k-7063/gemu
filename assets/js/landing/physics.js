@@ -9,6 +9,7 @@ import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261204r1';
 const K = 0.001668;
 const D = Math.PI / 180;
 const G = 9.81;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const move = (a, b, rate, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), rate * dt);
@@ -253,29 +254,43 @@ export class FlightSim {
     const turb = Math.sin(this.T * 1.7) + 0.7 * Math.sin(this.T * 2.9 + 1) + 0.5 * Math.sin(this.T * 0.6 + 2);
     const windGust = 1.2 * Math.sin(this.T * 0.43) + 0.8 * Math.sin(this.T * 1.1 + 3);
     const cd = 0.03 + 0.025 * s.gear + 0.025 * s.flaps + 0.08 * s.spoiler;
-    const al = s.th - s.gam;
+    // Signed body-axis incidence: inverted flight reverses the pitch/lift axes.
+    const bank = s.ph, cb = Math.cos(bank), sb = Math.sin(bank);
+    const al = (s.th - s.gam) * cb;
+    const posLimit = 0.24, negLimit = -0.23;
     let CL = cl0 + 5 * al;
-    if (al > 0.24) CL = cl0 + 1.2 - 12 * (al - 0.24);
-    CL = Math.max(-0.6, CL) * (1 - 0.35 * s.spoiler);
+    if (al > posLimit) CL = Math.max(0.12, cl0 + 5 * posLimit - 5.5 * (al - posLimit));
+    if (al < negLimit) CL = Math.min(-0.08, cl0 + 5 * negLimit + 3.5 * (negLimit - al));
+    CL *= 1 - 0.35 * s.spoiler;
     s.al = al;
-    const aL = q * CL, aD = q * (cd + 0.05 * CL * CL);
+    s.stalled = al > posLimit || al < negLimit;
+    const stallDrag = Math.min(0.65, Math.max(0, Math.abs(al) - 0.22) * 1.2);
+    const aL = q * CL, aD = q * (cd + 0.05 * CL * CL + stallDrag);
+    s.loadFactor = aL / G;
     let Th = 3.4 * Math.max(0, s.n1 - 0.06);
     if (s.engineOut) Th *= 0.45;
-    s.accel = Th * Math.cos(al) - aD - G * Math.sin(s.gam);
-    s.V = Math.max(15, s.V + s.accel * dt);
-    s.gam += ((aL * Math.cos(s.ph) + Th * Math.sin(al) - G * Math.cos(s.gam)) / V + 0.012 * turb) * dt;
-    s.gam = clamp(s.gam, -1.4, 1);
-    s.psi += (aL * Math.sin(s.ph) / V + ru * 0.03 - (s.engineOut ? 0.02 : 0)) * dt;
-    s.th += (pi * 0.1 - (al > 0.26 ? 0.15 : 0)) * dt;
-    s.th = clamp(s.th, -0.6, 0.6);
-    s.ph += (ri * 0.5 - s.ph * 0.02 + 0.03 * turb - (s.engineOut ? 0.04 : 0)) * dt;
-    s.ph = clamp(s.ph, -0.8, 0.8);
+    s.accel = Th * Math.cos(s.th - s.gam) - aD - G * Math.sin(s.gam);
+    s.V = Math.max(8, s.V + s.accel * dt);
+    s.gam += ((aL * cb + Th * Math.sin(s.th - s.gam) - G * Math.cos(s.gam)) / V + 0.012 * turb) * dt;
+    s.gam = clamp(s.gam, -1.45, 1.35);
+    const pitchRate = pi * 0.1 - (al > 0.26 ? 0.15 : al < -0.25 ? -0.12 : 0);
+    s.psi = wrap(s.psi + (aL * sb / (V * Math.max(0.25, Math.cos(s.gam))) + ru * 0.03 - (s.engineOut ? 0.02 : 0) + pitchRate * sb) * dt);
+    s.th = clamp(s.th + pitchRate * cb * dt, -1.35, 1.35);
+    // Continuous roll, with airspeed-dependent authority and aerodynamic damping.
+    const authority = clamp(V / 65, 0.22, 1.25) * (s.stalled ? 0.65 : 1);
+    s.rollRate = move(s.rollRate || 0, ri * 0.65 * authority, 2.0, dt);
+    s.ph = wrap(s.ph + (s.rollRate - 0.02 * sb + 0.03 * turb - (s.engineOut ? 0.04 : 0)) * dt);
     s.windX = this.wind.cross + windGust * (this.wind.strong ? 1.8 : 1);
     s.headwind = this.wind.head;
     const prevX = s.x, prevZ = s.z, prevY = s.y;
     s.x += (s.V * Math.cos(s.gam) * Math.sin(s.psi) + s.windX) * dt;
     s.z += (s.V * Math.cos(s.gam) * Math.cos(s.psi) - s.headwind) * dt;
     s.y += s.V * Math.sin(s.gam) * dt;
+    // A low wing or inverted tail can hit even before the reference point reaches zero.
+    const wingClearance = s.y + spec.gearH + spec.wingY * Math.cos(s.ph) - spec.span / 2 * Math.abs(Math.sin(s.ph));
+    const tailClearance = s.y + spec.gearH + spec.tailH * Math.cos(s.ph);
+    if (wingClearance < 0 || tailClearance < 0) return this.fail('기울기 과다 — 날개 또는 수직꼬리날개 지면 충돌');
+    if (s.y <= 0 && this.phase === 'takeoff') return this.fail('이륙 후 고도 상실 — 지면 충돌');
     if (s.y < 0) s.y = 0;
     // 산·건물에 닿으면 통과하지 못하고 그 자리에서 게임오버
     const blockedAir = this.sweep({ x: prevX, z: prevZ, y: prevY }, s);
@@ -336,7 +351,7 @@ export class FlightSim {
     const s = this.state;
     this.updateAir(dt, input);
     if (this.phase !== 'takeoff') return;
-    if (s.y > 150 && s.gear < 0.12) {
+    if (s.y > 150 && s.gear < 0.12 && Math.abs(s.ph) < 0.35 && s.gam > 0 && !s.stalled) {
       this.phase = 'takeoffDone';
       this.emit('takeoffSuccess', { V: s.V, z: s.z, engineOut: s.engineOut });
     }
@@ -496,16 +511,19 @@ export class FlightSim {
     const spec = this.spec;
     const c = Math.cos(psi), sn = Math.sin(psi);
     const half = spec.span / 2;
-    const drop = Math.sin(Math.abs(ph || 0)) * half * 0.9;
+    const roll = ph || 0;
+    const drop = Math.sin(roll) * half;
+    const projected = half * Math.cos(roll);
     const L = spec.length;
     const pts = [
       [0, L * 0.45, 0],
       [0, -L * 0.45, 0],
       [0, 0, 0],
-      [half, L * 0.02, -drop],
-      [-half, L * 0.02, -drop],
-      [half * 0.5, 0, -drop * 0.5],
-      [-half * 0.5, 0, -drop * 0.5]
+      [projected, L * 0.02, -drop],
+      [-projected, L * 0.02, drop],
+      [projected * 0.5, 0, -drop * 0.5],
+      [-projected * 0.5, 0, drop * 0.5],
+      [spec.tailH * Math.sin(roll), -L * 0.4, spec.tailH * Math.cos(roll)]
     ];
     return pts.map(([lx, lz, dy]) => {
       const rx = lx * c + lz * sn;

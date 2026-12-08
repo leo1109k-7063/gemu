@@ -911,28 +911,30 @@ export function buildCockpit(spec) {
   const accentMat = glowM(airbus ? '#5fa8d8' : '#c9a25a');
   const bezelMat = mat('#11161b');
 
-  /* ---------- 앞유리 창틀 ---------- */
+  /* ---------- 경사진 전면 창과 연속된 측면 창 ---------- */
   const zWin = 2.02;
-  put(new THREE.BoxGeometry(2.56, 0.11, 0.2), frameMat, 0, 0.60, zWin);
-  const paneCount = v.panes;
-  if (paneCount <= 4) {
-    put(new THREE.BoxGeometry(0.07, 0.92, 0.16), frameMat, 0, 0.22, zWin);
-  } else {
-    put(new THREE.BoxGeometry(0.1, 0.9, 0.16), frameMat, 0, 0.22, zWin);
-    for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.07, 0.9, 0.16), frameMat, s * 0.62, 0.24, zWin, 0, 0, s * 0.04);
-  }
-  for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.1, 0.98, 0.18), frameMat, s * 1.24, 0.24, zWin - 0.02, 0, 0, s * 0.06);
-  // 하단 창틀(실) — 글레어실드 앞전과 이어집니다
-  put(new THREE.BoxGeometry(2.56, 0.07, 0.16), mat('#101519'), 0, -0.285, zWin - 0.06);
   const glassMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false });
-  put(new THREE.PlaneGeometry(2.5, 0.9), glassMat, 0, 0.13, zWin + 0.01);
-  // 737 눈썹창
-  if (v.eyebrow) {
-    for (const x of [-0.5, 0.5]) put(new THREE.PlaneGeometry(0.26, 0.1), glowM('#22333f'), x, 0.72, zWin + 0.02);
-    put(new THREE.BoxGeometry(2.2, 0.07, 0.14), frameMat, 0, 0.79, zWin - 0.01);
+  const beam = (a, b, width = 0.065) => {
+    const A = P(...a), B = P(...b), d = B.clone().sub(A);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, d.length(), width), frameMat);
+    mesh.position.copy(A.clone().add(B).multiplyScalar(0.5));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
+    g.add(mesh);
+  };
+  const pane = (a,b,c,d) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([a,b,c,a,c,d].flatMap(v => P(...v).toArray()),3));
+    geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, glassMat));
+  };
+  const low = [[-1.34,-0.25,1.90],[0,-0.25,2.02],[1.34,-0.25,1.90]];
+  const high = [[-1.20,0.51,1.55],[0,0.64,1.68],[1.20,0.51,1.55]];
+  for(let i=0;i<2;i++) {
+    pane(low[i],low[i+1],high[i+1],high[i]);
+    beam(low[i],low[i+1]); beam(high[i],high[i+1]);
   }
-  // 차양판
-  for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.72, 0.03, 0.26), lam('#2b3138'), s * 0.5, 0.66, zWin - 0.22, 0.48, 0, s * 0.05);
+  for(let i=0;i<3;i++) beam(low[i],high[i], i===1 ? 0.055 : 0.09);
+  // Dashboard meets the lower window sill without an open strip.
+  put(new THREE.BoxGeometry(2.56,0.08,0.25),frameMat,0,-0.28,1.91);
 
   /* ---------- 글레어실드 ---------- */
   put(new THREE.BoxGeometry(2.5, 0.08, 0.44), glareMat, 0, -0.335, 1.62);
@@ -1157,29 +1159,22 @@ export function buildCockpit(spec) {
   /* ---------- 측면 창 · 벽 · 콘솔 (조종실 내부 껍데기) ---------- */
   const wallMat = mat('#2a3138');
   const linerMat = mat('#22282e');
-  for (const side of [-1, 1]) {
-    // 창 아래 벽 / 창 위 천장
-    put(new THREE.BoxGeometry(0.07, 1.06, 2.05), wallMat, side * 1.36, -0.80, 1.02);
-    put(new THREE.BoxGeometry(0.07, 0.42, 2.05), linerMat, side * 1.36, 0.58, 1.02);
-    // 창 기둥 (앞·뒤)
-    put(new THREE.BoxGeometry(0.09, 0.68, 0.16), wallMat, side * 1.36, 0.06, 1.98);
-    put(new THREE.BoxGeometry(0.09, 0.68, 0.16), wallMat, side * 1.36, 0.06, 0.52);
-    // 창틀 띠
-    put(new THREE.BoxGeometry(0.07, 0.05, 1.5), frameMat, side * 1.34, 0.38, 1.25);
-    put(new THREE.BoxGeometry(0.07, 0.05, 1.5), frameMat, side * 1.34, -0.27, 1.25);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.6), glassMat);
-    glass.position.copy(P(side * 1.33, 0.06, 1.25));
-    glass.rotation.y = -side * Math.PI / 2;
-    g.add(glass);
-    // 앞유리와 옆유리 사이 기둥 (A필러) — 두꺼운 사각 기둥으로 시야를 정리합니다
-    put(new THREE.BoxGeometry(0.14, 0.98, 0.2), frameMat, side * 1.27, 0.2, 1.9, 0, 0, side * 0.08);
-    // 창 아래 실내 마감 (측면 콘솔 위)
-    put(new THREE.BoxGeometry(0.28, 0.1, 1.5), linerMat, side * 1.2, -0.24, 1.3);
+  for (const side of [-1,1]) {
+    const frontLow=[side*1.34,-0.25,1.90], frontHigh=[side*1.20,0.51,1.55];
+    const midLow=[side*1.36,-0.25,0.65], midHigh=[side*1.28,0.48,0.65];
+    const rearLow=[side*1.36,-0.25,-0.48], rearHigh=[side*1.28,0.48,-0.48];
+    pane(frontLow,midLow,midHigh,frontHigh); pane(midLow,rearLow,rearHigh,midHigh);
+    beam(frontLow,midLow); beam(midLow,rearLow); beam(frontHigh,midHigh); beam(midHigh,rearHigh);
+    beam(midLow,midHigh,0.065); beam(rearLow,rearHigh,0.09);
+    put(new THREE.BoxGeometry(0.09,1.06,2.48),wallMat,side*1.36,-0.80,0.72);
+    put(new THREE.BoxGeometry(0.12,0.22,2.16),linerMat,side*1.29,0.59,0.53);
+    put(new THREE.BoxGeometry(0.12,1.75,0.58),wallMat,side*1.36,-0.40,-0.78);
   }
+  put(new THREE.BoxGeometry(2.72,1.9,0.12),wallMat,0,-0.33,-1.10);
 
   /* ---------- 천장 · 오버헤드 ---------- */
-  put(new THREE.BoxGeometry(2.56, 0.12, 0.5), mat('#22282e'), 0, 0.66, 1.78);
-  put(new THREE.BoxGeometry(2.62, 0.1, 2.4), mat('#1c2228'), 0, 0.68, 0.5);
+  put(new THREE.BoxGeometry(2.56, 0.12, 0.5), mat('#22282e'), 0, 0.72, 1.38);
+  put(new THREE.BoxGeometry(2.62, 0.1, 2.4), mat('#1c2228'), 0, 0.72, 0.32);
   put(new THREE.BoxGeometry(1.6, 0.09, 1.15), panelMat, 0, 0.62, 0.45, 0.1);
   for (let r = 0; r < 3; r++) {
     for (let i = 0; i < 9; i++) {
