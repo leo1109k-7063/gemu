@@ -303,7 +303,7 @@
             let profile;
             try { profile = JSON.parse(localStorage.getItem('arcade-profile') || 'null'); } catch { profile = null; }
             if (!profile || !profile.nickname) {
-                showArcadeRewardToast('보상을 저장하려면 게임 놀이터에 로그인해 주세요.', true);
+                showArcadeRewardToast('보상을 저장하려면 아케이드에 로그인해 주세요.', true);
                 return false;
             }
             try {

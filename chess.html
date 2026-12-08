@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#EDF1F7">
-  <title>체스 | 게임 놀이터</title>
+  <title>체스 | 아케이드</title>
 
   <!-- 홈 / 클래식 게임 센터와 동일한 공통 스타일 -->
   <link rel="stylesheet" href="assets/css/design.css">
@@ -251,7 +251,7 @@
       <p>컴퓨터와 실력을 겨루거나, 다른 플레이어와 온라인으로 대결해 보세요.</p>
       <div class="cx-menu-helo" role="status" aria-live="polite">
         ♟️ 내 체스 HElo <strong id="helo-home-score">불러오는 중…</strong>
-        <span class="cx-note" id="helo-home-state">게임놀이터 계정 점수를 확인하고 있습니다.</span>
+        <span class="cx-note" id="helo-home-state">아케이드 계정 점수를 확인하고 있습니다.</span>
       </div>
     </section>
     <section class="new-grid" aria-label="체스 모드">
@@ -1627,7 +1627,7 @@ async function heloRpc(name, payload) {
       Authorization:`Bearer ${SUPABASE_ANON_KEY}`}, body:JSON.stringify(payload)
   });
   const result = await response.json().catch(()=>null);
-  if (!response.ok || !result?.ok) throw new Error(result?.message || `HElo 서버 오류 (${response.status})`);
+  if (!response.ok || !result?.ok) throw new Error(result?.message?.replace(/\uac8c\uc784\s*\ub180\uc774\ud130/g, '아케이드') || `HElo 서버 오류 (${response.status})`);
   return result;
 }
 function refreshHeloBadge() {
@@ -1741,7 +1741,7 @@ async function finishHeloReport(out, token, hist) {
       <div class="cx-helo-metrics"><div><b>나</b><br>착수 정확도 ${fmt(mine)}<br>최선에 근접한 수 ${mine.near}/${mine.moves}<br>놓친 수 ${mine.miss}회 · 큰 실수 ${mine.blunders}회<br>평균 손실 ${mine.avgLoss}cp</div>
       <div><b>AI · ${G.level/100}단계</b><br>착수 정확도 ${fmt(bot)}<br>최선에 근접한 수 ${bot.near}/${bot.moves}<br>놓친 수 ${bot.miss}회 · 큰 실수 ${bot.blunders}회<br>평균 손실 ${bot.avgLoss}cp</div></div>
       <p>이번 대국 추정: 나 <b>${mineEstimate??'—'} HElo</b> · AI <b>${botEstimate??'—'} HElo</b></p>${examples}
-      <p class="note">정확도와 추정 HElo는 자체 엔진의 2플라이 간이 분석값입니다. 공인 Elo나 Chess.com 분석 점수와 다르며, 강제 수·짧은 대국에서는 정확성이 낮습니다. 개인 HElo는 승패 중심으로 변동하며 게임놀이터 계정에 저장됩니다. AI는 대국 중 간이 추정 HElo와 목표 수준의 차이에 따라 탐색 단계를 조절합니다. 추정치는 공식 Elo가 아닙니다.</p>`;
+      <p class="note">정확도와 추정 HElo는 자체 엔진의 2플라이 간이 분석값입니다. 공인 Elo나 Chess.com 분석 점수와 다르며, 강제 수·짧은 대국에서는 정확성이 낮습니다. 개인 HElo는 승패 중심으로 변동하며 아케이드 계정에 저장됩니다. AI는 대국 중 간이 추정 HElo와 목표 수준의 차이에 따라 탐색 단계를 조절합니다. 추정치는 공식 Elo가 아닙니다.</p>`;
   } catch (e) {
     if(G.token!==token || !G.over)return;
     el.textContent='HElo 분석 또는 계정 저장에 실패했습니다: '+(e?.message||'알 수 없는 오류')+' · 이번 대국의 HElo는 저장되지 않았습니다.';
@@ -1854,7 +1854,7 @@ function renderPlayers() {
   [['top', top], ['bot', bot]].forEach(([k, color]) => {
     const heloTag = G.mode === 'ai'
       ? (color === G.myColor
-        ? `<span class="cx-helo-tag" title="게임놀이터 계정에 저장된 내 체스 HElo">${heloReady ? `${heloScore} HElo` : 'HElo —'}</span>`
+        ? `<span class="cx-helo-tag" title="아케이드 계정에 저장된 내 체스 HElo">${heloReady ? `${heloScore} HElo` : 'HElo —'}</span>`
         : `<span class="cx-helo-tag ai" title="AI의 최근 착수를 토대로 계산한 실시간 추정 HElo">${G.aiLiveHelo} HElo · 실시간 추정</span>`)
       : '';
     $('p-' + k + '-name').innerHTML = `${esc(playerName(color))}${heloTag}<small>${color ? '흑' : '백'}</small>`;

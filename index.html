@@ -3,11 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>게임 놀이터</title>
+  <title>아케이드</title>
   <link rel="stylesheet" href="assets/css/design.css">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
   <style>
+    /* Keep the shop and bank beside each other even on narrow phones. */
+    @media (max-width: 465px) {
+      #home > .new-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #home > .new-grid > a:not([href="shop.html"]):not([href="bank.html"]) { grid-column: 1 / -1; }
+      #home > .new-grid > a:is([href="shop.html"], [href="bank.html"]) { min-width: 0; padding: 14px; overflow-wrap: anywhere; }
+      #home > .new-grid > a:is([href="shop.html"], [href="bank.html"]) h2 { font-size: 1.2rem; }
+      #home > .new-grid > a:is([href="shop.html"], [href="bank.html"]) p { font-size: .88rem; }
+    }
     .auth-fields { display:grid; gap:10px; }
     .auth-actions { display:flex; gap:10px; flex-wrap:wrap; }
     .auth-actions button { flex:1; min-width:130px; }
@@ -99,7 +107,7 @@
 <body>
 <main class="new-wrap">
   <header class="new-head">
-    <h1>🎮 게임 놀이터</h1>
+    <h1>🎮 아케이드</h1>
 
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button id="logout" class="btn btn-line hidden" type="button">
@@ -206,7 +214,7 @@
       >
         <span>👾</span>
         <h2>레트로 게임 센터</h2>
-        <p>레트로 게임 플레이 아카이드</p>
+        <p>레트로 게임 플레이 아케이드</p>
       </a>
 
       <a class="new-card game-link" href="simulation-center.html">
@@ -221,16 +229,16 @@
         <p>전체 코인 확인</p>
       </a>
 
-      <a class="new-card game-link" href="bank.html">
-        <span aria-hidden="true">🏦</span>
-        <h2>은행</h2>
-        <p>송금 · 입금 · 출금 · 매일 0.1% 이자</p>
-      </a>
-
       <a class="new-card game-link" href="shop.html">
         <span>🛍️</span>
         <h2>상점</h2>
         <p>캐릭터 꾸미기</p>
+      </a>
+
+      <a class="new-card game-link" href="bank.html">
+        <span aria-hidden="true">🏦</span>
+        <h2>은행</h2>
+        <p>송금 · 입금 · 출금 · 매일 0.1% 이자</p>
       </a>
     </div>
 
