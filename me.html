@@ -80,11 +80,12 @@
 
         <div class="stat-grid" style="margin-top:16px">
           <button id="open-coin-history" class="stat coin-stat-button" type="button" aria-haspopup="dialog" aria-controls="coin-history-dialog">
-            <span>보유 코인 <span aria-hidden="true">↗</span></span>
-            <strong>🪙 <span id="coins">0</span></strong>
-            <small class="small-note">눌러서 코인 적립 기록 보기</small>
+            <span>전체 코인 <span aria-hidden="true">↗</span></span>
+            <strong>🪙 <span id="coins">—</span></strong>
+            <small class="small-note">현금 + 통장 잔고 · 현금 기록 보기</small>
           </button>
 
+          <p id="bank-total-note" class="small-note" style="grid-column:1/-1;margin:0" role="status"></p>
           <div class="stat">
             <span>누적 경험치</span>
             <strong><span id="exp-stat">0</span> XP</strong>
@@ -102,7 +103,7 @@
   <section id="coin-history-dialog" class="coin-history-dialog" role="dialog" aria-modal="true" aria-labelledby="coin-history-title" tabindex="-1">
     <div class="coin-history-head">
       <div>
-        <h2 id="coin-history-title" style="margin:0">🪙 코인 적립 기록</h2>
+        <h2 id="coin-history-title" style="margin:0">🪙 현금 변동 기록</h2>
         <p class="small-note">교사 지급 코멘트와 적립 날짜를 확인할 수 있어요.</p>
       </div>
       <button id="close-coin-history" class="btn btn-line" type="button">닫기</button>
@@ -115,6 +116,7 @@
 
 <script type="module">
   import { avatarSVG, normalize, react } from './assets/js/avatar.js';
+  import { getBankState, getBankToken, formatCoins } from './assets/js/game-api.js?v=20261208bank1';
   import { DEFAULTS } from './assets/js/avatar-parts.js';
 
   const $ = id => document.getElementById(id);
@@ -214,7 +216,7 @@
     }
 
     avatar = normalize(result.avatar || DEFAULTS);
-    $('coins').textContent = Number(result.coins || 0).toLocaleString('ko-KR');
+
 
     // 게임 보상으로 서버에 저장된 XP를 다시 불러와 로그인/기기 변경 후에도 유지합니다.
     const statsResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_arcade_game_stats`, {
@@ -231,11 +233,27 @@
       profile.xp = clampXp(stats.xp);
       profile.coins = Number(stats.coins ?? result.coins ?? profile.coins ?? 0);
       localStorage.setItem('arcade-profile', JSON.stringify(profile));
-      $('coins').textContent = profile.coins.toLocaleString('ko-KR');
+
       renderLevel();
     }
     renderAvatar();
   }
+
+  async function refreshTotal() {
+    const note = $('bank-total-note');
+    try {
+      if (!getBankToken()) throw new Error('BANK_AUTH_REQUIRED');
+      const state = await getBankState();
+      $('coins').textContent = formatCoins(state.total);
+      note.textContent = `현금 ${formatCoins(state.cash)} · 예금 ${formatCoins(state.balance)} 코인`;
+    } catch (error) {
+      $('coins').textContent = '—';
+      note.textContent = '전체 잔액을 조회하려면 ';
+      const link = document.createElement('a'); link.href = 'bank.html'; link.textContent = '은행에서 인증';
+      note.append(link, '해 주세요.');
+    }
+  }
+  window.addEventListener('pageshow', event => { if (event.persisted && profile?.id) refreshTotal(); });
 
   function formatDate(value) {
     if (!value) return '날짜 정보 없음';
@@ -350,10 +368,11 @@
 
     profile.xp = clampXp(profile.xp);
     $('nick').textContent = profile.nickname || '플레이어';
-    $('coins').textContent = Number(profile.coins || 0).toLocaleString('ko-KR');
+    $('coins').textContent = '—';
 
     renderLevel();
     renderAvatar();
+    refreshTotal();
 
     try {
       await loadServerProfile();

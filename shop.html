@@ -96,6 +96,7 @@
     <a href="me.html">마이페이지</a>
   </header>
 
+  <p class="small-note">상점에서는 보유 현금만 사용할 수 있어요. <a href="bank.html">은행에서 출금하기</a></p>
   <nav class="shop-main-tabs" aria-label="상점 분류">
     <button type="button" class="btn btn-line" id="category-decoration" aria-selected="true">꾸미기 아이템</button>
     <button type="button" class="btn btn-line" id="category-game" aria-selected="false">게임 아이템</button>
@@ -114,7 +115,7 @@
         <h2 id="hello">내 캐릭터</h2>
 
         <p>
-          보유 코인
+          보유 현금
           <strong>🪙 <span id="coins">0</span></strong>
         </p>
 
@@ -173,7 +174,6 @@
   <div id="game-section" hidden>
     <section class="new-card">
       <h2>게임 아이템</h2>
-      <p><a class="btn btn-primary" href="shop-preview.html" target="_blank" rel="noopener">항공기 · 체스 · 카드 스킨 미리보기 ↗</a></p>
       <p>게임에서 사용할 아이템을 코인으로 구매할 수 있어요.</p>
       <div class="game-shop-tabs" role="tablist" aria-label="게임 아이템 종류">
         <button type="button" class="btn btn-line" id="game-tab-skins" aria-selected="true">체스 스킨</button>
@@ -183,19 +183,19 @@
       </div>
       <div id="chess-shop-view">
         <p>모노 잉크는 기본 지급 · 다른 스킨은 아래 가격으로 구매</p>
-        <p>보유 코인 🪙 <strong id="chess-shop-coins">-</strong></p>
+        <p>보유 현금 🪙 <strong id="chess-shop-coins">-</strong></p>
         <div id="chess-shop-items" class="shop-grid"></div>
         <p id="chess-shop-status" class="shop-message" role="status"></p>
       </div>
       <div id="card-shop-view" hidden>
         <p>클래식 화이트는 기본 지급 · 다른 카드 스킨은 아래 가격으로 구매</p>
-        <p>보유 코인 🪙 <strong id="card-shop-coins">-</strong></p>
+        <p>보유 현금 🪙 <strong id="card-shop-coins">-</strong></p>
         <div id="card-shop-items" class="shop-grid"></div>
         <p id="card-shop-status" class="shop-message" role="status"></p>
       </div>
       <div id="aircraft-shop-view" hidden>
         <p>기본 A220-300은 무료 · 다른 기체는 코인으로 구매해 착륙 시뮬레이터에서 선택할 수 있어요.</p>
-        <p>보유 코인 🪙 <strong id="aircraft-shop-coins">-</strong></p>
+        <p>보유 현금 🪙 <strong id="aircraft-shop-coins">-</strong></p>
         <div id="aircraft-shop-items" class="shop-grid"></div>
         <p id="aircraft-shop-status" class="shop-message" role="status"></p>
         <p><a class="btn btn-line" href="landing.html">✈️ 비행기 착륙시키기 3D 열기</a></p>
@@ -216,7 +216,7 @@
 <script src="assets/js/undo-tool.js"></script>
 <script
   type="module"
-  src="assets/js/pages/account-shop.js?v=20261208-preview2">
+  src="assets/js/pages/account-shop.js?v=20261208bank1">
 </script>
 </body>
 </html>

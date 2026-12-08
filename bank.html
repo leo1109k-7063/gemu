@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2f4f6"><title>은행 - 게임 놀이터</title>
+<link rel="stylesheet" href="assets/css/bank.css?v=1">
+</head>
+<body>
+<header class="bank-header"><div><a href="index.html" aria-label="게임 놀이터 홈" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a><strong>게임 놀이터 <span>은행</span></strong></div><a class="top-link" href="me.html">마이페이지</a></header>
+<main class="bank-main">
+  <div class="intro"><p class="eyebrow">나의 금융 생활</p><h1>은행</h1><p class="muted">모으고, 보내고, 필요할 때 꺼내 쓰세요.</p></div>
+  <section id="loading" class="surface" role="status">통장 정보를 불러오는 중…</section>
+  <section id="unlock" class="surface" hidden><h2>은행 인증</h2><p class="muted">안전한 거래를 위해 게임 계정 비밀번호를 확인해 주세요.</p><form id="unlock-form"><label for="password">비밀번호</label><input id="password" type="password" required autocomplete="current-password" maxlength="8"><button class="primary" type="submit">인증하기</button></form></section>
+  <section id="guest" class="surface" hidden><h2>로그인이 필요해요</h2><p class="muted">게임 계정에 로그인하면 통장을 이용할 수 있어요.</p><a class="primary link-button" href="index.html">홈으로 가기</a></section>
+  <p id="global-status" role="status" aria-live="polite" class="status" hidden></p>
+  <div id="dashboard" hidden>
+    <section class="account surface" aria-labelledby="account-title">
+      <div class="account-head"><div class="bank-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="7" y="14" width="34" height="26" rx="8" fill="white" opacity=".97"/><path d="M11 20h26M16 29h9" stroke="#3182f6" stroke-width="3.5" stroke-linecap="round"/><path d="M31 8l5 5-5 5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h2 id="account-title">게임놀이터 통장</h2><p id="account-owner" class="muted">나의 통장 · 1개</p></div><button class="icon-button" id="refresh" type="button" aria-label="잔액 새로고침" title="새로고침"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg></button></div>
+      <p class="balance-label">통장 잔고</p><div class="balance"><span id="balance">—</span> <span class="unit">코인</span></div>
+      <div class="actions"><button class="secondary" data-action="deposit" type="button">입금</button><button class="secondary" data-action="withdraw" type="button">출금</button><button class="primary" data-action="send" type="button">송금</button></div>
+      <div class="cash-row"><span>보유 현금</span><strong><span id="cash">—</span> 코인</strong></div>
+    </section>
+    <section class="interest surface"><div class="interest-icon" aria-hidden="true">%</div><div><p class="eyebrow">매일 쌓이는 이자</p><h2>하루 0.1%</h2><p class="muted">하루가 지나면 이자가 쌓여요.<br>한국 시간 자정 기준 · 소수점 이자는 이월</p><p id="interest-estimate" class="interest-estimate"></p></div></section>
+    <section class="surface history" aria-labelledby="history-title"><div class="section-head"><h2 id="history-title">거래 내역</h2><span class="muted">최근 50건</span></div><div id="history-list"></div></section>
+    <p class="footnote">게임 내 가상 코인 전용 은행입니다. 실제 돈과 교환할 수 없어요.<br>상점 결제는 보유 현금으로만 가능합니다.</p>
+  </div>
+</main>
+<dialog id="transaction" aria-labelledby="transaction-title"><form id="move-form"><div class="dialog-head"><h2 id="transaction-title">입금</h2><button type="button" id="close-dialog" class="icon-button" aria-label="닫기">×</button></div><p id="transaction-desc" class="muted"></p><div id="recipient-section" hidden><label for="recipient-query">받는 사람 닉네임</label><div class="search-row"><input id="recipient-query" maxlength="16" placeholder="닉네임 검색" autocomplete="off"><button id="search" type="button" class="secondary">검색</button></div><div id="search-results" role="group" aria-label="검색 결과"></div><p id="selected-recipient" class="selected" hidden></p></div><label for="amount">금액 (코인)</label><div class="amount-row"><input id="amount" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="10" placeholder="0" required autocomplete="off"><button id="max-amount" type="button" class="secondary">전액</button></div><p id="available" class="muted"></p><p id="move-status" role="status" aria-live="polite" class="status" hidden></p><button class="primary" id="submit-move" type="submit">확인</button></form></dialog>
+<script type="module" src="assets/js/pages/bank.js?v=1"></script>
+</body></html>
