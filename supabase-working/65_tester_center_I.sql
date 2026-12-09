@@ -59,7 +59,8 @@ DO $$ DECLARE r record; def text; patched text; guard text; BEGIN
  def:=pg_get_functiondef(r.sig::regprocedure);
  IF strpos(def,'public.gemu_test_reward_blocked(')>0 THEN CONTINUE; END IF;
  guard:=format(E'\\1\n IF public.gemu_test_reward_blocked(p_nickname,%s) THEN RETURN jsonb_build_object(''ok'',false,''message'',''테스터 디버그 모드: 보상 없음''); END IF;\n',r.arg);
- patched:=regexp_replace(def,E'(?im)^([ \\t]*begin[ \\t]*$)',guard);
+ -- Bodies created from the dashboard keep CRLF line endings, so allow a trailing CR.
+ patched:=regexp_replace(def,E'(?im)^([ \\t]*begin)[ \\t]*\\r?$',guard,1,1);
  IF patched=def THEN RAISE EXCEPTION 'Reward function format mismatch: %',r.sig; END IF;
  EXECUTE patched;
  END LOOP;
