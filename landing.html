@@ -366,6 +366,41 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
   body[data-hud-mode="instruments"] #event-panel{top:calc(210px + env(safe-area-inset-top))}
 }
 
+
+/* R14: speed and throttle have separate scales to avoid confusing kt with percent. */
+#mobile-alert-stack{display:contents}
+.mc-slider-group{display:none}
+#vspeeds{padding:4px 8px;background:#081018d9;border:1px solid #536778;border-radius:7px;box-sizing:border-box;color:white;font:700 10px/1.25 system-ui,sans-serif}
+.vs-summary{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:3px}.vs-now{position:static;font-size:11px;white-space:nowrap}.vs-labels{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.vs-track{height:9px;overflow:visible}.vs-tick{position:absolute;top:-1px;height:10px;width:3px;transform:translateX(-50%)}.vs-needle{background:#70d9ff;box-shadow:none;top:-2px;height:13px;width:3px}.vs-thr-row{display:flex;gap:6px;align-items:center;margin-top:4px}.vs-thr-label{white-space:nowrap;min-width:52px}.vs-thr-track{position:relative;flex:1;height:5px;background:#536778;border-radius:3px}.vs-thr-needle{position:absolute;top:-3px;width:3px;height:11px;background:white;transform:translateX(-50%);box-shadow:0 0 4px white}
+@media (pointer:coarse){
+ #mobile-alert-stack{display:flex;position:fixed;top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);width:min(88vw,460px);flex-direction:column;align-items:center;gap:2px;z-index:7;pointer-events:none}
+ #mobile-alert-stack #warnings,#mobile-alert-stack #callout,#mobile-alert-stack #hud-message{position:static!important;transform:none!important;max-width:100%;width:max-content;box-sizing:border-box;margin:0;font-size:11px;text-align:center}
+ #mobile-alert-stack #warnings:empty,#mobile-alert-stack #callout:not(.show),#mobile-alert-stack #hud-message:not(.show){display:none}
+ #mobile-alert-stack #callout.show{font-size:18px;line-height:1.1}
+ #mobile-alert-stack #hud-message{padding:4px 8px;border-radius:7px}
+ #hud-top{top:calc(var(--r14-alert-height,0px) + env(safe-area-inset-top) + 5px)}
+ body[data-throttle-mode="slider"] .mc-throttle{display:none}
+ body[data-throttle-mode="slider"] .mc-slider-group{position:fixed;right:max(5px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;pointer-events:none}
+ .mc-slider-rudder{display:flex;gap:4px}.mc-slider-rudder .mc-button{position:relative;width:42px;height:42px;font-size:15px}
+ .mc-slider-column{display:flex;flex-direction:column;align-items:center;gap:3px;width:42px;color:white;font:800 11px system-ui;text-shadow:0 1px 4px black;pointer-events:auto}
+ #mc-throttle-slider{writing-mode:vertical-lr;direction:rtl;appearance:none;-webkit-appearance:none;width:30px;height:clamp(85px,21vh,155px);padding:0;margin:0;background:#142438e8;border:1px solid #8297a9;border-radius:8px;touch-action:none;cursor:ns-resize}
+ #mc-throttle-slider::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:29px;height:5px;background:white;border-radius:2px;box-shadow:0 0 6px white}#mc-throttle-slider::-moz-range-thumb{width:29px;height:5px;background:white;border:0;border-radius:2px;box-shadow:0 0 6px white}
+}
+@media (pointer:coarse) and (orientation:portrait){
+ #vspeeds,body[data-hud-mode="instruments"] #vspeeds{position:fixed;top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + 3px);bottom:auto;left:50%;width:min(94vw,420px);z-index:6}
+ #hud-top{top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + var(--r14-speed-height,0px) + 8px)}
+ .mc-side{top:calc(72px + env(safe-area-inset-top) + var(--r14-alert-height,0px) + var(--r14-speed-height,0px))}
+ .mc-flap{top:auto;bottom:calc(clamp(132px,38vw,166px) + 32px + env(safe-area-inset-bottom))}
+ body[data-throttle-mode="slider"] .mc-flap{bottom:calc(clamp(85px,21vh,155px) + 65px + env(safe-area-inset-bottom))}
+}
+@media (pointer:coarse) and (orientation:landscape){
+ #vspeeds,body[data-hud-mode="instruments"] #vspeeds{position:fixed;top:auto;bottom:env(safe-area-inset-bottom);left:50%;width:min(94vw,420px);z-index:6}
+ .mc-stick,.mc-throttle,body[data-throttle-mode="slider"] .mc-slider-group{bottom:calc(var(--r14-speed-height,0px) + 7px + env(safe-area-inset-bottom))}
+ #instrument-panel{bottom:calc(var(--r14-speed-height,0px) + 8px + env(safe-area-inset-bottom))}
+ .mc-side{top:calc(46px + env(safe-area-inset-top) + var(--r14-alert-height,0px))}
+ .mc-flap{top:calc(96px + env(safe-area-inset-top) + var(--r14-alert-height,0px));}
+}
+
 </style>
 </head>
 <body>
@@ -392,9 +427,11 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
     </div>
   </div>
 
+  <div id="mobile-alert-stack">
   <div id="warnings" aria-live="assertive"></div>
   <div id="callout"></div>
   <div id="hud-message" role="status"></div>
+  </div>
   <div id="event-panel" class="hidden" aria-live="polite"></div>
   <div id="flare-cue" class="hidden">
     <div class="flare-head"><span>FLARE</span><b class="flare-ra">0 ft</b></div>
@@ -459,6 +496,10 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
   </div>
   <div id="mc-stick" class="mc-stick" role="group" aria-label="기수와 기울기 조이스틱: 상하좌우 방향키">
     <span class="mc-caption">기수 · 기울기</span><div id="mc-knob" class="mc-knob"></div>
+  </div>
+  <div class="mc-slider-group" role="group" aria-label="세로 스로틀 및 방향타">
+    <div class="mc-slider-rudder"><button type="button" class="mc-button" data-key="KeyQ" data-hold="true" aria-label="왼쪽 방향타">◀<small>Q 좌</small></button><button type="button" class="mc-button" data-key="KeyE" data-hold="true" aria-label="오른쪽 방향타">▶<small>E 우</small></button></div>
+    <div class="mc-slider-column"><span id="mc-throttle-value">30%</span><input id="mc-throttle-slider" type="range" min="0" max="100" step="1" value="30" aria-label="스로틀" aria-orientation="vertical"><span>THR</span></div>
   </div>
   <div class="mc-throttle" role="group" aria-label="스로틀과 방향타 화살표 버튼">
     <span class="mc-caption">스로틀 · 방향타</span>
@@ -565,6 +606,14 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
     <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="high"><span><b>고급 그래픽 (R12)</b><small>기종별 외형 개선과 정밀한 곡면 · 가동부 수정</small></span></label>
     <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="economy"><span><b>경제적 그래픽</b><small>R11 외형 기반 · 가동부 수정 · 모델 및 텍스처 경량화 (모바일 권장)</small></span></label>
   </fieldset>
+  <fieldset style="margin-top:14px"><legend>뱅크각 제한</legend>
+    <label class="hud-choice"><input type="radio" name="bank-limit" value="on"><span><b>켜기</b><small>좌우 35°까지 기울기 제한</small></span></label>
+    <label class="hud-choice"><input type="radio" name="bank-limit" value="off" checked><span><b>끄기</b><small>360° 회전 허용 · 기존 비행 물리 유지</small></span></label>
+  </fieldset>
+  <fieldset style="margin-top:14px"><legend>모바일 스로틀 조작</legend>
+    <label class="hud-choice"><input type="radio" name="throttle-mode" value="buttons" checked><span><b>방향키식</b><small>기존 W/S 증가·감소 버튼</small></span></label>
+    <label class="hud-choice"><input type="radio" name="throttle-mode" value="slider"><span><b>스크롤식 (세로 바)</b><small>흰색 손잡이를 위아래로 움직여 직접 조절</small></span></label>
+  </fieldset>
   <p class="small-note">선택 즉시 적용되며 이 브라우저에 저장됩니다. 비행 중 설정을 열면 비행이 잠시 멈춥니다.</p>
   <button class="btn primary" id="settings-done" type="button">완료</button>
 </dialog>
@@ -597,6 +646,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261210r13"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261210r14"></script>
 </body>
 </html>
