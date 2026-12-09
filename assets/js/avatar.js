@@ -132,7 +132,7 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
       drop('mouth', call(mouth.draw)) +
       drop('hair', call(hair.front)) +
       (acc.layer !== 'body' ? drop('acc', call(acc.draw)) : '') +
-      drop('hat', call(hat.draw)) +
+      drop('hat', a.outfit === 'outfit_dev' ? `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>` : call(hat.draw)) +
     `</g>` +
     // 펫은 (101, 32) 둘레에 그린 것을 1.5배로 키워 오른쪽 위에
     `<g class="av-pet" style="transform-box:view-box;transform-origin:0 0" transform="translate(97 33) scale(1.5) translate(-101 -32)">${drop('pet', call(pet.draw))}</g>` +

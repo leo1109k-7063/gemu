@@ -254,6 +254,7 @@ export const PARTS = {
 
   /* ---------- 눈 (왼눈 x=50, 오른눈 x=70) ---------- */
   eyes: {
+    eyes_dev: { name: "Dev의 눈", draw: () => `<path d="M37 48 Q60 42 83 48 L80 61 Q60 55 40 61Z" fill="#161923" opacity=".85"/><path d="M43 54 L53 56 M67 56 L77 54" stroke="#a4b5c9" stroke-width="2"/>` },
     eyes_round: {
       name: '동그란',
       draw: (k) => [50, 70].map((x) =>
@@ -497,6 +498,7 @@ export const PARTS = {
 
   /* ---------- 옷: behind = 목 뒤(후드), draw = 몸통, sleeve = 손 흔들 때 소매 채우기 ---------- */
   outfit: {
+    outfit_dev: { name: "Dev의 후드", draw: () => `<path d="M18 124 Q18 99 43 88 L60 96 L77 88 Q102 99 102 124Z" fill="#111318" stroke="#08090b" stroke-width="2"/><path d="M45 90 L60 101 L75 90 M55 99 L52 114 M65 99 L68 114" stroke="#555b66" fill="none" stroke-width="2"/>` },
     outfit_tee: {
       name: '티셔츠',
       sleeve: 'M',
@@ -682,6 +684,7 @@ export const PARTS = {
 
   /* ---------- 소품: layer 'body' = 몸통 위, 없으면 머리 위(머리카락보다 앞) ---------- */
   acc: {
+    acc_dev: { name: "Dev의 마우스", layer: 'body', draw: () => `<g transform="translate(78 91) rotate(-20)"><path d="M0 5 L4 0 H14 L19 7 L18 22 L12 27 L3 24 L0 16 L-4 15Z" fill="#20242a" stroke="#08090b" stroke-width="1.5"/><path d="M9 1 V12 M2 12 H16 M2 16 L6 18" stroke="#777" fill="none"/><rect x="7" y="4" width="4" height="6" rx="1" fill="#aab2bc"/><path d="M12 17 H8 V22 H13 V19 H10" stroke="#64d8ff" fill="none"/></g>` },
     acc_none: { name: '없음' },
     /* 상점 */
     acc_glasses: {
@@ -999,6 +1002,7 @@ export const PARTS = {
   },
   /* ---------- 짝꿍 펫: 오른쪽 위 (101, 32) 둘레에 그림. avatar.js가 1.5배로 키움 ---------- */
   pet: {
+    pet_dev: { name: "Dev의 펫", draw: () => `<g class="fx-float"><path d="M92 30 V25 Q92 21 97 21 H103 Q107 21 107 25 V32 H98 V35 H92 Q88 35 88 31 V29 Q88 25 92 25" fill="#3776ab"/><path d="M110 29 Q114 29 114 34 V37 Q114 41 109 41 H102 Q98 41 98 37 V31 H107 V28Z" fill="#ffd343"/><circle cx="97" cy="25" r="1.2" fill="white"/><circle cx="108" cy="37" r="1.2" fill="white"/></g>` },
     pet_none: { name: '없음' },
     pet_drone: {
       name: '드론',
@@ -1073,6 +1077,7 @@ export const PARTS = {
   },
   /* ---------- 오라: 배경 위, 몸 뒤 ---------- */
   aura: {
+    aura_dev: { name: "Dev의 오라", draw: () => `<g font-family="monospace" font-size="8" font-weight="bold" fill="#38bdf8" stroke="#102b46" stroke-width=".25"><text class="fx-twinkle" x="8" y="36">01</text><text class="fx-twinkle" x="89" y="58" style="--d:.4s">{ }</text><text class="fx-twinkle" x="9" y="76" style="--d:.8s">&lt;/&gt;</text><text x="42" y="9">def</text><text x="91" y="83">++</text><text x="10" y="93">#</text><text x="81" y="16">0x</text></g>` },
     aura_none: { name: '없음' },
     aura_thunder: {
       name: '번개 오라',
@@ -1150,6 +1155,7 @@ export const PARTS = {
 
   /* ---------- 배경 ---------- */
   bg: {
+    bg_dev: { name: "Dev의 배경", draw: () => `<circle cx="60" cy="60" r="58" fill="#0078d7"/><g fill="white" font-family="monospace"><text x="12" y="35" font-size="15">:(</text><text x="12" y="47" font-size="4.5">Your PC ran into</text><text x="12" y="53" font-size="4.5">a problem.</text><text x="12" y="70" font-size="4">STOP CODE:</text><text x="12" y="76" font-size="4">SYSTEM ERROR</text><text x="91" y="64" font-size="6">0%</text></g>` },
     bg_circle: {
       name: '연한 원',
       draw: (k) => `<circle cx="60" cy="60" r="58" fill="${k.L}" opacity=".5"/>`,
