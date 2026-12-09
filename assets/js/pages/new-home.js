@@ -4,7 +4,6 @@ import {
   loginAccount,
   getSettings,
   getAnnouncement,
-  submitSuggestion,
   getSession,
   saveSession,
   clearSession,
@@ -228,116 +227,6 @@ $('closeDeveloperPanel').addEventListener('click', () => {
   $('developerPanel').classList.add('hidden');
 });
 
-/* 건의사항 작성 창 */
-
-function openSuggestion() {
-  $('suggestionCategory').value = '';
-  $('suggestionMessage').value = '';
-  $('suggestionStatus').textContent = '';
-  $('suggestionStatus').classList.remove('error-text');
-
-  $('suggestionBackdrop').hidden = false;
-  $('suggestionCategory').focus();
-}
-
-function closeSuggestion() {
-  $('suggestionBackdrop').hidden = true;
-}
-
-$('suggestionButton').addEventListener(
-  'click',
-  openSuggestion
-);
-
-$('cancelSuggestion').addEventListener(
-  'click',
-  closeSuggestion
-);
-
-$('suggestionBackdrop').addEventListener('click', event => {
-  if (event.target === $('suggestionBackdrop')) {
-    closeSuggestion();
-  }
-});
-
-document.addEventListener('keydown', event => {
-  if (
-    event.key === 'Escape' &&
-    !$('suggestionBackdrop').hidden
-  ) {
-    closeSuggestion();
-  }
-});
-
-/* 건의사항 전송 */
-
-$('suggestionForm').addEventListener('submit', async event => {
-  event.preventDefault();
-
-  const profile = getSession();
-
-  if (!profile || !profile.nickname) {
-    $('suggestionStatus').textContent =
-      '건의사항을 보내려면 먼저 로그인해 주세요.';
-
-    $('suggestionStatus').classList.add('error-text');
-    return;
-  }
-
-  const category = $('suggestionCategory').value;
-  const content = $('suggestionMessage').value.trim();
-
-  const allowedCategories = [
-    '버그 발생',
-    '기능 추가',
-    '게임 추가',
-    '기타'
-  ];
-
-  if (!allowedCategories.includes(category)) {
-    $('suggestionStatus').textContent =
-      '카테고리를 선택해 주세요.';
-
-    $('suggestionStatus').classList.add('error-text');
-    return;
-  }
-
-  if (!content || content.length > 1000) {
-    $('suggestionStatus').textContent =
-      '건의 내용을 1~1000자로 입력해 주세요.';
-
-    $('suggestionStatus').classList.add('error-text');
-    return;
-  }
-
-  const button = $('sendSuggestion');
-
-  button.disabled = true;
-
-  $('suggestionStatus').classList.remove('error-text');
-  $('suggestionStatus').textContent =
-    '건의사항을 보내는 중…';
-
-  try {
-    await submitSuggestion(
-      profile.nickname,
-      category,
-      content
-    );
-
-    $('suggestionStatus').textContent =
-      '건의사항을 보냈어요. 확인해 주셔서 감사합니다!';
-
-    $('suggestionCategory').value = '';
-    $('suggestionMessage').value = '';
-  } catch (error) {
-    $('suggestionStatus').textContent =
-      error.message || '건의사항을 보내지 못했어요.';
-
-    $('suggestionStatus').classList.add('error-text');
-  } finally {
-    button.disabled = false;
-  }
-});
+$('suggestionButton').addEventListener('click', () => location.href = 'suggestions.html');
 
 window.addEventListener('pageshow', event => { if (event.persisted) render(); });

@@ -1,7 +1,7 @@
 import {
   teacherGetSuggestions,
-  teacherSetSuggestionResolved
-} from '../game-api.js';
+  teacherSaveSuggestionReply
+} from '../game-api.js?v=20261210suggestions';
 
 const $ = id => document.getElementById(id);
 
@@ -128,48 +128,37 @@ function renderSuggestions() {
 
     actions.className = 'suggestion-actions';
 
-    const toggle = document.createElement('button');
-
-    toggle.type = 'button';
-
-    toggle.className = item.resolved
-      ? 'btn btn-line'
-      : 'btn btn-primary';
-
-    toggle.textContent = item.resolved
-      ? '미해결로 되돌리기'
-      : '해결됨으로 표시';
-
-    toggle.addEventListener('click', async () => {
-      toggle.disabled = true;
-
-      try {
-        await teacherSetSuggestionResolved(
-          teacherCode,
-          item.id,
-          !item.resolved
-        );
-
-        await loadSuggestions();
-      } catch (error) {
-        show(
-          'listStatus',
-          error.message || '상태를 변경하지 못했어요.',
-          true
-        );
-
-        toggle.disabled = false;
-      }
-    });
-
-    actions.append(toggle);
-
-    card.append(
-      top,
-      message,
-      meta,
-      actions
-    );
+    const reply = document.createElement('textarea');
+    reply.rows = 3;
+    reply.maxLength = 1000;
+    reply.placeholder = '일반 사용자에게 공개할 답변';
+    reply.setAttribute('aria-label', '교사 답변');
+    reply.value = item.reply || '';
+    reply.style.cssText = 'width:100%;box-sizing:border-box;margin:8px 0';
+    function addButton(label, resolved) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-line';
+      button.textContent = label;
+      button.onclick = async () => {
+        actions.querySelectorAll('button').forEach(b => b.disabled = true);
+        try {
+          await teacherSaveSuggestionReply(teacherCode, item.id, resolved, reply.value.trim());
+          item.reply = reply.value.trim();
+          item.resolved = resolved;
+          status.textContent = resolved ? '✅ 해결됨' : '🕒 미해결';
+          renderSuggestions();
+          show('listStatus', '답변 및 처리 상태를 저장했습니다.');
+        } catch (error) {
+          show('listStatus', error.message, true);
+          actions.querySelectorAll('button').forEach(b => b.disabled = false);
+        }
+      };
+      actions.append(button);
+    }
+    addButton('답변 저장', !!item.resolved);
+    addButton(item.resolved ? '미해결로 되돌리기' : '답변 저장 및 해결', !item.resolved);
+    card.append(top, message, meta, reply, actions);
 
     list.append(card);
   });
