@@ -614,6 +614,10 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
     <label class="hud-choice"><input type="radio" name="throttle-mode" value="buttons" checked><span><b>방향키식</b><small>기존 W/S 증가·감소 버튼</small></span></label>
     <label class="hud-choice"><input type="radio" name="throttle-mode" value="slider"><span><b>스크롤식 (세로 바)</b><small>흰색 손잡이를 위아래로 움직여 직접 조절</small></span></label>
   </fieldset>
+  <fieldset><legend>공항 맵 최적화</legend>
+    <label class="hud-choice"><input type="radio" name="scenery-optimization" value="on"><span><b>켜기</b><small>주변 도시·랜드마크·도로를 6km 이내에서 생성, 7.2km 밖에서 해제 (모바일 권장)</small></span></label>
+    <label class="hud-choice"><input type="radio" name="scenery-optimization" value="off"><span><b>끄기</b><small>전체 주변 경관 표시</small></span></label>
+  </fieldset>
   <p class="small-note">선택 즉시 적용되며 이 브라우저에 저장됩니다. 비행 중 설정을 열면 비행이 잠시 멈춥니다.</p>
   <button class="btn primary" id="settings-done" type="button">완료</button>
 </dialog>
@@ -646,6 +650,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261210r14"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261210r16"></script>
 </body>
 </html>
