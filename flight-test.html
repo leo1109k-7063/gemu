@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>항공 테스트 · 비행기 착륙시키기 3D — 아케이드</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#08111c; --bg2:#0d1926; --panel:rgba(10,20,32,.86); --line:#2a4054;
+  --fg:#eaf2f8; --muted:#8fa8bb; --ac:#ffcf40; --ac2:#5ee08a; --bad:#ff5b5b;
+  --blue:#5aa9e6; --pixel:2px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
+body{overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
+#vignette{position:fixed;inset:0;z-index:2;pointer-events:none;background:
+  radial-gradient(ellipse at 50% 42%,rgba(0,0,0,0) 45%,rgba(3,9,15,.34) 100%),
+  repeating-linear-gradient(180deg,rgba(0,0,0,.055) 0 1px,rgba(255,255,255,0) 1px 3px);
+  mix-blend-mode:multiply;opacity:.9}
+body.in-menu #ui,body.in-menu #mobile-controls,body.in-menu #quick-help{display:none !important}
+button{font-family:inherit}
+.hidden{display:none !important}
+.mono{font-family:ui-monospace,Consolas,"D2Coding",monospace}
+.glass{background:var(--panel);border:2px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0008, inset 0 0 0 1px #ffffff08;backdrop-filter:blur(6px)}
+.pixel-border{box-shadow:0 0 0 2px #0b1622, 0 0 0 4px #3a5a72, 0 10px 28px #0009}
+
+/* ---------- 로딩/오류 ---------- */
+#loading{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:radial-gradient(circle at 50% 35%,#16324a,#070e17 70%);transition:opacity .4s}
+#loading.done{opacity:0;pointer-events:none;visibility:hidden}
+.load-plane{font-size:54px;animation:floatplane 1.8s ease-in-out infinite}
+@keyframes floatplane{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-12px) rotate(3deg)}}
+#loading h1{font-size:clamp(20px,4vw,30px);margin:0;letter-spacing:.02em}
+#loading p{margin:0;color:var(--muted);font-size:13px}
+#loading .bar{width:min(340px,70vw);height:10px;border:2px solid var(--line);border-radius:99px;overflow:hidden;background:#0a1420}
+#loading .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--ac),#ff9a2e);animation:loadbar 1.1s ease-in-out infinite}
+@keyframes loadbar{0%{transform:translateX(-60%)}100%{transform:translateX(360%)}}
+#error-banner{position:fixed;left:12px;right:12px;top:12px;z-index:80;display:none;padding:10px 14px;border:2px solid #ff7b7b;border-radius:10px;background:#2a0f14;color:#ffd2d2;font-size:13px;white-space:pre-wrap}
+#error-banner.show{display:block}
+
+/* ---------- HUD ---------- */
+#ui{position:fixed;inset:0;pointer-events:none;z-index:3}
+#hud-top{position:absolute;left:12px;top:12px;right:12px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#hud-info{padding:10px 14px;min-width:200px;pointer-events:auto}
+#hud-airport{font-weight:800;font-size:14px;color:#fff;letter-spacing:.02em}
+#hud-runway{font-size:12px;color:var(--ac);margin-top:2px}
+#hud-phase{font-size:11px;color:var(--muted);margin-top:3px}
+#atc-log{max-width:min(46vw,420px);margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.atc-line{font-size:11px;line-height:1.35;color:#bfe1f4;text-shadow:0 1px 2px #000}
+.atc-line.warn{color:#ffd27a}.atc-line.emergency{color:#ff9a9a}.atc-line.action{color:#9fe7ff}
+#hud-buttons{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid #3b566d;background:rgba(9,18,28,.78);color:#dcecf7;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+.chip:hover{border-color:var(--ac);color:#fff}
+.chip.active{background:var(--ac);color:#111;border-color:#ffe9a8}
+#hud-view{position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;font-size:11px;color:#bfd6e6;text-shadow:0 1px 3px #000;pointer-events:none}
+#hud-view b{color:#fff}
+#hud-view small{color:#8fb4d8}
+#hud-dist,#hud-center,#hud-gate{font-size:12px;font-weight:700}
+#hud-gauges{position:absolute;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+#papi{display:flex;gap:3px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(6,12,18,.6);border:1px solid #2a4054}
+.papi-light{width:9px;height:16px;border-radius:2px;box-shadow:0 0 8px currentColor}
+.papi-light.red{background:#ff3b30;color:#ff3b30}
+.papi-light.white{background:#f4f4ea;color:#f4f4ea}
+#flight-data{display:flex;gap:2px;background:rgba(6,13,20,.76);border:1px solid #2c465c;border-radius:9px;padding:5px 7px;font-family:ui-monospace,Consolas,monospace}
+#flight-data div{min-width:52px;text-align:center;padding:2px 5px;border-right:1px solid #ffffff12}
+#flight-data div:last-child{border-right:0}
+#flight-data span{display:block;font-size:9px;color:#7fa3bd;letter-spacing:.06em}
+#flight-data b{display:block;font-size:17px;color:#9dffc0;line-height:1.15}
+#flight-data b.unit{font-size:10px;color:#7fa3bd;font-weight:600}
+#flight-data i{font-style:normal;font-size:9px;color:#7fa3bd}
+#flight-data .warn b{color:#ffcf40}.bad b{color:#ff6b6b}.ok b{color:#7dff9a}.off b{color:#8fa8b8}
+#warnings{position:absolute;left:50%;top:78px;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;align-items:center;pointer-events:none;max-width:90vw}
+.warn-line{background:rgba(40,7,10,.86);border:2px solid #ff5b5b;color:#ffe0e0;border-radius:8px;padding:5px 12px;font-size:13px;font-weight:700;text-shadow:0 1px 2px #000;animation:blinkwarn 1s steps(2) infinite}
+.warn-line b{color:#ff8c8c;margin-right:5px}
+@keyframes blinkwarn{0%,100%{opacity:1}50%{opacity:.62}}
+#callout{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-family:ui-monospace,monospace;font-size:clamp(34px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 2px 18px #000,0 0 20px #7fd8ff;opacity:0;transition:opacity .15s}
+#callout.show{opacity:.95}
+#callout[data-kind="emergency"]{color:#ff8f8f;text-shadow:0 2px 18px #000,0 0 22px #ff5b5b}
+#callout[data-kind="atc"]{color:#d9f2ff}
+
+/* ---------- 2차: 속도 띠 · 플레어 · 이벤트 ---------- */
+#vspeeds{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(320px,70vw);pointer-events:none}
+#vspeeds.hidden{display:none}
+.vs-track{position:relative;height:22px;border-radius:11px;background:rgba(6,14,22,.8);border:1px solid #3a5a72;overflow:visible}
+.vs-mark{position:absolute;top:-13px;font:700 9px/1 ui-monospace,monospace;color:#8fb4d8;transform:translateX(-50%)}
+.vs-mark.v1{color:#ffcf40}.vs-mark.vr{color:#5ee08a}.vs-mark.vref{color:#9fe7ff}
+.vs-needle{position:absolute;top:-3px;width:2px;height:26px;background:#fff;box-shadow:0 0 8px #7fd8ff;transform:translateX(-50%);border-radius:1px}
+.vs-now{position:absolute;right:-4px;top:-24px;font:800 11px/1 ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000}
+#flare-cue{position:absolute;left:50%;bottom:calc(196px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(360px,80vw);padding:7px 10px 8px;border-radius:10px;background:rgba(7,15,24,.82);border:1px solid #3a5a72;pointer-events:none}
+#flare-cue.hidden{display:none}
+#flare-cue.warn{border-color:#ffcf40;box-shadow:0 0 16px #ffcf4055}
+#flare-cue.good{border-color:#5ee08a;box-shadow:0 0 16px #5ee08a44}
+.flare-head{display:flex;justify-content:space-between;font:800 10px/1.2 ui-monospace,monospace;color:#9fe7ff;letter-spacing:.08em}
+.flare-bar{height:5px;border-radius:3px;background:#132434;margin:5px 0 4px;overflow:hidden}
+.flare-fill{display:block;height:100%;background:linear-gradient(90deg,#5aa9e6,#7dff9a);transition:width .12s}
+.flare-text{font-size:10px;font-weight:700;color:#cfe6f4}
+#event-panel{position:absolute;left:12px;top:calc(178px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;max-width:min(330px,72vw);pointer-events:none}
+#event-panel.hidden{display:none}
+.event-chip{display:flex;flex-direction:column;gap:1px;padding:5px 9px;border-radius:8px;background:rgba(8,16,26,.85);border-left:3px solid #ffcf40;box-shadow:0 2px 8px #0006}
+.event-chip b{font-size:11px;color:#ffe8a6}
+.event-chip span{font-size:9px;color:#bcd8ec}
+.event-chip.go{border-color:#ff5b5b}.event-chip.go b{color:#ffb3b3}
+.event-chip.brake{border-color:#ff8c3a}.event-chip.brake b{color:#ffc48a}
+.event-chip.engine{border-color:#ff5b5b}.event-chip.engine b{color:#ffb3b3}
+.event-chip.wind{border-color:#5aa9e6}.event-chip.wind b{color:#bfe6ff}
+#wind-arrow{position:absolute;right:14px;bottom:calc(120px + env(safe-area-inset-bottom));width:62px;text-align:center;color:#cfe6f4;font:700 9px/1.3 ui-monospace,monospace;pointer-events:none;text-shadow:0 1px 3px #000}
+#wind-arrow.hidden{display:none}
+#wind-arrow i{display:block;font-style:normal;font-size:20px;color:#9fe7ff;transition:transform .3s;transform-origin:50% 50%}
+#hud-message{position:absolute;left:50%;bottom:112px;transform:translateX(-50%) translateY(8px);max-width:min(760px,88vw);padding:8px 16px;border-radius:999px;background:rgba(8,16,26,.88);border:1px solid #3a5a72;color:#eaf6ff;font-size:13px;font-weight:700;text-align:center;opacity:0;transition:.25s;pointer-events:none}
+#hud-message.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#hud-message[data-kind="emergency"]{border-color:#ff5b5b;background:rgba(50,7,10,.9);color:#ffdede}
+#hud-message[data-kind="warn"]{border-color:#ffcf40;color:#ffe8a6}
+#hud-message[data-kind="atc"]{border-color:#5aa9e6;color:#d6efff}
+#hud-score{color:var(--ac);font-weight:800}
+
+/* ---------- 모바일 조작 ----------
+   조작 UI는 3D 개편 직전 커밋 e11f2b9(= cf49043) landing.html 의 값 그대로입니다.
+   버튼 지름 43~58px · 글자 18px · 좌우 버튼열 top 72px · 플랩 알약 right 9px/top 275px ·
+   십자 스로틀 34% 칸 · 조이스틱 118~164px + 데드존 28% 를 그 시점 CSS 값으로 되돌렸습니다.
+   옛 화면에 없던 3D 상단 HUD(공항 카드·아이콘 칩)와 겹치지 않도록 HUD 를 한 줄로 줄였고,
+   가로 화면에서만 좌우 버튼열·플랩을 34px 내렸습니다. */
+#mobile-controls{display:none}
+@media (pointer:coarse){
+  #mobile-controls{display:block;position:fixed;inset:0;z-index:6;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-family:system-ui,sans-serif}
+  .mc-button,.mc-stick{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+  .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(43px,12vw,58px);height:clamp(43px,12vw,58px);border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(16,29,47,.72);color:#fff;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);font-size:18px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0;cursor:pointer}
+  .mc-button small{font-size:9px;color:#e3ecf7;font-weight:600;white-space:nowrap}
+  .mc-button:active,.mc-button.is-down{background:rgba(255,176,32,.85);color:#101820;border-color:#fff}
+  .mc-button.is-down small{color:#101820}
+  .mc-stick{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(118px,35vw,164px);height:clamp(118px,35vw,164px);border-radius:50%;border:2px solid #ffffff9c;background:radial-gradient(circle,#21324b99 0%,#0b1729ab 70%);box-shadow:inset 0 0 30px #02061188,0 4px 22px #0007}
+  .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.45;background:#fff;pointer-events:none}
+  .mc-stick::before{height:1px;left:13%;right:13%;top:50%}
+  .mc-stick::after{width:1px;top:13%;bottom:13%;left:50%}
+  .mc-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff9;background:linear-gradient(145deg,#7b91ae,#283b59);box-shadow:0 3px 10px #0009;pointer-events:none}
+  .mc-caption{position:absolute;left:0;bottom:calc(100% + 5px);width:100%;text-align:center;font-size:11px;font-weight:750;color:white;text-shadow:0 1px 5px black;pointer-events:none}
+  .mc-throttle{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(132px,38vw,166px);height:clamp(132px,38vw,166px);pointer-events:none}
+  .mc-throttle .mc-button{width:34%;height:34%;font-size:17px}
+  .mc-throttle .up{top:0;left:33%}.mc-throttle .down{bottom:0;left:33%}.mc-throttle .left{top:33%;left:0}.mc-throttle .right{top:33%;right:0}
+  .mc-throttle-label{position:absolute;left:25%;top:44%;width:50%;font-size:10px;color:#fff;text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}
+  .mc-side{position:absolute;top:calc(72px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;pointer-events:none}
+  .mc-side.left{left:max(9px,env(safe-area-inset-left))}
+  .mc-side.right{right:max(9px,env(safe-area-inset-right))}
+  .mc-side .mc-button{position:relative}
+  .mc-flap{position:absolute;right:max(9px,env(safe-area-inset-right));top:calc(275px + env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:30px;border:1.5px solid #ffffffa0;background:#13253dcc;pointer-events:auto;overflow:hidden;box-shadow:0 3px 12px #0007}
+  .mc-flap .mc-button{position:relative;width:clamp(45px,12vw,58px);height:clamp(47px,13vw,60px);border:0;border-radius:0;box-shadow:none;background:transparent;backdrop-filter:none}
+  .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff55}
+  .mc-flap .mc-button.is-down{background:#ffb020;color:#111}
+  .mc-flap .mc-button.is-down small{color:#111}
+  /* 3D HUD: 옛 화면에는 없던 상단 카드·칩을 한 줄로 줄여 조작 버튼 자리를 비웁니다. */
+  #ui{z-index:4}
+  #hud-top{top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;gap:6px}
+  #hud-info{padding:5px 8px;min-width:0;max-width:44vw}
+  #hud-airport{font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hud-runway{font-size:9px}
+  #hud-phase{display:none}
+  /* 옛 화면에는 관제 로그가 없었습니다. 상단 카드는 공항·활주로 두 줄만 남기고,
+     관제 메시지는 아래 #hud-message 알림으로 보입니다. */
+  #atc-log{display:none}
+  #hud-buttons{gap:4px;flex-wrap:nowrap;justify-content:flex-end}
+  #hud-buttons .chip{padding:5px 7px;font-size:11px;line-height:1}
+  #btn-mute,#btn-restart{display:none}
+  #hud-view{display:none}
+  #hud-gauges{display:none}
+  #hud-message{bottom:calc(200px + env(safe-area-inset-bottom));max-width:86vw;font-size:11px}
+  #warnings{top:calc(112px + env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%);align-items:center;max-width:58vw}
+  .warn-line{font-size:10px;padding:3px 8px}
+  #callout{font-size:clamp(30px,10vw,52px)}
+  #vspeeds{bottom:calc(250px + env(safe-area-inset-bottom));width:min(190px,50vw)}
+  #flare-cue{bottom:calc(282px + env(safe-area-inset-bottom));width:min(215px,58vw)}
+  #event-panel{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));left:8px;max-width:54vw}
+  #wind-arrow{display:none}
+}
+/* 가로 화면(높이 500px 이하): 옛 화면은 상단 HUD가 없어 버튼열이 12px였습니다.
+   3D 칩 줄(약 34px) 아래로 내려 좌우 버튼열 46px·플랩 96px 로만 옮겼습니다. */
+@media (pointer:coarse) and (max-height:500px){
+  .mc-side{top:calc(46px + env(safe-area-inset-top));flex-direction:row;gap:7px}
+  .mc-side.left{left:max(9px,env(safe-area-inset-left))}
+  .mc-side.right{right:max(9px,env(safe-area-inset-right))}
+  .mc-side .mc-button{width:42px;height:42px;font-size:16px}
+  .mc-side .mc-button small{font-size:8px}
+  .mc-stick{width:110px;height:110px;bottom:calc(7px + env(safe-area-inset-bottom))}
+  .mc-throttle{width:124px;height:124px;bottom:calc(7px + env(safe-area-inset-bottom))}
+  .mc-throttle .mc-button{font-size:14px}
+  .mc-caption{font-size:10px}
+  .mc-flap{top:calc(96px + env(safe-area-inset-top))}
+  .mc-flap .mc-button{width:42px;height:43px}
+  #hud-info{padding:4px 7px;max-width:34vw}
+  #hud-airport{font-size:9px}
+  #hud-runway{font-size:8px}
+  #atc-log{display:none}
+  #hud-buttons .chip{padding:4px 6px;font-size:10px}
+  #warnings{top:calc(96px + env(safe-area-inset-top))}
+  #hud-message{bottom:calc(8px + env(safe-area-inset-bottom));left:44%;max-width:56vw;font-size:10px}
+  #vspeeds{bottom:calc(150px + env(safe-area-inset-bottom))}
+  #flare-cue{bottom:calc(186px + env(safe-area-inset-bottom))}
+  #event-panel{top:auto;bottom:calc(210px + env(safe-area-inset-bottom))}
+  #callout{top:42%}
+}
+@media (max-width:760px) and (pointer:fine){
+  #flight-data{display:none}
+  #hud-view{display:none}
+  #hud-message{bottom:96px}
+}
+
+/* ---------- 시작 메뉴 ---------- */
+#menu-overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:stretch;justify-content:center;background:linear-gradient(180deg,rgba(5,10,16,.35),rgba(5,10,16,.86));overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+.menu-wrap{width:min(1280px,100%);display:flex;flex-direction:column;gap:12px;margin:auto}
+.menu-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 2px}
+.menu-head h1{margin:0;font-size:clamp(24px,4vw,38px);letter-spacing:-.02em;text-shadow:0 3px 16px #000,0 0 30px #2a6b9033}
+.menu-head h1 span{color:var(--ac)}
+.menu-head p{margin:4px 0 0;color:#b9d3e6;font-size:12px}
+.menu-head .links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.menu-head .links a{color:#bcd8ec;text-decoration:none;font-size:12px;border-bottom:1px dotted #5c7f99}
+.menu-grid{display:grid;grid-template-columns:1.45fr 1fr;gap:12px;align-items:start}
+.menu-col{display:flex;flex-direction:column;gap:12px}
+.card{background:linear-gradient(180deg,rgba(15,30,46,.92),rgba(8,17,28,.94));border:2px solid #28445c;border-radius:14px;padding:14px;box-shadow:0 12px 30px #0008, inset 0 0 0 1px #ffffff08}
+.card h2{margin:0 0 8px;font-size:14px;color:#dff0fb;letter-spacing:.02em;display:flex;align-items:center;gap:7px}
+.card h2 small{font-size:10px;color:var(--muted);font-weight:600}
+#menu-profile{font-size:11px;color:#b9d3e6;padding:6px 2px;line-height:1.5}
+#menu-profile a{color:var(--ac)}
+#menu-aircraft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ac-card{position:relative;text-align:center;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:12px;padding:8px 6px 7px;color:#e8f3fa;cursor:pointer;transition:.15s}
+.ac-card:hover{border-color:#5aa9e6;transform:translateY(-2px)}
+.ac-card.selected{border-color:var(--ac);background:linear-gradient(180deg,#243b50,#0d1b2a);box-shadow:0 0 0 2px #ffcf4055,0 8px 18px #0007}
+.ac-card.locked{opacity:.82}
+.ac-art{display:flex;justify-content:center;align-items:center;height:70px}
+.plane-svg{filter:drop-shadow(0 3px 2px #0008)}
+.ac-name{font-weight:900;font-size:12px;color:#fff;margin-top:2px}
+.ac-maker{font-size:9px;color:#8fb4d8;margin-top:1px}
+.ac-price{font-size:10px;font-weight:800;color:var(--ac);margin-top:4px}
+.ac-price span{color:#ffd76b}
+.ac-lock{position:absolute;top:5px;right:5px;font-size:14px}
+#menu-airports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ap-card{text-align:left;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:7px 8px;color:#dcecf7;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:0 7px}
+.ap-card:hover{border-color:#5aa9e6}
+.ap-card.selected{border-color:var(--ac);background:#1d3346;box-shadow:0 0 0 2px #ffcf4033}
+.ap-code{grid-row:span 2;font:900 18px/1 ui-monospace,monospace;color:var(--ac);align-self:center}
+.ap-name{font-size:11px;font-weight:800}
+.ap-card small{grid-column:2;font-size:9px;color:#8fb4d8;line-height:1.25}
+#menu-difficulty{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.diff-card{--diff:#ffcf40;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:8px;color:#e8f3fa;cursor:pointer;text-align:left}
+.diff-card.selected{border-color:var(--diff);box-shadow:0 0 0 2px color-mix(in srgb,var(--diff) 30%,transparent)}
+.diff-card b{display:block;font-size:12px;color:var(--diff)}
+.diff-card small{display:block;font-size:9px;color:#9fb8ca;line-height:1.3;min-height:24px}
+.diff-card em{display:block;font-style:normal;font-size:9px;color:#ffd76b;margin-top:3px}
+#menu-view{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.view-card{background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:7px;text-align:left;color:#dcecf7;cursor:pointer}
+.view-card.selected{border-color:var(--ac);background:#1d3346}
+.view-card b{font-size:12px;display:block}
+.view-card small{font-size:9px;color:#8fb4d8}
+#menu-airport-detail{font-size:11px;color:#c6dced;line-height:1.45}
+#menu-airport-detail h3{margin:0 0 3px;font-size:13px;color:#fff}
+#menu-airport-detail h3 small{font-size:10px;color:var(--ac)}
+#menu-airport-detail p{margin:3px 0}
+#menu-airport-detail ul{margin:4px 0;padding-left:16px;color:#9fc2da}
+#menu-airport-detail li{margin:1px 0;font-size:10px}
+#menu-airport-detail li b{color:#e8f6ff}
+.small-note{font-size:10px;color:#86a5bb;line-height:1.4}
+.menu-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.btn{border:2px solid #3c5c74;background:#12283a;color:#eaf6ff;border-radius:10px;padding:10px 16px;font-size:13px;font-weight:800;cursor:pointer}
+.btn:hover{border-color:var(--ac)}
+.btn.primary{background:linear-gradient(180deg,#ffd75e,#e9a92a);border-color:#ffe9a0;color:#1b1607;box-shadow:0 4px 0 #8c6010,0 8px 18px #0007}
+.btn.primary:active{transform:translateY(2px);box-shadow:0 2px 0 #8c6010}
+#menu-start{padding:13px 28px;font-size:16px}
+#menu-selected-name{font-size:11px;color:#b9d3e6}
+#menu-help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;font-size:10px;color:#b6cede;margin-top:8px}
+#menu-help kbd{background:#1c3042;border:1px solid #3d5c74;border-bottom-width:2px;border-radius:4px;padding:0 5px;font:700 10px/1.5 ui-monospace,monospace;color:#fff}
+
+/* ---------- 결과/일시정지/도움말 ---------- */
+#result-overlay{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(3,8,14,.68);padding:14px}
+.result-box{width:min(520px,94vw);max-height:92dvh;overflow:auto;padding:20px 22px;border-radius:16px;background:linear-gradient(180deg,#122639,#08121d);border:2px solid #3a5c76;box-shadow:0 20px 60px #000b, inset 0 0 0 1px #ffffff10}
+.result-box.ok{border-color:#3f9c6a}.result-box.bad{border-color:#a83c3c}
+.result-box h2{margin:0 0 4px;font-size:23px;color:#fff}
+.result-sub{margin:0 0 10px;color:#b9d3e6;font-size:12px;line-height:1.5}
+.result-rows{display:grid;grid-template-columns:auto auto;gap:4px 18px;margin:10px 0;font-size:12px}
+.result-rows div{display:contents}
+.result-rows span{color:#8fb4d8}
+.result-rows b{text-align:right;color:#eaf6ff}
+.result-rows b.good{color:#7dff9a}.result-rows b.warn{color:#ffcf40}.result-rows b.bad{color:#ff6b6b}
+.result-reward{min-height:1.4em;font-size:12px;font-weight:800;color:#ffd76b;margin:8px 0}
+.result-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.result-actions button{flex:1 1 130px;padding:11px 14px;border-radius:10px;font-weight:800;font-size:13px;border:2px solid #3c5c74;background:#12283a;color:#eaf6ff;cursor:pointer}
+.result-actions button.primary{background:linear-gradient(180deg,#ffd75e,#e9a92a);color:#1b1607;border-color:#ffe9a0}
+#pause-overlay{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(2,7,12,.55)}
+#pause-overlay .box{padding:18px 26px;border-radius:14px;background:#0e1e2e;border:2px solid #3a5c76;text-align:center}
+#pause-overlay h2{margin:0 0 6px}
+#pause-overlay p{margin:0;color:#9fb8ca;font-size:12px}
+#help-overlay{position:fixed;inset:0;z-index:28;display:none;align-items:center;justify-content:center;background:rgba(3,8,14,.7);padding:14px}
+#help-overlay .box{width:min(620px,94vw);max-height:90dvh;overflow:auto;padding:18px 20px;border-radius:14px;background:#0e1e2e;border:2px solid #3a5c76}
+#help-overlay h2{margin:0 0 8px}
+#help-overlay .k{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;font-size:12px;color:#c6dced}
+#help-overlay .k kbd{background:#1c3042;border:1px solid #3d5c74;border-bottom-width:2px;border-radius:4px;padding:1px 6px;font:700 11px/1.6 ui-monospace,monospace;color:#fff}
+#help-overlay p{font-size:11px;color:#8fb4d8;line-height:1.5}
+#quick-help{position:fixed;left:12px;bottom:96px;z-index:4;font-size:10px;color:#b8d2e4;background:rgba(8,16,26,.6);border:1px solid #2a4054;border-radius:8px;padding:6px 8px;line-height:1.5;pointer-events:none}
+#quick-help b{color:var(--ac)}
+@media (max-width:900px){
+  .menu-grid{grid-template-columns:1fr}
+  #menu-aircraft{grid-template-columns:repeat(3,1fr)}
+  #menu-airports{grid-template-columns:repeat(2,1fr)}
+  #quick-help{display:none}
+}
+@media (max-width:460px){
+  #menu-aircraft{grid-template-columns:repeat(2,1fr)}
+  #menu-airports{grid-template-columns:1fr 1fr}
+  .menu-head h1{font-size:22px}
+  .card{padding:10px}
+  #menu-start{width:100%}
+}
+
+/* ---------- 확대 계기판 및 표시 설정 ---------- */
+#instrument-panel[hidden]{display:none!important}
+#instrument-panel{--instrument-size:clamp(110px,19vw,190px);position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:calc(var(--instrument-size)*3 + 28px);max-width:calc(100vw - 16px);padding:6px;background:#081018ed;border:1px solid #536778;border-radius:10px;box-shadow:0 6px 24px #0009;pointer-events:none;color:#a5c0d4;font:600 11px/1.3 ui-monospace,Consolas,monospace}
+.instrument-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.instrument-screen{min-width:0;background:#121d25;border:1px solid #43535e;border-radius:5px;padding:3px;text-align:center}
+.instrument-screen strong{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4d7e6;margin-bottom:3px}
+.instrument-screen canvas{display:block;width:100%;height:var(--instrument-size);object-fit:contain;background:#0a1520;border-radius:3px;image-rendering:pixelated}
+.instrument-readout{display:flex;justify-content:center;flex-wrap:wrap;gap:2px 6px;margin-top:3px;font-size:10px;line-height:1.25}
+#instrument-panel b{color:#9dffc0;font-weight:800}
+#instrument-panel b.warn{color:#ffcf40}#instrument-panel b.bad{color:#ff6b6b}#instrument-panel b.off{color:#a3b6c4}
+.instrument-meta{display:flex;justify-content:center;flex-wrap:wrap;gap:3px 8px;padding-top:5px;font-size:10px}
+.instrument-meta span,.instrument-readout span{white-space:nowrap}
+.instrument-nav{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px 8px;padding-top:4px;font-size:10px}
+#instrument-papi-slot #papi{padding:2px 5px;border:0;background:transparent}
+#instrument-papi-slot .papi-light{width:7px;height:10px}
+body[data-hud-mode="instruments"] #hud-gauges,body[data-hud-mode="instruments"] #hud-view,body[data-hud-mode="instruments"] #wind-arrow{display:none}
+body[data-hud-mode="instruments"] #quick-help{display:none}
+/* 계기판 위쪽에 접근 안내를 배치하여 정보와 겹치지 않게 합니다. */
+body[data-hud-mode="instruments"] #hud-message{bottom:calc(var(--ip-bottom,12px) + var(--ip-height,270px) + 8px)}
+body[data-hud-mode="instruments"] #vspeeds{bottom:calc(var(--ip-bottom,12px) + var(--ip-height,270px) + 67px)}
+body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) + var(--ip-height,270px) + 106px)}
+#flight-settings{width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:#0e1e2e;color:var(--fg);border:2px solid #3a5c76;border-radius:14px;padding:18px;box-shadow:0 20px 60px #000b}
+#flight-settings::backdrop{background:#02070caa}
+.settings-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.settings-heading h2{margin:0;font-size:19px}
+#flight-settings fieldset{padding:0;border:0;margin:0;min-width:0}
+#flight-settings legend{font-size:13px;font-weight:800;color:#dff0fb;margin-bottom:8px}
+.hud-choice{display:flex;gap:10px;align-items:center;padding:12px;margin-bottom:8px;background:#14283a;border:1px solid #36516a;border-radius:10px;cursor:pointer}
+.hud-choice:has(input:checked){border-color:var(--ac);background:#203548}
+.hud-choice input{accent-color:var(--ac);flex:none;width:18px;height:18px}
+.hud-choice b,.hud-choice small{display:block}.hud-choice b{font-size:14px}.hud-choice small{margin-top:4px;font-size:11px;line-height:1.4;color:#b9d3e6}
+#settings-done{width:100%;margin-top:6px}
+@media (pointer:fine) and (max-height:650px){
+  #instrument-panel{--instrument-size:min(19vw,25vh,160px)}
+}
+@media (pointer:coarse){
+  #hud-buttons{flex-wrap:wrap;max-width:65vw}
+  #btn-settings span{display:none}
+  #instrument-panel{--instrument-size:min(28vw,16vh,150px);bottom:calc(clamp(164px,42vw,198px) + env(safe-area-inset-bottom));padding:4px}
+  .instrument-grid{gap:3px}.instrument-screen{padding:2px}.instrument-screen strong{font-size:9px}.instrument-readout,.instrument-meta,.instrument-nav{font-size:9px;gap:2px 5px}
+  body[data-hud-mode="instruments"] #event-panel{top:calc(150px + env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);max-width:55vw}
+}
+@media (pointer:coarse) and (max-height:500px){
+  #instrument-panel{--instrument-size:min(17vw,25vh,135px);bottom:calc(8px + env(safe-area-inset-bottom));max-width:calc(100vw - 260px)}
+  body[data-hud-mode="instruments"] #hud-message{left:50%;max-width:50vw}
+  body[data-hud-mode="instruments"] #vspeeds{bottom:calc(var(--ip-bottom,8px) + var(--ip-height,150px) + 34px)}
+  body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,8px) + var(--ip-height,150px) + 61px)}
+  body[data-hud-mode="instruments"] #event-panel{top:calc(92px + env(safe-area-inset-top));max-width:40vw}
+}
+@media (pointer:coarse) and (orientation:portrait) and (max-height:720px){
+  #instrument-panel{--instrument-size:min(26vw,13vh,115px)}
+  body[data-hud-mode="instruments"] #vspeeds{bottom:auto;top:calc(83px + env(safe-area-inset-top))}
+  body[data-hud-mode="instruments"] #flare-cue{bottom:auto;top:calc(110px + env(safe-area-inset-top))}
+  body[data-hud-mode="instruments"] #hud-message{bottom:calc(var(--ip-bottom,180px) + var(--ip-height,180px) + 4px);font-size:10px}
+  body[data-hud-mode="instruments"] #warnings{top:calc(170px + env(safe-area-inset-top))}
+  body[data-hud-mode="instruments"] #event-panel{top:calc(210px + env(safe-area-inset-top))}
+}
+
+
+/* R14: speed and throttle have separate scales to avoid confusing kt with percent. */
+#mobile-alert-stack{display:contents}
+.mc-slider-group{display:none}
+#vspeeds{padding:4px 8px;background:#081018d9;border:1px solid #536778;border-radius:7px;box-sizing:border-box;color:white;font:700 10px/1.25 system-ui,sans-serif}
+.vs-summary{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:3px}.vs-now{position:static;font-size:11px;white-space:nowrap}.vs-labels{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.vs-track{height:9px;overflow:visible}.vs-tick{position:absolute;top:-1px;height:10px;width:3px;transform:translateX(-50%)}.vs-needle{background:#70d9ff;box-shadow:none;top:-2px;height:13px;width:3px}.vs-thr-row{display:flex;gap:6px;align-items:center;margin-top:4px}.vs-thr-label{white-space:nowrap;min-width:52px}.vs-thr-track{position:relative;flex:1;height:5px;background:#536778;border-radius:3px}.vs-thr-needle{position:absolute;top:-3px;width:3px;height:11px;background:white;transform:translateX(-50%);box-shadow:0 0 4px white}
+@media (pointer:coarse){
+ #mobile-alert-stack{display:flex;position:fixed;top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);width:min(88vw,460px);flex-direction:column;align-items:center;gap:2px;z-index:7;pointer-events:none}
+ #mobile-alert-stack #warnings,#mobile-alert-stack #callout,#mobile-alert-stack #hud-message{position:static!important;transform:none!important;max-width:100%;width:max-content;box-sizing:border-box;margin:0;font-size:11px;text-align:center}
+ #mobile-alert-stack #warnings:empty,#mobile-alert-stack #callout:not(.show),#mobile-alert-stack #hud-message:not(.show){display:none}
+ #mobile-alert-stack #callout.show{font-size:18px;line-height:1.1}
+ #mobile-alert-stack #hud-message{padding:4px 8px;border-radius:7px}
+ #hud-top{top:calc(var(--r14-alert-height,0px) + env(safe-area-inset-top) + 5px)}
+ body[data-throttle-mode="slider"] .mc-throttle{display:none}
+ body[data-throttle-mode="slider"] .mc-slider-group{position:fixed;right:max(5px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;pointer-events:none}
+ .mc-slider-rudder{display:flex;gap:4px}.mc-slider-rudder .mc-button{position:relative;width:42px;height:42px;font-size:15px}
+ .mc-slider-column{display:flex;flex-direction:column;align-items:center;gap:3px;width:42px;color:white;font:800 11px system-ui;text-shadow:0 1px 4px black;pointer-events:auto}
+ #mc-throttle-slider{writing-mode:vertical-lr;direction:rtl;appearance:none;-webkit-appearance:none;width:30px;height:clamp(85px,21vh,155px);padding:0;margin:0;background:#142438e8;border:1px solid #8297a9;border-radius:8px;touch-action:none;cursor:ns-resize}
+ #mc-throttle-slider::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:29px;height:5px;background:white;border-radius:2px;box-shadow:0 0 6px white}#mc-throttle-slider::-moz-range-thumb{width:29px;height:5px;background:white;border:0;border-radius:2px;box-shadow:0 0 6px white}
+}
+@media (pointer:coarse) and (orientation:portrait){
+ #vspeeds,body[data-hud-mode="instruments"] #vspeeds{position:fixed;top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + 3px);bottom:auto;left:50%;width:min(94vw,420px);z-index:6}
+ #hud-top{top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + var(--r14-speed-height,0px) + 8px)}
+ .mc-side{top:calc(72px + env(safe-area-inset-top) + var(--r14-alert-height,0px) + var(--r14-speed-height,0px))}
+ .mc-flap{top:auto;bottom:calc(clamp(132px,38vw,166px) + 32px + env(safe-area-inset-bottom))}
+ body[data-throttle-mode="slider"] .mc-flap{bottom:calc(clamp(85px,21vh,155px) + 65px + env(safe-area-inset-bottom))}
+}
+@media (pointer:coarse) and (orientation:landscape){
+ #vspeeds,body[data-hud-mode="instruments"] #vspeeds{position:fixed;top:auto;bottom:env(safe-area-inset-bottom);left:50%;width:min(94vw,420px);z-index:6}
+ .mc-stick,.mc-throttle,body[data-throttle-mode="slider"] .mc-slider-group{bottom:calc(var(--r14-speed-height,0px) + 7px + env(safe-area-inset-bottom))}
+ #instrument-panel{bottom:calc(var(--r14-speed-height,0px) + 8px + env(safe-area-inset-bottom))}
+ .mc-side{top:calc(46px + env(safe-area-inset-top) + var(--r14-alert-height,0px))}
+ .mc-flap{top:calc(96px + env(safe-area-inset-top) + var(--r14-alert-height,0px));}
+}
+
+</style>
+<style>[hidden]{display:none!important}#papi,#flare-cue,#vspeeds,#event-panel{display:none!important}.bench-mode #warnings,.bench-mode #wind-arrow{display:none!important}</style><style>
+#camera-tools{display:none;position:fixed;inset:0;z-index:10;pointer-events:none;color:white;font:14px system-ui;}
+body.camera-mode #camera-tools{display:block}body.camera-mode #ui,body.camera-mode #mobile-controls,body.camera-mode #quick-help{display:none!important}
+.cam-panel{pointer-events:auto;background:#102235e8;border:1px solid #58758e;border-radius:12px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 24px)}
+.cam-top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px}.cam-bottom{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}.cam-pad{display:grid;grid-template-columns:repeat(3, minmax(44px, 58px));gap:5px}.cam-pad button{min-height:46px;touch-action:none}.cam-panel button{background:#274762;color:white;border:1px solid #64849d;border-radius:7px;padding:8px;cursor:pointer}.cam-panel select{background:#274762;color:white;padding:8px;border-radius:7px}.cam-help{font-size:12px;opacity:.85}.cam-vertical{display:grid;gap:5px}.cam-vertical button{min-height:46px;touch-action:none}
+</style></head>
+<body>
+<canvas id="scene"></canvas>
+<div id="camera-tools"><div class="cam-panel cam-top"><b>카메라 자유비행</b><span id="cam-position"></span><label>속도 <select id="cam-speed"><option value="5">5 m/s · 정밀</option><option value="30" selected>30 m/s</option><option value="150">150 m/s</option><option value="600">600 m/s · 고속</option></select></label><button id="cam-reset">시작 위치</button><button id="cam-menu">메뉴</button><span class="cam-help">드래그로 시점 · WASD 이동 · Q/E 하강/상승 · Shift 가속 · Esc 메뉴</span></div><div class="cam-bottom"><div class="cam-panel cam-pad"><span></span><button data-cam="KeyW" aria-label="앞">▲</button><span></span><button data-cam="KeyA" aria-label="왼쪽">◀</button><button data-cam="KeyS" aria-label="뒤">▼</button><button data-cam="KeyD" aria-label="오른쪽">▶</button></div><div class="cam-panel cam-vertical"><button data-cam="KeyE">상승 ↑</button><button data-cam="KeyQ">하강 ↓</button></div></div></div>
+<div id="vignette"></div>
+
+<div id="ui">
+  <div id="hud-top">
+    <div id="hud-info" class="glass">
+      <div id="hud-airport">ICN · 인천국제공항</div>
+      <div id="hud-runway">활주로 15R · 3750m</div>
+      <div id="hud-phase">최종 접근</div>
+      <div id="atc-log" aria-live="polite"></div>
+    </div>
+    <div id="hud-buttons">
+      <button class="chip" id="btn-view" type="button">👁 <span id="hud-view-label">기장 시점</span></button>
+      <button class="chip" id="btn-pause" type="button">⏸ 일시정지</button>
+      <button class="chip" id="btn-mute" type="button">🔊 소리</button>
+      <button class="chip" id="btn-settings" type="button" aria-label="비행 설정" title="비행 설정">⚙ <span>설정</span></button>
+      <button class="chip" id="btn-help" type="button">❔ 조작</button>
+      <button class="chip hidden" id="btn-skip" type="button">⏩ 건너뛰기</button>
+      <button class="chip" id="btn-restart" type="button">↻ 다시</button>
+      <button class="chip" id="btn-menu" type="button">≡ 메뉴</button>
+    </div>
+  </div>
+
+  <div id="mobile-alert-stack">
+  <div id="warnings" aria-live="assertive"></div>
+  <div id="callout"></div>
+  <div id="hud-message" role="status"></div>
+  </div>
+  <div id="event-panel" class="hidden" aria-live="polite"></div>
+  <div id="flare-cue" class="hidden">
+    <div class="flare-head"><span>FLARE</span><b class="flare-ra">0 ft</b></div>
+    <div class="flare-bar"><i class="flare-fill"></i></div>
+    <div class="flare-text">플레어 준비</div>
+  </div>
+  <div id="vspeeds" class="hidden"></div>
+
+  <section id="instrument-panel" aria-label="확대 비행 계기판" hidden>
+    <div class="instrument-grid">
+      <div class="instrument-screen"><strong>PFD · 주 비행계기</strong><canvas id="instrument-pfd" width="320" height="320" aria-label="자세계, 속도, 고도"></canvas><div class="instrument-readout"><span>SPD <b id="ip-speed">0</b> kt</span><span>ALT <b id="ip-alt">0</b> ft</span></div></div>
+      <div class="instrument-screen"><strong>ND · 항법</strong><canvas id="instrument-nd" width="320" height="320" aria-label="항법, 활주로 접근"></canvas><div class="instrument-readout"><span>HDG <b id="ip-hdg">000</b>°</span><span>V/S <b id="ip-vs">0</b></span></div></div>
+      <div class="instrument-screen"><strong>EICAS · 엔진</strong><canvas id="instrument-eicas" width="320" height="320" aria-label="엔진 및 기체 상태"></canvas><div class="instrument-readout"><span>N1 <b id="ip-n1">0</b>%</span><span>THR <b id="ip-thr">0</b>%</span></div></div>
+    </div>
+    <div class="instrument-meta">
+      <span>GEAR <b id="ip-gear">UP</b></span><span>FLAP <b id="ip-flaps">0°</b></span><span>SPLR <b id="ip-spoiler">DN</b></span><span>BRK <b id="ip-brake">OFF</b></span><span>WIND <b id="ip-wind">-</b></span><span>SCORE <b id="ip-score">0점</b></span>
+    </div>
+    <div class="instrument-nav"><div id="instrument-papi-slot"></div><span id="ip-distance"></span><span id="ip-center"></span></div>
+  </section>
+  <div id="hud-gauges">
+    <div id="papi" aria-label="PAPI 활공각 표시"><i class="papi-light red"></i><i class="papi-light red"></i><i class="papi-light white"></i><i class="papi-light white"></i></div>
+    <div id="flight-data">
+      <div><span>SPD</span><b id="fd-speed">0</b><i>kt</i></div>
+      <div><span>ALT</span><b id="fd-alt">0</b><i>ft</i></div>
+      <div><span>V/S</span><b id="fd-vs">0</b><i>fpm</i></div>
+      <div><span>HDG</span><b id="fd-hdg">000</b></div>
+      <div><span>N1</span><b id="fd-n1">0</b><i>%</i></div>
+      <div><span>THR</span><b id="fd-thr">0</b><i>%</i></div>
+      <div class="off"><span>GEAR</span><b id="fd-gear">UP</b></div>
+      <div><span>FLAPS</span><b id="fd-flaps">0°</b></div>
+      <div class="off"><span>SPOIL</span><b id="fd-spoiler">DN</b></div>
+      <div class="off"><span>BRAKE</span><b id="fd-brake">OFF</b></div>
+      <div><span>WIND</span><b id="fd-wind">-</b></div>
+      <div><span>SCORE</span><b id="hud-score">0점</b></div>
+    </div>
+  </div>
+
+  <div id="hud-view">
+    <div id="hud-dist">활주로까지 6500 m</div>
+    <div id="hud-center">중심선 우 0 m</div>
+    <div id="hud-gate"></div>
+  </div>
+  <div id="wind-arrow" class="hidden"><i>➤</i><span id="wind-label">0 kt</span></div>
+  <div id="quick-help"><b>W/S</b> 스로틀 · <b>↓</b> 기수 올림 · <b>↑</b> 내림 · <b>←/→</b> 기울기 · <b>Q/E</b> 방향타 · <b>G</b> 기어 · <b>F/V</b> 플랩 · <b>X</b> 스포일러 · <b>B</b> 브레이크 · <b>C</b> 시점</div>
+</div>
+
+<!-- 모바일 조작 (e11f2b9 / cf49043 그대로 — data-key 로 press() 를 그대로 호출) -->
+<div id="mobile-controls" aria-label="모바일 비행기 조종 장치">
+  <div class="mc-side left">
+    <button type="button" class="mc-button" data-key="KeyG" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
+    <button type="button" class="mc-button" data-key="KeyX" aria-label="스포일러 X">X<small>스포일러</small></button>
+    <button type="button" class="mc-button" data-key="KeyR" aria-label="역추진 R">R<small>역추진</small></button>
+  </div>
+  <div class="mc-side right">
+    <button type="button" class="mc-button" data-key="KeyP" aria-label="일시정지 P">Ⅱ<small>일시정지</small></button>
+    <button type="button" class="mc-button" data-key="KeyY" aria-label="상하 반전 Y">Y<small>상하 반전</small></button>
+    <button type="button" class="mc-button" data-key="KeyB" data-hold="true" aria-label="브레이크 B 누르고 있기">B<small>브레이크</small></button>
+  </div>
+  <div class="mc-flap" aria-label="플랩 단계 조절">
+    <button type="button" class="mc-button" data-key="KeyV" aria-label="플랩 올리기 V">▲<small>V 올림</small></button>
+    <button type="button" class="mc-button" data-key="KeyF" aria-label="플랩 내리기 F">▼<small>F 내림</small></button>
+  </div>
+  <div id="mc-stick" class="mc-stick" role="group" aria-label="기수와 기울기 조이스틱: 상하좌우 방향키">
+    <span class="mc-caption">기수 · 기울기</span><div id="mc-knob" class="mc-knob"></div>
+  </div>
+  <div class="mc-slider-group" role="group" aria-label="세로 스로틀 및 방향타">
+    <div class="mc-slider-rudder"><button type="button" class="mc-button" data-key="KeyQ" data-hold="true" aria-label="왼쪽 방향타">◀<small>Q 좌</small></button><button type="button" class="mc-button" data-key="KeyE" data-hold="true" aria-label="오른쪽 방향타">▶<small>E 우</small></button></div>
+    <div class="mc-slider-column"><span id="mc-throttle-value">30%</span><input id="mc-throttle-slider" type="range" min="0" max="100" step="1" value="30" aria-label="스로틀" aria-orientation="vertical"><span>THR</span></div>
+  </div>
+  <div class="mc-throttle" role="group" aria-label="스로틀과 방향타 화살표 버튼">
+    <span class="mc-caption">스로틀 · 방향타</span>
+    <button type="button" class="mc-button up" data-key="KeyW" data-hold="true" aria-label="W 스로틀 증가">▲<small>W 가속</small></button>
+    <button type="button" class="mc-button down" data-key="KeyS" data-hold="true" aria-label="S 스로틀 감소">▼<small>S 감속</small></button>
+    <button type="button" class="mc-button left" data-key="KeyQ" data-hold="true" aria-label="Q 왼쪽 방향타">◀<small>Q 좌</small></button>
+    <button type="button" class="mc-button right" data-key="KeyE" data-hold="true" aria-label="E 오른쪽 방향타">▶<small>E 우</small></button>
+    <span class="mc-throttle-label">W S<br>Q E</span>
+  </div>
+</div>
+
+<!-- 시작 메뉴 -->
+<div id="menu-overlay">
+  <div class="menu-wrap">
+    <div class="menu-head">
+      <div>
+        <h1>✈️ 항공 <span>테스트</span> <small style="font-size:14px;color:#8fb4d8">3D</small></h1>
+        <p>공항 자유비행 또는 빈 공간 기체 모션 시험 · 모든 기체 사용 가능 · 보상 없음</p>
+        <div id="menu-profile">불러오는 중…</div>
+      </div>
+      <div class="links">
+        <a href="tester/index.html">← 테스터 센터</a>
+        
+        
+      </div>
+    </div>
+
+    <div class="menu-grid">
+      <div class="menu-col">
+        <section class="card" id="test-aircraft-card">
+          <h2>기체 선택 <small>모든 기체 무료 시험</small></h2>
+          <div id="menu-aircraft"></div>
+          <p id="menu-purchase-status" class="small-note" role="status"></p>
+        </section>
+        <section class="card"><h2>시험 방식</h2><select id="test-mode" style="width:100%;padding:12px;background:#14273b;color:white;border:1px solid #55718b;border-radius:8px"><option value="free">공항 맵 자유비행</option><option value="bench">빈 공간 기체 조작 시험</option><option value="camera">카메라 자유비행 (기체 없음)</option></select></section>
+        <section class="card" id="airport-card">
+          <h2>공항 선택 <small>실제 활주로 수·방향·터미널 배치</small></h2>
+          <div id="menu-airports"></div>
+        </section>
+        <section class="card" hidden>
+          <h2>난이도 <small>이벤트 발생 확률</small></h2>
+          <div id="menu-difficulty"></div>
+        </section>
+      </div>
+      <div class="menu-col">
+        <section class="card" id="test-view-card">
+          <h2>시점</h2>
+          <div id="menu-view"></div>
+        </section>
+        <section class="card" id="airport-detail-card">
+          <h2>공항 정보</h2>
+          <div id="menu-airport-detail">불러오는 중…</div>
+        </section>
+        <section class="card">
+          <h2>출발 전 확인</h2>
+          <p class="small-note">자유비행은 공중에서 시작하며 착륙 임무 및 시간 제한이 없습니다. 빈 공간은 기체를 제자리에 두고 조종면·기어·역추진 등의 움직임을 시험합니다.</p>
+          <div class="menu-actions">
+            <button class="btn primary" id="menu-start" type="button">시험 시작 →</button>
+            <span id="menu-selected-name"></span>
+          </div>
+          <div class="menu-actions">
+            <button class="btn" id="menu-settings" type="button">⚙ 설정 · <span id="menu-hud-mode">기존 표시</span></button>
+            <button class="btn" id="menu-help-toggle" type="button">조작 키 보기</button>
+          </div>
+          <div id="menu-help" class="hidden">
+            <span><kbd>W</kbd><kbd>S</kbd> 스로틀</span><span><kbd>↓</kbd><kbd>↑</kbd> 기수</span>
+            <span><kbd>←</kbd><kbd>→</kbd> 기울기</span><span><kbd>Q</kbd><kbd>E</kbd> 방향타</span>
+            <span><kbd>G</kbd> 랜딩기어</span><span><kbd>F</kbd><kbd>V</kbd> 플랩</span>
+            <span><kbd>X</kbd> 스포일러</span><span><kbd>R</kbd> 역추진</span>
+            <span><kbd>B</kbd> 브레이크</span><span><kbd>Y</kbd> 상하 조작 반전</span>
+            <span><kbd>C</kbd> 시점 전환</span><span><kbd>P</kbd> 일시정지</span>
+            <span><kbd>Enter</kbd> 다음 단계</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="result-overlay"><div id="result-box"></div></div>
+<div id="pause-overlay"><div class="box"><h2>⏸ 일시정지</h2><p>P 키 또는 일시정지 버튼으로 계속합니다.</p></div></div>
+<div id="help-overlay"><div class="box">
+  <h2>조작 방법</h2>
+  <div class="k">
+    <span><kbd>↓</kbd> 기수 올림 (조종간 당김)</span><span><kbd>↑</kbd> 기수 내림</span>
+    <span><kbd>←</kbd><kbd>→</kbd> 좌우 기울이기</span><span><kbd>Q</kbd><kbd>E</kbd> 방향타 / 지상 조향</span>
+    <span><kbd>W</kbd><kbd>S</kbd> 스로틀 올림/내림</span><span><kbd>G</kbd> 랜딩기어 내림/올림</span>
+    <span><kbd>F</kbd><kbd>V</kbd> 플랩 내림/올림</span><span><kbd>X</kbd> 스포일러</span>
+    <span><kbd>R</kbd> 역추진 (착지 후)</span><span><kbd>B</kbd> 브레이크 (누르는 동안)</span>
+    <span><kbd>Y</kbd> 상하 조작 반전</span><span><kbd>P</kbd> 일시정지</span>
+  </div>
+  <p>📱 모바일: 왼쪽 조이스틱은 기수·기울기, 오른쪽 화살표는 W/S 스로틀 및 Q/E 방향타입니다. 화면 가장자리 동그란 버튼으로 나머지 기능을 조작하고, F/V는 붙어 있는 플랩 ▲▼ 버튼입니다. 가속·감속·방향타·브레이크는 누르고 있는 동안 작동합니다.</p>
+  <p>3D 화면: <kbd>C</kbd> 기장/외부 시점 · 마우스 드래그(모바일은 화면 빈 곳을 드래그)로 360° 둘러보기 · <kbd>K</kbd> 토잉 건너뛰기 · <kbd>M</kbd> 소리. 기장 시점에서는 3D 스로틀 레버가 움직이고, 외부 시점에서는 플랩·스포일러·랜딩기어가 실제로 움직입니다.</p>
+  <p>순서 팁: 기어 내리기(G) → 플랩 30°(F×2) → 속도 약 125 kt → PAPI 빨강2·흰색2 유지 → 지면 직전 스로틀 아이들 + 기수 살짝 올림(플레어) → 착지 후 스포일러·역추진·브레이크. 지면 가까이 뜨면 계기판 전방 중앙에 전파고도가 표시됩니다.</p>
+  <button class="btn primary" id="help-close" type="button">닫기</button>
+</div></div>
+
+<dialog id="flight-settings" aria-labelledby="settings-title">
+  <div class="settings-heading"><h2 id="settings-title">⚙ 비행 설정</h2><button class="chip" id="settings-close" type="button" aria-label="설정 닫기">✕</button></div>
+  <fieldset><legend>비행 정보 표시</legend>
+    <label class="hud-choice"><input type="radio" name="hud-mode" value="classic" checked><span><b>기존 표시</b><small>현재 숫자형 HUD와 3D 조종실을 그대로 사용합니다.</small></span></label>
+    <label class="hud-choice"><input type="radio" name="hud-mode" value="instruments"><span><b>확대 계기판식 표시</b><small>3D 조종실의 PFD · ND · EICAS를 화면에 크게 표시합니다.</small></span></label>
+  </fieldset>
+  <fieldset style="margin-top:14px"><legend>항공기 그래픽</legend>
+    <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="high"><span><b>고급 그래픽 (R12)</b><small>기종별 외형 개선과 정밀한 곡면 · 가동부 수정</small></span></label>
+    <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="economy"><span><b>경제적 그래픽</b><small>R11 외형 기반 · 가동부 수정 · 모델 및 텍스처 경량화 (모바일 권장)</small></span></label>
+  </fieldset>
+  <fieldset style="margin-top:14px"><legend>뱅크각 제한</legend>
+    <label class="hud-choice"><input type="radio" name="bank-limit" value="on"><span><b>켜기</b><small>좌우 35°까지 기울기 제한</small></span></label>
+    <label class="hud-choice"><input type="radio" name="bank-limit" value="off" checked><span><b>끄기</b><small>360° 회전 허용 · 기존 비행 물리 유지</small></span></label>
+  </fieldset>
+  <fieldset style="margin-top:14px"><legend>모바일 스로틀 조작</legend>
+    <label class="hud-choice"><input type="radio" name="throttle-mode" value="buttons" checked><span><b>방향키식</b><small>기존 W/S 증가·감소 버튼</small></span></label>
+    <label class="hud-choice"><input type="radio" name="throttle-mode" value="slider"><span><b>스크롤식 (세로 바)</b><small>흰색 손잡이를 위아래로 움직여 직접 조절</small></span></label>
+  </fieldset>
+  <fieldset><legend>공항 맵 최적화</legend>
+    <label class="hud-choice"><input type="radio" name="scenery-optimization" value="on"><span><b>켜기</b><small>주변 도시·랜드마크·도로를 6km 이내에서 생성, 7.2km 밖에서 해제 (모바일 권장)</small></span></label>
+    <label class="hud-choice"><input type="radio" name="scenery-optimization" value="off"><span><b>끄기</b><small>전체 주변 경관 표시</small></span></label>
+  </fieldset>
+  <p class="small-note">선택 즉시 적용되며 이 브라우저에 저장됩니다. 비행 중 설정을 열면 비행이 잠시 멈춥니다.</p>
+  <button class="btn primary" id="settings-done" type="button">완료</button>
+</dialog>
+
+<div id="loading">
+  <div class="load-plane">✈️</div>
+  <h1>비행기 착륙시키기 3D</h1>
+  <p>공항과 기체를 준비하고 있습니다…</p>
+  <div class="bar"><i></i></div>
+</div>
+<div id="error-banner" role="alert"></div>
+
+<script>
+window.__landingErrors = [];
+// 첫 오류가 보인 순간부터 한 번만 10초 표시합니다. 이후 오류도 진단 배열에는 기록합니다.
+var landingErrorStartedAt = null;
+var landingErrorTimer = null;
+function __landingError(message){
+  window.__landingErrors.push(String(message));
+  var b = document.getElementById('error-banner');
+  if (!b) return;
+  if (landingErrorStartedAt === null) {
+    landingErrorStartedAt = performance.now();
+    landingErrorTimer = setTimeout(() => b.classList.remove('show'), 10000);
+  }
+  if (performance.now() - landingErrorStartedAt >= 10000) { b.classList.remove('show'); return; }
+  b.textContent = '오류: ' + window.__landingErrors.slice(-3).join('\n');
+  b.classList.add('show');
+}
+addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
+addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
+</script>
+<script type="module">
+try { await import('./assets/js/landing/test-main.js?v=20261210test2'); }
+catch(e) { const l=document.getElementById('loading'); l.classList.remove('done'); l.replaceChildren(); const p=document.createElement('p');p.textContent='항공 테스트를 열 수 없습니다. Tester 또는 Developer 권한과 로그인 상태를 확인해 주세요. ('+e.message+')';const a=document.createElement('a');a.href='tester/index.html';a.textContent='테스터 센터로 돌아가기';a.style.color='white';l.append(p,a); }
+</script>
+</body>
+</html>
