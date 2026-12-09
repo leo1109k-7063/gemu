@@ -2,7 +2,7 @@
 // 망점 무늬 3단계(밝음·중간·어두움)는 캐릭터마다 접두어를 붙인 <pattern>으로 만든다.
 // 작은 크기일수록 점 간격과 선 굵기를 키워 뭉개지지 않게 한다.
 
-import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js';
+import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=66';
 
 const INK = '#15171C';
 const PAPER = '#fff';
@@ -126,12 +126,12 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
       drawArm(k, outfit.sleeve) +
     `</g>` +
     `<g class="av-head">` +
-      drop('hair', call(hair.back)) +
-      drawFace(k, face, hair.ears !== false) +
+      (a.outfit === 'outfit_dev' && a.eyes === 'eyes_dev' ? '' : drop('hair', call(hair.back))) +
+      (a.eyes === 'eyes_dev' ? `<path d="${face.d}" fill="#12151c" stroke="#08090c" stroke-width="2"/>` : drawFace(k, face, hair.ears !== false)) +
       `<g class="av-eyes">${drop('eyes', call(eyes.draw))}</g>` +
-      drop('mouth', call(mouth.draw)) +
-      drop('hair', call(hair.front)) +
-      (acc.layer !== 'body' ? drop('acc', call(acc.draw)) : '') +
+      (a.eyes === 'eyes_dev' ? '' : drop('mouth', call(mouth.draw))) +
+      (a.outfit === 'outfit_dev' && a.eyes === 'eyes_dev' ? '' : drop('hair', call(hair.front))) +
+      (acc.layer !== 'body' && !(a.outfit === 'outfit_dev' && a.eyes === 'eyes_dev') ? drop('acc', call(acc.draw)) : '') +
       drop('hat', a.outfit === 'outfit_dev' ? `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>` : call(hat.draw)) +
     `</g>` +
     // 펫은 (101, 32) 둘레에 그린 것을 1.5배로 키워 오른쪽 위에

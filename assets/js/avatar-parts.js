@@ -82,6 +82,10 @@ export const PARTS = {
 
   /* ---------- 머리: back = 얼굴 뒤, front = 얼굴 위, ears:false = 귀를 덮음 ---------- */
   hair: {
+    hair_queue: { name: "변발", front: () => '<path d="M57 30 Q73 24 83 39 L84 49 Q75 36 63 35Z" fill="#252328"/>', back: () => `<path d="M78 41 Q93 49 85 65 Q99 73 88 82 Q99 91 88 99 L83 105 L80 99 Q88 89 80 83 Q90 74 79 68 Q87 52 73 47Z" fill="#252328" stroke="#111" stroke-width="2"/><path d="M84 66 L90 70 M84 81 L90 85 M84 96 L90 99" stroke="#777"/>` },
+    hair_pineapple: { name: "파인애플 머리", front: () => `<path d="M36 53 Q27 24 44 19 Q60 7 77 19 Q93 24 84 53 Q60 39 36 53Z" fill="#d6a72b" stroke="#443210" stroke-width="2"/><path d="M48 23 L39 7 L55 15 L60 0 L65 15 L81 7 L72 24" fill="#38934a" stroke="#28562e" stroke-width="2"/><path d="M40 24 L76 43 M51 18 L85 35 M80 24 L44 43 M69 18 L35 35" stroke="#956b16" stroke-width="1.4"/>` },
+    hair_heihachi: { name: "헤이아치 머리", front: () => `<path d="M35 58 L25 48 L17 27 L34 39 L24 10 L45 31 L44 48 L39 59 M85 58 L95 48 L103 27 L86 39 L96 10 L75 31 L76 48 L81 59" fill="#b8bdc3" stroke="#26262a" stroke-width="2"/><path d="M33 38 L38 48 M87 38 L82 48" stroke="#666"/>` },
+    hair_bald_new: { name: "대머리", front: () => `` },
     hair_short: {
       name: '짧은',
       front: (k) =>
@@ -254,7 +258,7 @@ export const PARTS = {
 
   /* ---------- 눈 (왼눈 x=50, 오른눈 x=70) ---------- */
   eyes: {
-    eyes_dev: { name: "Dev의 눈", draw: () => `<path d="M37 48 Q60 42 83 48 L80 61 Q60 55 40 61Z" fill="#161923" opacity=".85"/><path d="M43 54 L53 56 M67 56 L77 54" stroke="#a4b5c9" stroke-width="2"/>` },
+    eyes_dev: { name: "Dev의 눈", draw: () => "" },
     eyes_round: {
       name: '동그란',
       draw: (k) => [50, 70].map((x) =>
@@ -386,6 +390,7 @@ export const PARTS = {
 
   /* ---------- 입 (중심 x=60, y≈67) ---------- */
   mouth: {
+    mouth_matdongsan: { name: "맛동산 피는 입", draw: () => `<path d="M54 67 Q60 64 65 67" fill="none" stroke="#29201b" stroke-width="2"/><path d="M63 66 L77 60 Q80 59 81 63 L81 66 L65 70Z" fill="#bd8136" stroke="#70451c" stroke-width="1.3"/><path d="M69 65 l2 1 M73 63 l2 1 M77 62 l2 1" stroke="#f2cf83" stroke-width="1.3"/><path d="M80 59 Q85 55 82 51 Q80 47 85 44" stroke="#ddd" stroke-width="1.5" fill="none" opacity=".85"/>` },
     mouth_smile: {
       name: '미소',
       draw: (k) => line(k, 'M54.5 66 Q60 71.5 65.5 66', 1),
@@ -498,6 +503,8 @@ export const PARTS = {
 
   /* ---------- 옷: behind = 목 뒤(후드), draw = 몸통, sleeve = 손 흔들 때 소매 채우기 ---------- */
   outfit: {
+    outfit_patient: { name: "환자복", draw: () => `<path d="M18 124 Q18 100 47 88 L60 98 L73 88 Q102 100 102 124Z" fill="#e0f2fe" stroke="#648ca3" stroke-width="2"/><path d="M60 98 V124 M31 106 H45 V116 H31Z" stroke="#6aa3c0" fill="none" stroke-width="1.5"/><g fill="#83b8cb"><path d="M27 105 h4 v2 h-4Z M48 112 h4 v2 h-4Z M70 103 h4 v2 h-4Z M86 112 h4 v2 h-4Z M34 120 h4 v2 h-4Z M77 120 h4 v2 h-4Z"/></g>` },
+    outfit_military: { name: "군복", sleeve: 'M', draw: () => `<path d="M18 124 Q18 99 47 88 L60 96 L73 88 Q102 99 102 124Z" fill="#67744a" stroke="#25301e" stroke-width="2"/><path d="M23 105 L39 96 L49 103 L42 113 L26 117 M70 100 L86 93 L98 106 L89 115 L77 110 M42 116 L57 105 L68 117 L61 124 H42Z" fill="#384b32"/><path d="M25 119 L38 113 L47 124 M70 111 L83 115 L94 124 M50 94 L57 102 L63 97" fill="#a4976b"/><path d="M60 96 V124 M31 106 H46 V115 H31Z M74 106 H89 V115 H74Z" fill="none" stroke="#283626" stroke-width="1.6"/>` },
     outfit_dev: { name: "Dev의 후드", draw: () => `<path d="M18 124 Q18 99 43 88 L60 96 L77 88 Q102 99 102 124Z" fill="#111318" stroke="#08090b" stroke-width="2"/><path d="M45 90 L60 101 L75 90 M55 99 L52 114 M65 99 L68 114" stroke="#555b66" fill="none" stroke-width="2"/>` },
     outfit_tee: {
       name: '티셔츠',
@@ -684,6 +691,10 @@ export const PARTS = {
 
   /* ---------- 소품: layer 'body' = 몸통 위, 없으면 머리 위(머리카락보다 앞) ---------- */
   acc: {
+    acc_m40: { name: "총(M40)", layer: 'body', draw: () => `<g transform="rotate(-28 60 102)"><path d="M22 96 H45 L50 92 H78 V97 H96 V101 H76 L68 106 H48 L44 112 H35 L36 102 H22Z" fill="#575d49" stroke="#20241f" stroke-width="1.5"/><path d="M74 93 H108 V96 H74Z" fill="#41464b" stroke="#202328"/><rect x="49" y="85" width="26" height="6" rx="2" fill="#30343b" stroke="#16181c"/><path d="M55 91 V94 M69 91 V94" stroke="#30343b" stroke-width="2"/></g>` },
+    acc_korean_bow: { name: "국궁", layer: 'body', draw: () => `<g transform="rotate(18 85 96)"><path d="M88 67 Q75 72 79 81 Q93 94 79 107 Q75 116 88 121" fill="none" stroke="#6b3e1d" stroke-width="3.5"/><path d="M88 67 L88 121" stroke="#e0d5bc" stroke-width="1.1"/><path d="M85 93 L98 93" stroke="#a77a38" stroke-width="1.5"/></g>` },
+    acc_tablet_alpha: { name: "태블릿 α", layer: 'body', draw: () => `<g transform="rotate(-12 86 99)"><rect x="72" y="81" width="26" height="34" rx="3" fill="#282b32" stroke="#0f1014" stroke-width="2"/><rect x="74" y="84" width="22" height="28" rx="1" fill="#dbeafe"/><path d="M77 90 H92 M77 95 H90 M77 100 H92 M77 105 H87" stroke="#7c3aed" stroke-width="1.5"/><circle cx="85" cy="82.5" r=".7" fill="#ddd"/></g>` },
+    acc_tester_alpha: { name: "고글 α", draw: () => `<path d="M34 49 L41 45 L45 48 V63 L39 65 L34 60Z" fill="#4c1d95" stroke="#20152e" stroke-width="2"/><path d="M42 48 L65 46 L66 62 L43 64Z" fill="#a855f7" fill-opacity=".72" stroke="#581c87" stroke-width="2"/><path d="M48 52 H60 M53 49 V59 M46 59 H50" stroke="#f5d0fe" stroke-width="1"/>` },
     acc_dev: { name: "Dev의 마우스", layer: 'body', draw: () => `<g transform="translate(78 91) rotate(-20)"><path d="M0 5 L4 0 H14 L19 7 L18 22 L12 27 L3 24 L0 16 L-4 15Z" fill="#20242a" stroke="#08090b" stroke-width="1.5"/><path d="M9 1 V12 M2 12 H16 M2 16 L6 18" stroke="#777" fill="none"/><rect x="7" y="4" width="4" height="6" rx="1" fill="#aab2bc"/><path d="M12 17 H8 V22 H13 V19 H10" stroke="#64d8ff" fill="none"/></g>` },
     acc_none: { name: '없음' },
     /* 상점 */
@@ -861,6 +872,8 @@ export const PARTS = {
   },
   /* ---------- 모자·머리 장식: 머리카락·소품 위 (id가 acc_로 시작하는 것은 예전 소품 칸에서 옮겨 옴) ---------- */
   hat: {
+    hat_wide_brim: { name: "넓은 챙모자", draw: () => `<ellipse cx="60" cy="43" rx="53" ry="10" fill="#b99455" stroke="#513c22" stroke-width="2"/><path d="M35 41 L39 20 Q60 12 81 20 L85 41 Q60 47 35 41Z" fill="#d8bc7c" stroke="#513c22" stroke-width="2"/><path d="M36 34 Q60 40 84 34 V41 Q60 47 35 41Z" fill="#705438"/>` },
+    hat_military_beret: { name: "군대 베레모", draw: () => `<path d="M30 42 Q25 23 47 17 Q72 10 91 27 Q97 37 83 44 L33 47Z" fill="#29392a" stroke="#111c15" stroke-width="2"/><path d="M32 43 L84 40 L86 47 L34 49Z" fill="#1e2820"/><path d="M48 29 L53 25 L58 29 L56 37 H50Z" fill="#b9a45b" stroke="#5c5030"/>` },
     hat_none: { name: '없음' },
     /* 상점 */
     acc_cap: {
@@ -1002,6 +1015,8 @@ export const PARTS = {
   },
   /* ---------- 짝꿍 펫: 오른쪽 위 (101, 32) 둘레에 그림. avatar.js가 1.5배로 키움 ---------- */
   pet: {
+    pet_hamster_new: { name: "햄스터", draw: () => `<g class="fx-wobble"><circle cx="94" cy="23" r="5" fill="#c99355" stroke="#704b2b"/><circle cx="108" cy="23" r="5" fill="#c99355" stroke="#704b2b"/><ellipse cx="101" cy="34" rx="12" ry="14" fill="#d9a86e" stroke="#704b2b" stroke-width="1.4"/><ellipse cx="101" cy="39" rx="8" ry="8" fill="#fff0d5"/><circle cx="96" cy="30" r="1.7" fill="#221b18"/><circle cx="106" cy="30" r="1.7" fill="#221b18"/><circle cx="101" cy="34" r="1.8" fill="#a65b61"/><path d="M101 35 Q98 39 95 36 M101 35 Q104 39 107 36" fill="none" stroke="#79513c"/><ellipse cx="95" cy="45" rx="4" ry="2" fill="#e8bdb2"/><ellipse cx="107" cy="45" rx="4" ry="2" fill="#e8bdb2"/></g>` },
+    pet_bug_alpha: { name: "버그 α", draw: () => `<g class="fx-float"><path d="M95 27 L88 22 M94 32 L87 31 M95 37 L89 43 M107 27 L114 22 M108 32 L115 31 M107 37 L113 43" stroke="#243c2b" stroke-width="2.5" fill="none"/><ellipse cx="101" cy="34" rx="9" ry="12" fill="#22a447" stroke="#173d26" stroke-width="1.5"/><path d="M101 27 V45 M94 35 H108" stroke="#14532d" stroke-width="1.5"/><path d="M98 23 L94 17 M104 23 L108 17" stroke="#243c2b" stroke-width="1.6"/><rect x="95" y="20" width="12" height="10" rx="4" fill="#244b32"/><circle cx="98" cy="24" r="1.5" fill="#bef264"/><circle cx="104" cy="24" r="1.5" fill="#bef264"/><path d="M96 33 L99 31 M106 33 L103 31" stroke="#a3e635"/></g>` },
     pet_dev: { name: "Dev의 펫", draw: () => `<g class="fx-float"><path d="M92 30 V25 Q92 21 97 21 H103 Q107 21 107 25 V32 H98 V35 H92 Q88 35 88 31 V29 Q88 25 92 25" fill="#3776ab"/><path d="M110 29 Q114 29 114 34 V37 Q114 41 109 41 H102 Q98 41 98 37 V31 H107 V28Z" fill="#ffd343"/><circle cx="97" cy="25" r="1.2" fill="white"/><circle cx="108" cy="37" r="1.2" fill="white"/></g>` },
     pet_none: { name: '없음' },
     pet_drone: {
@@ -1077,7 +1092,9 @@ export const PARTS = {
   },
   /* ---------- 오라: 배경 위, 몸 뒤 ---------- */
   aura: {
-    aura_dev: { name: "Dev의 오라", draw: () => `<g font-family="monospace" font-size="8" font-weight="bold" fill="#38bdf8" stroke="#102b46" stroke-width=".25"><text class="fx-twinkle" x="8" y="36">01</text><text class="fx-twinkle" x="89" y="58" style="--d:.4s">{ }</text><text class="fx-twinkle" x="9" y="76" style="--d:.8s">&lt;/&gt;</text><text x="42" y="9">def</text><text x="91" y="83">++</text><text x="10" y="93">#</text><text x="81" y="16">0x</text></g>` },
+    aura_vibration: { name: "진동 오라", draw: () => `<g class="fx-vibration" fill="none" stroke="#7c8ba0" stroke-width="2.4" opacity=".85"><path d="M25 15 L15 30 L19 45 L8 60 L19 75 L15 90 L27 105 M95 15 L105 30 L101 45 L112 60 L101 75 L105 90 L93 105"/><path d="M12 25 L4 40 M5 79 L13 95 M108 25 L116 40 M115 79 L107 95" stroke="#b8c5d6"/></g>` },
+    aura_glitch_alpha: { name: "오라 α", draw: () => `<g class="fx-glitch" fill="#22d3ee"><path d="M8 25 H31 V29 H8Z M89 40 H115 V44 H89Z M6 81 H25 V85 H6Z M85 96 H110 V99 H85Z"/><path d="M15 19 H35 V22 H15Z M85 53 H112 V56 H85Z M9 89 H30 V92 H9Z M92 103 H109 V106 H92Z" fill="#f472b6"/></g><g class="fx-glitch-alt" fill="#c084fc"><path d="M4 57 H25 V60 H4Z M93 18 H112 V21 H93Z M88 75 H117 V78 H88Z"/></g>` },
+    aura_dev: { name: "Dev의 오라", draw: () => `<g font-family="monospace" font-size="8" font-weight="bold" fill="#fff7a8" stroke="#07152c" stroke-width="1.2" paint-order="stroke fill"><text class="fx-twinkle" x="8" y="36">01</text><text class="fx-twinkle" x="89" y="58" style="--d:.4s">{ }</text><text class="fx-twinkle" x="9" y="76" style="--d:.8s">&lt;/&gt;</text><text x="42" y="9">def</text><text x="91" y="83">++</text><text x="10" y="93">#</text><text x="81" y="16">0x</text></g>` },
     aura_none: { name: '없음' },
     aura_thunder: {
       name: '번개 오라',
@@ -1155,6 +1172,9 @@ export const PARTS = {
 
   /* ---------- 배경 ---------- */
   bg: {
+    bg_indunggi: { name: "인공기 배경", draw: () => `<circle cx="60" cy="60" r="58" fill="#024fa2"/><path d="M7 36 H113 A58 58 0 0 1 113 84 H7 A58 58 0 0 1 7 36Z" fill="white"/><path d="M5 41 H115 A58 58 0 0 1 115 79 H5 A58 58 0 0 1 5 41Z" fill="#ed1c27"/><circle cx="33" cy="60" r="16" fill="white"/><path d="M33 46 L36.3 55.5 L46.3 55.5 L38.2 61.5 L41.3 71 L33 65.2 L24.7 71 L27.8 61.5 L19.7 55.5 L29.7 55.5Z" fill="#ed1c27"/>` },
+    bg_taegeuk: { name: "태극기 배경", draw: () => `<circle cx="60" cy="60" r="58" fill="white" stroke="#ddd"/><g transform="rotate(33.69 60 60)"><circle cx="60" cy="60" r="24" fill="#0047a0"/><path d="M36 60 A24 24 0 0 1 84 60 A12 12 0 0 1 60 60 A12 12 0 0 0 36 60Z" fill="#cd2e3a"/></g><g transform="translate(25 27) rotate(-55)" stroke="#151515" stroke-width="3.5" stroke-linecap="butt"><path d="M-12 -6 H12"/><path d="M-12 0 H12"/><path d="M-12 6 H12"/></g><g transform="translate(95 27) rotate(55)" stroke="#151515" stroke-width="3.5" stroke-linecap="butt"><path d="M-12 -6 H-2 M2 -6 H12"/><path d="M-12 0 H12"/><path d="M-12 6 H-2 M2 6 H12"/></g><g transform="translate(25 93) rotate(55)" stroke="#151515" stroke-width="3.5" stroke-linecap="butt"><path d="M-12 -6 H12"/><path d="M-12 0 H-2 M2 0 H12"/><path d="M-12 6 H12"/></g><g transform="translate(95 93) rotate(-55)" stroke="#151515" stroke-width="3.5" stroke-linecap="butt"><path d="M-12 -6 H-2 M2 -6 H12"/><path d="M-12 0 H-2 M2 0 H12"/><path d="M-12 6 H-2 M2 6 H12"/></g>` },
+    bg_404_alpha: { name: "배경 α", draw: () => `<circle cx="60" cy="60" r="58" fill="#19132b"/><g fill="#e9d5ff" font-family="monospace" font-weight="bold"><text x="12" y="39" font-size="19">:(</text><text x="10" y="52" font-size="9">404</text><text x="8" y="66" font-size="5">PAGE NOT</text><text x="8" y="73" font-size="5">FOUND</text><text x="83" y="44" font-size="7">PNF</text><text x="81" y="77" font-size="5">ERROR</text></g><path d="M8 82 H29 M91 55 H111 M10 90 H23 M93 87 H108" stroke="#a855f7" stroke-width="2"/>` },
     bg_dev: { name: "Dev의 배경", draw: () => `<circle cx="60" cy="60" r="58" fill="#0078d7"/><g fill="white" font-family="monospace"><text x="12" y="35" font-size="15">:(</text><text x="12" y="47" font-size="4.5">Your PC ran into</text><text x="12" y="53" font-size="4.5">a problem.</text><text x="12" y="70" font-size="4">STOP CODE:</text><text x="12" y="76" font-size="4">SYSTEM ERROR</text><text x="91" y="64" font-size="6">0%</text></g>` },
     bg_circle: {
       name: '연한 원',
