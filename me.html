@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
   <style>
+    #pw-change-form:not([hidden]){display:grid;gap:10px}
+    #pw-change-form input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit}
     .me-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
     .profile-hero{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:280px}
     #avatar-host{width:200px;height:200px;display:flex;align-items:center;justify-content:center}
@@ -94,6 +96,23 @@
       </section>
     </div>
 
+    <section class="new-card" style="margin-top:14px" aria-labelledby="pw-title">
+      <h2 id="pw-title">계정 보안</h2>
+      <p class="small-note">비밀번호는 변경일로부터 한 달에 한 번 변경할 수 있습니다. 변경 후 24시간 동안 이전 비밀번호로 복구할 수 있습니다.</p>
+      <p id="pw-status" role="status" aria-live="polite">변경 가능 여부 확인 중…</p>
+      <form id="pw-change-form" hidden style="max-width:420px" >
+        <label for="pw-current">현재 비밀번호</label>
+        <input id="pw-current" type="password" required pattern="[A-Za-z0-9]{4,8}" maxlength="8" autocomplete="current-password">
+        <label for="pw-new">새 비밀번호 (영문·숫자 4~8자)</label>
+        <input id="pw-new" type="password" required pattern="[A-Za-z0-9]{4,8}" maxlength="8" autocomplete="new-password">
+        <label for="pw-confirm">새 비밀번호 확인</label>
+        <input id="pw-confirm" type="password" required pattern="[A-Za-z0-9]{4,8}" maxlength="8" autocomplete="new-password">
+        <button id="pw-submit" type="submit" class="btn btn-primary">비밀번호 변경</button>
+      </form>
+      <p id="pw-result" role="status" aria-live="polite"></p>
+      <a class="btn btn-line" href="password-recovery.html">이전 비밀번호로 복구</a>
+      <a id="pw-relogin" class="btn btn-line" href="index.html" hidden>홈에서 다시 로그인</a>
+    </section>
     <p class="small-note">레벨은 최대 30레벨입니다. 레벨별 필요 경험치는 10 XP부터 조금씩 올라가며, 30레벨에서는 50 XP를 기준으로 표시됩니다.</p>
   </div>
 </main>
@@ -386,5 +405,6 @@
     }
   }
 </script>
+<script type="module" src="assets/js/pages/self-password.js?v=20261209b"></script>
 </body>
 </html>
