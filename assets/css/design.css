@@ -246,3 +246,12 @@ a:hover { color: var(--accent-hover); }
 .av-live .fx-wobble    { animation: fx-wobble 1.4s ease-in-out infinite var(--d, 0s); }
 .av-live .fx-scan      { animation: fx-scan 2s ease-in-out infinite; }
 
+
+/* 66: short, low-amplitude effects only on live avatars */
+@keyframes fx-glitch-66 { 0%,100% {transform:translateX(0);opacity:1} 35% {transform:translateX(3px);opacity:.7} 55% {transform:translateX(-2px);opacity:1} }
+@keyframes fx-vibration-66 { 0%,100% {transform:translateX(-1px)} 50% {transform:translateX(1px)} }
+@media (prefers-reduced-motion: no-preference) {
+ html:not(.lite) .av-live .fx-glitch {animation:fx-glitch-66 .65s steps(2,end) infinite}
+ html:not(.lite) .av-live .fx-glitch-alt {animation:fx-glitch-66 .9s steps(2,end) infinite reverse}
+ html:not(.lite) .av-live .fx-vibration {animation:fx-vibration-66 .16s linear infinite}
+}
