@@ -375,3 +375,6 @@ export const formatCoins = value => {
 // Arcade release notes
 export const readArcadeVersion = (logs=false) => rpc("arcade_version_read_20261209", {p_logs:logs});
 export const manageArcadeVersion = (code,action,data={}) => rpc("arcade_version_manage_20261209", {p_code:code,p_action:action,p_data:data});
+
+export const getPublicSuggestions = () => rpc('get_public_game_suggestions');
+export const teacherSaveSuggestionReply = (code, id, resolved, reply) => rpc('teacher_save_suggestion_reply', {p_code:code,p_suggestion_id:id,p_resolved:resolved,p_reply:reply});
