@@ -19,6 +19,11 @@
     .auth-fields { display:grid; gap:10px; }
     .auth-actions { display:flex; gap:10px; flex-wrap:wrap; }
     .auth-actions button { flex:1; min-width:130px; }
+    /* .new-card form{display:flex} 가 hidden 속성을 덮어쓰지 않도록 재설정 폼만 따로 처리 */
+    #password-reset-form { display:grid; gap:10px; align-items:stretch; }
+    #password-reset-form[hidden] { display:none !important; }
+    #password-reset-form h3 { margin:0; }
+    #reset-status:empty { margin:0; }
     .error-text { color:#b42318; }
     .small-note { font-size:.9em; opacity:.8; }
 
