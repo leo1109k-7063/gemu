@@ -1,4 +1,4 @@
-import { getSession } from '../game-api.js';
+import { getSession, getBankToken } from '../game-api.js';
 import {
   avatarSVG,
   mountAvatar,
@@ -81,13 +81,15 @@ async function rpc(name, body) {
 const level = () =>
   Number(shop?.level?.level ?? shop?.level ?? 1);
 
-const RARITY = { common: '일반', rare: '희귀', legend: '전설' };
+const RARITY = { common: '일반', rare: '희귀', legend: '전설', developer: 'Developer' };
 
 const rarityOf = item => {
   const value = String(item?.rarity || 'common').toLowerCase();
   return RARITY[value] ? value : 'common';
 };
 
+const devLocked = item => rarityOf(item) === 'developer' && shop?.developer_allowed !== true;
+const devMessage = '이 아이템은 Developer만 살 수 있습니다';
 const owned = id =>
   (shop?.wardrobe || []).some(x => x.id === id);
 
@@ -123,6 +125,9 @@ function drawPreview() {
 
   if (!selected) {
     button.textContent = '아이템 선택';
+  } else if (devLocked(selected)) {
+    button.textContent = devMessage;
+    button.disabled = true;
   } else if (
     wearing[selected.slot] === selected.id
   ) {
@@ -174,9 +179,9 @@ function drawItems() {
     const has = owned(item.id);
 
     const locked =
-      !has && item.min_level > level();
+      devLocked(item) || (!has && item.min_level > level());
 
-    const foot = worn
+    const foot = devLocked(item) ? devMessage : worn
       ? '착용 중'
       : has
         ? '보유 중'
@@ -226,9 +231,9 @@ function render() {
 async function load() {
   try {
     const result = await rpc(
-      'get_game_shop',
+      'get_game_shop_dev_20261209',
       {
-        p_profile_id: profile.id
+        p_token: getBankToken(), p_profile_id: profile.id
       }
     );
 
@@ -292,7 +297,7 @@ $('action').addEventListener(
   'click',
   async () => {
     if (
-      !selected ||
+      !selected || devLocked(selected) ||
       busy ||
       wearing[selected.slot] === selected.id
     ) {
@@ -308,9 +313,9 @@ $('action').addEventListener(
       // 보유하지 않은 아이템만 구매
       if (!owned(item.id)) {
         const bought = await rpc(
-          'buy_game_avatar_item',
+          'buy_game_avatar_item_dev_20261209',
           {
-            p_profile_id: profile.id,
+            p_token: getBankToken(), p_profile_id: profile.id,
             p_item_id: item.id
           }
         );
@@ -337,9 +342,9 @@ $('action').addEventListener(
 
       // 서버에 캐릭터 외형 저장
       const saved = await rpc(
-        'save_game_avatar',
+        'save_game_avatar_dev_20261209',
         {
-          p_profile_id: profile.id,
+          p_token: getBankToken(), p_profile_id: profile.id,
           p_avatar: {
             ...wearing,
             [item.slot]: item.id
@@ -383,9 +388,9 @@ $('action').addEventListener(
 async function refreshShop() {
   try {
     shop = await rpc(
-      'get_game_shop',
+      'get_game_shop_dev_20261209',
       {
-        p_profile_id: profile.id
+        p_token: getBankToken(), p_profile_id: profile.id
       }
     );
 
