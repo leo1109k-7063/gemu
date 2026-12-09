@@ -1,3 +1,4 @@
+import { testerStatus } from '../tester-api.js?v=63';
 import {
   registerAccount,
   loginAccount,
@@ -15,6 +16,21 @@ import {
 const $ = id => document.getElementById(id);
 
 let busy = false;
+let testerCheck = 0;
+async function refreshTesterTab() {
+  const check = ++testerCheck;
+  const tab = $('testerTab');
+  tab.classList.add('hidden');
+  const profile = getSession();
+  if (!profile || profile.authVersion !== 2) return;
+  try {
+    const role = await testerStatus();
+    if (check === testerCheck && getSession()?.id === profile.id && role.allowed === true) tab.classList.remove('hidden');
+  } catch { /* fail closed */ }
+}
+window.addEventListener('focus', refreshTesterTab);
+window.addEventListener('pageshow', refreshTesterTab);
+window.addEventListener('storage', e => { if (!e.key || e.key === 'arcade-profile' || e.key === 'gemu-bank-auth-v1') refreshTesterTab(); });
 
 function message(text, error = false) {
   $('auth-status').textContent = text;
@@ -46,6 +62,7 @@ async function render() {
   );
 
   $('developerPanel').classList.add('hidden');
+  refreshTesterTab();
 
   if (!profile) return;
 
