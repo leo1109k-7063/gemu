@@ -1,0 +1,11 @@
+.release-form {display:grid!important;gap:8px;align-items:stretch!important}
+.release-form label {font-weight:600;display:block}
+.release-form input {box-sizing:border-box;margin:4px 0}
+.release-form input[type=checkbox]{width:auto;margin-right:8px}
+.release-form textarea{width:100%;box-sizing:border-box;min-height:150px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font:inherit;resize:vertical}
+.release-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.release-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.release-version{color:#2563eb;font-weight:700;overflow-wrap:anywhere}
+.release-title{overflow-wrap:anywhere}
+.release-error{color:#b42318!important}
+.new-head{flex-wrap:wrap;gap:12px}

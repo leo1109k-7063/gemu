@@ -371,3 +371,7 @@ export const bankMove = (kind, amount, requestId, recipient = null) => rpc('gemu
 export const formatCoins = value => {
   try { return BigInt(value).toLocaleString('ko-KR'); } catch { return '—'; }
 };
+
+// Arcade release notes
+export const readArcadeVersion = (logs=false) => rpc("arcade_version_read_20261209", {p_logs:logs});
+export const manageArcadeVersion = (code,action,data={}) => rpc("arcade_version_manage_20261209", {p_code:code,p_action:action,p_data:data});
