@@ -7,7 +7,7 @@ import {
   DEV_REVEAL_SETTINGS,
   devRevealKeys,
   isDeveloperAccount
-} from '../dev-reveal.js?v=20261204d1';
+} from '../dev-reveal.js?v=65';
 
 const denied = document.getElementById('denied');
 const content = document.getElementById('content');

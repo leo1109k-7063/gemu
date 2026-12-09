@@ -1,6 +1,6 @@
 // 원카드 — AI 대전, 공격 카드(2·A·조커) · J 점프 · Q 방향전환 · 7 무늬 변경 · 원카드 선언
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
-import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=20261204d1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=65';
+import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const COLOR_LABEL = { red: '빨강', yellow: '노랑', green: '초록', blue: '파랑' };

@@ -2,7 +2,12 @@
 // 개발자 계정(authVersion 2 + is_developer === true) 이면서, 개발자 센터에서
 // 그 계정의 옵션을 켜 두었을 때만 공개합니다. 일반 계정·비로그인 상태에서는
 // localStorage 에 값이 남아 있어도 절대 공개하지 않습니다.
-import { getSession } from './game-api.js';
+import { getSession, getBankToken } from './game-api.js';
+import { testCenter } from './test-center-api.js?v=65';
+let serverDebug=null;
+if(getBankToken()) { try { serverDebug=await testCenter('debug_status'); } catch {} }
+const loadedProfile=getSession()?.id;
+export function isTesterDebugGame(game){return Boolean(serverDebug && !serverDebug.developer && loadedProfile===getSession()?.id && serverDebug.debug.includes(game));}
 
 /** 게임별 localStorage 설정 키 앞부분 (뒤에 계정 id 또는 닉네임이 붙습니다) */
 export const DEV_REVEAL_SETTINGS = {
@@ -46,6 +51,7 @@ export function devRevealKeys(game, profile) {
  * 개발자 계정이 아니면 저장된 값과 관계없이 항상 false 입니다.
  */
 export function isDevRevealEnabled(game, profile = getSession()) {
+  if (profile?.id===loadedProfile && serverDebug?.debug.includes(game)) return true;
   if (!isDeveloperAccount(profile)) return false;
 
   const keys = devRevealKeys(game, profile);

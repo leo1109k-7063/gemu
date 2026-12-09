@@ -9,6 +9,7 @@ import {
 
 import { awardGameWin, getSession } from '../game-api.js';
 import { claimGameXP } from '../xp-rewards.js';
+import { isDevRevealEnabled, isTesterDebugGame } from '../dev-reveal.js?v=65';
 
 const $ = id => document.getElementById(id);
 
@@ -30,60 +31,7 @@ let targetMeld = -1;
 let matchId = '';
 let rewardSent = false;
 
-const CPU_HAND_SETTING_PREFIX = 'rummikub-show-cpu-hand:';
-
-/**
- * 현재 로그인한 개발자 계정에서
- * 컴퓨터 손패 공개 설정을 켰는지 확인합니다.
- */
-function canRevealCpuHand() {
-  let profile;
-
-  try {
-    profile = getSession();
-  } catch (error) {
-    console.error(
-      '개발자 계정 정보를 읽지 못했습니다:',
-      error
-    );
-
-    return false;
-  }
-
-  // 개발자 권한이 있는 계정만 손패를 확인할 수 있습니다.
-  if (
-    !profile ||
-    profile.authVersion !== 2 ||
-    profile.is_developer !== true
-  ) {
-    return false;
-  }
-
-  // 계정 ID와 닉네임을 모두 확인해
-  // 설정 저장 키가 달라지는 문제를 방지합니다.
-  const identifiers = [profile.id, profile.nickname]
-    .filter(value =>
-      value !== null &&
-      value !== undefined &&
-      String(value).trim() !== ''
-    )
-    .map(value => String(value));
-
-  try {
-    return identifiers.some(identifier => {
-      const key = CPU_HAND_SETTING_PREFIX + identifier;
-
-      return localStorage.getItem(key) === 'true';
-    });
-  } catch (error) {
-    console.error(
-      '루미큐브 손패 공개 설정을 읽지 못했습니다:',
-      error
-    );
-
-    return false;
-  }
-}
+function canRevealCpuHand(){ return isDevRevealEnabled('rummikub'); }
 
 const shuffle = a => {
   for (let i = a.length - 1; i > 0; i--) {
@@ -110,6 +58,7 @@ async function giveWinReward() {
 
   // 한 판에서 여러 번 호출되지 않도록 먼저 표시합니다.
   rewardSent = true;
+  if(isTesterDebugGame('rummikub')) { $('status').textContent='승리! 테스터 디버그 모드: 보상 없음'; return; }
 
   try {
     const result = await awardGameWin('rummikub', matchId);
@@ -529,7 +478,7 @@ function cpuTurn() {
       render();
 
       // AI에게 패배했을 때도 기본 XP 지급
-      claimGameXP('rummikub','ai','lose',matchId);
+      if(!isTesterDebugGame('rummikub')) claimGameXP('rummikub','ai','lose',matchId);
       return;
     }
   } else if (pool.length) {

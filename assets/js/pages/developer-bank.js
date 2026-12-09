@@ -1,6 +1,6 @@
 import { getSession, saveSession, loginAccount, getBankToken, saveBankToken } from '../game-api.js?v=20261208bank1';
 import { adminRates, setAdminRates, ratePercent } from '../bank-v2-api.js?v=2';
-import { isDeveloperAccount } from '../dev-reveal.js?v=20261204d1';
+import { isDeveloperAccount } from '../dev-reveal.js?v=65';
 const $=id=>document.getElementById(id);
 const unlock=$('bankRateUnlock'),form=$('bankRateForm'),status=$('bankRateStatus'),current=$('bankRateCurrent');
 let busy=false;

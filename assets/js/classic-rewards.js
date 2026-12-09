@@ -6,6 +6,7 @@
 // =========================================================
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
+import { isTesterDebugGame } from './dev-reveal.js?v=65';
 
 /** 이 모듈이 담당하는 게임 목록 (서버 화이트리스트와 같아야 합니다) */
 export const CLASSIC_GAMES = {
@@ -89,6 +90,7 @@ export function toast(message, kind = 'ok') {
  * @returns {Promise<{ok:boolean, loggedIn:boolean, duplicate?:boolean, coins?:number, xp?:number, granted_coins?:number, granted_xp?:number, message?:string}>}
  */
 export async function claimClassicReward({ game, mode, outcome, matchId }) {
+  if(isTesterDebugGame(game)){toast('테스터 디버그 모드: 보상 없음');return {ok:false,loggedIn:true,message:'테스터 디버그 모드: 보상 없음'};}
   const profile = getSession();
   if (!profile?.nickname) {
     toast('로그인하면 코인과 XP를 받을 수 있어요.', 'err');
