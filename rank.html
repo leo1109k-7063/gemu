@@ -3,33 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>이번 달 TOP 20</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<title>랭킹 · 아케이드</title>
 <link rel="stylesheet" href="assets/css/design.css">
 <link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/arcade-rank.css?v=20261209rank1">
 </head>
 <body>
-<main class="wrap rank-wrap">
+<main class="wrap rank-wrap arcade-rank">
   <div class="page-top">
-    <a href="index.html" class="icon-btn glass lift" aria-label="처음으로">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
-    </a>
+    <a href="index.html" class="icon-btn glass lift" aria-label="홈으로"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
     <a href="me.html" class="nav-link glass lift">마이페이지</a>
   </div>
-
   <header class="rank-head">
-    <span class="glass rank-chip" id="scope"></span>
-    <h1 id="month-title">TOP 20</h1>
-    <span class="muted" id="reset-note"></span>
+    <span class="glass rank-chip">ARCADE RANKING</span>
+    <h1>랭킹</h1>
+    <div class="rank-switch" role="group" aria-label="랭킹 기간">
+      <button type="button" id="weekly" aria-pressed="true">주간 랭킹</button>
+      <button type="button" id="all" aria-pressed="false">전체 랭킹</button>
+    </div>
+    <p class="rank-period" id="period"></p>
+    <p class="rank-help" id="criteria"></p>
+    <p class="rank-help" id="first-week" hidden></p>
   </header>
-
-  <div class="podium-row" id="podium" aria-label="1~3위"></div>
-  <ol class="rank-list glass hidden" id="rows" aria-label="4~20위"></ol>
-  <div class="empty hidden" id="empty"><strong>아직 이번 달 기록이 없어요</strong></div>
+  <section class="rank-summary glass" aria-label="내 순위 및 참여 계정">
+    <div><span>내 순위</span><strong id="my-rank">—</strong></div>
+    <div><span>전체 계정</span><strong id="total-count">—</strong></div>
+    <button class="btn btn-line" type="button" id="refresh">새로고침</button>
+  </section>
+  <p id="rank-status" class="rank-status" role="status" aria-live="polite">랭킹을 불러오는 중…</p>
+  <a href="index.html" id="login-link" class="btn btn-primary" hidden>홈으로 가서 로그인하기</a>
+  <div class="podium-row" id="podium" aria-label="상위 3명" hidden></div>
+  <ol class="rank-list glass" id="rows" aria-label="계정 랭킹" hidden></ol>
+  <nav class="rank-pager" aria-label="랭킹 페이지" id="pager" hidden>
+    <button type="button" class="btn btn-line" id="prev">이전</button>
+    <span id="page-label"></span>
+    <button type="button" class="btn btn-line" id="next">다음</button>
+  </nav>
 </main>
-<script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-<script type="module" src="assets/js/pages/rank.js"></script>
+<script type="module" src="assets/js/pages/rank.js?v=20261209rank1"></script>
 </body>
 </html>
