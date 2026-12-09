@@ -98,6 +98,22 @@
       </section>
     </div>
 
+    <section class="new-card" style="margin-top:14px" aria-labelledby="nickname-title">
+      <h2 id="nickname-title">닉네임 변경</h2>
+      <p class="small-note">닉네임은 로그인 ID입니다. 변경 후 새 닉네임으로 다시 로그인해 주세요. 계정 번호, 레벨, XP, 코인, 아이템과 권한은 유지됩니다.</p>
+      <p id="nickname-status" role="status" aria-live="polite">변경 가능 여부 확인 중…</p>
+      <form id="nickname-form" hidden>
+        <label for="nickname-new">새 닉네임 (1~16글자)</label>
+        <input id="nickname-new" type="text" required maxlength="16" autocomplete="off" placeholder="새 닉네임">
+        <label for="nickname-current-password">현재 비밀번호</label>
+        <input id="nickname-current-password" type="password" required pattern="[A-Za-z0-9]{4,8}" maxlength="8" autocomplete="current-password">
+        <p class="small-note" style="margin:0">이전 이름은 72시간 동안 보호되며, 그 기간에는 다시 변경할 수 없습니다. 다른 기기에서 진행 중인 게임을 먼저 종료해 주세요.</p>
+        <button id="nickname-submit" type="submit" class="btn btn-primary">닉네임 변경</button>
+      </form>
+      <p id="nickname-result" role="status" aria-live="polite"></p>
+      <a id="nickname-relogin" class="btn btn-line" href="index.html" hidden>홈에서 다시 로그인</a>
+    </section>
+
     <section class="new-card" style="margin-top:14px" aria-labelledby="pw-title">
       <h2 id="pw-title">계정 보안</h2>
       <p class="small-note">비밀번호는 변경일로부터 한 달에 한 번 변경할 수 있습니다. 변경 후 24시간 동안 이전 비밀번호로 복구할 수 있습니다.</p>
@@ -408,5 +424,6 @@
   }
 </script>
 <script type="module" src="assets/js/pages/self-password.js?v=20261209b"></script>
+<script type="module" src="assets/js/pages/self-nickname.js?v=60"></script>
 </body>
 </html>
