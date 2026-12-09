@@ -3,6 +3,11 @@ CREATE TABLE IF NOT EXISTS public.arcade_version_settings_20261209 (
  id integer PRIMARY KEY CHECK(id=1), version text NOT NULL DEFAULT '' CHECK(char_length(version)<=50), visible boolean NOT NULL DEFAULT false
 );
 INSERT INTO public.arcade_version_settings_20261209(id) VALUES(1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS public.arcade_update_logs_20261209 (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, version text NOT NULL CHECK(char_length(version) BETWEEN 1 AND 50),
+ release_date date NOT NULL, title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 120), body text NOT NULL CHECK(char_length(body) BETWEEN 1 AND 10000)
+);
+
 
 -- 1.0.0 ~ 1.26.1 업데이트 로그 시드 (이미 같은 버전 로그가 있으면 건너뜀)
 INSERT INTO public.arcade_update_logs_20261209(version,release_date,title,body)
@@ -98,10 +103,7 @@ WHERE NOT EXISTS (SELECT 1 FROM public.arcade_update_logs_20261209 l WHERE l.ver
 
 -- 현재 버전을 1.26.1로 등록하고 홈 표시를 켠다 (관리자가 이미 값을 넣었다면 그대로 둔다)
 UPDATE public.arcade_version_settings_20261209 SET version='1.26.1',visible=true WHERE id=1 AND btrim(version)='';
-CREATE TABLE IF NOT EXISTS public.arcade_update_logs_20261209 (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, version text NOT NULL CHECK(char_length(version) BETWEEN 1 AND 50),
- release_date date NOT NULL, title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 120), body text NOT NULL CHECK(char_length(body) BETWEEN 1 AND 10000)
-);
+
 ALTER TABLE public.arcade_version_settings_20261209 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arcade_update_logs_20261209 ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.arcade_version_settings_20261209, public.arcade_update_logs_20261209 FROM PUBLIC, anon, authenticated;
