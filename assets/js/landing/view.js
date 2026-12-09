@@ -101,7 +101,7 @@ export class ViewController {
     const cam = this.camera;
     if (!group) return;
     if (this.mode === 'cockpit') {
-      const eyeLocal = new THREE.Vector3(0.52, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
+      const eyeLocal = new THREE.Vector3(0.77, spec.cockpit.eyeY, spec.length * spec.cockpit.eyeZ);
       const eye = group.localToWorld(eyeLocal.clone());
       const dir = new THREE.Vector3(
         Math.sin(this.yaw) * Math.cos(this.pitch),

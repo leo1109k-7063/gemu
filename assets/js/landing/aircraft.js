@@ -1,5 +1,6 @@
 /* =========================================================
    landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
+   r13: cockpit geometry / captain eye / linked thrust handles
    r12: 분리 조종면 · 기종별 외형 · 그래픽 품질 선택
    r11: 실기(實機) 특징을 살린 정교한 3D 파츠 + 고해상도 도장 텍스처
         · 동체: 기수/꼬리 형상별 스윕 지오메트리 + 창문·도어·치트라인 텍스처
@@ -901,12 +902,12 @@ function displayLayout(kind) {
     ];
     // 보잉 737/777 — 좌우 PFD·ND 2쌍 + 중앙 EICAS/ND 2단
     default: return [
-      { key: 'pfd', x: -0.86, y: 0.075, w: 0.28, h: 0.20 },
-      { key: 'nd', x: -0.55, y: 0.075, w: 0.28, h: 0.20 },
+      { key: 'pfd2', x: -0.86, y: 0.075, w: 0.28, h: 0.20 },
+      { key: 'map', x: -0.55, y: 0.075, w: 0.28, h: 0.20 },
       { key: 'eicas', x: 0, y: 0.10, w: 0.34, h: 0.17 },
       { key: 'map', x: 0, y: -0.10, w: 0.34, h: 0.17 },
-      { key: 'pfd2', x: 0.55, y: 0.075, w: 0.28, h: 0.20 },
-      { key: 'eicas2', x: 0.86, y: 0.075, w: 0.28, h: 0.20 }
+      { key: 'nd', x: 0.55, y: 0.075, w: 0.28, h: 0.20 },
+      { key: 'pfd', x: 0.86, y: 0.075, w: 0.28, h: 0.20 }
     ];
   }
 }
@@ -1012,41 +1013,24 @@ export function buildCockpit(spec) {
   /* ---------- 조종 입력 ---------- */
   const flightControls = {};
   if (!airbus) {
-    /* 보잉 요크: 다리 사이 컬럼 + 핸들 (앞뒤·좌우로 움직임) */
-    const colBase = new THREE.Group();
-    colBase.position.copy(P(0, -1.22, 1.16));
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.62, 8), lam('#3a4048'));
-    col.position.y = 0.32;
-    colBase.add(col);
-    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.12, 8), trim);
-    boot.position.y = 0.05;
-    colBase.add(boot);
-    g.add(colBase);
-    flightControls.column = colBase;
-    const yoke = new THREE.Group();
-    yoke.position.copy(P(0, -0.50, 1.26));
-    yoke.userData.baseZ = eyeZ + 1.26;
-    const hub = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.12), trim);
-    yoke.add(hub);
-    for (const s of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.045, 6, 12, Math.PI * 1.05), lam('#2c3238'));
-      horn.rotation.z = s > 0 ? -0.18 : Math.PI + 0.18;
-      horn.position.set(s * 0.16, 0.01, 0);
-      yoke.add(horn);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.2, 0.12), lam('#20262c'));
-      grip.position.set(s * 0.38, 0.02, 0);
-      grip.rotation.z = s * -0.12;
-      yoke.add(grip);
-      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, 0.03), glowM('#d8b45a'));
-      btn.position.set(s * 0.38, 0.12, 0.06);
-      yoke.add(btn);
-      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, 0.045), glowM('#8fb4d8'));
-      hat.position.set(s * 0.38, 0.12, -0.02);
-      yoke.add(hat);
+    flightControls.columns = [];
+    for (const side of [-1, 1]) {
+      const column = new THREE.Group();
+      column.position.copy(P(side * 0.77, -1.25, 0.99));
+      const boot = put(new THREE.CylinderGeometry(0.10, 0.14, 0.10, 12), trim, side * 0.77, -1.20, 0.99);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.063, 0.70, 12), lam('#42474c'));
+      stem.position.y = 0.35; column.add(stem);
+      const yoke = new THREE.Group(); yoke.position.y = 0.72;
+      const hub = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.13, 0.10), trim); yoke.add(hub);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 0.085), trim); bar.position.y = -0.04; yoke.add(bar);
+      for (const hand of [-1, 1]) {
+        const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.14, 4, 10), trim);
+        grip.position.set(hand * 0.20, 0.035, 0); grip.rotation.z = -hand * 0.19; yoke.add(grip);
+        const button = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.018, 0.025), lam('#9e3330'));
+        button.position.set(hand * 0.20, 0.135, -0.025); yoke.add(button);
+      }
+      column.add(yoke); g.add(column); flightControls.columns.push({column, yoke});
     }
-    yoke.rotation.x = -0.95;
-    g.add(yoke);
-    flightControls.yoke = yoke;
   } else {
     for (const side of [-1, 1]) {
       /* 사이드 콘솔 */
@@ -1054,10 +1038,10 @@ export function buildCockpit(spec) {
       put(new THREE.BoxGeometry(0.36, 0.05, 1.3), lam('#8b96a0'), side * 1.12, -0.74, 0.70);
       /* 사이드스틱 — 조이스틱 입력에 맞춰 실제로 기울어집니다 */
       const stickPivot = new THREE.Group();
-      stickPivot.position.copy(P(side * 0.86, -0.72, 1.18));
+      stickPivot.position.copy(P(side * 1.12, -0.70, 0.77));
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.22), trim);
       base.position.y = 0.02;
-      stickPivot.add(base);
+      base.position.copy(P(side * 1.12, -0.72, 0.77)); g.add(base);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 0.28, 8), lam('#c8d2d8'));
       shaft.position.y = 0.17;
       stickPivot.add(shaft);
@@ -1074,7 +1058,7 @@ export function buildCockpit(spec) {
       flightControls['stick' + (side < 0 ? 'L' : 'R')] = stickPivot;
 
       /* 접이식 트레이테이블 (에어버스) */
-      if (v.tray) {
+      if (v.tray && false) { // stowed; keep the flight-control sweep clear
         const arm = new THREE.Group();
         arm.position.copy(P(side * 0.66, -0.70, 0.94));
         const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 8), trim);
@@ -1102,77 +1086,51 @@ export function buildCockpit(spec) {
     }
   }
 
-  /* ---------- 스로틀 쿼드런트 ---------- */
-  put(new THREE.BoxGeometry(0.62, 0.1, 0.52), trim, 0.34, -0.80, 1.30);
-  const gate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.16), new THREE.MeshBasicMaterial({ map: TX.signTexture(airbus ? 'A/THR' : 'TOGA', '#151a1f', airbus ? '#7fd8e8' : '#cfd8dd'), transparent: true, side: THREE.DoubleSide }));
-  gate.rotation.x = -Math.PI / 2;
-  gate.position.copy(P(0.34, -0.747, 1.26));
-  g.add(gate);
+  /* ---------- center pedestal and thrust quadrant ---------- */
+  put(new THREE.BoxGeometry(0.48, 0.53, 1.46), plate, 0, -1.02, 0.80);
+  put(new THREE.BoxGeometry(0.48, 0.045, 1.46), trim, 0, -0.735, 0.80);
+  put(new THREE.BoxGeometry(0.43, 0.09, 0.44), plate, 0, -0.68, 1.02);
   const throttleLevers = [];
+  const reverseLevers = [];
   for (let i = 0; i < 2; i++) {
-    const lever = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.085), lam('#b9c2c8'));
-    arm.position.y = 0.15;
-    lever.add(arm);
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.19), lam(i ? '#8fb4d8' : '#d8b45a'));
-    knob.position.y = 0.31;
-    lever.add(knob);
-    const thb = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, 0.045), glowM(i ? '#7fd8ff' : '#ffd85a'));
-    thb.position.set(0, 0.365, 0.035);
-    lever.add(thb);
-    lever.position.copy(P(0.25 + i * 0.18, -0.80, 1.30));
-    lever.rotation.x = -0.85;
-    g.add(lever);
-    throttleLevers.push(lever);
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.22, 0.4), glowM('#10151a'));
-    slot.position.copy(P(0.25 + i * 0.18, -0.73, 1.30));
-    g.add(slot);
+    const x = (i - 0.5) * 0.15;
+    put(new THREE.BoxGeometry(0.065, 0.008, 0.40), trim, x, -0.631, 1.02);
+    const lever = new THREE.Group(); lever.position.copy(P(x, -0.65, 1.02));
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.24, 0.062), lam('#aab0b3')); arm.position.y = 0.12; lever.add(arm);
+    const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.043, 4, 12), lam(spec.id === 'a320' ? '#24292e' : '#e4e2da'));
+    grip.rotation.z = Math.PI / 2; grip.position.y = 0.255; lever.add(grip);
+    const reverse = new THREE.Group(); reverse.position.set(0, 0.20, -0.055);
+    const revArm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.095, 0.025), lam('#b2b7ba')); revArm.position.y = 0.045; reverse.add(revArm);
+    const revGrip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.031, 0.042), lam('#deded6')); revGrip.position.y = 0.10; reverse.add(revGrip);
+    lever.add(reverse); reverseLevers.push(reverse); g.add(lever); throttleLevers.push(lever);
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.026, 0.028), trim); button.position.set(i ? 0.075 : -0.075, 0.255, 0); lever.add(button);
   }
-  // 플랩 / 기어 / 스포일러 레버
-  const flapLever = new THREE.Group();
-  const flArm = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.18, 0.06), lam('#d8b45a'));
-  flArm.position.y = 0.09; flapLever.add(flArm);
-  flapLever.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.22), trim));
-  flapLever.position.copy(P(0.10, -0.80, 1.46));
-  flapLever.rotation.x = -0.3;
-  g.add(flapLever);
-  const gearLever = new THREE.Group();
-  const glArm = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.18, 0.06), lam('#b9c0c4'));
-  glArm.position.y = 0.09; gearLever.add(glArm);
-  const gewheel = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.02, 6, 10), trim);
-  gewheel.position.y = 0.2; gearLever.add(gewheel);
-  gearLever.position.copy(P(0.62, -0.80, 1.46));
-  gearLever.rotation.x = 0.2;
-  g.add(gearLever);
-  const spoilerLever = new THREE.Group();
-  const spArm = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.06), lam('#c47b4a'));
-  spArm.position.y = 0.07; spoilerLever.add(spArm);
-  spoilerLever.position.copy(P(0.22, -0.80, 1.50));
-  spoilerLever.rotation.x = 0.1;
-  g.add(spoilerLever);
-
-  /* ---------- 센터 페데스탈 ---------- */
-  put(new THREE.BoxGeometry(0.62, 0.56, 1.25), panelMat, 0.34, -1.06, 1.05);
-  put(new THREE.BoxGeometry(0.62, 0.05, 1.2), lam(airbus ? '#4d5a65' : '#3b3527'), 0.34, -0.79, 1.05);
-  for (let i = 0; i < 2; i++) {
-    const fms = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.19), new THREE.MeshBasicMaterial({ map: TX.keypadTexture(spec, v) }));
-    fms.rotation.x = -Math.PI / 2;
-    fms.position.copy(P(0.14 + i * 0.4, -0.763, 0.70));
-    g.add(fms);
+  const makeLever = (x, y, z, length, color, wheel=false) => {
+    const pivot = new THREE.Group(); pivot.position.copy(P(x,y,z));
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.025,length,0.035), lam('#b9c0c4')); arm.position.y=length/2; pivot.add(arm);
+    const handle = new THREE.Mesh(wheel ? new THREE.CylinderGeometry(0.046,0.046,0.025,12) : new THREE.BoxGeometry(0.072,0.038,0.060), lam(color));
+    handle.position.y=length; if(wheel) handle.rotation.z=Math.PI/2; pivot.add(handle); g.add(pivot); return pivot;
+  };
+  // +X is aircraft left (captain). Speedbrake left, flaps right.
+  const spoilerLever = makeLever(0.19,-0.69,1.02,0.13,'#d8d8d0');
+  const flapLever = makeLever(-0.19,-0.69,1.02,0.15,'#e7e5dc');
+  const gearLever = makeLever(-0.39,-0.72,1.77,0.14,'#e7e5dc',true);
+  for (const x of [-0.12,0.12]) {
+    const fms = new THREE.Mesh(new THREE.PlaneGeometry(0.21,0.25), new THREE.MeshBasicMaterial({map:TX.keypadTexture(spec,v)}));
+    fms.rotation.x=-Math.PI/2; fms.position.copy(P(x,-0.71,1.39)); g.add(fms);
   }
-  put(new THREE.BoxGeometry(0.44, 0.045, 0.24), trim, 0.34, -0.763, 0.34);
-  for (let i = 0; i < 4; i++) put(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6), lam('#a9b4bc'), 0.19 + i * 0.1, -0.74, 0.34, Math.PI / 2);
+  for(let i=0;i<5;i++) for(const x of [-0.14,0.14]) put(new THREE.CylinderGeometry(0.019,0.019,0.025,8),lam('#9da6ab'),x,-0.71,0.24+i*0.09);
 
   /* ---------- 787 HUD ---------- */
   if (v.hud || c.hud) {
     const combiner = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34), new THREE.MeshBasicMaterial({
       map: TX.hudGlassTexture(), transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false
     }));
-    combiner.position.copy(P(0, 0.1, zWin - 0.42));
+    combiner.position.copy(P(0.77, 0.1, zWin - 0.42));
     combiner.rotation.x = -0.16;
     g.add(combiner);
-    put(new THREE.BoxGeometry(0.16, 0.09, 0.2), trim, 0, -0.2, zWin - 0.56);
-    for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.035, 0.34, 0.045), trim, s * 0.25, 0.09, zWin - 0.42);
+    put(new THREE.BoxGeometry(0.16, 0.09, 0.2), trim, 0.77, -0.2, zWin - 0.56);
+    for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.035, 0.34, 0.045), trim, 0.77 + s * 0.25, 0.09, zWin - 0.42);
     const gl = new THREE.PointLight(0x7dff9a, 0.3, 2.0, 2);
     gl.position.copy(P(0, 0.06, zWin - 0.34));
     g.add(gl);
@@ -1203,7 +1161,7 @@ export function buildCockpit(spec) {
 
   /* ---------- 천장 · 오버헤드 ---------- */
   put(new THREE.BoxGeometry(2.56, 0.12, 0.5), mat('#22282e'), 0, 0.66, 1.78);
-  put(new THREE.BoxGeometry(2.62, 0.1, 2.4), mat('#1c2228'), 0, 0.68, 0.5);
+  put(new THREE.BoxGeometry(2.76, 0.1, 3.95), mat('#1c2228'), 0, 0.68, 0.10);
   put(new THREE.BoxGeometry(1.6, 0.09, 1.15), panelMat, 0, 0.62, 0.45, 0.1);
   for (let r = 0; r < 3; r++) {
     for (let i = 0; i < 9; i++) {
@@ -1220,21 +1178,38 @@ export function buildCockpit(spec) {
 
   /* ---------- 바닥 · 좌석 ---------- */
   // 바닥판을 계기판 아래(페달 쪽)까지 넣어, 아래로 지면 풀밭이 비치지 않게 합니다.
-  put(new THREE.BoxGeometry(3.0, 0.08, 3.5), mat('#1a1f24'), 0, -1.3, 0.85);
+  put(new THREE.BoxGeometry(2.76, 0.08, 3.95), mat('#1a1f24'), 0, -1.3, 0.10);
   // 계기판 아래 발치 벽(토박스) — 글레어실드 밑에서 바닥까지 막습니다.
   put(new THREE.BoxGeometry(2.9, 0.5, 0.14), mat('#191e23'), 0, -1.06, 1.99);
   put(new THREE.BoxGeometry(2.9, 0.05, 0.3), mat('#252c33'), 0, -0.83, 1.94);
-  // 러더 페달
-  for (const side of [-1, 1]) {
-    put(new THREE.BoxGeometry(0.26, 0.03, 0.3), lam('#4a545e'), side * 0.34, -1.16, 1.9, 0.5);
-    put(new THREE.BoxGeometry(0.24, 0.16, 0.03), lam('#232a31'), side * 0.34, -1.08, 1.79, 0.35);
+  // Rear enclosure, side liners, door, seats and four pedals.
+  const upholstery = mat('#475561');
+  for(const side of [-1,1]) {
+    const x = side * 0.77;
+    put(new THREE.BoxGeometry(0.08,1.96,1.92),wallMat,side*1.36,-0.31,-0.96);
+    put(new THREE.BoxGeometry(0.08,0.28,0.50),linerMat,side*1.35,0.04,0.26);
+    put(new THREE.BoxGeometry(0.08,0.66,0.45),frameMat,side*1.35,0.06,0.25);
+    put(new THREE.BoxGeometry(0.53,0.15,0.56),upholstery,x,-0.91,-0.17);
+    put(new THREE.BoxGeometry(0.54,0.92,0.15),upholstery,x,-0.49,-0.50,0.10);
+    put(new THREE.BoxGeometry(0.29,0.23,0.16),upholstery,x,0.04,-0.60);
+    put(new THREE.BoxGeometry(0.42,0.25,0.37),trim,x,-1.13,-0.17);
+    for(const hand of [-1,1]) {
+      put(new THREE.BoxGeometry(0.09,0.08,0.39),trim,x+hand*0.31,-0.63,-0.21);
+      put(new THREE.BoxGeometry(0.13,0.20,0.04),trim,x+hand*0.15,-1.11,1.73,0.35);
+    }
   }
-  for (const side of [-1, 1]) {
-    put(new THREE.BoxGeometry(0.56, 1.0, 0.2), mat(side < 0 ? '#3b4a58' : '#41505e'), side * 0.5, -0.72, -0.55, 0.12);
-    put(new THREE.BoxGeometry(0.3, 0.22, 0.11), mat('#2b3540'), side * 0.5, -0.2, -0.6);
+  put(new THREE.BoxGeometry(2.76,1.96,0.09),wallMat,0,-0.31,-1.85);
+  put(new THREE.BoxGeometry(0.70,1.76,0.055),plate,0,-0.40,-1.78);
+  put(new THREE.BoxGeometry(0.05,0.14,0.045),trim,0.24,-0.47,-1.73);
+  for(const x of [-0.99,0.99]) {
+    put(new THREE.BoxGeometry(0.48,1.10,0.26),plate,x,-0.72,-1.63);
+    put(new THREE.BoxGeometry(0.43,0.025,0.27),trim,x,-0.15,-1.63);
   }
+  // Solid upper and lower front trim close the non-window areas.
+  put(new THREE.BoxGeometry(2.72,0.87,0.10),wallMat,0,-0.86,2.08);
+  put(new THREE.BoxGeometry(2.72,0.10,0.10),frameMat,0,0.65,2.08);
 
-  return { group: g, screens, throttleLevers, flightControls, flapLever, gearLever, spoilerLever, eyeY, eyeZ, variant: v };
+  return { group: g, screens, throttleLevers, reverseLevers, flightControls, flapLever, gearLever, spoilerLever, eyeY, eyeZ, variant: v };
 }
 
 
@@ -1329,9 +1304,8 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
   if (!state.cockpitVisible) return;
   const thr = state.thr ?? 0;
   c.throttleLevers.forEach((lever, i) => {
-    lever.rotation.x = -0.9 + thr * 1.4 + (i ? 0.025 : 0);
-    const knob = lever.children[1];
-    if (knob) knob.scale.setScalar(1 + Math.max(0, thr - 0.85) * 1.6);
+    lever.rotation.x = state.reverse ? -0.62 : -0.45 + clamp(thr,0,1)*0.95;
+    if(c.reverseLevers?.[i]) c.reverseLevers[i].rotation.x = state.reverse ? -0.95 : 0.15;
   });
   if (c.flapLever) c.flapLever.rotation.x = -0.3 - flap * 0.5;
   if (c.gearLever) {
@@ -1342,17 +1316,15 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
   if (c.spoilerLever) c.spoilerLever.rotation.x = 0.1 + (state.spoiler ?? 0) * 0.55;
   // 보잉 요크: 앞뒤 당김/밀기 + 좌우 회전
   const fc = c.flightControls || {};
-  if (fc.yoke) {
-    fc.yoke.position.z = (fc.yoke.userData.baseZ || 0) + pitch * 0.09;
-    fc.yoke.rotation.x = -1.1 + pitch * 0.1;
-    fc.yoke.rotation.z = bank * 0.42;
+  for(const {column,yoke} of (fc.columns || [])) {
+    column.rotation.x = -pitch * 0.19;
+    yoke.rotation.z = -bank * 0.48;
   }
-  if (fc.column) fc.column.rotation.x = -pitch * 0.06;
   // 에어버스 사이드스틱: 앞뒤·좌우로 실제로 기울어짐
   for (const key of ['stickL', 'stickR']) {
     if (fc[key]) {
-      fc[key].rotation.x = pitch * 0.34;
-      fc[key].rotation.z = bank * 0.3;
+      fc[key].rotation.x = pitch * 0.22;
+      fc[key].rotation.z = bank * 0.20;
     }
   }
   c._screenT = (c._screenT ?? 0) + dt;
