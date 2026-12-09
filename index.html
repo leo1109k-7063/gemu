@@ -331,63 +331,7 @@
   </section>
 </main>
 
-<!-- 건의사항 작성 창 -->
-<div id="suggestionBackdrop" class="coin-dialog-backdrop" hidden>
-  <section
-    class="coin-dialog"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="suggestionTitle"
-  >
-    <h2 id="suggestionTitle">건의사항 보내기</h2>
-
-    <form id="suggestionForm">
-      <label for="suggestionCategory">카테고리</label>
-
-      <select
-        id="suggestionCategory"
-        required
-        style="width:100%;box-sizing:border-box"
-      >
-        <option value="">카테고리를 선택해 주세요</option>
-        <option value="버그 발생">버그 발생</option>
-        <option value="기능 추가">기능 추가</option>
-        <option value="게임 추가">게임 추가</option>
-        <option value="기타">기타</option>
-      </select>
-
-      <label for="suggestionMessage">
-        건의 내용 (최대 1000자)
-      </label>
-
-      <textarea
-        id="suggestionMessage"
-        maxlength="1000"
-        rows="6"
-        required
-        placeholder="어떤 점을 개선하면 좋을지 자세히 적어 주세요."
-      ></textarea>
-
-      <p id="suggestionStatus" role="status" aria-live="polite"></p>
-
-      <div class="coin-dialog-actions">
-        <button
-          id="cancelSuggestion"
-          class="btn btn-line"
-          type="button"
-        >취소</button>
-
-        <button
-          id="sendSuggestion"
-          class="btn btn-primary"
-          type="submit"
-        >보내기</button>
-      </div>
-    </form>
-  </section>
-</div>
-
-<script type="module" src="assets/js/pages/new-home.js?v=20261209tester1"></script>
+<script type="module" src="assets/js/pages/new-home.js?v=20261210suggestions"></script>
 <script type="module" src="assets/js/pages/password-reset.js?v=20261209a"></script>
 <script type="module" src="assets/js/pages/home-version.js?v=20261209"></script>
 </body>
