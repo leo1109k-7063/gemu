@@ -172,6 +172,26 @@
       >로그인</button>
     </div>
 
+    <button id="forgot-password" class="btn btn-line" type="button" style="margin-top:12px">비밀번호 잊어버림</button>
+    <form id="password-reset-form" hidden style="margin-top:16px">
+      <h3>비밀번호 재설정</h3>
+      <p class="small-note">교사에게 요청하여 교사 코드를 직접 입력받으세요.</p>
+      <div class="auth-fields">
+        <label for="reset-nickname">닉네임</label>
+        <input id="reset-nickname" maxlength="16" required autocomplete="username">
+        <label for="reset-code">교사 코드</label>
+        <input id="reset-code" type="password" required maxlength="128" autocomplete="off">
+        <label for="reset-password">새 비밀번호 (영문·숫자 4~8자)</label>
+        <input id="reset-password" type="password" required pattern="[A-Za-z0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password">
+        <label for="reset-confirm">새 비밀번호 확인</label>
+        <input id="reset-confirm" type="password" required minlength="4" maxlength="8" autocomplete="new-password">
+      </div>
+      <div class="auth-actions" style="margin-top:12px">
+        <button id="reset-submit" class="btn btn-primary" type="submit">재설정</button>
+        <button id="reset-cancel" class="btn btn-line" type="button">취소</button>
+      </div>
+      <p id="reset-status" role="status" aria-live="polite"></p>
+    </form>
     <p id="auth-status" role="status" aria-live="polite"></p>
 
     <p class="small-note">
@@ -353,5 +373,6 @@
 </div>
 
 <script type="module" src="assets/js/pages/new-home.js?v=20261208bank1"></script>
+<script type="module" src="assets/js/pages/password-reset.js?v=20261209a"></script>
 </body>
 </html>
