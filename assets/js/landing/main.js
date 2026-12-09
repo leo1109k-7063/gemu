@@ -4,13 +4,13 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261204r1';
+import { FlightSim } from './physics.js?v=20261210r14';
 import { ATC } from './atc.js?v=20261204r1';
 import { World } from './world.js?v=20261204r1';
 import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261210r13';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
-import { Input } from './input.js?v=20261204r1';
-import { HUD } from './hud.js?v=20261204hud2';
+import { Input } from './input.js?v=20261210r14';
+import { HUD } from './hud.js?v=20261210r14';
 import { Menu } from './menu.js?v=20261204r1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
@@ -123,6 +123,17 @@ function applyHudMode(mode) {
 let initialHudMode = 'classic';
 try { initialHudMode = localStorage.getItem(hudModeKey) || 'classic'; } catch (_) {}
 applyHudMode(initialHudMode);
+let bankLimit = false, throttleMode = 'buttons';
+try { bankLimit = localStorage.getItem('gemu.landing.bankLimit') === 'on'; throttleMode = localStorage.getItem('gemu.landing.throttleMode') === 'slider' ? 'slider' : 'buttons'; } catch (_) {}
+function applyControlSettings() {
+  input.releaseAll();
+  document.body.dataset.throttleMode = throttleMode;
+  if (app.sim) app.sim.bankLimit = bankLimit;
+  flightSettings.querySelectorAll('[name="bank-limit"]').forEach(r => r.checked = r.value === (bankLimit ? 'on' : 'off'));
+  flightSettings.querySelectorAll('[name="throttle-mode"]').forEach(r => r.checked = r.value === throttleMode);
+  try { localStorage.setItem('gemu.landing.bankLimit', bankLimit ? 'on' : 'off'); localStorage.setItem('gemu.landing.throttleMode', throttleMode); } catch (_) {}
+}
+applyControlSettings();
 function openFlightSettings() {
   if (flightSettings.open) return;
   input.releaseAll();
@@ -132,7 +143,7 @@ $('menu-settings').addEventListener('click', openFlightSettings);
 $('btn-settings').addEventListener('click', openFlightSettings);
 $('settings-close').addEventListener('click', () => flightSettings.close());
 $('settings-done').addEventListener('click', () => flightSettings.close());
-flightSettings.addEventListener('change', e => { if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); });
+flightSettings.addEventListener('change', e => { if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} });
 flightSettings.addEventListener('close', () => input.releaseAll());
 // 설정 키 입력이 기존 비행 조작이나 Enter 시작 키로 전달되지 않도록 합니다.
 for (const type of ['keydown', 'keyup']) flightSettings.addEventListener(type, e => e.stopPropagation());
@@ -298,7 +309,7 @@ function startGame(selection = menu.selection()) {
     app.sim = new FlightSim({
       aircraft: app.spec, runwayEnd, difficulty, events: true, wind,
       seed: (Date.now() % 100000) + 17,
-      obstacles: app.world.obstacles
+      obstacles: app.world.obstacles, bankLimit
     });
     hud.clearLog();
     app.sim.on('message', m => hud.push(m.text, m.kind));

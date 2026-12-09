@@ -15,8 +15,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const move = (a, b, rate, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), rate * dt);
 
 export class FlightSim {
-  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null }) {
+  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null, bankLimit = false }) {
     this.spec = aircraft;
+    this.bankLimit = bankLimit;
     this.K = K * (aircraft.kFactor ?? 1);
     this.runway = runwayEnd;
     // 산·건물 충돌 형상 (world.js 가 만든 것과 같은 데이터)
@@ -280,6 +281,11 @@ export class FlightSim {
     const authority = clamp(V / 65, 0.22, 1.25) * (s.stalled ? 0.65 : 1);
     s.rollRate = move(s.rollRate || 0, ri * 0.65 * authority, 2.0, dt);
     s.ph = wrap(s.ph + (s.rollRate - 0.02 * sb + 0.03 * turb - (s.engineOut ? 0.04 : 0)) * dt);
+    if (this.bankLimit) {
+      const limit = 35 * D;
+      s.ph = clamp(s.ph, -limit, limit);
+      if (Math.abs(s.ph) >= limit && Math.sign(s.rollRate) === Math.sign(s.ph)) s.rollRate = 0;
+    }
     s.windX = this.wind.cross + windGust * (this.wind.strong ? 1.8 : 1);
     s.headwind = this.wind.head;
     const prevX = s.x, prevZ = s.z, prevY = s.y;
@@ -479,12 +485,12 @@ export class FlightSim {
     const s = this.state, t = s.touchdown;
     if (!t) return this.fail('착지 기록이 없습니다');
     const vs = -t.vs;
-    const a = Math.max(0, 40 - Math.max(0, vs - 1) * 13);
-    const b = Math.max(0, 20 - Math.abs(t.x) * 0.9 - Math.abs(t.psi) * 35);
-    const dz = t.z < 250 ? 250 - t.z : t.z > 800 ? t.z - 800 : 0;
-    const c = Math.max(0, 20 - dz * 0.03);
+    const a = Math.max(0, 40 - Math.max(0, vs - 1.5) * 9);
+    const b = Math.max(0, 20 - Math.max(0, Math.abs(t.x) - 2) * 0.65 - Math.abs(t.psi) * 25);
+    const dz = t.z < 200 ? 200 - t.z : t.z > 950 ? t.z - 950 : 0;
+    const c = Math.max(0, 20 - dz * 0.02);
     const pd = t.pit / D;
-    const d = Math.max(0, 10 - Math.max(0, Math.abs(pd - 6) - 3) * 1.5);
+    const d = Math.max(0, 10 - Math.max(0, Math.abs(pd - 6) - 4) * 1.2);
     const ok = Math.abs(s.x) <= this.runway.width / 2 && s.z <= this.runway.length;
     const e = ok ? 10 : 0;
     let total = Math.round(a + b + c + d + e);

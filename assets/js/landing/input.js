@@ -72,6 +72,14 @@ export class Input {
       button.addEventListener('contextmenu', e => e.preventDefault());
     });
 
+    const slider = document.getElementById('mc-throttle-slider');
+    if (slider) {
+      slider.addEventListener('input', () => {
+        if (this.active) this.setThrottle(Number(slider.value) / 100);
+        else this.syncThrottleSlider();
+      });
+      this.syncThrottleSlider();
+    }
     const stick = document.getElementById('mc-stick'), knob = document.getElementById('mc-knob');
     if (!stick || !knob) return;
     const dir = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -126,7 +134,13 @@ export class Input {
     if (knob) knob.style.transform = 'translate(-50%,-50%)';
   }
 
-  setThrottle(v) { this.throttle = clamp(v, 0, 1); }
+  syncThrottleSlider() {
+    const slider = document.getElementById('mc-throttle-slider');
+    if (slider) { slider.value = String(Math.round(this.throttle * 100)); slider.setAttribute('aria-valuetext', slider.value + '%'); }
+    const label = document.getElementById('mc-throttle-value');
+    if (label) label.textContent = Math.round(this.throttle * 100) + '%';
+  }
+  setThrottle(v) { this.throttle = clamp(v, 0, 1); this.syncThrottleSlider(); }
   setActive(v) { this.active = v; }
 
   /** 매 프레임 비행 입력 — 옛 step() 의 입력 계산과 같은 식 */
@@ -141,6 +155,7 @@ export class Input {
       if (held('KeyW')) this.throttle = Math.min(1, this.throttle + 0.35 * dt);
       if (held('KeyS')) this.throttle = Math.max(0, this.throttle - 0.35 * dt);
     }
+    this.syncThrottleSlider();
     // E(오른쪽 방향타) = 음수 → 기수가 화면 오른쪽으로 돕니다.
     const ru = (held('KeyQ') ? 1 : 0) - (held('KeyE') ? 1 : 0);
     return {

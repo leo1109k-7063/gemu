@@ -33,6 +33,15 @@ export class HUD {
       this._instrumentObserver.observe(this.instrumentPanel);
     }
     addEventListener('resize', () => this.syncInstrumentLayout());
+    if (typeof ResizeObserver !== 'undefined') {
+      const stack = $('mobile-alert-stack'), speed = this.el.vspeeds;
+      this._mobileObserver = new ResizeObserver(() => {
+        document.body.style.setProperty('--r14-alert-height', (stack?.getBoundingClientRect().height || 0) + 'px');
+        document.body.style.setProperty('--r14-speed-height', (speed?.getBoundingClientRect().height || 0) + 'px');
+      });
+      if (stack) this._mobileObserver.observe(stack);
+      if (speed) this._mobileObserver.observe(speed);
+    }
   }
 
   setInstrumentMode(mode) {
@@ -211,7 +220,7 @@ export class HUD {
       marks = [['GA',target]];
     } else if (phase === 'approach') {
       target = approach;
-      marks = flap >= 2.9 ? [['VREF',ref],['VAPP',target]] : [['APP',target]];
+      marks = [['VREF',ref],['VAPP',target]];
     } else if (phase === 'rollout') {
       target = 0;
       marks = [['STOP',0],['TAXI',20],['60 KT',60]];
@@ -221,25 +230,27 @@ export class HUD {
     } else if (phase === 'stopped') {
       marks = [['STOP',0]];
     }
-    el.classList.toggle('hidden', !marks.length);
-    if (!marks.length) return;
+    el.classList.toggle('hidden', !marks.length && !['approach','takeoff','takeoffDone','rollout','tow','push','stopped'].includes(phase));
     if (!this._vsBuilt) {
-      el.innerHTML = `<div class="vs-summary"><b class="vs-now"></b><span class="vs-labels"></span></div><div class="vs-track"><span class="vs-ticks"></span><span class="vs-needle"></span></div>`;
+      el.innerHTML = `<div class="vs-summary"><b class="vs-now"></b><span class="vs-labels"></span></div><div class="vs-track"><span class="vs-ticks"></span><span class="vs-needle"></span></div><div class="vs-thr-row"><span class="vs-thr-label"></span><div class="vs-thr-track"><i class="vs-thr-needle"></i></div></div>`;
       this._vsBuilt = true;
-      this._vsEls = { labels: el.querySelector('.vs-labels'), ticks: el.querySelector('.vs-ticks'), needle: el.querySelector('.vs-needle'), now: el.querySelector('.vs-now') };
+      this._vsEls = { labels: el.querySelector('.vs-labels'), ticks: el.querySelector('.vs-ticks'), needle: el.querySelector('.vs-needle'), now: el.querySelector('.vs-now'), thr: el.querySelector('.vs-thr-needle'), thrLabel: el.querySelector('.vs-thr-label') };
     }
     const ground = ['rollout','tow','push','stopped'].includes(phase);
     const max = Math.max(ground ? 40 : 200, Math.ceil((Math.max(kt, ...marks.map(m => m[1])) + 5) / 20) * 20);
     const pos = v => Math.max(0, Math.min(100, v / max * 100));
-    const colors = ['#ffcf40','#5ee08a','#9fe7ff'];
+    const colorFor = name => ({V1:'#ff6969',VR:'#b7b7b7',V2:'#ffcf40',VREF:'#ffcf40',VAPP:'#b7b7b7',STOP:'#ff6969','60 KT':'#ffcf40'}[name] || '#b7b7b7');
     const key = JSON.stringify([marks,max]);
     if (key !== this._vsKey) {
       this._vsKey = key;
-      this._vsEls.labels.innerHTML = marks.map(([name,v],i) => `<span style="color:${colors[i]}">${name} ${v}</span>`).join('');
-      this._vsEls.ticks.innerHTML = marks.map(([name,v],i) => `<i class="vs-tick" style="left:${pos(v)}%;background:${colors[i]}"></i>`).join('');
+      this._vsEls.labels.innerHTML = marks.map(([name,v],i) => `<span style="color:${colorFor(name)}">${name} ${v}</span>`).join('');
+      this._vsEls.ticks.innerHTML = marks.map(([name,v],i) => `<i class="vs-tick" style="left:${pos(v)}%;background:${colorFor(name)}"></i>`).join('');
     }
     this._vsEls.needle.style.left = pos(kt) + '%';
     this._vsEls.now.textContent = kt + ' KT';
+    const thrust = Math.round(Math.max(0, Math.min(1, state.thr || 0)) * 100);
+    this._vsEls.thr.style.left = thrust + '%';
+    this._vsEls.thrLabel.textContent = 'THR ' + thrust + '%';
   }
 
   /** 플레어 타이밍 안내 */
