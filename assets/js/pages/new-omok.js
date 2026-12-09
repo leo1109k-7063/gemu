@@ -12,7 +12,7 @@ import {
   SUPABASE_ANON_KEY
 } from '../config.js';
 
-import { getSession } from '../game-api.js';
+import { getBankToken } from '../game-api.js?v=20261208bank1';
 import { claimGameXP, newXpMatchId } from '../xp-rewards.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,7 +44,6 @@ let onlinePlayerColor = null;
 let onlineOpponent = null;
 let onlinePolling = false;
 let onlineRequesting = false;
-let onlineLastMoveCount = 0;
 let onlineTimer = null;
 let onlineBusy = false;
 
@@ -127,7 +126,7 @@ function render() {
         over ||
         occupied ||
         aiTurn ||
-        (isOnline && (!onlineGameId || notMyOnlineTurn || onlineBusy));
+        (isOnline && (!onlineGameId || notMyOnlineTurn || onlineBusy || onlineRequesting));
 
       el.append(cell);
     }
@@ -223,404 +222,75 @@ async function undoOmokMove(){
   } catch(error) {setStatus('무르기 실패: '+error.message);}
   finally {omokUndoBusy=false;$('omok-undo').disabled=false;}
 }
-function getAccessToken() {
-  const session = getSession?.();
-
-  return (
-    session?.access_token ||
-    session?.accessToken ||
-    session?.session?.access_token ||
-    null
-  );
-}
-
-function getNickname() {
-  const session = getSession?.();
-  return session?.nickname || session?.user?.nickname || '플레이어';
-}
-
-async function rpc(name, args = {}) {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error('Supabase 설정을 확인해 주세요.');
+// Identity is resolved on the server from the authenticated token, not a client nickname.
+async function onlineRpc(action, args = {}) {
+  const token = getBankToken();
+  if (!token) throw new Error('홈에서 다시 로그인해 주세요.');
+  const response = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/omok_serial_${action}_20261209`, {
+    method: 'POST', headers: {'Content-Type':'application/json', apikey:SUPABASE_ANON_KEY, Authorization:`Bearer ${SUPABASE_ANON_KEY}`},
+    body: JSON.stringify({p_token: token, ...args})
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.ok) {
+    if (data?.message?.includes('BANK_AUTH_REQUIRED')) throw new Error('홈에서 다시 로그인해 주세요.');
+    if (data?.code === 'PGRST202') throw new Error('60번 SQL 적용 여부를 확인해 주세요.');
+    throw new Error(data?.message || '온라인 요청 실패');
   }
-
-  const token = getAccessToken();
-
-  const response = await fetch(
-    `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${name}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token || SUPABASE_ANON_KEY}`
-      },
-      body: JSON.stringify(args)
-    }
-  );
-
-  const text = await response.text();
-
-  let data;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
-  }
-
-  if (!response.ok) {
-    const message =
-      data?.message ||
-      data?.error ||
-      (typeof data === 'string' ? data : null) ||
-      `온라인 요청 실패 (${response.status})`;
-
-    throw new Error(message);
-  }
-
   return data;
 }
-
-function normalizeResult(data) {
-  if (Array.isArray(data)) return data[0] ?? null;
-  return data;
-}
-
-function readGameId(data) {
-  return (
-    data?.game_id ??
-    data?.gameId ??
-    data?.match_id ??
-    data?.matchId ??
-    data?.id ??
-    null
-  );
-}
-
-function readPlayerColor(data) {
-  const value =
-    data?.player_color ??
-    data?.playerColor ??
-    data?.color ??
-    data?.stone ??
-    null;
-
-  if (value === 'black' || value === 'white') return value;
-  return null;
-}
-
-function readBoard(data) {
-  const value = data?.board ?? data?.game_board ?? null;
-
-  if (Array.isArray(value)) return value;
-
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {
-      // 지원되지 않는 보드 형식은 호출부에서 처리합니다.
-    }
-  }
-
-  return null;
-}
-
-function readTurn(data) {
-  const value =
-    data?.turn ??
-    data?.current_turn ??
-    data?.currentTurn ??
-    null;
-
-  if (value === 'black' || value === 'white') return value;
-  return null;
-}
-
-function readMoveCount(data) {
-  const value =
-    data?.move_count ??
-    data?.moveCount ??
-    data?.moves_count ??
-    null;
-
-  return Number.isFinite(Number(value)) ? Number(value) : null;
-}
-
-function readWinner(data) {
-  const value = data?.winner ?? data?.result ?? null;
-
-  if (value === 'black' || value === 'white') return value;
-  if (value === 'draw' || value === 'tie') return 'draw';
-
-  return null;
-}
-
-function readOpponentName(data) {
-  return (
-    data?.opponent_nickname ??
-    data?.opponentNickname ??
-    data?.opponent_name ??
-    data?.opponentName ??
-    data?.opponent?.nickname ??
-    data?.opponent?.name ??
-    null
-  );
-}
-
+let searching = false;
 function setOnlineControls(state) {
-  if (state === 'idle') {
-    setButton('find-online', true, false);
-    setButton('cancel-online', false);
-  } else if (state === 'searching') {
-    setButton('find-online', false);
-    setButton('cancel-online', true, false);
-  } else if (state === 'playing') {
-    setButton('find-online', false);
-    setButton('cancel-online', false);
-  }
+  setButton('find-online', state === 'idle', onlineBusy || onlineRequesting);
+  setButton('cancel-online', state === 'searching', onlineBusy || onlineRequesting);
 }
-
-async function findOpponent() {
-  if (!isOnline || onlineRequesting || onlineGameId) return;
-
-  onlineRequesting = true;
-  setOnlineControls('searching');
-  setStatus('상대를 찾는 중입니다...');
-  setOpponent('');
-
-  try {
-    const data = normalizeResult(
-      await rpc('omok_online_join', {
-        p_nickname: getNickname()
-      })
-    );
-
-    if (!data) {
-      setStatus('매칭 서버에서 응답이 없습니다.');
-      setOnlineControls('idle');
-      return;
-    }
-
-    const gameId = readGameId(data);
-    const color = readPlayerColor(data);
-
-    if (gameId) {
-      onlineGameId = gameId;
-      onlinePlayerColor = color;
-      onlineOpponent = readOpponentName(data);
-
-      if (!onlinePlayerColor) {
-        // 서버가 색상을 반환하지 않으면 상태 조회 결과에서 가져옵니다.
-        await refreshOnlineState();
-      } else {
-        setOnlineControls('playing');
-        setStatus(`대전 시작! ${onlinePlayerColor === 'black' ? '흑돌' : '백돌'}입니다.`);
-        setOpponent(onlineOpponent ? `상대: ${onlineOpponent}` : '온라인 상대와 대전 중');
-        startPolling();
-      }
-
-      return;
-    }
-
-    // 서버가 매칭 대기 상태를 반환한 경우
-    if (
-      data.status === 'waiting' ||
-      data.status === 'queued' ||
-      data.waiting === true
-    ) {
-      setStatus('상대를 찾는 중입니다. 잠시 기다려 주세요.');
-      return;
-    }
-
-    setStatus(data.message || '매칭 응답을 확인할 수 없습니다.');
+function applyOnline(data) {
+  if (data.status === 'waiting') { searching = true; setOnlineControls('searching'); setStatus('상대를 찾는 중입니다.'); return; }
+  if (!data.game_id || !Array.isArray(data.board) || data.board.length !== N*N) throw new Error('잘못된 대국 응답입니다.');
+  searching = false;
+  onlineGameId = data.game_id; onlinePlayerColor = data.color; onlineOpponent = data.opponent_nickname;
+  board = Array.from({length:N},(_,r)=>data.board.slice(r*N,(r+1)*N).map(v=>v===1?'black':v===2?'white':null));
+  turn = data.turn; over = data.status !== 'playing';
+  setOpponent(`상대: ${onlineOpponent || '플레이어'}`);
+  if (over) {
+    stopPolling(); onlineGameId = null;
+    setStatus(data.winner==='draw'?'무승부!':data.winner===onlinePlayerColor?'승리!':'패배!');
     setOnlineControls('idle');
-  } catch (error) {
-    setStatus(`매칭 오류: ${error.message}`);
-    setOnlineControls('idle');
-  } finally {
-    onlineRequesting = false;
+  } else {
+    setOnlineControls('playing'); setStatus(turn===onlinePlayerColor?'내 차례입니다.':'상대의 차례입니다.');
   }
-}
-
-async function cancelOnlineSearch() {
-  if (!isOnline) return;
-
-  stopPolling();
-
-  try {
-    await rpc('omok_online_leave_queue', {
-      p_nickname: getNickname()
-    });
-  } catch (error) {
-    console.error('매칭 취소 오류:', error);
-  }
-
-  onlineGameId = null;
-  onlinePlayerColor = null;
-  onlineOpponent = null;
-  onlineBusy = false;
-
-  setOnlineControls('idle');
-  setOpponent('');
-  setStatus('매칭을 취소했습니다.');
   render();
 }
-
+async function findOpponent() {
+  if (!isOnline || onlineRequesting || onlineGameId || searching) return;
+  onlineRequesting = true; searching = true; over = false; setOnlineControls('searching');
+  try { applyOnline(await onlineRpc('join')); if (searching || onlineGameId) startPolling(); }
+  catch (error) { searching = false; setStatus(`매칭 오류: ${error.message}`); }
+  finally { onlineRequesting = false; setOnlineControls(searching?'searching':onlineGameId?'playing':'idle'); }
+}
+async function cancelOnlineSearch() {
+  if (!isOnline || !searching || onlineRequesting) return;
+  onlineRequesting = true; stopPolling(); setOnlineControls('searching');
+  try { await onlineRpc('leave_queue'); searching = false; setStatus('매칭을 취소했습니다.'); setOpponent(''); }
+  catch (error) { setStatus(`취소 실패: ${error.message}`); startPolling(); }
+  finally { onlineRequesting = false; setOnlineControls(searching?'searching':'idle'); render(); }
+}
 function startPolling() {
-  stopPolling();
-
-  onlinePolling = true;
-
+  stopPolling(); onlinePolling = true;
   onlineTimer = setInterval(async () => {
-    if (!onlinePolling || !onlineGameId || onlineBusy) return;
-
-    try {
-      await refreshOnlineState();
-    } catch (error) {
-      console.error('온라인 상태 조회 오류:', error);
-      setStatus(`상태 조회 오류: ${error.message}`);
-    }
+    if (!onlinePolling || onlineBusy || onlineRequesting || (!searching && !onlineGameId)) return;
+    onlineRequesting = true;
+    try { applyOnline(await (searching ? onlineRpc('join') : onlineRpc('state',{p_game_id:onlineGameId}))); }
+    catch (error) { setStatus(`상태 조회 오류: ${error.message}`); if (error.message.includes('다시 로그인')) { stopPolling(); searching=false; onlineGameId=null; over=true; } }
+    finally { onlineRequesting = false; setOnlineControls(searching?'searching':onlineGameId?'playing':'idle'); render(); }
   }, 1200);
 }
-
-function stopPolling() {
-  onlinePolling = false;
-
-  if (onlineTimer !== null) {
-    clearInterval(onlineTimer);
-    onlineTimer = null;
-  }
-}
-
-async function refreshOnlineState() {
-  if (!onlineGameId) return;
-
-  const data = normalizeResult(
-    await rpc('omok_online_state', {
-      p_game_id: onlineGameId
-    })
-  );
-
-  if (!data) return;
-
-  const returnedId = readGameId(data);
-  if (returnedId && String(returnedId) !== String(onlineGameId)) {
-    return;
-  }
-
-  const serverBoard = readBoard(data);
-
-  if (serverBoard && serverBoard.length === N) {
-    board = serverBoard;
-  }
-
-  const serverTurn = readTurn(data);
-  if (serverTurn) turn = serverTurn;
-
-  const serverColor = readPlayerColor(data);
-  if (serverColor) onlinePlayerColor = serverColor;
-
-  const opponentName = readOpponentName(data);
-  if (opponentName) onlineOpponent = opponentName;
-
-  const count = readMoveCount(data);
-  if (count !== null) onlineLastMoveCount = count;
-
-  const winner = readWinner(data);
-  const status = data.status;
-
-  render();
-
-  setOpponent(
-    onlineOpponent
-      ? `상대: ${onlineOpponent}`
-      : '온라인 상대와 대전 중'
-  );
-
-  if (winner === 'black' || winner === 'white') {
-    over = true;
-    stopPolling();
-    setOnlineControls('idle');
-    setStatus(`${winner === 'black' ? '흑' : '백'} 승리!`);
-    render();
-    return;
-  }
-
-  if (winner === 'draw') {
-    over = true;
-    stopPolling();
-    setOnlineControls('idle');
-    setStatus('무승부!');
-    render();
-    return;
-  }
-
-  if (status === 'finished' || status === 'completed') {
-    over = true;
-    stopPolling();
-    setOnlineControls('idle');
-    setStatus('대전이 종료되었습니다.');
-    render();
-    return;
-  }
-
-  if (status === 'cancelled' || status === 'abandoned') {
-    stopPolling();
-    onlineGameId = null;
-    onlinePlayerColor = null;
-    setOnlineControls('idle');
-    setStatus('상대가 대전을 종료했습니다.');
-    render();
-    return;
-  }
-
-  if (onlineGameId) {
-    setOnlineControls('playing');
-    setStatus(
-      turn === onlinePlayerColor
-        ? '내 차례입니다.'
-        : '상대의 차례입니다.'
-    );
-  }
-}
-
-async function onlinePlace(r, c) {
-  if (
-    !onlineGameId ||
-    over ||
-    onlineBusy ||
-    !board ||
-    board[r]?.[c] ||
-    turn !== onlinePlayerColor
-  ) {
-    return;
-  }
-
-  onlineBusy = true;
-  render();
-
-  try {
-    await rpc('omok_online_move', {
-      p_game_id: onlineGameId,
-      p_row: r,
-      p_col: c,
-      p_color: onlinePlayerColor
-    });
-
-    await refreshOnlineState();
-  } catch (error) {
-    setStatus(`돌 놓기 실패: ${error.message}`);
-
-    try {
-      await refreshOnlineState();
-    } catch (refreshError) {
-      console.error('상태 복구 오류:', refreshError);
-    }
-  } finally {
-    onlineBusy = false;
-    render();
-  }
+function stopPolling() { onlinePolling = false; if (onlineTimer !== null) { clearInterval(onlineTimer); onlineTimer = null; } }
+async function onlinePlace(r,c) {
+  if (!onlineGameId || over || onlineBusy || onlineRequesting || board[r]?.[c] || turn !== onlinePlayerColor) return;
+  onlineBusy=true; render();
+  try { applyOnline(await onlineRpc('move',{p_game_id:onlineGameId,p_row:r,p_col:c})); }
+  catch(error) { setStatus(`돌 놓기 실패: ${error.message}`); }
+  finally { onlineBusy=false; setOnlineControls(searching?'searching':onlineGameId?'playing':'idle'); render(); }
 }
 
 function bindEvents() {
