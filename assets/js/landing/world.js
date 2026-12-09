@@ -4,9 +4,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import * as TX from './textures.js?v=20261204r1';
 import { airportStyle } from './data.js?v=20261204r1';
-import { makeFrame, pickGate, terminalNormal, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261204r1';
+import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261210r16';
 import { buildObstacles } from './obstacles.js?v=20261204r1';
 import { getTerrain } from './terrain.js?v=20261204r1';
+import { addPublicScenery, sceneryProfile } from './scenery-r16.js?v=20261210r16';
 import { TERRAIN_BOX_HALF } from './terrain-data.js?v=20261204r1';
 
 const D = Math.PI / 180;
@@ -16,7 +17,8 @@ const rand = (() => { let s = 1234567; return () => { s = (s * 1664525 + 1013904
 function lambert(opts) { return new THREE.MeshLambertMaterial(opts); }
 
 export class World {
-  constructor(scene, renderer, airport, runwayEnd) {
+  constructor(scene, renderer, airport, runwayEnd, optimization = false) {
+    this.optimization = optimization; this.sceneryChunks = []; this.sceneryTick = 0;
     this.scene = scene;
     this.renderer = renderer;
     this.airport = airport;
@@ -46,6 +48,19 @@ export class World {
     scene.add(this.group);
   }
 
+  addSceneryChunk(x,z,radius,create) {
+    const c={x,z,radius,create,object:null}; this.sceneryChunks.push(c);
+    if(!this.optimization){c.object=create();this.group.add(c.object);}
+  }
+  setOptimization(enabled){this.optimization=!!enabled;this.sceneryTick=0;if(!enabled)this.updateScenery(null);}
+  updateScenery(camera){
+    for(const c of this.sceneryChunks){
+      const distance=camera?Math.hypot(camera.position.x-c.x,camera.position.z-c.z)-c.radius:0;
+      const show=!this.optimization||distance< (c.object?7200:6000);
+      if(show&&!c.object){c.object=c.create();this.group.add(c.object);}
+      else if(!show&&c.object){this.group.remove(c.object);c.object.traverse(o=>{if(o.geometry)o.geometry.dispose();});c.object=null;}
+    }
+  }
   color(hex) { return new THREE.Color(hex); }
 
   texGround() {
@@ -171,6 +186,7 @@ export class World {
     this.buildPapi();
     this.buildWindsock();
     this.buildDistantScenery();
+    addPublicScenery(this);
     this.buildClouds();
     this.buildTraffic();
   }
@@ -201,20 +217,84 @@ export class World {
   }
 
   buildRoads() {
-    const t = this.airport.terminals[0];
-    if (!t) return;
-    const road = new THREE.Mesh(new THREE.BoxGeometry(46, 0.4, 9000), lambert({ map: TX.roadTexture() }));
-    road.position.set(t.x + t.depth / 2 + 180, 0.2, t.z - 3500);
-    road.rotation.y = (t.angle + 90) * D;
-    road.receiveShadow = true;
-    this.group.add(road);
-    for (let i = -4; i <= 4; i++) {
+    if (!this.airport.terminals?.length) return;
+    const rc = { x: this.runwayEnd.center[0], z: this.runwayEnd.center[1] };
+    const roadMat = lambert({ map: TX.roadTexture() });
+    const serviceMat = lambert({ color: '#7f868b' });
+
+    const addRoad = (a, b, width = 24, material = roadMat) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 10) return;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(width, 0.36, len), material);
+      road.position.set((a.x + b.x) / 2, 0.19, (a.z + b.z) / 2);
+      road.rotation.y = Math.atan2(dx, dz);
+      road.receiveShadow = true;
+      this.group.add(road);
+    };
+    const addParking = (center, width, depth, angle = 0) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(width, 0.18, depth), lambert({ map: TX.concreteTexture() }));
+      p.position.set(center.x, 0.11, center.z);
+      p.rotation.y = angle;
+      p.receiveShadow = true;
+      this.group.add(p);
+      const stripeN = Math.max(4, Math.round(Math.max(width, depth) / 32));
+      for (let i = 0; i < stripeN; i++) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.02, Math.min(width, depth) * 0.72), new THREE.MeshBasicMaterial({ color: '#e7ecef' }));
+        s.position.set(center.x + (i - (stripeN - 1) / 2) * 7.8 * Math.cos(angle), 0.21, center.z - (i - (stripeN - 1) / 2) * 7.8 * Math.sin(angle));
+        s.rotation.y = angle + Math.PI / 2;
+        this.group.add(s);
+      }
+    };
+    const addLamp = (pos) => {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 18, 5), lambert({ color: '#6f7a80' }));
-      pole.position.set(t.x + t.depth / 2 + 210, 9, t.z - 3500 + i * 900);
+      pole.position.set(pos.x, 9, pos.z);
       this.group.add(pole);
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(5, 1, 2), new THREE.MeshBasicMaterial({ color: '#ffe6a8' }));
-      lamp.position.set(pole.position.x - 2, 18, pole.position.z);
+      lamp.position.set(pos.x - 2, 18, pos.z);
       this.group.add(lamp);
+    };
+
+    const frontage = [];
+    for (const t of this.airport.terminals) {
+      const basis = terminalBasis(t);
+      const toRun = { x: rc.x - t.x, z: rc.z - t.z };
+      const airsideSign = (basis.normal.x * toRun.x + basis.normal.z * toRun.z) >= 0 ? 1 : -1;
+      const landside = { x: -basis.normal.x * airsideSign, z: -basis.normal.z * airsideSign };
+      const along = basis.along;
+      const roadOffset = t.depth / 2 + 185;
+      const road2Offset = t.depth / 2 + 320;
+      const halfLen = t.length / 2 + 220;
+      const center1 = { x: t.x + landside.x * roadOffset, z: t.z + landside.z * roadOffset };
+      const center2 = { x: t.x + landside.x * road2Offset, z: t.z + landside.z * road2Offset };
+      const p1a = { x: center1.x - along.x * halfLen, z: center1.z - along.z * halfLen };
+      const p1b = { x: center1.x + along.x * halfLen, z: center1.z + along.z * halfLen };
+      const p2a = { x: center2.x - along.x * (halfLen * 0.95), z: center2.z - along.z * (halfLen * 0.95) };
+      const p2b = { x: center2.x + along.x * (halfLen * 0.95), z: center2.z + along.z * (halfLen * 0.95) };
+      addRoad(p1a, p1b, 28, roadMat);
+      addRoad(p2a, p2b, 18, serviceMat);
+      frontage.push({ a: p1a, b: p1b, center: center1, along, t });
+
+      // 터미널 접근 연결도로
+      for (const u of [-0.36, 0, 0.36]) {
+        const from = { x: t.x + along.x * (halfLen * u), z: t.z + along.z * (halfLen * u) };
+        const mid = { x: from.x + landside.x * (roadOffset - 26), z: from.z + landside.z * (roadOffset - 26) };
+        const to = { x: from.x + landside.x * road2Offset, z: from.z + landside.z * road2Offset };
+        addRoad(from, mid, 14, serviceMat);
+        addRoad(mid, to, 12, serviceMat);
+      }
+
+      // 주차장/버스 구역
+      addParking({ x: t.x + landside.x * (road2Offset + 90), z: t.z + landside.z * (road2Offset + 90) }, Math.max(120, t.depth + 70), Math.min(220, t.length * 0.48), t.angle * D);
+      addParking({ x: t.x + landside.x * (roadOffset + 68), z: t.z + landside.z * (roadOffset + 68) }, Math.max(70, t.depth + 20), Math.min(170, t.length * 0.28), t.angle * D);
+
+      for (const u of [-0.42, -0.18, 0.1, 0.38]) {
+        addLamp({ x: center1.x + along.x * halfLen * u, z: center1.z + along.z * halfLen * u });
+      }
+    }
+    // 서로 다른 터미널 frontage 도로를 연결
+    for (let i = 1; i < frontage.length; i++) {
+      addRoad(frontage[i - 1].center, frontage[i].center, 22, roadMat);
     }
   }
 
@@ -290,7 +370,7 @@ export class World {
     const r = this.runwayEnd.runway;
     const f = this.frame;
     const half = r.width / 2;
-    const hd = r.hdg[0] * D;
+    const hd = this.runwayEnd.heading * D;
     const mat = lambert({ map: TX.taxiwayTexture() });
     const yellow = new THREE.MeshBasicMaterial({ color: '#f2c235' });
     const blueLights = [];
@@ -353,28 +433,51 @@ export class World {
       const gl = f.toLocal(this.gate.x, this.gate.z);
       const side = Math.sign(gl.x) || 1;
       const laneX = side * (half + 48);
-      const gz = clamp(gl.z, 150, r.length + 900);
-      // 평행 유도로 → 게이트 연결 유도로
-      const len = Math.abs(gl.x - laneX) + 60;
-      const conn = new THREE.Mesh(new THREE.BoxGeometry(len, 0.15, 34), mat);
-      conn.position.set((gl.x + laneX) / 2, 0.13, gz);
-      conn.receiveShadow = true;
-      taxi.add(conn);
-      const connLine = new THREE.Mesh(new THREE.BoxGeometry(len, 0.03, 0.7), yellow);
-      connLine.position.set((gl.x + laneX) / 2, 0.22, gz);
-      taxi.add(connLine);
-      // 아프론
-      const apron = new THREE.Mesh(new THREE.BoxGeometry(440, 0.16, 340), lambert({ map: TX.concreteTexture() }));
-      apron.position.set(gl.x, 0.14, gz);
+      const meta = gateMeta(this.gate, this.runwayEnd);
+      const lead = meta ? f.toLocal(meta.lead.x, meta.lead.z) : { x: gl.x + side * 40, z: gl.z };
+      const spine = meta ? f.toLocal(meta.spine.x, meta.spine.z) : { x: gl.x + side * 84, z: gl.z };
+      const taxiZ = clamp(spine.z, 150, r.length + 900);
+      const pts = [
+        { x: laneX, z: taxiZ },
+        { x: spine.x, z: taxiZ },
+        spine,
+        lead,
+        gl
+      ];
+      const addStrip = (a, b, width, material, y = 0.13) => {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 2) return;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(width, 0.15, len), material);
+        seg.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
+        seg.rotation.y = Math.atan2(dx, dz);
+        seg.receiveShadow = true;
+        taxi.add(seg);
+      };
+      const addLine = (a, b, width = 0.7, y = 0.22) => {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 2) return;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(width, 0.03, len), yellow);
+        seg.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
+        seg.rotation.y = Math.atan2(dx, dz);
+        taxi.add(seg);
+      };
+
+      // 터미널 전면 아프론 패드
+      const apronW = Math.max(260, Math.abs(spine.x - gl.x) + 180);
+      const apronD = Math.max(220, Math.abs(spine.z - gl.z) + 180);
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(apronW, 0.16, apronD), lambert({ map: TX.concreteTexture() }));
+      apron.position.set((spine.x + gl.x) / 2, 0.14, (spine.z + gl.z) / 2);
       apron.receiveShadow = true;
       taxi.add(apron);
-      // 게이트 유도선 (유도로에서 게이트 정지점까지)
-      const lead = new THREE.Mesh(new THREE.PlaneGeometry(26, Math.max(60, Math.abs(gl.z - gz)), 1, 1),
-        new THREE.MeshBasicMaterial({ map: TX.leadInTexture(), transparent: true, depthWrite: false }));
-      lead.rotation.x = -Math.PI / 2;
-      lead.rotation.z = -Math.PI / 2;
-      lead.position.set(gl.x + side * 13, 0.235, (gl.z + gz) / 2);
-      taxi.add(lead);
+
+      // 실제 경로와 일치하는 지상 유도선
+      for (let i = 0; i < pts.length - 1; i++) {
+        addStrip(pts[i], pts[i + 1], i === 0 ? 24 : (i === 1 ? 20 : 16), mat);
+        addLine(pts[i], pts[i + 1]);
+      }
+
       // 게이트 표시 링
       const mark = new THREE.Mesh(new THREE.RingGeometry(10, 14, 16), new THREE.MeshBasicMaterial({ color: '#ffd447', side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
       mark.rotation.x = -Math.PI / 2;
@@ -450,7 +553,7 @@ export class World {
       canopy.position.y = h * 0.42;
       g.add(canopy);
       // 곡면(배럴) 지붕 — 큰 터미널만
-      if (h >= 26) {
+      if (h >= 26 && sceneryProfile(this.airport.id).roof !== "flat") {
         const roofR = t.depth * 0.42, roofH = Math.min(12, roofR * 0.3);
         // 반원통 지붕 — 양 끝을 막아 옆에서도 검은 테두리만 보이지 않게 합니다.
         const barrel = new THREE.Mesh(new THREE.CylinderGeometry(roofR, roofR, t.length * 0.94, 14, 1, false, Math.PI / 2, Math.PI),
@@ -639,7 +742,7 @@ export class World {
   buildFacilities() {
     const f = this.frame, ap = this.airport, r = this.runwayEnd.runway;
     if (!ap.terminals.length) return;
-    const hd = r.hdg[0] * D;
+    const hd = this.runwayEnd.heading * D;
     // 화물청사 — obstacles.js 가 정한 자리(충돌 상자)에 그대로 그립니다.
     const cargoDefs = this.obstacles.boxes.filter(b => b.kind === 'cargo');
     cargoDefs.forEach((def, i) => {
@@ -767,7 +870,7 @@ export class World {
   /* ---------------- 표지판: 활주로 잔여거리 · 유도로 문자 · 홀딩 ---------------- */
   buildSignage() {
     const f = this.frame, r = this.runwayEnd.runway;
-    const hd = r.hdg[0] * D;
+    const hd = this.runwayEnd.heading * D;
     const g = new THREE.Group();
     g.position.set(f.threshold.x, 0, f.threshold.z);
     g.rotation.y = hd;
@@ -1052,15 +1155,10 @@ export class World {
   buildDistantScenery() {
     const rc = this.runwayEnd.center;
     // 도시 건물 — obstacles.js 가 만든 자리·높이 그대로 (충돌 상자와 일치)
-    this.obstacles.city.forEach((b, i) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.y1, b.d), lambert({ map: TX.terminalWallTexture('city', i % 3) }));
-      mesh.position.set(b.x, b.y1 / 2, b.z);
-      this.group.add(mesh);
-      if (b.y1 > 120) {
-        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 4), lambert({ color: '#8a949a' }));
-        ant.position.set(b.x, b.y1 + 9, b.z); this.group.add(ant);
-      }
-    });
+    this.obstacles.city.forEach((b,i)=>this.addSceneryChunk(b.x,b.z,Math.max(b.w,b.d),()=>{
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(b.w,b.y1,b.d),lambert({map:TX.terminalWallTexture('city',i%3)}));
+      mesh.position.set(b.x,b.y1/2,b.z);return mesh;
+    }));
     // 산(지형 봉우리) — 물리 판정과 똑같은 원뿔
     const hillTex = TX.grassTexture(this.style.theme).clone();
     hillTex.needsUpdate = true;
@@ -1164,6 +1262,7 @@ export class World {
   }
 
   update(dt, time, state, camera) {
+    this.sceneryTick -= dt; if(this.sceneryTick<=0){this.updateScenery(camera);this.sceneryTick=.5;}
     if (this.sky && camera) this.sky.position.copy(camera.position);
     // PAPI
     if (state) {

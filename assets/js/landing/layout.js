@@ -35,6 +35,33 @@ export function terminalNormal(t) {
   return { x: Math.cos(a), z: -Math.sin(a) };
 }
 
+
+export function terminalBasis(t) {
+  const a = t.angle * D;
+  return {
+    along: { x: Math.sin(a), z: Math.cos(a) },
+    normal: { x: Math.cos(a), z: -Math.sin(a) }
+  };
+}
+
+export function gateMeta(gate, runwayRef = null) {
+  if (!gate || !gate.terminalData) return null;
+  const t = gate.terminalData;
+  const basis = terminalBasis(t);
+  const rc = runwayRef?.center
+    ? { x: runwayRef.center[0], z: runwayRef.center[1] }
+    : gate.runwayCenter || { x: gate.x + basis.normal.x * 300, z: gate.z + basis.normal.z * 300 };
+  const towardRunway = { x: rc.x - t.x, z: rc.z - t.z };
+  const airsideSign = (basis.normal.x * towardRunway.x + basis.normal.z * towardRunway.z) >= 0 ? 1 : -1;
+  const outward = { x: basis.normal.x * airsideSign, z: basis.normal.z * airsideSign };
+  const apronGap = Math.max(92, Math.min(170, (t.depth || 180) * 0.55 + 36));
+  const spineGap = apronGap + Math.max(44, Math.min(86, (t.depth || 180) * 0.34));
+  const lead = { x: gate.x + outward.x * apronGap, z: gate.z + outward.z * apronGap };
+  const spine = { x: gate.x + outward.x * spineGap, z: gate.z + outward.z * spineGap };
+  const landside = { x: -outward.x, z: -outward.z };
+  return { terminal: t, basis, outward, landside, airsideSign, lead, spine, apronGap, spineGap };
+}
+
 /** 활주로에 가장 가까운 여객터미널의 탑승구 지점 */
 export function pickGate(airport, runwayEnd) {
   if (!airport.terminals?.length) return null;
@@ -47,20 +74,40 @@ export function pickGate(airport, runwayEnd) {
     const score = d - Math.min(size, 900) * 0.35;
     if (score < bestD) { bestD = score; best = t; }
   }
-  const n = terminalNormal(best);
+  const base = terminalBasis(best);
   const toRun = { x: rc.x - best.x, z: rc.z - best.z };
-  const sign = (n.x * toRun.x + n.z * toRun.z) >= 0 ? 1 : -1;
-  const offset = Math.min(best.depth, 260) / 2 + 55;
+  const sign = (base.normal.x * toRun.x + base.normal.z * toRun.z) >= 0 ? 1 : -1;
+  const offset = Math.min(best.depth, 260) / 2 + 58;
+
+  // 터미널 중심이 아니라 실제 게이트처럼 길이 방향 후보점 중 하나를 고릅니다.
+  const proj = base.along.x * toRun.x + base.along.z * toRun.z;
+  const halfL = Math.max(40, best.length / 2 - 72);
+  const candidates = [];
+  const pitch = Math.max(46, Math.min(78, Math.round(best.length / 7)));
+  for (let u = -halfL; u <= halfL + 1e-6; u += pitch) candidates.push(u);
+  if (!candidates.length) candidates.push(0);
+  let bestU = candidates[0], bestUS = Infinity;
+  for (const u of candidates) {
+    const s = Math.abs(u - proj * 0.72) + Math.abs(u) * 0.06;
+    if (s < bestUS) { bestUS = s; bestU = u; }
+  }
+  const standX = best.x + base.along.x * bestU + base.normal.x * sign * offset;
+  const standZ = best.z + base.along.z * bestU + base.normal.z * sign * offset;
+  const gateNoBase = 10 + Math.abs(Math.round(best.length / 92)) % 30;
+  const gateIndex = Math.max(0, Math.round((bestU + halfL) / Math.max(1, pitch)));
   const gate = {
     terminal: best.name,
-    x: best.x + n.x * sign * offset,
-    z: best.z + n.z * sign * offset,
-    number: 10 + Math.abs(Math.round(best.length / 97)) % 30,
-    terminalData: best
+    x: standX,
+    z: standZ,
+    number: gateNoBase + gateIndex * 2,
+    terminalData: best,
+    gateOffset: bestU,
+    runwayCenter: rc
   };
   gate.name = `${best.name} 게이트 ${gate.number}`;
   return gate;
 }
+
 
 /** 공항별 유도로 이름·분기점 계획 — 월드 표지판과 토잉 경로가 같은 값을 씁니다. */
 export function taxiwayPlan(runwayEnd, airport) {
@@ -101,47 +148,61 @@ export function gateOutward(gate) {
 /** 착륙 후 게이트까지 유도로·주기장 유도선을 따르는 경로 (활주로 로컬 좌표) */
 export function buildTaxiPath(frame, state, gate, airport, obstacles = null, pad = 24) {
   const gl = gate ? frame.toLocal(gate.x, gate.z) : { x: 60, z: 1100 };
+  const meta = gateMeta(gate, frame.runwayEnd);
   const side = gl.x >= 0 ? 1 : -1;
   const half = frame.runwayEnd.width / 2;
   const offset = half + 48;
   const stopZ = state.stoppedAt?.z ?? state.z ?? 500;
   const plan = taxiwayPlan(frame.runwayEnd, airport);
-  // 실제로 그려진 연결로 중 정지점 뒤 첫 분기점에서 빠져나갑니다 (표지판과 일치).
   const exit = exitConnector(plan, stopZ, frame.runwayEnd.length);
   const exitZ = exit.z;
   const gz = clamp(gl.z, 120, frame.runwayEnd.length + 900);
   const parallel = taxiwayLetter(plan, side);
   const path = [];
   path.push({ x: state.x, z: stopZ });
+  path.push({ x: 0, z: exitZ });
   path.push({ x: side * offset, z: exitZ });
-  if (Math.abs(gz - exitZ) > 25) path.push({ x: side * offset, z: gz });
-  // 마지막 진입은 터미널 정면(법선) 방향에서 곧장 — 건물 모서리를 스치지 않습니다.
-  const ow = gateOutward(gate);
-  const leadD = 150;
-  const leadWorld = gate ? { x: gate.x + ow.x * leadD, z: gate.z + ow.z * leadD } : null;
-  if (leadWorld) {
-    const lp = frame.toLocal(leadWorld.x, leadWorld.z);
-    if (Math.abs(lp.z - gz) > 25) path.push({ x: side * offset, z: clamp(lp.z, 120, frame.runwayEnd.length + 900) });
-    path.push(lp);
+
+  if (meta) {
+    const spine = frame.toLocal(meta.spine.x, meta.spine.z);
+    const lead = frame.toLocal(meta.lead.x, meta.lead.z);
+    const taxiZ = clamp(spine.z, 120, frame.runwayEnd.length + 900);
+    if (Math.abs(taxiZ - exitZ) > 22) path.push({ x: side * offset, z: taxiZ });
+    path.push({ x: spine.x, z: taxiZ });
+    if (Math.abs(spine.z - taxiZ) > 18) path.push(spine);
+    if (Math.hypot(lead.x - spine.x, lead.z - spine.z) > 12) path.push(lead);
+    path.push({ x: gl.x, z: gl.z });
+  } else {
+    if (Math.abs(gz - exitZ) > 25) path.push({ x: side * offset, z: gz });
+    path.push({ x: gl.x, z: gl.z });
   }
-  path.push({ x: gl.x, z: gz });
   const routed = routeAroundBoxes(frame, path, obstacles?.boxes, { pad });
   return { path: routed, gateLocal: gl, side, parallel, connector: exit.letter, plan };
 }
 
+
 /** 푸시백 후 이륙 활주로 시작점까지 (활주로 로컬) */
 export function buildPushPath(frame, gate, obstacles = null, pad = 24) {
   const gl = gate ? frame.toLocal(gate.x, gate.z) : { x: 60, z: 1100 };
+  const meta = gateMeta(gate, frame.runwayEnd);
   const side = Math.sign(gl.x) || 1;
   const offset = frame.runwayEnd.width / 2 + 48;
-  const z = clamp(gl.z, 200, frame.runwayEnd.length - 100);
-  const ow = gateOutward(gate);
-  const lp = gate ? frame.toLocal(gate.x + ow.x * 150, gate.z + ow.z * 150) : null;
   const out = [{ x: gl.x, z: gl.z }];
-  if (lp) out.push(lp);
-  out.push({ x: side * offset, z: z }, { x: side * offset, z: 130 }, { x: 0, z: 90 });
+
+  if (meta) {
+    const lead = frame.toLocal(meta.lead.x, meta.lead.z);
+    const spine = frame.toLocal(meta.spine.x, meta.spine.z);
+    const taxiZ = clamp(spine.z, 200, frame.runwayEnd.length - 100);
+    if (Math.hypot(lead.x - gl.x, lead.z - gl.z) > 10) out.push(lead);
+    if (Math.hypot(spine.x - lead.x, spine.z - lead.z) > 10) out.push(spine);
+    out.push({ x: side * offset, z: taxiZ }, { x: side * offset, z: 130 }, { x: 0, z: 90 });
+  } else {
+    const z = clamp(gl.z, 200, frame.runwayEnd.length - 100);
+    out.push({ x: side * offset, z: z }, { x: side * offset, z: 130 }, { x: 0, z: 90 });
+  }
   return routeAroundBoxes(frame, out, obstacles?.boxes, { pad });
 }
+
 
 /* ---------------- 건물을 피해 가는 유도로 경로 ---------------- */
 

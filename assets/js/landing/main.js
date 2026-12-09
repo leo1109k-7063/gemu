@@ -6,7 +6,7 @@ import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airport
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
 import { FlightSim } from './physics.js?v=20261210r14';
 import { ATC } from './atc.js?v=20261204r1';
-import { World } from './world.js?v=20261204r1';
+import { World } from './world.js?v=20261210r16';
 import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261210r13';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
@@ -14,7 +14,7 @@ import { HUD } from './hud.js?v=20261210r14';
 import { Menu } from './menu.js?v=20261204r1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261204r1';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261210r16';
 import * as TX from './textures.js?v=20261204r1';
 
 const $ = id => document.getElementById(id);
@@ -80,6 +80,10 @@ const app = {
 /* ---------------- 비행 정보 표시 설정 ---------------- */
 const flightSettings = $('flight-settings');
 const hudModeKey = 'gemu.landing.hudMode';
+let sceneryOptimization = coarse;
+try {const v=localStorage.getItem('gemu.landing.sceneryOptimization');if(v!==null)sceneryOptimization=v==='on';}catch(_){}
+function applySceneryOptimization(value){sceneryOptimization=value==='on';flightSettings.querySelectorAll('[name="scenery-optimization"]').forEach(r=>r.checked=r.value===value);app.world?.setOptimization(sceneryOptimization);try{localStorage.setItem('gemu.landing.sceneryOptimization',value);}catch(_){}}
+applySceneryOptimization(sceneryOptimization?'on':'off');
 const graphicsKey = 'gemu.landing.aircraftGraphics';
 let aircraftGraphics=coarse?'economy':'high';
 try { const saved=localStorage.getItem(graphicsKey); if(saved==='high'||saved==='economy')aircraftGraphics=saved; } catch (_) {}
@@ -143,7 +147,7 @@ $('menu-settings').addEventListener('click', openFlightSettings);
 $('btn-settings').addEventListener('click', openFlightSettings);
 $('settings-close').addEventListener('click', () => flightSettings.close());
 $('settings-done').addEventListener('click', () => flightSettings.close());
-flightSettings.addEventListener('change', e => { if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} });
+flightSettings.addEventListener('change', e => { if(e.target.name==='scenery-optimization')applySceneryOptimization(e.target.value); else if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} });
 flightSettings.addEventListener('close', () => input.releaseAll());
 // 설정 키 입력이 기존 비행 조작이나 Enter 시작 키로 전달되지 않도록 합니다.
 for (const type of ['keydown', 'keyup']) flightSettings.addEventListener(type, e => e.stopPropagation());
@@ -295,7 +299,7 @@ function startGame(selection = menu.selection()) {
     const rel = (windFrom - runwayEnd.heading) * D;
     const wind = { from: windFrom, speed: windSpeed, head: windSpeed * Math.cos(rel), cross: -windSpeed * Math.sin(rel) };
 
-    app.world = new World(scene, renderer, app.airport, runwayEnd);
+    app.world = new World(scene, renderer, app.airport, runwayEnd, sceneryOptimization);
     app.gate = pickGate(app.airport, runwayEnd);
     app.aircraft = buildAircraft(app.spec, {graphics:aircraftGraphics});
     app.aircraft.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
