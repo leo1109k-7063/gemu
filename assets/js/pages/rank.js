@@ -10,7 +10,7 @@ const RING = { 1: 'var(--gold)', 2: 'var(--silver)', 3: 'var(--bronze)' };
 let scope = 'weekly', page = 1, pages = 1, request = 0, activeController;
 const number = v => { try { return BigInt(v).toLocaleString('ko-KR'); } catch { return '—'; } };
 const account = v => v == null ? '—' : String(v).padStart(3, '0');
-const meta = r => `<span class="rank-meta">계정 #${esc(account(r.account_number))}${r.is_developer ? ' · <span class="rank-role">Developer</span>' : ''}${r.is_teacher ? ' · <span class="rank-role">Teacher</span>' : ''}</span>`;
+const meta = r => `<span class="rank-meta">계정 #${esc(account(r.account_number))}${r.is_developer ? ' · <span class="rank-role">Developer</span>' : ''}${r.is_tester ? ' · <span class="rank-role">Tester</span>' : ''}${r.is_teacher ? ' · <span class="rank-role">Teacher</span>' : ''}</span>`;
 const name = r => `${esc(r.nickname || '닉네임 미정')}${r.me ? ' <span class="me-chip">나</span>' : ''}`;
 const level = r => `<span class="rank-level">Lv. ${number(r.level)}</span>`;
 const xp = r => `<span class="rank-score">${number(r.xp)} <small>XP</small></span>${scope === 'weekly' ? `<span class="rank-total-xp">누적 ${number(r.total_xp)} XP</span>` : ''}`;
