@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail,groundHeight} from './map.js?v=20261210city';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261210city';
-import {destLed} from './textures.js?v=20261210city';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261210city';
+import {roads,routes,intersections,stopLineOffset,rail,groundHeight} from './map.js?v=20261210roadfix';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261210roadfix';
+import {destLed} from './textures.js?v=20261210roadfix';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261210roadfix';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거

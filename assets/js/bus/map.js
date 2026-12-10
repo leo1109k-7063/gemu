@@ -65,7 +65,7 @@ export const roads=[];
 let linkSeq=0;
 function addLink(pts,w,type,opt={}){
   const id=linkSeq++;
-  const sampled=opt.preSampled?pts:(opt.sharp?sampleSharp(pts,opt.step||7):sampleCurve(pts,opt.step||16));
+  const sampled=opt.preSampled?pts:((opt.sharp||!opt.curved)?sampleSharp(pts,opt.step||12):sampleCurve(pts,opt.step||16));
   const clean=[];
   for(const p of sampled){
     const last=clean[clean.length-1];
@@ -154,7 +154,7 @@ L([[-1140,-485],[-1140,-420],[-1140,-300]],ROAD_W.city,'city',{district:'nw'});
 /* ==========================================================================
    2) 계룡로 — 완만하게 휘는 남북 간선(철도와 나란히). 자동 고가로 고속도로 통과
    ========================================================================== */
-const gyPts=[[-470,-850],[-455,-722],[-441,-592],[-462,-462],[-437,-332],[-410,-202],[-438,-82],[-407,42],[-441,162],[-413,282],[-447,402],[-419,522],[-456,652],[-431,782],[-448,850]];
+const gyPts=[[-450,-850],[-450,-460],[-430,-220],[-430,420],[-450,650],[-450,850]];
 const gyW=z=>z<-700?20:z<-360?24:z<-120?28:z<260?32:z<470?24:20;
 const gyWpts=(()=>{const out=[];let d=0;out.push([0,gyW(gyPts[0][1])]);
   for(let i=1;i<gyPts.length;i++){d+=Math.hypot(gyPts[i][0]-gyPts[i-1][0],gyPts[i][1]-gyPts[i-1][1]);out.push([d,gyW(gyPts[i][1])]);}
@@ -230,12 +230,12 @@ for(let i=1;i<trunkX.length;i++){
     wpts:[[0,w101(a[0])],[len*.55,(w101(a[0])+w101(b[0]))/2],[len,w101(b[0])]]});
 }
 /* 도심 대로 A(z=-60) — 강 동쪽에서 살짝 꺾이고, 동쪽 끝은 백화점 앞에서 멈춘다 */
-L([[-650,-60],[-450,-62],[-260,-58],[-150,-64],[60,-56],[220,-64],[330,-58],[470,-62],[620,-70],[760,-80],[820,-96],[900,-104],[960,-110]],ROAD_W.avenue,'city',{name:'중앙대로',district:'core',
+L([[-650,-60],[620,-60],[960,-110]],ROAD_W.avenue,'city',{name:'중앙대로',district:'core',
   wpts:[[0,16],[190,20],[400,24],[700,24],[900,20],[1150,16],[1290,20],[1530,16]]});
 /* 종단 대로 — 강 서쪽 중앙IC길 · 동쪽 중앙로 */
-L([[-150,-560],[-150,-420],[-150,-300],[-150,-180],[-150,-60],[-150,60],[-150,180],[-150,300],[-150,420],[-150,540],[-150,640],[-150,780]],ROAD_W.avenue,'city',{name:'중앙IC길',district:'core',
+L([[-150,-560],[-150,-420],[-150,-300],[-150,-180],[-150,-60],[-150,70],[-150,180],[-150,290],[-150,420],[-150,540],[-150,640],[-150,780]],ROAD_W.avenue,'city',{name:'중앙IC길',district:'core',
   wpts:[[0,16],[200,20],[300,20],[480,24],[560,24],[700,20],[1000,16],[1340,16]]});
-L([[520,-560],[520,-420],[520,-300],[520,-180],[516,120],[520,300],[520,420],[526,640],[520,780]],ROAD_W.city,'city',{name:'중앙로',district:'core'});
+L([[520,-560],[520,-180],[520,70],[520,180],[520,290],[520,780]],ROAD_W.city,'city',{name:'중앙로',district:'core'});
 /* 구도심 남북 보조축 */
 L([[820,-620],[820,-420],[820,-180],[820,-60]],ROAD_W.city,'city',{district:'core'});
 L([[400,-560],[400,-420],[400,-180]],ROAD_W.city,'city',{district:'core'});
@@ -244,8 +244,8 @@ L([[400,-60],[400,120]],ROAD_W.city,'city',{district:'core'});
 /* ==========================================================================
    4) 강변 간선 — 강을 따라 흐르는 곡선 (강변북로 / 올림픽대로)
    ========================================================================== */
-export const riverRoadW=L([[-52,-850],[-38,-640],[-60,-430],[-36,-220],[-58,-10],[-34,200],[-56,420],[-38,640],[-52,850]],ROAD_W.trunk,'trunk',{name:'강변북로',district:'core'});
-export const riverRoadE=L([[298,-850],[314,-660],[290,-440],[318,-230],[294,-20],[320,210],[296,430],[316,650],[300,850]],ROAD_W.trunk,'trunk',{name:'올림픽대로',district:'core'});
+export const riverRoadW=L([[-55,-850],[-55,850]],ROAD_W.trunk,'trunk',{name:'강변북로',district:'core'});
+export const riverRoadE=L([[300,-850],[300,850]],ROAD_W.trunk,'trunk',{name:'올림픽대로',district:'core'});
 
 /* ==========================================================================
    5) 서대전·구도심(강 서쪽) — 비스듬히 비틀린 블록과 Y자
@@ -403,12 +403,12 @@ export const highwayIC=[
   {x:520,z:highway.z,tag:'동부IC'},
   {x:1150,z:highway.z,tag:'동남IC'}
 ];
-L([[-1150,180],[-20,180],[272,180],[1350,180]],ROAD_W.highway,'highway',{name:'경부고속도로',bridge:true,noSidewalk:true,noAutoOverpass:true});
+L([[-1150,180],...highwayIC.flatMap(i=>[[i.x-175,180],[i.x+(i.x===-150?105:175),180]]),[1350,180]].sort((a,b)=>a[0]-b[0]),ROAD_W.highway,'highway',{name:'경부고속도로',bridge:true,noSidewalk:true,noAutoOverpass:true});
 /* 신도시 대로 → 고속도로를 넘어 남부까지 (서부IC) */
-L([[-885,-485],[-885,-300],[-885,-100],[-885,60],[-885,180],[-885,300],[-885,420]],ROAD_W.avenue,'city',{name:'신도시대로',noAutoOverpass:true,elev:[[0,0],[570,0],[633,highway.deckY],[697,highway.deckY],[760,0],[905,0]],
+L([[-885,-485],[-885,-300],[-885,-100],[-885,70],[-885,180],[-885,290],[-885,420]],ROAD_W.avenue,'city',{name:'신도시대로',noAutoOverpass:true,elev:[[0,0],[555,0],[633,highway.deckY],[697,highway.deckY],[775,0],[905,0]],
   wpts:[[0,20],[520,20],[600,24],[700,24],[780,20],[905,20]]});
 /* 동남 신도시 ↔ 도심 고가(동남IC) */
-L([[1150,-30],[1150,90],[1150,180],[1150,270],[1150,360]],ROAD_W.avenue,'city',{name:'동남대로',noAutoOverpass:true,elev:[[0,0],[90,0],[180,highway.deckY],[240,highway.deckY],[330,0],[390,0]],
+L([[1150,-30],[1150,70],[1150,180],[1150,290],[1150,360]],ROAD_W.avenue,'city',{name:'동남대로',noAutoOverpass:true,elev:[[0,0],[100,0],[180,highway.deckY],[240,highway.deckY],[320,0],[390,0]],
   wpts:[[0,16],[120,16],[160,24],[230,24],[280,20],[390,16]]});
 export const overpasses=[
   {x:-885,z:180,w:ROAD_W.avenue,deckY:highway.deckY},
@@ -425,19 +425,17 @@ function diamondRamp(ic){
   const {x}=ic;
   const quad=[{sx:-1,sz:-1},{sx:1,sz:-1},{sx:-1,sz:1},{sx:1,sz:1}];
   for(const q of quad){
-    const pts=[[x+q.sx*12,180+q.sz*14],[x+q.sx*42,180+q.sz*44],[x+q.sx*74,180+q.sz*62],[x+q.sx*110,180+q.sz*54],[x+q.sx*142,180+q.sz*36],[x+q.sx*156,180+q.sz*28]];
-    const curvePts=sampleCurve(pts,10);
-    let total=0;const acc=[0];
-    for(let i=1;i<curvePts.length;i++){total+=Math.hypot(curvePts[i][0]-curvePts[i-1][0],curvePts[i][1]-curvePts[i-1][1]);acc.push(total);}
-    const elev=[[0,highway.deckY-0.15],[total*.30,highway.deckY-1.4],[total*.62,2.6],[total*.9,0.24],[total,0.16]];
-    const lk=L(curvePts,ROAD_W.ramp,'ramp',{preSampled:true,elev,name:`${ic.tag} 램프`,bridge:true,noSidewalk:true,noAutoOverpass:true});
+    const run=x===-150&&q.sx===1?105:175;
+    const pts=[[x+q.sx*run,180],[x+q.sx*run*.8,180+q.sz*12],[x+q.sx*run*.54,180+q.sz*24],[x+q.sx*run*.25,180+q.sz*53],[x,180+q.sz*110]];
+    const curvePts=sampleCurve(pts,6);
+    const lk=L(curvePts,5.5,'ramp',{preSampled:true,ramp:true,name:`${ic.tag} 램프`,noSidewalk:true,noAutoOverpass:true});
     ramps.push({link:lk,ic,sx:q.sx,sz:q.sz});
   }
 }
 for(const ic of highwayIC)diamondRamp(ic);
 /* 고속도로 진출입 연결로(터미널·물류) */
-L([[-1088,120],[-1070,136],[-1052,148],[-1041,152]],ROAD_W.city,'city',{district:'express'});
-L([[1290,236],[1300,222],[1306,208]],ROAD_W.city,'city',{district:'express'});
+L([[-1088,120],[-1010,70],[-885,70]],ROAD_W.city,'city',{district:'express'});
+L([[1150,290],[1230,290],[1290,236]],ROAD_W.city,'city',{district:'express'});
 
 /* ==========================================================================
    13) 다리 — 강 위 남북 4개
@@ -494,7 +492,7 @@ export const intersections=[];
     for(let i=0;i<arr.length;i++)for(let j=i+1;j<arr.length;j++){
       const r1=arr[i],r2=arr[j];
       if(r1.link===r2.link)continue;
-      if(r1.link.ramp||r2.link.ramp)continue;
+      if(r1.link.ramp&&r2.link.ramp)continue;
       if(r1.type==='highway'||r2.type==='highway')continue;
       const key=Math.min(r1.id,r2.id)+','+Math.max(r1.id,r2.id);
       if(seen.has(key))continue;seen.add(key);
@@ -503,12 +501,13 @@ export const intersections=[];
       const u2=[(r2.b[0]-r2.a[0])/r2.len,(r2.b[1]-r2.a[1])/r2.len];
       if(Math.abs(u1[0]*u2[0]+u1[1]*u2[1])>.999)continue;
       const hit=segInt(r1.a,r1.b,r2.a,r2.b);if(!hit)continue;
+      if(Math.abs((r1.y0+(r1.y1-r1.y0)*hit.t)-(r2.y0+(r2.y1-r2.y0)*hit.u))>1.0)continue;
       cands.push({x:hit.x,z:hit.z,segs:[{r:r1,t:hit.t},{r:r2,t:hit.u}]});
     }
   }
   /* 링크 끝점이 다른 도로 안쪽에 닿는 T자 — 완만한 각도라 교차 검출이 놓친 경우 */
   for(const lk of links){
-    if(lk.ramp||lk.type==='highway')continue;
+    if(lk.type==='highway')continue;
     for(const end of [lk.from,lk.to]){
       const ix=Math.floor(end[0]/CELL),iz=Math.floor(end[1]/CELL);
       for(let ax=ix-1;ax<=ix+1;ax++)for(let az=iz-1;az<=iz+1;az++){
@@ -516,9 +515,10 @@ export const intersections=[];
         for(const r of arr){
           if(r.link===lk||r.link.ramp||r.type==='highway')continue;
           const p=project(end[0],end[1],r.a,r.b);
-          if(p.dist>2.0)continue;
-          if(p.t<0.04||p.t>0.96)continue;
-          cands.push({x:p.x,z:p.z,segs:[{r,t:p.t}]});
+          if(p.dist>Math.min(3.5,r.w/2))continue;
+          const er=end===lk.from?lk.segs[0]:lk.segs[lk.segs.length-1],et=end===lk.from?0:1;
+          if(Math.abs((er.y0+(er.y1-er.y0)*et)-(r.y0+(r.y1-r.y0)*p.t))>1)continue;
+          cands.push({x:p.x,z:p.z,segs:[{r,t:p.t},{r:er,t:et}]});
         }
       }
     }
@@ -534,9 +534,10 @@ export const intersections=[];
     const byRoad=new Map();
     for(const s of g.segSet){const prev=byRoad.get(s.r.id);if(!prev||Math.abs(s.t-.5)<Math.abs(prev.t-.5))byRoad.set(s.r.id,s);}
     const segs=[...byRoad.values()];
+    if(new Set(segs.map(s=>s.r.link)).size<2)continue;
     const maxW=Math.max(...segs.map(s=>s.r.w));
     const wide=segs.filter(s=>s.r.w>=8);
-    const light=wide.length>=2&&wide.reduce((a,s)=>a+s.r.w,0)>=27;
+    const light=new Set(wide.map(s=>s.r.link)).size>=2&&wide.reduce((a,s)=>a+s.r.w,0)>=27;
     const elevated=segs.some(s=>{const y=s.r.y0+(s.r.y1-s.r.y0)*s.t;return y>1.0;});
     const j={id:'i'+intersections.length,x:+g.x.toFixed(2),z:+g.z.toFixed(2),
       w1:segs[0].r.w,w2:(segs[1]||segs[0]).r.w,
@@ -548,7 +549,7 @@ export const intersections=[];
       const r=s.r;
       const otherMax=Math.max(...segs.filter(o=>o!==s).map(o=>o.r.w),0);
       let rad=otherMax>=8?otherMax/2+1.5:r.w/2+0.9;
-      rad=Math.min(rad,r.link.total*.30);
+      rad=Math.min(rad,r.link.total);
       r.cuts.push({t:s.t,r:Math.max(0.6,rad),j});
       (r.xs||(r.xs=[])).push({L:j,t:s.t});
       j.roads.push({road:r,t:s.t});
@@ -571,6 +572,7 @@ export function groundHeight(x,z,hint=0){
     if(p.dist<r.w/2+2.2&&Math.abs(p.x-x)<r.len) cands.push({h:r.y0+(r.y1-r.y0)*p.t,d:p.dist});
   }
   if(!cands.length)return 0;
+  if(hint<1.0&&cands.every(c=>c.h>2.0)){for(const r of roads){if(Math.max(r.y0,r.y1)>1.0)continue;const p=project(x,z,r.a,r.b);if(p.dist<r.w/2){cands.push({h:0,d:p.dist});break;}}}
   cands.sort((a,b)=>Math.abs(a.h-hint)-Math.abs(b.h-hint)||a.d-b.d);
   return cands[0].h;
 }
@@ -642,7 +644,7 @@ R.push(makeRoute('village','마을 03','마을버스',0x24854d,[[400,-420],[470,
 /* 고속 9001 — 고속터미널·IC 램프·고속도로 */
 const wRamp=ramps.find(v=>v.ic.tag==='서부IC'&&v.sx===-1&&v.sz===-1).link;
 const eRamp=ramps.find(v=>v.ic.tag==='동남IC'&&v.sx===1&&v.sz===1).link;
-const exprPts=[[-1088,120],[-1070,136],[-1052,148],...wRamp.pts.slice().reverse(),[-20,180],[272,180],...eRamp.pts,[1300,220],[1290,236]];
+const exprPts=[[-1088,120],[-1010,70],...wRamp.pts.slice().reverse(),[-20,180],[272,180],...eRamp.pts,[1230,290],[1290,236]];
 const exprLen=exprPts.reduce((t,p,i)=>i?t+Math.hypot(p[0]-exprPts[i-1][0],p[1]-exprPts[i-1][1]):0,0);
 R.push(makeRoute('express','9001','고속버스',0xbb394b,exprPts,[
   ['서부 고속터미널',70,'terminal'],
@@ -745,24 +747,25 @@ function pickEntrance(st){
   let best=null;
   for(const rr of [15,19,23,27])for(let k=0;k<28;k++){
     const a=k/28*Math.PI*2,ex=st.x+Math.cos(a)*rr,ez=st.z+Math.sin(a)*rr;
+    if(ex>river.x0-12&&ex<river.x1+12)continue;
     if(ex<CITY.x0+16||ex>CITY.x1-16||ez<CITY.z0+16||ez>CITY.z1-16)continue;
     const sc=Math.min(clearance(ex,ez),28)-Math.abs(rr-20)*.08;
     if(!best||sc>best.sc)best={x:+ex.toFixed(1),z:+ez.toFixed(1),sc};
   }
-  return best||{x:st.x,z:st.z+18};
+  return best||{x:st.x<125?Math.min(st.x,-20):Math.max(st.x,270),z:st.z+18};
 }
 
 export const metroLines=[
 
   {id:'L1',no:'1',name:'1호선 판암선',color:0x0052a4,
    path:[[1300,-10],[1180,-40],[1040,-70],[900,-102],[790,-126],[660,-150],[560,-136],[452,-108],[350,-96],[240,-112],[120,-150],[30,-200],[-330,-244],[-408,-160],[-420,-60],[-470,10],[-520,-60],[-560,-170],[-610,-280],[-670,-370],[-730,-440],[-800,-470],[-860,-520],[-930,-585],[-1000,-655],[-1060,-715],[-1100,-775]],
-   stations:[[1272,-10,'판암역','yard'],[1090,-60,'신흥역'],[920,-96,'대동역'],[790,-126,'동부역'],[660,-150,'중앙로역'],[500,-118,'중구청역'],[350,-96,'강변역'],[180,-132,'오룡역'],[-330,-244,'한빛역'],[-420,-60,'서대전역'],[-520,-60,'용문역'],[-610,-280,'청파역'],[-800,-470,'시청역','cut'],[-930,-585,'정부청사역','cut'],[-1000,-655,'유성온천역'],[-1100,-775,'반석역']]},
+   stations:[[1272,-10,'판암역','yard'],[1090,-60,'신흥역'],[920,-96,'대동역'],[790,-126,'동부역'],[660,-150,'중앙로역'],[500,-118,'중구청역'],[350,-96,'강변역'],[-100,-218,'오룡역'],[-330,-244,'한빛역'],[-420,-60,'서대전역'],[-520,-60,'용문역'],[-610,-280,'청파역'],[-800,-470,'시청역','cut'],[-930,-585,'정부청사역','cut'],[-1000,-655,'유성온천역'],[-1100,-775,'반석역']]},
   {id:'L2',no:'2',name:'2호선 한빛순환선',color:0x00a84d,
    path:[[-330,-244],[-260,-320],[-100,-360],[60,-350],[220,-330],[380,-372],[520,-330],[650,-250],[720,-140],[700,-60],[640,20],[560,90],[470,140],[300,150],[150,190],[0,220],[-150,260],[-300,300],[-420,240],[-470,140],[-480,20],[-450,-100],[-400,-200],[-330,-244]],
-   stations:[[-330,-244,'한빛역'],[60,-350,'충무로역'],[380,-372,'중앙시장역'],[650,-250,'동부시장역'],[700,-60,'성수역','elev'],[560,90,'강변시장역'],[300,150,'대학역'],[0,220,'남문역'],[-300,300,'문화의거리역'],[-470,140,'서부시장역']]},
+   stations:[[-330,-244,'한빛역'],[-100,-360,'충무로역'],[380,-372,'중앙시장역'],[650,-250,'동부시장역'],[700,-60,'성수역','elev'],[560,90,'강변시장역'],[300,150,'대학역'],[-150,260,'남문역'],[-300,300,'문화의거리역'],[-470,140,'서부시장역']]},
   {id:'L3',no:'3',name:'3호선 강변선',color:0xef7c1c,
    path:[[-1140,-120],[-1040,-70],[-930,-40],[-830,-60],[-720,-120],[-620,-190],[-520,-160],[-430,-90],[-350,-40],[-250,-120],[-150,-60],[-40,-20],[60,-70],[160,-30],[260,-90],[350,-30],[450,30],[540,-40],[640,-120],[740,-20],[830,80],[930,180],[1030,270],[1130,340],[1230,400],[1300,430]],
-   stations:[[-1140,-120,'서부공원역'],[-930,-40,'과학관역'],[-720,-120,'신도시남역'],[-520,-160,'계룡로역'],[-350,-40,'도마역'],[-250,-120,'가수원역'],[-40,-20,'강변북역'],[160,-30,'갑천시장역'],[350,-30,'중구청앞역'],[540,-40,'백화점역'],[740,-20,'센트럴역'],[930,180,'갑천역'],[1130,340,'동남신도시역']]},
+   stations:[[-1140,-120,'서부공원역'],[-930,-40,'과학관역'],[-720,-120,'신도시남역'],[-520,-160,'계룡로역'],[-350,-40,'도마역'],[-250,-120,'가수원역'],[-40,-20,'강변북역'],[350,-30,'갑천시장역'],[450,30,'중구청앞역'],[540,-40,'백화점역'],[740,-20,'센트럴역'],[930,180,'갑천역'],[1130,340,'동남신도시역']]},
   {id:'L4',no:'4',name:'4호선 엑스포선',color:0x8e51a5,path:[[-330,-244],[-150,-180],[120,-180],[350,-96],[520,120],[520,420],[760,500],[1060,540],[1240,720]],stations:[[-330,-244,'한빛역'],[-150,-180,'서대전네거리'],[350,-96,'강변역'],[520,120,'시청남역'],[520,420,'엑스포역','elev'],[760,500,'도안역','elev'],[1060,540,'도안중앙역','elev'],[1240,720,'외곽차량기지','yard']]}
 ];
 /* 역 좌표를 경로 위로 붙이고(거점 위치 유지), 출입구 자리를 미리 계산 */
@@ -782,6 +785,7 @@ for(const ln of metroLines){
     let best=null;
     for(const sg of ln.segs){
       const p=project(x,z,sg.a,sg.b),d=sg.start+p.t*sg.len;
+      if(p.x>river.x0-35&&p.x<river.x1+35)continue;
       const w=p.dist+(i===0?0:Math.abs(d-ln.total*(i/(ln.stations.length-1)))*.02);
       if(!best||w<best.w)best={w,d,p,sg};
     }

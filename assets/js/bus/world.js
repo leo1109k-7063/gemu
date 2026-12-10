@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210city';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210city';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210city';
-import {buildTransit,updateTransit} from './transit.js?v=20261210city';
-import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261210city';
-import {buildRoads,Y} from './roads.js?v=20261210city';
-import {buildBuildings} from './buildings.js?v=20261210city';
-import {buildLandmarks} from './landmarks.js?v=20261210city';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261210city';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210roadfix';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210roadfix';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210roadfix';
+import {buildTransit,updateTransit} from './transit.js?v=20261210roadfix';
+import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261210roadfix';
+import {buildRoads,Y} from './roads.js?v=20261210roadfix';
+import {buildBuildings} from './buildings.js?v=20261210roadfix';
+import {buildLandmarks} from './landmarks.js?v=20261210roadfix';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261210roadfix';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -331,7 +331,9 @@ export function buildWorld(scene){
   const hwSpans=[[highway.from,-20],[272,highway.to]];
   for(const side of [-1,1]){
     const bz=highway.z+side*17.2;
-    for(const [x0,x1] of hwSpans){
+    const gaps=highwayIC.flatMap(i=>[[i.x-180,i.x-65],[i.x+(i.x===-150?35:65),i.x+(i.x===-150?110:180)]]).sort((a,b)=>a[0]-b[0]);
+    const spans=[];for(const [a,b] of hwSpans){let cur=a;for(const [g0,g1] of gaps){if(g1<=cur||g0>=b)continue;if(g0>cur)spans.push([cur,g0]);cur=Math.max(cur,g1);}if(cur<b)spans.push([cur,b]);}
+    for(const [x0,x1] of spans){
       const len=x1-x0,cx=(x0+x1)/2;
       B.box(medianWall,cx,.7,bz,len,1.0,.24);
       B.box(soundGlass,cx,2.2,bz,len,2.4,.1);
