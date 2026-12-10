@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {landmarks,nearestRoad,CITY} from './map.js?v=20261210densefinal';
-import {mat,box,cyl,labelTexture} from './prims.js?v=20261210densefinal';
-import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261210densefinal';
-import {Y} from './roads.js?v=20261210densefinal';
+import {landmarks,nearestRoad,CITY} from './map.js?v=20261210metro2';
+import {mat,box,cyl,labelTexture} from './prims.js?v=20261210metro2';
+import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261210metro2';
+import {Y} from './roads.js?v=20261210metro2';
 
 /* ==========================================================================
    대표 랜드마크 — 곡면·트러스·커튼월·첨탑·계단식 매스·야간 조명
@@ -35,7 +35,10 @@ export function buildLandmarks(world,B,colliders,facilities,enterables){
     if(kind==='tower'){
       // Daejeon Expo-inspired circular observation tower, not a survey replica.
       const disc=(rt,rb,h,y,m)=>{const o=new T.Mesh(new T.CylinderGeometry(rt,rb,h,48),m);o.position.set(x,y,z);world.add(o);};
-      disc(24,27,1.2,.7,stone);disc(9,14,4,3,conc);disc(4.4,6.5,58,33,white);
+      disc(24,27,1.2,.7,stone);disc(28,29,.16,.15,stone);
+      for(let k=0;k<12;k++){const a=k*Math.PI/6;const px=x+Math.cos(a)*23,pz=z+Math.sin(a)*23;add(.34,3.1,.34,px,1.55,pz,steel);add(.9,.25,.9,px,3.15,pz,glow(0xffe6bc));}
+      for(let k=0;k<16;k++){const a=k*Math.PI/8;const beam=new T.Mesh(new T.BoxGeometry(.42,7,.52),steel);beam.position.set(x+Math.cos(a)*11,63,z+Math.sin(a)*11);beam.rotation.z=Math.cos(a)*.65;beam.rotation.x=-Math.sin(a)*.65;world.add(beam);}
+disc(9,14,4,3,conc);disc(4.4,6.5,58,33,white);
       for(let k=0;k<8;k++){const a=k*Math.PI/4;add(.5,55,.5,x+Math.cos(a)*4.7,33,z+Math.sin(a)*4.7,steel);}
       disc(15,5,5,63,steel);disc(16,15,3,67,white);disc(15,15,5,71,darkGlass);disc(17,15,2,74.5,white);disc(10,17,3,77,steel);disc(2.4,4,10,83,white);disc(.45,1.2,12,94,steel);
       for(let k=0;k<32;k++){const a=k*Math.PI/16;add(.16,4.8,.16,x+Math.cos(a)*15,71,z+Math.sin(a)*15,steel);}
@@ -204,11 +207,18 @@ export function buildLandmarks(world,B,colliders,facilities,enterables){
     }
     else if(kind==='airport'){
       /* 서남 국제공항 — 곡면 지붕 터미널 + 관제탑 + 활주로 */
-      B.box(mat(0x565c63,{roughness:.95}),x,Y.pad+.1,z-30,300,.2,150);
-      // 활주로
-      B.box(mat(0x4b5158,{roughness:.95}),x,Y.pad+.22,z-78,300,.16,26);
-      for(let i=-140;i<=140;i+=18)B.box(white,i,Y.pad+.31,z-78,9,.05,.5);
-      B.box(mat(0x4b5158,{roughness:.95}),x-60,Y.pad+.22,z-40,26,.16,150);
+      const runway=mat(0x22262b,{roughness:.93}),apron=mat(0x777e82,{roughness:.95});
+      B.box(apron,x,Y.pad+.1,z-30,300,.2,150);
+      const rx=x-145,rz=z-99,len=540;
+      B.box(runway,rx,Y.pad+.25,rz,len,.18,34);
+      for(const side of [-1,1]){B.box(white,rx,Y.pad+.36,rz+side*15.8,len-3,.03,.24);for(let i=-len/2+8;i<len/2;i+=12)B.box(glow(0xffffff,.7),rx+i,Y.pad+.39,rz+side*17.2,.24,.08,.24);}
+      for(let i=-len/2+40;i<len/2-40;i+=18)B.box(white,rx+i,Y.pad+.36,rz,9,.03,.38);
+      for(const side of [-1,1]){for(let k=-5;k<=5;k++)B.box(white,rx+side*(len/2-9),Y.pad+.37,rz+k*2.5,12,.03,1.25);for(const k of [-1,1])B.box(white,rx+side*(len/2-53),Y.pad+.37,rz+k*7,14,.03,3);const n=new T.Mesh(new T.PlaneGeometry(9,8),new T.MeshBasicMaterial({map:labelTexture(side===-1?'09':'27','#22262b','#ffffff',256,256)}));n.rotation.x=-Math.PI/2;n.rotation.z=side*Math.PI/2;n.position.set(rx+side*(len/2-29),Y.pad+.38,rz);world.add(n);}
+      B.box(runway,x-60,Y.pad+.22,z-64,20,.16,66);
+      B.box(mat(0xe4b94a),x-60,Y.pad+.34,z-64,.18,.02,66);
+      B.box(apron,x,Y.pad+.12,z+49,158,.12,23);
+      for(let i=-66;i<=66;i+=12)B.box(white,x+i,Y.pad+.21,z+53,.18,.02,7);
+      for(const side of [-1,1]){add(3,3.5,3,x+side*72,Y.pad+1.75,z+47,glass);add(4,.25,4,x+side*72,Y.pad+3.6,z+47,white);}
       // 터미널 본관
       add(150,16,44,x,Y.pad+8,z+8,conc);
       add(140,11,1.2,x,Y.pad+8,z+30.4,glass);
@@ -232,7 +242,7 @@ export function buildLandmarks(world,B,colliders,facilities,enterables){
         add(6,1.2,18,x+dx,Y.pad+4,z-60,white);
         add(3.2,4,3.2,x+dx,Y.pad+3,z-52,darkGlass);
       }
-      colliders.push({x,z,w:160,d:130});
+      colliders.push({x,z:z+8,w:150,d:44});
       facilities.push({kind:'landmark3d',name:L.name,x,z,w:170,d:140,icon:L.icon});
       enterables.push({kind:'landmark',sub:'airport',x,z,ry:0,w:150,d:120,doorX:x,doorZ:z+38,name:L.name});
     }

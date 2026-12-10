@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210densefinal';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210densefinal';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210densefinal';
-import {buildTransit,updateTransit} from './transit.js?v=20261210densefinal';
-import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261210densefinal';
-import {buildRoads,Y} from './roads.js?v=20261210densefinal';
-import {buildBuildings} from './buildings.js?v=20261210densefinal';
-import {buildLandmarks} from './landmarks.js?v=20261210densefinal';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261210densefinal';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210metro2';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210metro2';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210metro2';
+import {buildTransit,updateTransit} from './transit.js?v=20261210metro2';
+import {signalPhase,crossSignalPhase,signalForDir,slotById} from './sim.js?v=20261210metro2';
+import {buildRoads,Y} from './roads.js?v=20261210metro2';
+import {buildBuildings} from './buildings.js?v=20261210metro2';
+import {buildLandmarks} from './landmarks.js?v=20261210metro2';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261210metro2';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -186,9 +186,9 @@ export function buildWorld(scene){
 
   /* ---------- 교차로 횡단보도 화살표 데칼 ---------- */
   for(const L of intersections){
-    if(L.elevated||!L.light)continue;
+    if(L.elevated||!L.light||L.axes?.length>2)continue;
     for(let k=0;k<L.roads.length;k++){
-      const rw=L.roads[k].road,ow=k===0?L.w2:L.w1;
+      const rw=L.roads[k].road,ow=Math.max(L.maxW,2*(L.radius||0));
       const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
       const px=-uz,pz=ux;
       for(const sx of [-1,1]){
@@ -207,21 +207,24 @@ export function buildWorld(scene){
   const signalCaseM=mat(0x1b2026,{roughness:.6}),signalHoodM=mat(0x12171b,{roughness:.6});
   const headList=[];
   const _pq=new T.Quaternion(),_pe=new T.Euler(),_pm=new T.Matrix4(),_pv=new T.Vector3(),_ps=new T.Vector3();
-  function addHead(kind,light,x,y,z,ry,w=2.2,h=.55){
+  function addHead(kind,light,x,y,z,ry,w=2.2,h=.55,dir=null){
     _pe.set(0,ry,0);_pq.setFromEuler(_pe);_pv.set(x,y,z);_ps.set(w,h,1);
-    headList.push({kind,light,matrix:_pm.compose(_pv,_pq,_ps).clone()});
+    headList.push({kind,light,dir,matrix:_pm.compose(_pv,_pq,_ps).clone()});
   }
   for(const L of intersections){
     if(!L.light)continue;
+    const seenApproaches=new Set();
     /* 진입 도로마다 실제 각도(atan2)에 맞춰 기둥·헤드를 개별 배치 — Y자·오거리·사선 사거리 포함 */
     for(let li=0;li<L.roads.length;li++){
       const rw=L.roads[li].road;
       if(rw.w<8)continue;                       // 골목 진입로엔 신호등을 세우지 않는다
       const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
       const otherW=Math.max(...L.roads.filter((o,k)=>k!==li).map(o=>o.road.w),rw.w);
-      const junctionHalf=Math.max(rw.w/2,otherW/2);
+      const junctionHalf=Math.max(rw.w/2,otherW/2,L.radius||0);
       for(const s of [-1,1]){
-        const dx=ux*s,dz=uz*s;                  // 이 진입 방향(교차로로 들어오는 쪽)
+        const dx=ux*s,dz=uz*s;
+        if(!rw.link.pts.some(p=>(L.x-p[0])*dx+(L.z-p[1])*dz>junctionHalf+4))continue;
+        const key=Math.round(dx*6)+','+Math.round(dz*6);if(seenApproaches.has(key))continue;seenApproaches.add(key);
         const rx=dz,rz=-dx;                     // 진행 방향의 오른쪽
         const px0=L.x-dx*(junctionHalf+3.0)+rx*(rw.w/2+1.7);
         const pz0=L.z-dz*(junctionHalf+3.0)+rz*(rw.w/2+1.7);
@@ -232,7 +235,7 @@ export function buildWorld(scene){
         const ry2=Math.atan2(-dx,-dz);           // 다가오는 차량을 향한다
         B.box(signalCaseM,hx,6.25,hz,2.3,.62,.14,ry2);
         B.box(signalHoodM,hx,6.58,hz,2.34,.1,.34,ry2);
-        addHead(s>0?'a':'b',L,hx-dx*.09,6.25,hz-dz*.09,ry2);
+        addHead('a',L,hx-dx*.10,6.25,hz-dz*.10,ry2,2.2,.55,[dx,dz]);
       }
     }
     // 보행 신호등
@@ -510,7 +513,7 @@ export function buildWorld(scene){
   const plazaMat=mat(0xc7c3b8,{roughness:.9});
   for(const st of transit.stations){
     if(!st.ex)continue;
-    B.box(plazaMat,st.ex,.13,st.ez,13,.12,11);
+    B.box(plazaMat,st.ex,.015,st.ez,13,.03,11);
     for(const s2 of [-1,1]){B.box(mat(0x8a7a62),st.ex+s2*5.2,.42,st.ez+4.2,1.6,.5,1.6);B.cyl(mat(0x4f8f5a),st.ex+s2*5.2,.9,st.ez+4.2,1.5,1.1,10);}
   }
 
@@ -532,7 +535,7 @@ export function buildWorld(scene){
   function updateSignals(time){
     const cnt={};
     for(const hd of headList){
-      const phase=hd.kind==='ped'?(crossSignalPhase(hd.light,time)==='green'?'green':'red'):(hd.kind==='b'?crossSignalPhase(hd.light,time):signalPhase(hd.light,time));
+      const phase=hd.dir?signalForDir(hd.light,time,...hd.dir):hd.kind==='ped'?(hd.light.axes?.length>2?'red':crossSignalPhase(hd.light,time)==='green'?'green':'red'):(hd.kind==='b'?crossSignalPhase(hd.light,time):signalPhase(hd.light,time));
       const key=hd.kind+'|'+phase,im=sigMeshes[key];if(!im)continue;
       const i=cnt[key]||0;if(i>=im.instanceMatrix.count)continue;
       im.setMatrixAt(i,hd.matrix);cnt[key]=i+1;
@@ -557,7 +560,7 @@ export function buildWorld(scene){
   }
 
   const lights={hemi,sun,fill,lamp:rm.lampM};
-  const api={world,colliders,facilities,overlaps,lights,enterables,signals:[],signalHeads:headList,updateSignals,
+  const api={world,colliders,facilities,overlaps,lights,enterables,signals:intersections.filter(L=>L.light).map(light=>({light})),signalHeads:headList,updateSignals,
     transit,trains:transit.trains||[],train:(transit.trains&&transit.trains[0])?transit.trains[0].g:null,
     crossings:crossingSets,updateTransit:t=>updateTransit(transit,t),metro:transit.metro,depot,metroStation,
     bgrid,enterFlags:{}};

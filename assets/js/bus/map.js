@@ -385,7 +385,8 @@ L([[-230,700],[-150,700]],ROAD_W.city,'city',{district:'south'});
 L([[-230,780],[-150,780]],ROAD_W.city,'city',{district:'south'});
 /* 공항로 — 공항 터미널 앞을 지나 계룡로 남단과 이어진다 */
 L([[-1140,795],[-980,790],[-860,780],[-740,770],[-660,752],[-540,748],[-470,752],[-448,758]],ROAD_W.avenue,'city',{name:'공항로',district:'airport'});
-L([[-985,790],[-1000,700]],ROAD_W.city,'city',{district:'airport'});
+L([[-985,790],[-985,754],[-1000,730],[-1000,715]],ROAD_W.city,'city',{district:'airport',name:'공항 진입로'});
+L([[-1090,795],[-1090,735],[-1060,715],[-1000,715],[-940,715],[-910,735],[-910,784]],12,'city',{district:'airport',name:'터미널 승하차로',noAutoOverpass:true});
 
 /* ==========================================================================
    11) 산자락 우회도로(서쪽) — 완만한 곡선 + 헤어핀
@@ -476,7 +477,7 @@ L([[1060,-470],[1150,-420],[1240,-350],[1280,-180]],ROAD_W.city,'city',{name:'�
  function index(r){for(let i=Math.floor(Math.min(r.a[0],r.b[0])/C);i<=Math.floor(Math.max(r.a[0],r.b[0])/C);i++)for(let j=Math.floor(Math.min(r.a[1],r.b[1])/C);j<=Math.floor(Math.max(r.a[1],r.b[1])/C);j++){const k=key(i,j);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(r);}}
  roads.forEach(index);
  function nearby(x,z,rad){const set=new Set();for(let i=Math.floor((x-rad)/C);i<=Math.floor((x+rad)/C);i++)for(let j=Math.floor((z-rad)/C);j<=Math.floor((z+rad)/C);j++)for(const r of buckets.get(key(i,j))||[])set.add(r);return set;}
- const reserved=[[-700,80,90,75],[420,700,90,70],[930,-300,65,65],[-1075,-525,50,48],[-191,-120,38,38],[700,300,72,72],[-842,-525,52,42],[900,-159,63,54],[1060,-635,100,105],[-1000,660,180,125],[-1090,500,65,65],[-760,-252,90,75]];
+ const reserved=[[-700,80,90,75],[420,700,90,70],[930,-300,65,65],[-1075,-525,50,48],[-191,-120,38,38],[700,300,72,72],[-842,-525,52,42],[900,-159,63,54],[1060,-635,100,105],[-1080,660,300,140],[-1090,500,65,65],[-760,-252,90,75]];
  const safe=(x,z)=>x>CITY.x0+12&&x<CITY.x1-12&&z>CITY.z0+12&&z<CITY.z1-12&&(x<-27||x>277)&&Math.abs(z-180)>28&&Math.abs(x-railX(z))>21&&!highwayIC.some(i=>Math.hypot(x-i.x,z-180)<115)&&!reserved.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)&&!schoolZones.some(s=>Math.abs(x-s.x)<45&&Math.abs(z-s.z)<45);
  function near(x,z,rad=180){let best=null;for(const r of nearby(x,z,rad)){if(r.type==='highway'||r.ramp||r.bridge||Math.max(Math.abs(r.y0),Math.abs(r.y1))>.5)continue;const a=project(x,z,r.a,r.b);if(a.dist<rad&&(!best||a.dist<best.dist))best={...a,r};}return best;}
  function add(a,b,mid){const pts=sampleCurve([a,mid,b],9);if(pts.some(([x,z])=>!safe(x,z)))return false;for(let i=2;i<pts.length-2;i++){const [x,z]=pts[i];const n=near(x,z,22);if(n&&n.dist<n.r.w/2+4&&Math.hypot(x-a[0],z-a[1])>22&&Math.hypot(x-b[0],z-b[1])>22)return false;}const l=L(pts,6.4,'lane',{preSampled:true,noAutoOverpass:true,district:'infill'});l.segs.forEach(index);return true;}
@@ -562,11 +563,16 @@ export const intersections=[];
       d1:[(segs[0].r.b[0]-segs[0].r.a[0])/segs[0].r.len,(segs[0].r.b[1]-segs[0].r.a[1])/segs[0].r.len],
       d2:(segs[1]?[(segs[1].r.b[0]-segs[1].r.a[0])/segs[1].r.len,(segs[1].r.b[1]-segs[1].r.a[1])/segs[1].r.len]:[0,1]),
       roads:[],light,elevated,cycle:46,green:19,yellow:3,maxW};
+    j.axes=[];for(const o of segs.filter(o=>o.r.w>=8)){const r=o.r,u=[(r.b[0]-r.a[0])/r.len,(r.b[1]-r.a[1])/r.len];if(!j.axes.some(v=>Math.abs(v[0]*u[0]+v[1]*u[1])>.94))j.axes.push(u);}
+    if(j.axes.length>2){j.cycle=j.axes.length*23;}if(j.axes.length)j.d1=j.axes[0];
     j.offset=((((-j.x*.07-j.z*.03)%j.cycle)+j.cycle)%j.cycle);
     for(const s of segs){
       const r=s.r;
       const otherMax=Math.max(...segs.filter(o=>o!==s).map(o=>o.r.w),0);
-      let rad=otherMax>=8?otherMax/2+1.5:r.w/2+0.9;
+      const ux=(r.b[0]-r.a[0])/r.len,uz=(r.b[1]-r.a[1])/r.len;
+      let rad=otherMax/2+3;
+      for(const o of segs){if(o.r.link===r.link)continue;const v=o.r, vx=(v.b[0]-v.a[0])/v.len,vz=(v.b[1]-v.a[1])/v.len;const sin=Math.abs(ux*vz-uz*vx);if(sin>.12)rad=Math.max(rad,Math.min(48,(v.w/2+r.w/2*Math.abs(ux*vx+uz*vz))/sin+2));}
+      j.radius=Math.max(j.radius||0,rad);
       rad=Math.min(rad,r.link.total);
       r.cuts.push({t:s.t,r:Math.max(0.6,rad),j});
       (r.xs||(r.xs=[])).push({L:j,t:s.t});
@@ -772,7 +778,7 @@ function clearance(x,z){
 }
 function pickEntrance(st){
   let best=null;
-  for(const rr of [15,19,23,27])for(let k=0;k<28;k++){
+  for(const rr of [15,19,23,27,35,45,60])for(let k=0;k<28;k++){
     const a=k/28*Math.PI*2,ex=st.x+Math.cos(a)*rr,ez=st.z+Math.sin(a)*rr;
     if(ex>river.x0-12&&ex<river.x1+12)continue;
     if(ex<CITY.x0+16||ex>CITY.x1-16||ez<CITY.z0+16||ez>CITY.z1-16)continue;
@@ -818,23 +824,9 @@ for(const ln of metroLines){
     }
     const t=best.p.t,sg=best.sg;
     return {name,x:+(sg.a[0]+(sg.b[0]-sg.a[0])*t).toFixed(1),z:+(sg.a[1]+(sg.b[1]-sg.a[1])*t).toFixed(1),d:best.d,
-      type:type||(i%5===3?'cut':'under'),lineId:ln.id,lineName:ln.name,lineNo:ln.no,color:ln.color,
+      type:'under',lineId:ln.id,lineName:ln.name,lineNo:ln.no,color:ln.color,
       ux:(sg.b[0]-sg.a[0])/sg.len,uz:(sg.b[1]-sg.a[1])/sg.len};
   });
-  /* 환승역 표시 */
-  for(const st of ln.stations){
-    for(const other of metroLines){
-      if(other===ln)continue;
-      for(const st2 of other.stations){
-        if(st.name===st2.name&&Math.hypot(st.x-st2.x,st.z-st2.z)<60){
-          st.transfer=[...(st.transfer||[]),other.id];
-          st.x=+((st.x+st2.x)/2).toFixed(1);st.z=+((st.z+st2.z)/2).toFixed(1);
-          st2.transfer=[...(st2.transfer||[]),ln.id];
-          st2.x=st.x;st2.z=st.z;
-        }
-      }
-    }
-  }
   for(const st of ln.stations){
     const e=pickEntrance(st);st.ex=e.x;st.ez=e.z;
   }

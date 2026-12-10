@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261210densefinal';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261210metro2';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -99,7 +99,9 @@ export const phaseName={green:'녹색',yellow:'황색',red:'적색'};
 /* 도로 방향 벡터에 맞춰 신호 위상을 고른다 — 사선·곡선 도로도 동일하게 동작. */
 export function signalForDir(L,time,vx,vz){
   const d1=L.d1||[1,0],dot=Math.abs(vx*d1[0]+vz*d1[1]);
-  return dot>=.5?signalPhase(L,time):crossSignalPhase(L,time);
+  if(!L.light)return 'green';
+  if(L.axes&&L.axes.length>2){let k=0,best=-1;L.axes.forEach((a,i)=>{const v=Math.abs(vx*a[0]+vz*a[1]);if(v>best){best=v;k=i;}});const t=((time+L.offset)%L.cycle+L.cycle)%L.cycle-k*23;return t>=0&&t<18?'green':t>=18&&t<21?'yellow':'red';}
+  return dot>=.707?signalPhase(L,time):crossSignalPhase(L,time);
 }
 export function nextSignal(s){
   const vx=Math.sin(s.heading),vz=Math.cos(s.heading);let best=null;

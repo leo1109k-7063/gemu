@@ -1,5 +1,5 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {nearestRoad,groundHeight,CITY} from './map.js?v=20261210densefinal';
+import {nearestRoad,groundHeight,CITY} from './map.js?v=20261210metro2';
 
 /* ==========================================================================
    도보 모드 — 1인칭. 인도·횡단보도·건물 실내를 걸어 다닌다.

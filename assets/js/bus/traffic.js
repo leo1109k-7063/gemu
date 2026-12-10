@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail,groundHeight} from './map.js?v=20261210densefinal';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261210densefinal';
-import {destLed} from './textures.js?v=20261210densefinal';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261210densefinal';
+import {roads,routes,intersections,stopLineOffset,rail,groundHeight} from './map.js?v=20261210metro2';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261210metro2';
+import {destLed} from './textures.js?v=20261210metro2';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261210metro2';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -205,7 +205,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   /* -------- 신호/정체 도우미 -------- */
   /* 도로에 등록된 교차로 목록(road.xs)에서 앞쪽 신호를 찾는다 — 사선 도로도 동일. */
   function signalsAhead(car,time){
-    const xs=car.road.xs;if(!xs||!xs.length)return null;
+    const xs=car.road.xs||[];
     let best=null;
     for(const it of xs){
       const d=(it.t-car.t)*car.len*car.dir;
@@ -214,6 +214,9 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
         best={L:it.L,d,phase:signalForDir(it.L,time,ux*car.dir,uz*car.dir)};
       }
     }
+    const ux=(car.road.b[0]-car.road.a[0])/car.len*car.dir,uz=(car.road.b[1]-car.road.a[1])/car.len*car.dir;
+    const x=car.road.a[0]+(car.road.b[0]-car.road.a[0])*car.t,z=car.road.a[1]+(car.road.b[1]-car.road.a[1])*car.t;
+    for(const L of intersections){if(!L.light||L.elevated)continue;const dx=L.x-x,dz=L.z-z,d=dx*ux+dz*uz;if(d<0||d>65||Math.abs(dx*uz-dz*ux)>4||best&&d>=best.d)continue;best={L,d,phase:signalForDir(L,time,ux,uz)};}
     return best;
   }
   /* -------- 매 프레임 -------- */
@@ -258,7 +261,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       // 신호
       const sig=signalsAhead(car,time);
       if(sig){
-        const stop=sig.d-4.0;
+        const stop=sig.d-Math.max(4,(sig.L.radius||0)+3);
         if((sig.phase==='red'||(sig.phase==='yellow'&&sig.d>12))&&stop>-1)target=Math.min(target,Math.max(0,(stop-1.5)*.9));
       }
       // 철도 건널목
@@ -298,6 +301,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       const nextStop=route.stops.find(s=>s.at>b.s+.4&&s.at-b.s<26);
       if(nextStop&&b.wait<=0&&nextStop.at-b.s<6){b.wait=5.5;b.s=nextStop.at;}
       if(b.wait>0){b.wait-=dt;targetSpeed=0;}
+      const ux=Math.sin(p.heading),uz=Math.cos(p.heading);for(const L of intersections){if(!L.light||L.elevated)continue;const dx=L.x-p.x,dz=L.z-p.z,d=dx*ux+dz*uz;if(d<0||d>65||Math.abs(dx*uz-dz*ux)>5)continue;if(signalForDir(L,time,ux,uz)!=='green'){const gap=d-(L.radius||L.maxW/2)-5;if(gap>=-2)targetSpeed=Math.min(targetSpeed,Math.max(0,gap*.9));}}
       b.speed+=(targetSpeed-b.speed)*Math.min(1,dt*(targetSpeed>b.speed?1.2:3));
       const bnear=fx===null||Math.hypot(p.x-fx,p.z-fz)<520;
       b.mesh.g.visible=bnear;

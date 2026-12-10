@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261210densefinal';
-import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261210densefinal';
-import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261210densefinal';
+import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261210metro2';
+import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261210metro2';
+import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261210metro2';
 
 /* ==========================================================================
    표면 높이 규칙 — 모든 면을 서로 다른 높이에 둔다(겹침·z-fighting 0건의 근거)
@@ -78,6 +78,7 @@ function keepIntervals(link,extra=0){
 export function buildRoads(world,B,RB,opt={}){
   const addTree=opt.addTree||(()=>{});
   const asphaltM=mat(0x6f757a,{map:asphalt(),roughness:.97});
+  const junctionM=asphaltM.clone();junctionM.polygonOffset=true;junctionM.polygonOffsetFactor=-2;junctionM.polygonOffsetUnits=-3;
   const sidewalkM=mat(0xbfc0ba,{map:sidewalk(),roughness:.95});
   const curbM=mat(0xd2d3cb,{roughness:.88});
   const whiteM=mat(0xf1f3f2,{roughness:.62});
@@ -112,14 +113,14 @@ export function buildRoads(world,B,RB,opt={}){
     const pts=[];
     for(const {road:r,t} of L.roads){
       const dx=(r.b[0]-r.a[0])/r.len,dz=(r.b[1]-r.a[1])/r.len;
-      const reach=L.maxW/2+1;
+      const reach=Math.max(L.maxW/2+1,L.radius||0);
       for(const sign of [-1,1])for(const side of [-1,1])pts.push([L.x+dx*reach*sign-dz*r.w/2*side,L.z+dz*reach*sign+dx*r.w/2*side]);
     }
     pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
     const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
     const hull=[];for(const q of pts){while(hull.length>=2&&cross(hull.at(-2),hull.at(-1),q)<=0)hull.pop();hull.push(q);}
     const n=hull.length;for(const q of pts.slice(0,-1).reverse()){while(hull.length>n&&cross(hull.at(-2),hull.at(-1),q)<=0)hull.pop();hull.push(q);}hull.pop();
-    if(hull.length>=3){const geo=new T.BufferGeometry();const pos=[],uv=[],idx=[];for(const q of hull){pos.push(q[0],y+Y.junction,q[1]);uv.push(q[0]*.12,q[1]*.12);}for(let i=1;i<hull.length-1;i++)idx.push(0,i+1,i);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();const mesh=new T.Mesh(geo,asphaltM);mesh.receiveShadow=true;world.add(mesh);}
+    if(hull.length>=3){const geo=new T.BufferGeometry();const pos=[],uv=[],idx=[];for(const q of hull){pos.push(q[0],y+Y.junction,q[1]);uv.push(q[0]*.12,q[1]*.12);}for(let i=1;i<hull.length-1;i++)idx.push(0,i+1,i);geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();const mesh=new T.Mesh(geo,junctionM);mesh.receiveShadow=true;world.add(mesh);}
   }
 
   /* ---------- 보도·연석·점자 ---------- */
@@ -209,7 +210,7 @@ export function buildRoads(world,B,RB,opt={}){
     if(L.elevated||!L.light)continue;
     const done=new Set();
     for(let k=0;k<L.roads.length;k++){
-      const rw=L.roads[k].road,ow=k===0?L.w2:L.w1;
+      const rw=L.roads[k].road,ow=Math.max(L.maxW,2*(L.radius||0));
       const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
       const ang=Math.atan2(ux,uz),px=-uz,pz=ux;
       for(const sx of [-1,1]){
@@ -228,7 +229,7 @@ export function buildRoads(world,B,RB,opt={}){
 
   /* ---------- 교차로 유도선 — 진입 각도에 맞춘 곡선·사선 좌회전/직진 ---------- */
   for(const L of intersections){
-    if(L.elevated||!L.light||L.maxW<12)continue;
+    if(L.elevated||!L.light||L.maxW<12||L.axes?.length>2)continue;
     const legs=L.roads.slice(0,4).map(o=>{
       const r=o.road;
       const ux=(r.b[0]-r.a[0])/r.len,uz=(r.b[1]-r.a[1])/r.len;

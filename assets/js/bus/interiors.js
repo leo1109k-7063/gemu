@@ -1,6 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {mat,box,cyl,labelTexture} from './prims.js?v=20261210densefinal';
-import {subwayTile,floorGrip,seatFabric,storefront,signBoard,ledSign,stoneLedge,glassPane,tactile,curtainGlass} from './textures.js?v=20261210densefinal';
+import {mat,box,cyl,labelTexture} from './prims.js?v=20261210metro2';
+import {metroLines} from './map.js?v=20261210metro2';
+import {metroSchedule} from './metro-service.js?v=20261210metro2';
+import {person} from './vehicle.js?v=20261210metro2';
+import {subwayTile,floorGrip,seatFabric,storefront,signBoard,ledSign,stoneLedge,glassPane,tactile,curtainGlass} from './textures.js?v=20261210metro2';
 
 /* ==========================================================================
    실내 — 도시 밖 전용 공간(x≈4600)에 한 번씩 짓고, 들어갈 때 그 자리로 이동한다.
@@ -297,13 +300,10 @@ function subwayRoom(station){
   // 승강장 바닥(살짝 낮게)
   box(g,W-4,.2,14,0,-.1,-9,darkFloor);
   box(g,W-4,.03,1.4,0,-.04,-2.2,mat(0xe0b53a,{roughness:.6}));
-  // 스크린도어 (z=-14.6)
-  for(let x=-W/2+4;x<W/2-3;x+=4.6){
-    box(g,4.2,2.5,.09,x,1.25,-14.6,M.glass);
-    box(g,.18,2.5,.18,x+2.25,1.25,-14.6,M.steel);
-    box(g,4.2,.14,.18,x,2.5,-14.6,M.steel);
-  }
-  box(g,W-6,.2,.24,0,2.6,-14.6,M.steel);
+  // Platform screen doors aligned with the three-car train.
+  const psd=[],doorX=[-17.2,0,17.2].flatMap(v=>[-5,0,5].map(d=>v+d)).sort((a,b)=>a-b);let prev=-29;
+  for(const x of doorX){if(x-.7>prev)box(g,x-.7-prev,2.5,.09,(prev+x-.7)/2,1.25,-14.6,M.glass);prev=x+.7;for(const d of [-1,1]){const leaf=box(g,.69,2.45,.09,x+d*.35,1.225,-14.6,M.glass);psd.push({leaf,x:x+d*.35,d});}box(g,.18,2.5,.18,x-.75,1.25,-14.6,M.steel);}
+  box(g,29-prev,2.5,.09,(prev+29)/2,1.25,-14.6,M.glass);box(g,58,.2,.24,0,2.6,-14.6,M.steel);
   // 선로
   box(g,W-2,.2,5.0,0,-.2,-17.2,mat(0x4d4740));
   for(const dz of [-.8,.8])box(g,W-2,.12,.12,0,-.02,-17.2+dz,M.steel);
@@ -322,36 +322,35 @@ function subwayRoom(station){
   const led=new T.Mesh(new T.PlaneGeometry(13,2.0),new T.MeshBasicMaterial({map:ledCv}));
   led.position.set(0,3.5,-14.5);g.add(led);
   // 전동차 — 선로 위를 지나 승강장에 정차한다
-  const makeCar=zi=>{
+  const trainDoors=[];const makeCar=zi=>{
     const c=new T.Group();c.position.z=zi;
-    box(c,3.0,2.85,16.4,0,1.42,0,mat(0xcfd6da,{metalness:.5,roughness:.3}));
-    box(c,3.04,.3,16.2,0,1.05,0,mat(color,{roughness:.4}));
+    const body=mat(0xcfd6da,{metalness:.5,roughness:.3});box(c,3,.14,16.4,0,.08,0,body);box(c,3,.2,16.4,0,2.75,0,body);
+    for(const side of [-1,1]){let start=-8.2;for(const d of [-5,0,5,8.9]){const end=Math.min(8.2,d-.7);if(end>start)box(c,.10,2.55,end-start,side*1.47,1.42,(start+end)/2,body);start=d+.7;}}
+
+    
     box(c,3.04,.2,16.2,0,2.55,0,mat(color,{roughness:.4}));
-    for(let k=0;k<5;k++)for(const s2 of [-1,1])box(c,.06,1.0,1.5,s2*1.52,2.0,-6+k*3,mat(0x1a2833,{emissive:0xf2e2b0,emissiveIntensity:.45}));
-    for(const s2 of [-1,1])for(const dz of [-5,0,5])box(c,.05,1.9,1.2,s2*1.53,1.2,dz,mat(0x8f9aa2));
+    for(const z of [-6.8,-2.5,2.5,6.8])for(const s2 of [-1,1])box(c,.06,1.0,1.4,s2*1.52,2.0,z,mat(0x1a2833,{emissive:0xf2e2b0,emissiveIntensity:.45}));
+    for(const s2 of [-1,1])for(const dz of [-5,0,5])for(const d of [-1,1]){const leaf=box(c,.07,2.2,.69,s2*1.53,1.2,dz+d*.35,body);trainDoors.push({leaf,z:dz+d*.35,d});}
     box(c,2.6,.3,15,0,2.9,0,mat(0x8e979c));
     return c;
   };
-  const train=new T.Group();train.position.set(0,.95,-17.2);train.rotation.y=Math.PI/2;g.add(train);
+  const train=new T.Group();train.position.set(0,-.05,-16.25);train.rotation.y=Math.PI/2;g.add(train);
   for(let i=0;i<3;i++)train.add(makeCar((i-1)*17.2));
   const headT=textPlane(`${lineNo} ${stName}`,{w:3,h:.6,bg:'#08131c',fg:'#ffd45a'});
   headT.position.set(0,2.5,17.3);train.add(headT);
   // 천장 환기·조명
   for(let i=0;i<4;i++)box(g,7,.14,.6,-18+i*12,5.3,-4,M.neon);
+  const riders=[];for(let i=0;i<6;i++){const n=person(g,i%3===0?'student':'adult',i);n.g.position.set(doorX[i],0,-9.5);riders.push(n);}
   return {group:g,colliders:[
       {x:0,z:0,w:13,d:1.2},{x:0,z:8,w:44,d:1.4},{x:-W/2+1.2,z:9,w:1.6,d:9},
       {x:-17,z:1.5,w:5.6,d:8},{x:17,z:1.5,w:5.6,d:8},{x:0,z:-14.6,w:W,d:.6}
     ],size:{w:W,d:D},spawn:{x:0,z:16,yaw:Math.PI},
     train,
-    update:dt=>{
-      train.userData.t=(train.userData.t||0)+dt;
-      const cycle=26,ph=train.userData.t%cycle;
-      let x=0;
-      if(ph<7)x=90-(ph/7)*90;
-      else if(ph<16)x=0;
-      else x=-((ph-16)/10)*110;
-      if(ph<7||ph>=16)train.visible=true;
-      train.position.x=x;
+    update:(dt,t)=>{
+      const line=metroLines.find(l=>l.id===station?.lineId);if(!line)return;const state=metroSchedule(line,t||0),at=state.station?.name===station.name;
+      const open=at?state.open:0;for(const d of psd)d.leaf.position.x=d.x+d.d*.69*open;for(const d of trainDoors)d.leaf.position.z=d.z+d.d*.69*open;
+      const near=state.to?.name===station.name||state.from?.name===station.name;train.visible=at||near;train.position.x=at?0:state.to?.name===station.name?-state.dir*85*(1-state.progress):state.dir*85*(state.progress||0);train.rotation.y=Math.PI/2;
+      for(let i=0;i<riders.length;i++){const n=riders[i],e=at?state.elapsed:0,f=Math.max(0,Math.min(1,(e-3-i*.35)/4.5));n.g.position.set(doorX[i],0,-9.5-6.5*f);n.g.rotation.y=Math.PI;n.g.visible=!at||f<1;n.walk(t||0,at&&f>0&&f<1,1);}
     },
     info:`${lineNo}호선 ${stName}`};
 }
@@ -564,7 +563,7 @@ export function createInteriorHost(scene){
       ent.group.visible=true;
       const sp=ent.spawn||{x:0,z:(ent.size?ent.size.d/2-3:4),yaw:Math.PI};
       const sz=ent.size||{w:20,d:16};
-      return {x:activeSlot.x+sp.x,z:activeSlot.z+sp.z,yaw:sp.yaw,colliders:ent.colliders||[],size:sz,
+      return {x:activeSlot.x+sp.x,z:activeSlot.z+sp.z,yaw:sp.yaw,colliders:(ent.colliders||[]).map(b=>({...b,x:b.x+activeSlot.x,z:b.z+activeSlot.z})),size:sz,
         bounds:{x0:activeSlot.x-sz.w/2+.5,x1:activeSlot.x+sz.w/2-.5,z0:activeSlot.z-sz.d/2+.5,z1:activeSlot.z+sz.d/2-.6},
         exit:{x:activeSlot.x,z:activeSlot.z+sz.d/2-.6,w:4,d:2.4},
         name:rec.name||'',kind:rec.kind,update:ent.update,train:ent.train||null,info:ent.info||''};
@@ -577,7 +576,7 @@ export function createInteriorHost(scene){
     get current(){return activeRec;},
     update(dt,t){
       if(!active)return;
-      if(active.update)active.update(dt);
+      if(active.update)active.update(dt,t);
       if(active.train){
         // 전동차 진입/정차/출발
         const tr=active.train;
