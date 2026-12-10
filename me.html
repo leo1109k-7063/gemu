@@ -9,6 +9,13 @@
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
   <style>
+    /* 닉네임 변경: 로그인 화면처럼 입력란을 세로로 배치 */
+    #nickname-form[hidden], #nickname-relogin[hidden]{display:none !important}
+    #nickname-form:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:stretch;width:100%;min-width:0}
+    #nickname-form label{display:block;font-weight:600;line-height:1.5}
+    #nickname-form input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:50px;padding:13px 14px;margin:0;border:1px solid #cbd5e1;border-radius:12px;font-family:inherit;font-size:16px;line-height:1.5;color:#172033;background:#fff}
+    #nickname-form input:focus{outline:2px solid #2457e6;outline-offset:1px}
+    #nickname-submit{width:100%;min-height:46px;box-sizing:border-box;justify-content:center}
     #pw-change-form:not([hidden]){display:grid;gap:10px}
     #pw-change-form input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit}
     /* .btn{display:inline-flex} 가 hidden 속성을 덮어쓰지 않도록 */
@@ -106,7 +113,7 @@
         <label for="nickname-new">새 닉네임 (1~16글자)</label>
         <input id="nickname-new" type="text" required maxlength="16" autocomplete="off" placeholder="새 닉네임">
         <label for="nickname-current-password">현재 비밀번호</label>
-        <input id="nickname-current-password" type="password" required pattern="[A-Za-z0-9]{4,8}" maxlength="8" autocomplete="current-password">
+        <input id="nickname-current-password" type="password" placeholder="현재 비밀번호" required pattern="[A-Za-z0-9]{4,8}" maxlength="8" autocomplete="current-password">
         <p class="small-note" style="margin:0">이전 이름은 72시간 동안 보호되며, 그 기간에는 다시 변경할 수 없습니다. 다른 기기에서 진행 중인 게임을 먼저 종료해 주세요.</p>
         <button id="nickname-submit" type="submit" class="btn btn-primary">닉네임 변경</button>
       </form>
