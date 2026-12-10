@@ -4,17 +4,17 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261211flight1';
-import { ATC } from './atc.js?v=20261204r1';
-import { World } from './world.js?v=20261211flight1';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261211flight1';
+import { FlightSim } from './physics.js?v=20261211flight2';
+import { ATC } from './atc.js?v=20261211flight2';
+import { World } from './world.js?v=20261211flight2';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261211flight2';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261211flight1';
+import { HUD } from './hud.js?v=20261211flight2';
 import { Menu } from './menu.js?v=20261210free1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261211flight1';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261211flight2';
 import * as TX from './textures.js?v=20261204r1';
 
 const $ = id => document.getElementById(id);
@@ -318,7 +318,7 @@ function startGame(selection = menu.selection()) {
       aircraft: app.spec, runwayEnd, difficulty, events: true, wind,
       seed: (Date.now() % 100000) + 17,
       obstacles: app.world.obstacles, bankLimit,
-      freeLanding: app.selection.mode === 'free'
+      freeLanding: app.selection.mode === 'free', spawnMode: localStorage.getItem("flight.spawn") || "turn"
     });
     hud.clearLog();
     app.sim.on('message', m => hud.push(m.text, m.kind));
@@ -842,6 +842,10 @@ camera.updateProjectionMatrix();
 
 /* ---------------- 부팅 ---------------- */
 async function boot() {
+  for(const el of document.querySelectorAll('[data-flight-pref]')){const k=el.dataset.flightPref;const saved=localStorage.getItem('flight.'+k);if(el.type==='checkbox')el.checked=saved!=='off';else if(saved)el.value=saved;el.addEventListener('change',()=>localStorage.setItem('flight.'+k,el.type==='checkbox'?(el.checked?'on':'off'):el.value));}
+  $('auto-spoiler-btn').onclick=()=>{const s=app.sim?.state;if(!s)return;s.autoSpoiler=!s.autoSpoiler;if(!s.autoSpoiler){s.autoSpoilerActive=false;s.spoilerTarget=0;}};
+  $('auto-brake-btn').onclick=()=>{const s=app.sim?.state;if(!s)return;s.autoBrake=(s.autoBrake+1)%5;s.autoBrakeActive=false;};
+
   document.body.classList.add('in-menu');
   buildPreview(app.selection.aircraftId);
   menu.render();

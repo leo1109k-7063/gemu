@@ -155,6 +155,7 @@ export class HUD {
     }
     if (this.el.center) this.el.center.textContent = `중심선 ${state.x >= 0 ? '우' : '좌'} ${Math.abs(state.x).toFixed(0)} m`;
     this.updatePapi(state);
+    this.updateCompact(state, runwayEnd);
     this.updateInstruments(state, runwayEnd);
     this.updateWarnings(state, runwayEnd);
     this.updateVspeeds(state);
@@ -165,6 +166,26 @@ export class HUD {
       this.el.callout.textContent = state.callout;
       this.el.callout.classList.add('show');
     } else this.el.callout.classList.remove('show');
+  }
+
+  updateCompact(s,r) {
+    const pref=k=>localStorage.getItem('flight.'+k)!=='off';
+    const set=(id,t)=>{const e=$(id);if(e)e.textContent=t;};
+    const btn=(id,on,t)=>{const e=$(id);e.classList.toggle('flight-active',!!on);e.textContent=t;};
+    btn('auto-spoiler-btn',s.autoSpoiler,'AUTO SPLR '+(s.autoSpoilerActive?'ACTIVE':s.autoSpoiler?'ARM':'OFF'));
+    btn('auto-brake-btn',s.autoBrake,'AUTO BRK '+(['OFF','1','2','3','MAX'][s.autoBrake]||'OFF')+(s.autoBrakeActive?' ACTIVE':''));
+    for(const [key,on] of [['KeyG',s.gearTarget>.5],['KeyX',s.spoiler>.1],['KeyR',s.reverse],['KeyB',s.brake||s.autoBrakeActive]])document.querySelectorAll('[data-key="'+key+'"]').forEach(e=>e.classList.toggle('flight-active',!!on));
+    const valid=!s.onGround&&s.z< -30&&Math.abs(s.x)<Math.max(450,-s.z*.32)&&Math.abs(s.psi)<.85&&!s.gaStarted;
+    const limit=v=>Math.max(-1,Math.min(1,v));
+    const loc=limit(-Math.atan2(s.x,-s.z)/(.0436));
+    const gs=limit((3-Math.atan2(s.y,-s.z)*180/Math.PI)/.7);
+    $('loc-mark').style.left=(50+loc*45)+'%';$('gs-mark').style.top=(50-gs*45)+'%';
+    $('loc-mark').hidden=!valid;$('gs-mark').hidden=!valid;
+    set('loc-status',valid?'LOC':'LOC —');set('gs-status',valid?'G/S':'G/S —');
+    set('mini-alt',Math.round(s.y*3.281)+' ft');set('mini-flap',Math.round(s.flaps)*10+'°');
+    const c=$('mini-att'),g=c.getContext('2d'),w=c.width,h=c.height,boeing=s.maker==='Boeing';
+    g.clearRect(0,0,w,h);g.save();g.beginPath();if(boeing)g.rect(3,3,w-6,h-6);else g.ellipse(w/2,h/2,w/2-3,h/2-3,0,0,Math.PI*2);g.clip();g.translate(w/2,h/2);g.rotate(-s.ph);g.translate(0,s.th*180/Math.PI*2);g.fillStyle=boeing?'#1974c9':'#259dce';g.fillRect(-500,-500,1000,500);g.fillStyle='#875022';g.fillRect(-500,0,1000,500);g.strokeStyle='white';g.lineWidth=1.5;for(let a=-40;a<=40;a+=5){let len=a===0?300:a%10===0?25:12;g.beginPath();g.moveTo(-len,-a*2);g.lineTo(len,-a*2);g.stroke();if(a&&a%10===0){g.fillStyle='white';g.font='9px sans-serif';g.fillText(Math.abs(a),len+3,-a*2+3);}}g.restore();g.strokeStyle=boeing?'white':'#ffed29';g.lineWidth=2;g.beginPath();g.moveTo(12,h/2);g.lineTo(w/2-12,h/2);g.lineTo(w/2-12,h/2+6);g.moveTo(w-12,h/2);g.lineTo(w/2+12,h/2);g.lineTo(w/2+12,h/2+6);g.stroke();g.strokeRect(w/2-3,h/2-3,6,6);g.strokeStyle='white';for(const a of [-60,-45,-30,-20,-10,0,10,20,30,45,60]){let t=a*D;g.beginPath();g.moveTo(w/2+Math.sin(t)*38,h/2-Math.cos(t)*38);g.lineTo(w/2+Math.sin(t)*43,h/2-Math.cos(t)*43);g.stroke();}
+    const nd=$('route-nd'),n=nd.getContext('2d'),W=nd.width,H=nd.height,p=s.route?.[s.routeIndex];n.fillStyle='#091724';n.fillRect(0,0,W,H);const scale=Math.max(10000,...(s.route||[]).slice(s.routeIndex).map(q=>Math.hypot(q.x-s.x,q.z-s.z)))/68;const xy=(x,z)=>[W/2+(x-s.x)/scale,H/2-(z-s.z)/scale];n.strokeStyle='#354a60';for(const rad of [25,50,70]){n.beginPath();n.arc(W/2,H/2,rad,0,7);n.stroke();}const a=xy(0,0),b=xy(0,r.length);n.strokeStyle='white';n.lineWidth=3;n.beginPath();n.moveTo(...a);n.lineTo(...b);n.stroke();n.lineWidth=1.5;if(pref('route')){n.strokeStyle='#d963f5';n.beginPath();n.moveTo(W/2,H/2);for(const q of (s.route||[]).slice(s.routeIndex))n.lineTo(...xy(q.x,q.z));n.lineTo(...a);n.stroke();}if(pref('waypoints'))for(const q of (s.route||[]).slice(s.routeIndex)){const [x,y]=xy(q.x,q.z);n.fillStyle='#e87dff';n.fillRect(x-2,y-2,4,4);n.font='9px sans-serif';n.fillText(q.name,x+4,y-3);}n.save();n.translate(W/2,H/2);n.rotate(s.psi);n.fillStyle='white';n.beginPath();n.moveTo(0,-9);n.lineTo(6,6);n.lineTo(0,3);n.lineTo(-6,6);n.closePath();n.fill();n.restore();set('route-target',p?`${p.name} · ${Math.round(((r.displayHeading-Math.atan2(p.x-s.x,p.z-s.z)/D)%360+360)%360)}° · ${p.alt}ft · ${(Math.hypot(p.x-s.x,p.z-s.z)/1852).toFixed(1)}NM`:'FINAL · '+r.designator);$('route-box').hidden=!(pref('route')||pref('waypoints'));
   }
 
   updatePapi(state) {
@@ -214,12 +235,12 @@ export class HUD {
       target = v2;
     } else if (phase === 'takeoff' || phase === 'takeoffDone') {
       target = v2 + 10;
-      marks = [['V2',v2],['CLB',target]];
+      marks = [['CLB',target]];
     } else if (phase === 'approach' && state.gaStarted) {
       target = Math.max(ref + 15, approach);
       marks = [['GA',target]];
     } else if (phase === 'approach') {
-      target = approach;
+      target = state.route?.[state.routeIndex] && state.route[state.routeIndex].name!=="FINAL" ? Math.max(approach,ref+30) : approach;
       marks = [['VREF',ref],['VAPP',target]];
     } else if (phase === 'rollout') {
       target = 0;

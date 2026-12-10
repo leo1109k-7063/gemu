@@ -15,12 +15,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const move = (a, b, rate, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), rate * dt);
 
 export class FlightSim {
-  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null, bankLimit = false, freeLanding = false }) {
+  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null, bankLimit = false, freeLanding = false, spawnMode = "turn" }) {
     this.spec = aircraft;
     this.bankLimit = bankLimit;
     // 자유 착륙 모드: 착륙 후에도 계속 비행하고, 터치 앤 고·재착륙을 허용합니다.
     // false(기존 정밀 착륙 모드)에서는 아래 규칙이 예전 그대로 엄격하게 적용됩니다.
     this.free = !!freeLanding;
+    this.spawnMode = spawnMode;
     this.K = K * (aircraft.kFactor ?? 1);
     this.runway = runwayEnd;
     // 산·건물 충돌 형상 (world.js 가 만든 것과 같은 데이터)
@@ -104,6 +105,14 @@ export class FlightSim {
     this.outcome = null;
     this.score = 0;
     this.T = 0;
+    Object.assign(this.state,{autoSpoiler:true,autoBrake:2,autoSpoilerActive:false,autoBrakeActive:false});
+    this.route = []; this.routeIndex=0;
+    if(this.spawnMode !== 'direct') {
+      const side=this.spawnMode==='random' && this.rand()<.5?-1:1;
+      const pattern=this.spawnMode==='pattern';
+      Object.assign(this.state,{x:side*3400,z:pattern?-2200:-8500,y:pattern?850:650,psi:pattern?Math.PI:-side*Math.PI/2,gam:0,th:clamp((G/(this.K*V*V)-cl0)/5,-.1,.25)});
+      this.route = [...(pattern?[{x:side*3400,z:-8500,alt:2100,name:'BASE'}]:[]),{x:side*1600,z:-8500,alt:2000,name:'AP01'},{x:0,z:-6900,alt:1200,name:'AP02'},{x:0,z:-4000,alt:700,name:'FINAL'}];
+    }
     // 접근 이벤트
     this.traffic = null;
     this.goAroundEvent = false;
@@ -161,6 +170,7 @@ export class FlightSim {
   }
   setSpoiler(on) {
     const target = on ? 1 : 0;
+    if(!on && this.state.autoSpoilerActive){this.state.autoSpoiler=false;this.state.autoSpoilerActive=false;this.state.autoBrake=0;this.state.autoBrakeActive=false;}
     if (this.state.spoilerTarget === target) return;
     this.state.spoilerTarget = target;
     this.say(on ? '스포일러 전개' : '스포일러 닫음', 'action');
@@ -205,6 +215,7 @@ export class FlightSim {
   startTow(path, gate) {
     this.towFinished = false;
     this.phase = 'tow';
+    this.state.autoBrakeActive=false; this.state.autoSpoilerActive=false;
     this.state.towPath = path;
     this.state.towIndex = 0;
     this.state.gate = gate || null;
@@ -220,6 +231,7 @@ export class FlightSim {
   startPush(path, gate) {
     this.towFinished = false;
     this.phase = 'push';
+    this.state.autoBrakeActive=false; this.state.autoSpoilerActive=false;
     this.state.towPath = path;
     this.state.towIndex = 0;
     this.state.gate = gate || null;
@@ -233,6 +245,14 @@ export class FlightSim {
     dt = Math.min(0.05, dt);
     this.T += dt;
     this.state.brake = !!input.brake;
+    const a=this.state;
+    if(a.onGround && ['rollout','stopped'].includes(this.phase)) {
+      const thrust=input.throttle ?? a.thr;
+      if(thrust>.55&&!a.reverse){if(a.autoSpoilerActive){a.spoilerTarget=0;a.autoSpoilerActive=false;a.autoSpoiler=false;} a.autoBrakeActive=false; a.autoBrake=0;}
+      if(a.brake||a.brakeFail||a.V<.1){a.autoBrakeActive=false; if(a.brake||a.brakeFail)a.autoBrake=0;}
+      if(a.touchdown&&a.gear>.9&&thrust<.15&&a.V>2){if(a.autoSpoiler&&!a.autoSpoilerActive){a.spoilerTarget=1;a.autoSpoilerActive=true;} if(a.autoBrake&&!a.brake&&!a.brakeFail)a.autoBrakeActive=true;}
+    }
+    if(!a.onGround && this.phase==='approach' && !a.gaStarted){const p=this.route?.[this.routeIndex];if(p&&Math.hypot(a.x-p.x,a.z-p.z)<850)this.routeIndex++;}
     this.calloutT = Math.max(0, this.calloutT - dt);
     if (this.phase === 'tow' || this.phase === 'push') return this.updateTow(dt);
     if (this.phase === 'takeoff' && !this.state.onGround) return this.updateTakeoffAir(dt, input);
@@ -310,7 +330,7 @@ export class FlightSim {
     if (blockedAir) { this.crashInto(blockedAir, s); return; }
 
     // 복행 트래픽
-    if (this.traffic && !s.gaStarted && s.z >= this.gaZ && !this.gaDone) {
+    if (this.traffic && !s.gaStarted && s.z >= this.gaZ && Math.abs(s.x)<900 && Math.abs(s.psi)<.65 && !this.gaDone) {
       s.gaStarted = true;
       this.calloutOnce('goaround', 'GO AROUND', 'emergency');
       this.say('게무 타워: 복행! 복행! 활주로 점유 — 스로틀 TOGA, 기수 올림', 'atc');
@@ -323,7 +343,14 @@ export class FlightSim {
         this.attempt += 1;
         this.say('복행 성공 — 다시 접근합니다. (2차 접근)', 'atc');
         this.emit('goAroundSuccess', { attempt: this.attempt });
-        this.resetApproach();
+        s.gaStarted=false;
+        this.routeIndex=0;
+        const side=s.x<0?-1:1;
+        const exitZ=Math.max(this.runway.length+2200,s.z+2200);
+        this.route=[{x:0,z:exitZ,alt:3000,name:'GA01'},{x:side*4500,z:exitZ,alt:3000,name:'GA02'},{x:side*4500,z:-9000,alt:2500,name:'GA03'},{x:side*1700,z:-9000,alt:2000,name:'GA04'},{x:0,z:-7000,alt:1200,name:'AP02'},{x:0,z:-4000,alt:700,name:'FINAL'}];
+        s.autoSpoiler=true; s.autoBrake=2;
+        this._called=new Set();
+        this.emit('routeChanged',{});
         return;
       }
     }
@@ -331,7 +358,7 @@ export class FlightSim {
 
     if (this.phase === 'approach') {
       if (s.y <= (s.gear > 0.9 ? 0 : 1.6) && s.gam <= 0.02) return this.land();
-      if (!this.free) {
+      if (!this.free && !s.gaStarted && !this.route?.length) {
         if (s.z > this.runway.length + 350) return this.fail('활주로를 지나쳐 버렸습니다 (착륙 실패)');
         if (s.y > 1200 && s.z > 0) return this.fail('고도를 너무 높게 유지했습니다');
       }
@@ -371,6 +398,7 @@ export class FlightSim {
     const s = this.state;
     if (this.free) {
       this.phase = 'approach';
+      this.route=[];this.routeIndex=0;
       this.emit('phase', { phase: 'approach' });
     } else {
       this.phase = 'takeoffDone';
@@ -425,7 +453,9 @@ export class FlightSim {
       if (!s.vrCalled && s.V * 1.944 >= spec.perf.vr) { s.vrCalled = true; this.calloutOnce('rotate', 'ROTATE', 'atc'); this.emit('vr', { speed: s.V }); }
       if (!this._called?.has('eighty') && s.V * 1.944 >= 80) this.calloutOnce('eighty', '80', 'atc');
     }
-    const brakeForce = (!s.brakeFail && s.brake) ? 2.8 * (0.6 + 0.4 * s.spoiler) : 0;
+    const baseDrag=q*(.03+.05*CL*CL)+(grass?1.8:.15)+.9*s.spoiler-Th;
+    const autoForce=s.autoBrakeActive&&!s.brakeFail?clamp(([0,1.2,1.7,2.2,3.5][s.autoBrake]||0)-baseDrag,0,3.5):0;
+    const brakeForce = Math.max(autoForce,(!s.brakeFail && s.brake) ? 2.8 * (0.6 + 0.4 * s.spoiler) : 0);
     const fr = (this.free && s.gear < 0.9 ? 3.5 : grass ? 1.8 : 0.15) + brakeForce + 0.9 * s.spoiler;
     s.V = Math.max(0, s.V + (Th - q * (0.03 + 0.05 * CL * CL)) * dt - fr * dt);
     // 지상 활주: 기수 조작
@@ -451,6 +481,7 @@ export class FlightSim {
     if (this.phase === 'takeoff') {
       if (rotate && s.th > .035 && aL > G && s.V > 40 && (!this.free || (s.gear > 0.9 && !s.reverse && !s.brake))) {
         s.onGround = false;
+        s.autoSpoiler=true;s.autoBrake=2;s.autoBrakeActive=false;s.autoSpoilerActive=false;
         s.gam = 0.02;
         s.y = 0.2;
         s.reverse = false;
@@ -685,6 +716,7 @@ export class FlightSim {
   snapshot() {
     const s = this.state;
     return {
+      route:this.route||[],routeIndex:this.routeIndex||0,maker:this.spec.maker,autoSpoiler:s.autoSpoiler,autoBrake:s.autoBrake,autoSpoilerActive:s.autoSpoilerActive,autoBrakeActive:s.autoBrakeActive,
       phase: this.phase, x: s.x, y: s.y, z: s.z, V: s.V, gam: s.gam, psi: s.psi,
       th: s.th, ph: s.ph, thr: s.thr, n1: s.n1, gear: s.gear, gearTarget: s.gearTarget,
       flaps: s.flaps, flapTarget: s.flapTarget, spoiler: s.spoiler, brake: s.brake,

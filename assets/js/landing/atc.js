@@ -33,7 +33,7 @@ export class ATC {
       this.say(`${this.callsign}, 복행! 복행! 활주로에 항공기가 있습니다. 스로틀 TOGA, 기수 올림.`, 'emergency');
     });
     this.sim.on('goAroundSuccess', () => {
-      this.say(`${this.callsign}, 복행 확인. 다시 최종 접근을 허가합니다.`, 'atc');
+      this.say(`${this.callsign}, 복행 확인. 직접 선회하여 항법 화면의 복행 경유점을 따라 재접근하십시오.`, 'atc');
     });
     this.sim.on('brakeFail', () => {
       this.say(`${this.callsign}, 브레이크 고장 확인. 역추진과 스포일러를 사용하세요.`, 'emergency');
@@ -58,7 +58,7 @@ export class ATC {
     const w = this.sim.wind;
     const from = w ? Math.round(w.from) : Math.round(this.runway.heading);
     const kt = w ? Math.round(w.speed * 1.944) : 0;
-    this.say(`${this.callsign}, ${this.tower}. 활주로 ${this.runway.designator} 착륙 허가. 바람 ${String(from).padStart(3, '0')}° ${kt} kt. ${this.gate ? '착륙 후 ' + this.gate.terminal + ' 게이트로 안내합니다.' : ''}`);
+    this.say(`${this.callsign}, ${this.tower}. 활주로 ${this.runway.designator} 접근 허가. 바람 ${String(from).padStart(3, '0')}° ${kt} kt. ${this.gate ? '착륙 후 ' + this.gate.terminal + ' 게이트로 안내합니다.' : ''}`);
   }
 
   exitName() {
@@ -75,6 +75,14 @@ export class ATC {
 
   update(dt) {
     const s = this.sim.snapshot();
+    const p=s.route[s.routeIndex];
+    if(s.phase==='approach'&&!s.onGround&&!s.gaStarted){
+      const key=p?.name||'FINAL-CLEAR';
+      if(this.navKey!==key){this.navKey=key;
+        if(p){const hdg=(((this.runway.displayHeading??this.runway.heading)-Math.atan2(p.x-s.x,p.z-s.z)*180/Math.PI)%360+360)%360;this.say(`${this.callsign}, ${p.name} 경유. 방향 ${Math.round(hdg)}°, 고도 ${p.alt} ft ${s.y*3.281>p.alt?'강하':'상승/유지'}.`);}
+        else this.say(`${this.callsign}, 활주로 ${this.runway.designator} 최종 접근, 착륙 허가.`);
+      }
+    }
     if (s.phase === 'approach' && !s.onGround) {
       const ra = s.y * 3.281;
       if (s.gear < 0.1 && ra < 950 && !this.gearWarned) {

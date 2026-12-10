@@ -4,7 +4,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import * as TX from './textures.js?v=20261204r1';
 import { airportStyle } from './data.js?v=20261204r1';
-import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter, gateTaxiPoints } from './layout.js?v=20261211flight1';
+import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter, gateTaxiPoints } from './layout.js?v=20261211flight2';
 import { buildObstacles } from './obstacles.js?v=20261204r1';
 import { getTerrain } from './terrain.js?v=20261204r1';
 import { addPublicScenery, sceneryProfile } from './scenery-r16.js?v=20261210r16';
