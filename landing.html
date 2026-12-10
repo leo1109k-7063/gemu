@@ -408,6 +408,11 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 }
 
 .vs-thr-rec{position:absolute;top:-4px;width:4px;height:13px;background:#5ee08a;transform:translateX(-50%);border-radius:2px}.vs-thr-needle{z-index:2}.vs-thr-label{font-size:10px}
+
+#flight-autos{position:absolute;left:8px;top:42%;display:flex;flex-direction:column;gap:4px;pointer-events:auto}#flight-autos button{font:700 10px system-ui;padding:6px;border:1px solid #8194a8;border-radius:5px;background:#203346;color:white}.flight-active,#flight-autos button.flight-active{background:#facc15!important;color:#161616!important}.flight-active small{color:#161616!important}
+#route-box{position:absolute;right:35px;top:22%;width:145px;background:#091724e8;color:white;border-radius:5px;padding:3px;font:10px monospace}#route-box canvas{width:100%;display:block}#route-target{display:block;overflow-wrap:anywhere}
+#loc-guide,#gs-guide{position:fixed;background:#091724d9;color:white;border-radius:5px;font:10px monospace;pointer-events:none;z-index:8}#loc-guide{bottom:calc(env(safe-area-inset-bottom) + 4px);left:50%;transform:translateX(-50%);width:min(200px,42vw);height:22px;display:flex;align-items:center;gap:4px;padding:3px}#gs-guide{right:calc(env(safe-area-inset-right) + 3px);top:44%;height:min(140px,35vh);width:21px;display:flex;flex-direction:column;align-items:center;padding:3px}#loc-track,#gs-track{position:relative;flex:1;background:repeating-linear-gradient(90deg,transparent 0 23%,white 24% 25%,transparent 26% 49%);height:1px;border-bottom:1px solid white}#gs-track{height:auto;width:1px;border-bottom:0;border-left:1px solid white;background:none}#loc-track:after,#gs-track:after{content:'';position:absolute;background:white;left:50%;top:50%;width:2px;height:9px;transform:translate(-50%,-50%)}#gs-track:after{width:9px;height:2px}#loc-mark,#gs-mark{position:absolute;width:8px;height:8px;background:#dc55ff;transform:translate(-50%,-50%) rotate(45deg);top:50%;left:50%;z-index:2}#mini-strip{display:none}
+@media(pointer:coarse){#route-box{top:26%;right:28px;width:clamp(80px,16vw,115px)}#flight-autos{top:46%;left:5px;max-width:100px;z-index:7}#flight-autos button{padding:4px;font-size:9px}#ui{z-index:7}#ui>*:not(#flight-autos):not(#hud-top){pointer-events:none}#instrument-panel{display:none!important}body[data-hud-mode="instruments"] #mini-strip{display:flex;position:fixed;bottom:calc(29px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#091724ed;color:white;align-items:center;gap:5px;padding:2px 5px;border-radius:5px;font:10px monospace;height:48px;white-space:nowrap}#mini-att{height:44px;width:72px}body[data-hud-mode="instruments"] #hud-message{bottom:calc(85px + env(safe-area-inset-bottom));max-width:45vw}body[data-hud-mode="instruments"] #flare-cue{bottom:95px;top:auto}#vspeeds,body[data-hud-mode="instruments"] #vspeeds{top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + 3px);bottom:auto;width:min(50vw,350px)}.mc-stick,.mc-throttle,body[data-throttle-mode="slider"] .mc-slider-group{bottom:calc(30px + env(safe-area-inset-bottom))}.mc-side.right,.mc-flap{right:28px}#gs-guide{top:40%;height:29vh}}
 </style>
 </head>
 <body>
@@ -415,6 +420,10 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 <div id="vignette"></div>
 
 <div id="ui">
+<div id="flight-autos"><button id="auto-spoiler-btn" type="button">AUTO SPLR ARM</button><button id="auto-brake-btn" type="button">AUTO BRK 2</button></div>
+<div id="route-box"><canvas id="route-nd" width="160" height="160"></canvas><span id="route-target"></span></div>
+<div id="loc-guide"><span id="loc-status">LOC</span><div id="loc-track"><i id="loc-mark"></i></div></div><div id="gs-guide"><span id="gs-status">G/S</span><div id="gs-track"><i id="gs-mark"></i></div></div>
+<div id="mini-strip"><canvas id="mini-att" width="144" height="88"></canvas><div>ALT <b id="mini-alt"></b><br>FLAP <b id="mini-flap"></b></div></div>
   <div id="hud-top">
     <div id="hud-info" class="glass">
       <div id="hud-airport">ICN · 인천국제공항</div>
@@ -611,9 +620,9 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 
 <dialog id="flight-settings" aria-labelledby="settings-title">
   <div class="settings-heading"><h2 id="settings-title">⚙ 비행 설정</h2><button class="chip" id="settings-close" type="button" aria-label="설정 닫기">✕</button></div>
-  <fieldset><legend>비행 정보 표시</legend>
+  <fieldset><legend>접근 및 항법</legend><label>시작 방식 <select data-flight-pref="spawn"><option value="turn">최종 접근 선회</option><option value="direct">직선 접근</option><option value="pattern">장주 접근</option><option value="random">좌우 무작위 접근</option></select></label><br><label><input type="checkbox" data-flight-pref="route" checked> 항법 경로</label><br><label><input type="checkbox" data-flight-pref="waypoints" checked> 경유점 표시</label></fieldset><fieldset><legend>비행 정보 표시</legend>
     <label class="hud-choice"><input type="radio" name="hud-mode" value="classic" checked><span><b>기존 표시</b><small>현재 숫자형 HUD와 3D 조종실을 그대로 사용합니다.</small></span></label>
-    <label class="hud-choice"><input type="radio" name="hud-mode" value="instruments"><span><b>확대 계기판식 표시</b><small>3D 조종실의 PFD · ND · EICAS를 화면에 크게 표시합니다.</small></span></label>
+    <label class="hud-choice"><input type="radio" name="hud-mode" value="instruments"><span><b>확대 계기판식 표시</b><small>PC는 확대 계기, 모바일은 하단 소형 자세·고도·플랩 표시.</small></span></label>
   </fieldset>
   <fieldset style="margin-top:14px"><legend>항공기 그래픽</legend>
     <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="high"><span><b>고급 그래픽 (R12)</b><small>기종별 외형 개선과 정밀한 곡면 · 가동부 수정</small></span></label>
@@ -664,6 +673,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261211flight1"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261211flight2"></script>
 </body>
 </html>
