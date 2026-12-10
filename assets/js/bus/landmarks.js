@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {landmarks,nearestRoad,CITY} from './map.js?v=20261210metro2';
-import {mat,box,cyl,labelTexture} from './prims.js?v=20261210metro2';
-import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261210metro2';
-import {Y} from './roads.js?v=20261210metro2';
+import {landmarks,nearestRoad,CITY} from './map.js?v=20261210terrain3';
+import {mat,box,cyl,labelTexture} from './prims.js?v=20261210terrain3';
+import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261210terrain3';
+import {Y} from './roads.js?v=20261210terrain3';
 
 /* ==========================================================================
    대표 랜드마크 — 곡면·트러스·커튼월·첨탑·계단식 매스·야간 조명
@@ -169,7 +169,7 @@ disc(9,14,4,3,conc);disc(4.4,6.5,58,33,white);
     }
     else if(kind==='observatory'){
       /* 북악 전망타워 — 산 위 원형 전망대 + 첨탑 + 비콘 */
-      const hill=new T.Mesh(new T.ConeGeometry(56,36,20),mat(0x52764a,{roughness:.98}));hill.position.set(x,Y.pad+15,z);world.add(hill);
+      // Broad terrain mesh is generated in world.js; no isolated cone.
       add(30,1.6,30,x,Y.pad+33,z,stone);
       for(let i=0;i<6;i++){const a=i/6*Math.PI*2;add(1.0,18,1.0,x+Math.cos(a)*10,Y.pad+42,z+Math.sin(a)*10,steel);}
       const deck=new T.Mesh(new T.CylinderGeometry(17,15,3.2,24),white);deck.position.set(x,Y.pad+52,z);world.add(deck);

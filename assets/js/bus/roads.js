@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261210metro2';
-import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261210metro2';
-import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261210metro2';
+import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261210terrain3';
+import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261210terrain3';
+import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261210terrain3';
 
 /* ==========================================================================
    표면 높이 규칙 — 모든 면을 서로 다른 높이에 둔다(겹침·z-fighting 0건의 근거)
@@ -113,7 +113,7 @@ export function buildRoads(world,B,RB,opt={}){
     const pts=[];
     for(const {road:r,t} of L.roads){
       const dx=(r.b[0]-r.a[0])/r.len,dz=(r.b[1]-r.a[1])/r.len;
-      const reach=Math.max(L.maxW/2+1,L.radius||0);
+      const reach=Math.min(L.maxW*.65+2, Math.max(r.w/2+1, L.maxW/2));
       for(const sign of [-1,1])for(const side of [-1,1])pts.push([L.x+dx*reach*sign-dz*r.w/2*side,L.z+dz*reach*sign+dx*r.w/2*side]);
     }
     pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);

@@ -63,7 +63,8 @@ export class RibbonBatch{
   constructor(){this.groups=new Map();}
   add(material,pts,halfW,lift=0,uvScale=.12){
     if(!pts||pts.length<2)return;
-    const key=matKey(material);
+    const center=pts[Math.floor(pts.length/2)];
+    const key=matKey(material)+'|'+Math.floor(center[0]/160)+','+Math.floor(center[1]/160);
     let g=this.groups.get(key);
     if(!g)this.groups.set(key,g={m:material,pos:[],nor:[],uv:[],idx:[],base:0});
     const n=pts.length;
@@ -97,7 +98,7 @@ export class RibbonBatch{
       geo.setAttribute('uv',new T.Float32BufferAttribute(g.uv,2));
       geo.setIndex(g.idx);
       const mesh=new T.Mesh(geo,g.m);
-      mesh.receiveShadow=true;mesh.frustumCulled=false;
+      mesh.receiveShadow=true;geo.computeBoundingSphere();mesh.frustumCulled=true;
       parent.add(mesh);
     }
     this.groups.clear();
@@ -196,4 +197,18 @@ export function bakeWorld(root){
   }
   for(const o of remove){if(o.parent)o.parent.remove(o);}
   return buckets.size;
+}
+
+export function createDistanceRenderer(root){
+ const cell=160, tiles=[], split=[], matrix=new T.Matrix4(), pos=new T.Vector3();
+ root.updateMatrixWorld(true);
+ for(const o of [...root.children]){if(o.userData.dynamic)continue;
+   if(o.isInstancedMesh&&o.count>0){const buckets=new Map();for(let i=0;i<o.count;i++){o.getMatrixAt(i,matrix);pos.setFromMatrixPosition(matrix);const k=Math.floor(pos.x/cell)+','+Math.floor(pos.z/cell);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(i);}
+     if(buckets.size>1){const parts=[];for(const ids of buckets.values()){const im=new T.InstancedMesh(o.geometry,o.material,ids.length);im.userData={...o.userData};im.receiveShadow=o.receiveShadow;im.castShadow=o.castShadow;im.position.copy(o.position);im.quaternion.copy(o.quaternion);im.scale.copy(o.scale);ids.forEach((id,i)=>{o.getMatrixAt(id,matrix);im.setMatrixAt(i,matrix);if(o.instanceColor){const c=new T.Color();o.getColorAt(id,c);im.setColorAt(i,c);}});im.instanceMatrix.needsUpdate=true;im.computeBoundingBox();root.add(im);parts.push(im);}root.remove(o);split.push([o,parts]);}
+   }
+ }
+ root.updateMatrixWorld(true);
+ for(const o of root.children){if(o.userData.dynamic||!o.isMesh)continue;const box=new T.Box3().setFromObject(o);if(box.isEmpty())continue;const size=box.getSize(new T.Vector3());if(size.x>1000||size.z>1000)continue;tiles.push({o,box,original:o.visible});}
+ let lastX=Infinity,lastZ=Infinity,lastMode='';
+ return (camera,mode='full')=>{const p=camera.position;if(mode===lastMode&&Math.hypot(p.x-lastX,p.z-lastZ)<18)return;lastMode=mode;lastX=p.x;lastZ=p.z;const radius=matchMedia('(pointer:coarse)').matches?330:500;for(const {o,box,original} of tiles){const dx=Math.max(box.min.x-p.x,0,p.x-box.max.x),dz=Math.max(box.min.z-p.z,0,p.z-box.max.z);o.visible=original&&(mode!=='near'||dx*dx+dz*dz<radius*radius);} };
 }

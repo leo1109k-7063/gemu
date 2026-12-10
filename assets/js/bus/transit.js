@@ -1,9 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261210metro2';
-import {rail,railPose,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261210metro2';
-import {metroDepth,metroSchedule} from './metro-service.js?v=20261210metro2';
-import {person} from './vehicle.js?v=20261210metro2';
-import {subwayTile,stoneLedge} from './textures.js?v=20261210metro2';
+import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261210terrain3';
+import {rail,railPose,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261210terrain3';
+import {metroDepth,metroSchedule} from './metro-service.js?v=20261210terrain3';
+import {person} from './vehicle.js?v=20261210terrain3';
+import {subwayTile,stoneLedge} from './textures.js?v=20261210terrain3';
 
 /* ==========================================================================
    철도 · 지하철 에셋
@@ -318,11 +318,6 @@ export function buildTransit(world,B){
     tr.g.userData.dynamic=true;
     out.trains.push({g:tr.g,kind:sc.kind,dir:sc.dir,track:sc.track,len:tr.len,units:tr.units});
   }
-  // 역에 정박한 여객열차·화물열차 (정적) — 곡선 선로 정렬(railPose)에 맞춰 배치
-  const parked=surfaceTrain('mugunghwa');
-  parked.track=-1;placeSurfaceTrain(parked,rail.stationZ+120,1);world.add(parked.g);
-  const parkedF=surfaceTrain('freight');
-  parkedF.track=1;placeSurfaceTrain(parkedF,rail.stationZ-150,1);world.add(parkedF.g);
   /* ===== 지하철 노선별 역·전동차 ===== */
   for(const line of metroLines){
     for(const st of line.stations){
@@ -345,7 +340,7 @@ export function buildTransit(world,B){
       out.stations.push(st);
     }
     // 전동차 1편성(왕복) + 지선 1편성
-    for(let k=0;k<(line.kind==='ring'?2:1);k++){
+    for(let k=0;k<1;k++){
       const tr=subwayTrain(line,{cars:3});
       tr.g.visible=true;bakeStatics(tr.g);tr.g.userData.dynamic=true;world.add(tr.g);
       out.metro.lines.push({line,train:tr,dir:k===0?1:-1,offset:k*line.total*.45});

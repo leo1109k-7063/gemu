@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210metro2';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210metro2';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210metro2';
-import {buildTransit,updateTransit} from './transit.js?v=20261210metro2';
-import {signalPhase,crossSignalPhase,signalForDir,slotById} from './sim.js?v=20261210metro2';
-import {buildRoads,Y} from './roads.js?v=20261210metro2';
-import {buildBuildings} from './buildings.js?v=20261210metro2';
-import {buildLandmarks} from './landmarks.js?v=20261210metro2';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261210metro2';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops,mountainHeight,mountainMask,landZone,openLots} from './map.js?v=20261210terrain3';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed,createDistanceRenderer} from './prims.js?v=20261210terrain3';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210terrain3';
+import {buildTransit,updateTransit} from './transit.js?v=20261210terrain3';
+import {signalPhase,crossSignalPhase,signalForDir,slotById} from './sim.js?v=20261210terrain3';
+import {buildRoads,Y} from './roads.js?v=20261210terrain3';
+import {buildBuildings} from './buildings.js?v=20261210terrain3';
+import {buildLandmarks} from './landmarks.js?v=20261210terrain3';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261210terrain3';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -163,14 +163,19 @@ export function buildWorld(scene){
   const walkM=mat(0xd7d3c4,{roughness:.9}),greenBelt=mat(0x6d9455,{roughness:1});
   for(const x of [river.x0-13,river.x1+13]){box(world,15,.18,spanZ-70,x,.03,cz0,walkM);box(world,11,.14,spanZ-70,x+(x<100?-16:16),.02,cz0,greenBelt);}
 
+  // Continuous wooded hill, with graded shoulders next to roads.
+  function terrainY(x,z){const h=mountainHeight(x,z);if(!h)return 0;const r=nearestRoad(x,z);const q=Math.max(0,Math.min(1,((r?.edge??100)-3)/30));return h*q*q*(3-2*q);}
+  const hillGeo=new T.PlaneGeometry(440,490,100,110);hillGeo.rotateX(-Math.PI/2);const hp=hillGeo.attributes.position;
+  for(let i=0;i<hp.count;i++){const x=hp.getX(i)-1090,z=hp.getZ(i)+500;hp.setXYZ(i,x,terrainY(x,z)+.018,z);}hillGeo.computeVertexNormals();world.add(new T.Mesh(hillGeo,mat(0x65834e,{roughness:1})));
   /* ---------- 나무 ---------- */
   const trunkM=mat(0x725541,{roughness:.95}),leafM=mat(0x466f43,{roughness:.9}),leafM2=mat(0x638b4d,{roughness:.9});
   const treeGeo=new T.IcosahedronGeometry(1,0);
-  const treeIM=new T.InstancedMesh(treeGeo,leafM2,2600);const obj=new T.Object3D();let nt=0;
+  const treeIM=new T.InstancedMesh(treeGeo,leafM2,6500);const obj=new T.Object3D();let nt=0;
   function instTree(x,z,s=1,tone=0){
-    if(nt>=2600)return;
-    B.cyl(trunkM,x,1.7*s,z,.3*s,3.4*s);
-    obj.position.set(x,3.7*s,z);obj.scale.set(1.9*s,2.4*s,1.9*s);obj.rotation.y=rand()*6.28;obj.updateMatrix();
+    if(nt>=6500)return;
+    const h=terrainY(x,z);
+    B.cyl(trunkM,x,h+1.7*s,z,.3*s,3.4*s);
+    obj.position.set(x,h+3.7*s,z);obj.scale.set(1.9*s,2.4*s,1.9*s);obj.rotation.y=rand()*6.28;obj.updateMatrix();
     treeIM.setMatrixAt(nt++,obj.matrix);
   }
   function addTree(x,z,s=1){
@@ -498,6 +503,8 @@ export function buildWorld(scene){
   /* ---------- 건물·랜드마크 ---------- */
   const bctx={colliders,facilities,enterables,addTree,occupied:null,nearRoad:nearestRoad};
   const bgrid=buildBuildings(world,B,bctx);
+  for(let x=-1300;x<-870;x+=8)for(let z=260;z<745;z+=8){const xx=x+(rand()-.5)*7,zz=z+(rand()-.5)*7;if(!mountainMask(xx,zz)||Math.hypot(xx+1090,zz-500)<36)continue;const r=nearestRoad(xx,zz);if(r&&r.edge<4)continue;instTree(xx,zz,.75+rand()*1.0);}
+
   buildLandmarks(world,B,colliders,facilities,enterables);
 
   /* ---------- 대중교통(지하철·기차) ---------- */
@@ -522,6 +529,8 @@ export function buildWorld(scene){
   flushDecals(world);
   treeIM.count=nt;world.add(treeIM);
   bakeWorld(world);
+  let distanceRenderer=null;
+  const updateMapMode=(camera,mode)=>{if(mode==='near'&&!distanceRenderer)distanceRenderer=createDistanceRenderer(world);if(distanceRenderer)distanceRenderer(camera,mode);};
 
   /* ---------- 신호등 인스턴싱 ---------- */
   const sigMeshes={};
@@ -530,7 +539,7 @@ export function buildWorld(scene){
     const cap=Math.max(1,headList.filter(h=>h.kind===kind).length);
     const material=(kind==='ped'?PED_MATS:SIG_MATS)[state];
     const im=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,cap);
-    im.count=0;im.frustumCulled=false;world.add(im);sigMeshes[kind+'|'+state]=im;
+    im.count=0;im.userData.dynamic=true;im.frustumCulled=false;world.add(im);sigMeshes[kind+'|'+state]=im;
   }
   function updateSignals(time){
     const cnt={};
@@ -560,7 +569,7 @@ export function buildWorld(scene){
   }
 
   const lights={hemi,sun,fill,lamp:rm.lampM};
-  const api={world,colliders,facilities,overlaps,lights,enterables,signals:intersections.filter(L=>L.light).map(light=>({light})),signalHeads:headList,updateSignals,
+  const api={world,updateMapMode,colliders,facilities,overlaps,lights,enterables,signals:intersections.filter(L=>L.light).map(light=>({light})),signalHeads:headList,updateSignals,
     transit,trains:transit.trains||[],train:(transit.trains&&transit.trains[0])?transit.trains[0].g:null,
     crossings:crossingSets,updateTransit:t=>updateTransit(transit,t),metro:transit.metro,depot,metroStation,
     bgrid,enterFlags:{}};

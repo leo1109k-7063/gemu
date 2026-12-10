@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,railX,highwayIC,highway} from './map.js?v=20261210metro2';
-import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261210metro2';
-import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261210metro2';
-import {Y,offsetPoly} from './roads.js?v=20261210metro2';
+import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,railX,highwayIC,highway,landZone,openLots} from './map.js?v=20261210terrain3';
+import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261210terrain3';
+import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261210terrain3';
+import {Y,offsetPoly} from './roads.js?v=20261210terrain3';
 
 /* ==========================================================================
    건물 — 개성 있는 7가지 유형 + 모든 가로변 건물 실내 출입
@@ -35,6 +35,7 @@ export function buildBuildings(world,B,ctx){
     }
   };
   const free=(x,z,w,d)=>{
+    if(['forest','vacant'].includes(landZone(x,z,Math.hypot(w,d)/2)))return false;
     const x0=Math.floor((x-w/2-CITY.x0)/CELL),x1=Math.ceil((x+w/2-CITY.x0)/CELL);
     const z0=Math.floor((z-d/2-CITY.z0)/CELL),z1=Math.ceil((z+d/2-CITY.z0)/CELL);
     if(x0<1||z0<1||x1>=GX-1||z1>=GZ-1)return false;
@@ -354,7 +355,7 @@ export function buildBuildings(world,B,ctx){
     if(link.type==='highway'||link.type==='ramp'||link.noSidewalk)continue;
     if(link.bridge)continue;
     const total=link.total;
-    const step=link.w<5.4?8.6:link.type==='alley'?16:22;
+    const step=link.w<5.4?7.5:link.type==='alley'?12:16;
     for(const side of [-1,1]){
       for(let t=link.w<5.4?5:12;t<total-(link.w<5.4?5:12);t+=step){
         const r=rand();
@@ -368,13 +369,14 @@ export function buildBuildings(world,B,ctx){
     }
   }
   /* 2) 블록 내부 — 비어 있는 곳을 채운다 */
-  for(let x=CITY.x0+40;x<CITY.x1-30;x+=26)for(let z=CITY.z0+30;z<CITY.z1-30;z+=26){
+  for(let x=CITY.x0+40;x<CITY.x1-30;x+=19)for(let z=CITY.z0+30;z<CITY.z1-30;z+=19){
     if(x>river.x0-20&&x<river.x1+20)continue;
     const xx=x+(rand()-.5)*7,zz=z+(rand()-.5)*7;
+    if(landZone(xx,zz)==='forest'||landZone(xx,zz)==='vacant')continue;
     if(!free(xx,zz,20,20))continue;
-    if(rand()<.16){addTree(xx,zz,.9+rand()*.5);continue;}
-    const rural=(xx<-750&&zz>440)||(zz>760&&xx<0);
-    if(rural&&rand()<.68){addTree(xx,zz,1+rand()*.7);continue;}
+    if(rand()<.035){addTree(xx,zz,.9+rand()*.5);continue;}
+    const rural=landZone(xx,zz)==='suburb';
+    if(rural&&rand()<.82){addTree(xx,zz,1+rand()*.7);continue;}
     const r=rand();
     const kind=rural?(r<.78?'house':'villa'):r<.34?'apartment':r<.55?'villa':r<.7?'house':r<.85?'shop':'office';
     const w=kind==='house'?8+rand()*3:12+rand()*9,d=kind==='house'?9+rand()*3:12+rand()*9;

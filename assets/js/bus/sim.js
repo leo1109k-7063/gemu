@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261210metro2';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261210terrain3';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -116,8 +116,8 @@ export function nextSignal(s){
 
 /* 지상 철도: 열차 위치와 건널목 차단 상태(시간 기반) */
 export const RAILRUN={x:-330,crossZ:-180,from:-820,length:1640,
-  trains:[{id:'ktx',speed:44,offset:0,dir:1},{id:'itx',speed:26,offset:430,dir:-1},
-          {id:'mugunghwa',speed:23,offset:880,dir:1},{id:'freight',speed:18,offset:1290,dir:-1}]};
+  trains:[{id:'ktx',speed:30,offset:0,dir:1},{id:'itx',speed:24,offset:410,dir:-1},
+          {id:'mugunghwa',speed:30,offset:820,dir:1},{id:'freight',speed:24,offset:1230,dir:-1}]};
 export const CROSSINGS=[{x:-330,z:-180},{x:-330,z:420}];
 export function trainStates(t){
   return RAILRUN.trains.map(tr=>{

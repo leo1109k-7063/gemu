@@ -95,7 +95,9 @@ function addLink(pts,w,type,opt={}){
     }
   }
   /* 가변 차로 — 같은 도로라도 구간마다 폭이 넓어졌다 좁아진다(2~8차로) */
-  const wp=(opt.wpts||[]).slice().sort((a,b)=>a[0]-b[0]);
+  const wp=[]; // keep a stable carriageway width; no repeated lane-width bulges
+  if(opt.name==='간선 101')w=24;
+  if(opt.name==='계룡로')w=24;
   const wAt=d=>{
     if(!wp.length)return w;
     if(d<=wp[0][0])return wp[0][1];
@@ -846,3 +848,9 @@ export const parkZones=[
   {x:930,z:-300,w:110,d:110,name:'대학공원'},
   {x:-1075,z:-525,w:80,d:76,name:'신도시 근린공원'}
 ];
+
+// Shared zoning for buildings, forest and map preview.
+export const openLots=[{x:-900,z:290,w:70,d:55},{x:850,z:650,w:92,d:72},{x:1120,z:-650,w:80,d:65}];
+export function mountainMask(x,z,pad=0){return Math.hypot((x+1090)/(220+pad),(z-500)/(245+pad))<1;}
+export function mountainHeight(x,z){const r=Math.hypot((x+1090)/220,(z-500)/245);if(r>=1)return 0;const f=Math.max(0,1-r*r);const base=33*Math.pow(f,1.65)+4*Math.sin((x+1090)*.032)*Math.sin((z-500)*.023)*f;return Math.max(0,base);}
+export function landZone(x,z,pad=0){if(mountainMask(x,z,pad))return 'forest';if(openLots.some(p=>Math.abs(x-p.x)<p.w/2+pad&&Math.abs(z-p.z)<p.d/2+pad))return 'vacant';if(z>740||x>1180||x< -1050)return 'suburb';return 'city';}
