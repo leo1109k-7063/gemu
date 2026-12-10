@@ -455,7 +455,7 @@ function handleSimEvent(type, data) {
     case 'takeoffSuccess':
       // 자유 비행에서는 이륙 후에도 계속 조종합니다. 정밀 모드는 기존처럼 결과 화면을 띄웁니다.
       if (app.selection.mode === 'free') {
-        hud.flash('이륙 성공 · 계속 비행하세요 — 착륙·터치 앤 고 반복 가능', 'atc');
+        hud.flash('이륙 성공 · 계속 비행하세요', 'atc');
         hud.push(`이륙 성공 · ${Math.round(data.V * 1.944)} kt · 활주 ${Math.round(data.z - 80)} m`, 'atc');
       } else showTakeoffResult(data);
       break;
@@ -606,7 +606,7 @@ function resumeFlight() {
   input.setActive(true);
   input.setThrottle(app.sim.state.thr || 0);
   hud.setPhase(phaseLabel(app.sim.phase));
-  hud.flash('계속 비행 — 스포일러를 접었습니다. 스로틀(W)을 올리면 그 자리에서 재이륙합니다', 'atc');
+  hud.flash('계속 비행 — 스포일러 접음. 스로틀(W)로 재이륙', 'atc');
 }
 
 function startTow() {
