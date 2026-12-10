@@ -5,9 +5,9 @@ import * as THREE from './vendor/three.module.min.js';
 import * as TX from './textures.js?v=20261204r1';
 import { airportStyle } from './data.js?v=20261204r1';
 import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter, gateTaxiPoints } from './layout.js?v=20261211flight2';
-import { buildObstacles } from './obstacles.js?v=20261204r1';
+import { buildObstacles, peakHeight, terrainHeightAt } from './obstacles.js?v=20261211scenery3';
 import { getTerrain } from './terrain.js?v=20261204r1';
-import { addPublicScenery, sceneryProfile } from './scenery-r16.js?v=20261210r16';
+import { addPublicScenery, sceneryProfile } from './scenery-r16.js?v=20261211scenery3';
 import { TERRAIN_BOX_HALF } from './terrain-data.js?v=20261204r1';
 
 const D = Math.PI / 180;
@@ -201,6 +201,7 @@ export class World {
         const z = rc[1] + j * 1650 + (rand() - 0.5) * 350;
         if (this.airport.terminals.some(t => Math.hypot(t.x - x, t.z - z) < 950)) continue;
         if (this.terrain && this.terrain.isFacility(x, z)) continue;
+        if (this.terrain.hills.some(p=>Math.hypot(p.x-x,p.z-z)<p.radius+Math.hypot(w,d)/2)) continue;
         if (this.terrain && (this.terrain.isWater(x, z) || this.terrain.isWater(x - w / 2, z - d / 2) ||
             this.terrain.isWater(x + w / 2, z - d / 2) || this.terrain.isWater(x - w / 2, z + d / 2) ||
             this.terrain.isWater(x + w / 2, z + d / 2))) continue;
@@ -560,6 +561,19 @@ export class World {
         crown.position.y = h - 1 + roofH;
         g.add(crown);
       }
+      // Airport-specific visual accents; illustrative, not surveyed geometry.
+      const styles={ICN:["#c9dce1",8],GMP:["#a8b8c2",5],CJU:["#aabdb8",6],PUS:["#b3d0d3",7],HND:["#b4c5d5",9],NRT:["#c7c9bc",6],KIX:["#d4d8db",12],HKG:["#dce7e9",10],SIN:["#a8c5b5",8],JFK:["#a7b7c7",7]};
+      const [accent,bays]=styles[this.airport.id]||["#bdc7cd",6];
+      const trim=lambert({color:accent});
+      for(let i=0;i<bays;i++){
+        const z=(i+.5-bays/2)*t.length/bays;
+        const rib=new THREE.Mesh(new THREE.BoxGeometry(t.depth+2,.8,Math.min(3,t.length/bays*.1)),trim);
+        rib.position.set(0,h+.4,z);g.add(rib);
+        for(const side of [-1,1]){
+          const mullion=new THREE.Mesh(new THREE.BoxGeometry(1,h*.40,1.5),trim);
+          mullion.position.set(side*(t.depth/2+1),h*.62,z);g.add(mullion);
+        }
+      }
       // 지붕 설비
       for (let i = 0; i < Math.min(10, Math.floor(t.length / 90)); i++) {
         const ac = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 14), lambert({ color: '#9aa3a8' }));
@@ -665,13 +679,14 @@ export class World {
     const [x, z] = this.airport.tower;
     const g = new THREE.Group();
     g.position.set(x, 0, z);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(13, 16, 18, 8), lambert({ color: '#c4c9c8' }));
+    const sides=({ICN:12,GMP:8,CJU:10,PUS:6,HND:12,NRT:8,KIX:10,HKG:12,SIN:16,JFK:8})[this.airport.id]||8;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(13, 16, 18, sides), lambert({ color: '#c4c9c8' }));
     base.position.y = 9; base.castShadow = true; g.add(base);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 42, 8), lambert({ map: TX.towerTexture() }));
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 42, sides), lambert({ map: TX.towerTexture() }));
     shaft.position.y = 38; shaft.castShadow = true; g.add(shaft);
-    const cab = new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 12, 8), lambert({ map: TX.towerTexture() }));
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 12, sides), lambert({ map: TX.towerTexture() }));
     cab.position.y = 64; g.add(cab);
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 1.5, 8), lambert({ color: '#6b7478' }));
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 1.5, sides), lambert({ color: '#6b7478' }));
     roof.position.y = 70.5; g.add(roof);
     const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 18, 5), lambert({ color: '#d5d9d9' }));
     antenna.position.y = 80; g.add(antenna);
@@ -1160,15 +1175,20 @@ export class World {
     hillTex.repeat.set(10, 4);
     const hillMat = lambert({ map: hillTex });
     for (const p of this.obstacles.peaks) {
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(p.radius, p.height, p.kind === 'volcano' ? 24 : 14), hillMat);
-      hill.position.set(p.x, p.height / 2, p.z);
-      hill.castShadow = true;
-      this.group.add(hill);
-      if (p.snow) {
-        const snow = new THREE.Mesh(new THREE.ConeGeometry(p.radius * 0.2, p.height * 0.2, 16), lambert({ color: '#dde6e3' }));
-        snow.position.set(p.x, p.height * 0.9, p.z);
-        this.group.add(snow);
-      }
+      this.addSceneryChunk(p.x,p.z,p.radius,()=>{
+        const geo = new THREE.PlaneGeometry(p.radius*2,p.radius*2,64,64);
+        geo.rotateX(-Math.PI/2);
+        const pos=geo.attributes.position, colors=[];
+        for(let i=0;i<pos.count;i++){
+          const x=pos.getX(i),z=pos.getZ(i),h=peakHeight(p,p.x+x,p.z+z);
+          pos.setY(i,h);
+          const col=new THREE.Color(p.snow && h>p.height*.78?'#dce5e8':h>p.height*.62?'#64705c':'#53794c');
+          colors.push(col.r,col.g,col.b);
+        }
+        geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+        const hill=new THREE.Mesh(geo,lambert({map:hillTex,vertexColors:true}));
+        hill.position.set(p.x,0,p.z);return hill;
+      });
     }
     // 나무 (인스턴싱으로 픽셀 숲)
     const treeCount = 380;
@@ -1190,13 +1210,14 @@ export class World {
       if (this.airport.runways.some(r => Math.hypot(x - r.center[0], z - r.center[1]) < r.length * 0.55 + 80)) continue;
       if (this.terrain && this.terrain.isWater(x, z)) continue;
       if (this.terrain && this.terrain.isFacility(x, z)) continue;
+      const groundY=terrainHeightAt(this.obstacles,x,z);
       const s0 = 0.7 + rand() * 0.8;
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28);
-      m4.compose(new THREE.Vector3(x, 3.5 * s0, z), q, sc.set(s0, s0, s0));
+      m4.compose(new THREE.Vector3(x, groundY+3.5 * s0, z), q, sc.set(s0, s0, s0));
       trunks.setMatrixAt(ti, m4);
-      m4.compose(new THREE.Vector3(x, 11 * s0, z), q, sc.set(s0, s0, s0));
+      m4.compose(new THREE.Vector3(x, groundY+11 * s0, z), q, sc.set(s0, s0, s0));
       leaves.setMatrixAt(ti, m4);
-      m4.compose(new THREE.Vector3(x, 17 * s0, z), q, sc.set(s0, s0, s0));
+      m4.compose(new THREE.Vector3(x, groundY+17 * s0, z), q, sc.set(s0, s0, s0));
       leaves2.setMatrixAt(ti, m4);
       ti++;
     }

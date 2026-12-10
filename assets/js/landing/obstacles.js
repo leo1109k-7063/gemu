@@ -59,7 +59,10 @@ export function boxDistance(box, x, z, pad = 0) {
 export function peakHeight(peak, x, z) {
   const d = Math.hypot(x - peak.x, z - peak.z);
   if (d >= peak.radius) return 0;
-  return peak.height * (1 - d / peak.radius);
+  const r = d / peak.radius;
+  const angle = Math.atan2(z - peak.z, x - peak.x);
+  const ridge = 1 + .14 * r * Math.sin(angle * 3 + peak.x * .001) + .08 * r * Math.cos(angle * 7);
+  return peak.height * Math.pow(1 - r * r, 2) * ridge;
 }
 
 /** 여러 봉우리 중 가장 높은 지형 높이 */
@@ -325,6 +328,7 @@ function makeCityBlocks(theme, rand, frames, airport) {
     if (facilityBlocked(airport, x, z, radius)) continue;
     if (pathBlocked(frames, x, z, radius, h)) continue;
     if (terrain.isWater(x, z) || terrain.isFacility(x, z)) continue;
+    if (terrain.hills.some(p => peakHeight(p,x,z)>8)) continue;
     let near = false;
     for (const b of blocks) {
       if (Math.hypot(b.x - x, b.z - z) < (Math.max(b.w, b.d) + Math.max(w, d)) * 0.55) { near = true; break; }

@@ -917,15 +917,6 @@ export const AIRPORTS = [
   ],
   "terminals": [
    {
-    "name": "제5터미널",
-    "x": 428.1,
-    "z": -3522.1,
-    "length": 1273.9,
-    "depth": 300,
-    "angle": 27.2,
-    "height": 22
-   },
-   {
     "name": "제2터미널",
     "x": -171.8,
     "z": -1226.5,
@@ -1091,15 +1082,6 @@ export const AIRPORTS = [
     "length": 590.7,
     "depth": 260,
     "angle": 305.1,
-    "height": 22
-   },
-   {
-    "name": "제8터미널",
-    "x": -1097.8,
-    "z": 853.6,
-    "length": 468.1,
-    "depth": 260,
-    "angle": 242.0,
     "height": 22
    },
    {

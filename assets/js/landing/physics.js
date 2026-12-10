@@ -4,7 +4,7 @@
    활주로 문턱 z=0, 끝 z=length. 기수 방향 psi는 활주로 방향 기준 상대각.
    ========================================================= */
 import { makeFrame } from './layout.js?v=20261204r1';
-import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261204r1';
+import { terrainHeightAt, buildingHitAt } from './obstacles.js?v=20261211scenery3';
 
 const K = 0.001668;
 const D = Math.PI / 180;

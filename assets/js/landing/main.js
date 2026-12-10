@@ -3,10 +3,10 @@
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
-import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261211flight2';
+import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
+import { FlightSim } from './physics.js?v=20261211scenery3';
 import { ATC } from './atc.js?v=20261211flight2';
-import { World } from './world.js?v=20261211flight2';
+import { World } from './world.js?v=20261211scenery3';
 import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261211flight2';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
