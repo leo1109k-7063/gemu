@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,railX,highwayIC,highway,landZone,openLots} from './map.js?v=20261210terrain3';
-import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261210terrain3';
-import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261210terrain3';
-import {Y,offsetPoly} from './roads.js?v=20261210terrain3';
+import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,railX,highwayIC,highway,landZone,openLots} from './map.js?v=20261211drive1';
+import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261211drive1';
+import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261211drive1';
+import {Y,offsetPoly} from './roads.js?v=20261211drive1';
 
 /* ==========================================================================
    건물 — 개성 있는 7가지 유형 + 모든 가로변 건물 실내 출입

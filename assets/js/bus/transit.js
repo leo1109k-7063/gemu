@@ -1,9 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261210terrain3';
-import {rail,railPose,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261210terrain3';
-import {metroDepth,metroSchedule} from './metro-service.js?v=20261210terrain3';
-import {person} from './vehicle.js?v=20261210terrain3';
-import {subwayTile,stoneLedge} from './textures.js?v=20261210terrain3';
+import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261211drive1';
+import {rail,railPose,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261211drive1';
+import {metroDepth,metroSchedule} from './metro-service.js?v=20261211drive1';
+import {person} from './vehicle.js?v=20261211drive1';
+import {subwayTile,stoneLedge} from './textures.js?v=20261211drive1';
 
 /* ==========================================================================
    철도 · 지하철 에셋

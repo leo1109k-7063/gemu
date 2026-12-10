@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture} from './world.js?v=20261210terrain3';
-import {bakeStatics} from './prims.js?v=20261210terrain3';
-import {BUS_TYPES,busTypeById} from './sim.js?v=20261210terrain3';
-import {seatFabric,floorGrip,destLed,busPanel} from './textures.js?v=20261210terrain3';
+import {box,cyl,mat,labelTexture} from './world.js?v=20261211drive1';
+import {bakeStatics} from './prims.js?v=20261211drive1';
+import {BUS_TYPES,busTypeById} from './sim.js?v=20261211drive1';
+import {seatFabric,floorGrip,destLed,busPanel} from './textures.js?v=20261211drive1';
 
 const dark=mat(0x24303a),rubber=mat(0x202326),silver=mat(0xa6afb5,{metalness:.68,roughness:.32}),cream=mat(0xe1e3e0),seatM=mat(0xffffff,{map:seatFabric(0x30496e),roughness:.9}),seatBlue=mat(0xffffff,{map:seatFabric(0x2f5588),roughness:.9}),seatRed=mat(0xffffff,{map:seatFabric(0x8a3a44),roughness:.9}),floorM=mat(0xffffff,{map:floorGrip(),roughness:.96}),metal=mat(0x8d99a2,{metalness:.42,roughness:.4}),black=mat(0x10171e),glass=mat(0x7fabc4,{transparent:true,opacity:.20,roughness:.14,depthWrite:false}),amber=mat(0xffa621,{emissive:0xff9a12,emissiveIntensity:.5}),red=mat(0xc93037,{emissive:0xcc1010,emissiveIntensity:.25}),whiteLight=mat(0xf4f4e9,{emissive:0xfff4cf,emissiveIntensity:.65});
 const unit=new T.BoxGeometry(1,1,1);
@@ -162,7 +162,7 @@ export function makeBus(scene,route,typeId='low'){
     for(let i=0;i<20;i++){const on=i/20<rpm;a.fillStyle=on?(i>15?'#ff5a4a':'#5ce0a0'):'#1b2b36';a.fillRect(bx+4+i*(bw-8)/20,by+4,(bw-8)/20-2,bh-8);}
     a.fillStyle='#8fb4c9';a.font='bold 15px system-ui,sans-serif';a.textAlign='left';a.fillText('RPM  '+(s.rpm/1000).toFixed(1)+' ×1000',bx,by-8);
     a.fillStyle='#0e1a24';a.fillRect(bx,by+40,60,62);
-    a.fillStyle='#7dffb0';a.font='bold 46px system-ui,sans-serif';a.textAlign='center';a.fillText(s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D':String(s.gear),bx+30,by+72);
+    a.fillStyle='#7dffb0';a.font='bold 46px system-ui,sans-serif';a.textAlign='center';a.fillText(s.gear===-2?'P':s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D'+(s.autoGear||1):String(s.gear),bx+30,by+72);
     const sy=by+48,lamp=(x,on,label,col)=>{a.fillStyle=on?col:'#1b2b36';a.fillRect(x,sy,34,26);a.fillStyle=on?'#07131c':'#4d6675';a.font='bold 17px system-ui,sans-serif';a.textAlign='center';a.fillText(label,x+17,sy+19);};
     lamp(bx+72,s.door[0],'앞','#ffc23a');lamp(bx+112,s.door[1],'뒤','#ffc23a');
     a.fillStyle=s.signal==='left'?'#3dff8a':'#16301f';a.beginPath();a.moveTo(bx+156,sy+13);a.lineTo(bx+186,sy);a.lineTo(bx+186,sy+26);a.closePath();a.fill();
@@ -368,7 +368,7 @@ export function person(parent,profile,index=0){
 /* 길가 보행자: 인도(보도)를 따라 왕복. 정류장·시장·학교 주변 도로에서 뽑는다. */
 export function createWalkers(parent,count,roads,stops=[]){
   const list=[],cands=[];
-  const near=(r)=>{if(r.type==='highway'||r.type==='bridge')return false;const mx=(r.a[0]+r.b[0])/2,mz=(r.a[1]+r.b[1])/2;if(Math.hypot(mx,mz)>900)return true;return stops.some(s=>Math.hypot(s.curbX-mx,s.curbZ-mz)<110||Math.hypot(s.x-mx,s.z-mz)<110);};
+  const near=(r)=>{if(r.type==='highway'||r.type==='bridge'||r.type==='ramp')return false;const mx=(r.a[0]+r.b[0])/2,mz=(r.a[1]+r.b[1])/2;if(Math.hypot(mx,mz)>900)return true;return stops.some(s=>Math.hypot(s.curbX-mx,s.curbZ-mz)<110||Math.hypot(s.x-mx,s.z-mz)<110);};
   for(const r of roads)if(near(r)&&Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1])>12)cands.push(r);
   if(!cands.length)for(const r of roads)if(r.type!=='highway'&&r.type!=='bridge')cands.push(r);
   let guard=0;
@@ -392,7 +392,7 @@ export function updateWalkers(walkers,dt,time,focus){
     if(focus){
       const d=Math.hypot(w.npc.g.position.x-focus.x,w.npc.g.position.z-focus.z);
       w.npc.g.visible=d<(focus.near||230);
-      if(!w.npc.g.visible)continue;
+      
     }
     if(w.pause>0){w.pause-=dt;w.npc.walk(time,false);continue;}
     const len=Math.hypot(w.bx-w.ax,w.bz-w.az)||1;

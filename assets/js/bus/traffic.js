@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail,groundHeight} from './map.js?v=20261210terrain3';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261210terrain3';
-import {destLed} from './textures.js?v=20261210terrain3';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261210terrain3';
+import {roads,routes,intersections,stopLineOffset,rail,groundHeight,nearestRoad} from './map.js?v=20261211drive1';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261211drive1';
+import {destLed} from './textures.js?v=20261211drive1';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.js?v=20261211drive1';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -169,7 +169,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const len=Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1]);
     const dir=rand()<.5?1:-1;
     const lanes=laneOffsets(r),lane=lanes[Math.floor(rand()*lanes.length)];
-    const t=.05+rand()*.9;
+    let t=.05+rand()*.9; for(let j=0;j<20&&cars.some(c=>c.road===r&&c.dir===dir&&c.lane===lane&&Math.abs(c.t-t)*len<10);j++)t=.05+rand()*.9;
     const kind=types[Math.floor(rand()*types.length)];
     const color=kind==='taxi'?0xe0e2e3:CAR_COLORS[Math.floor(rand()*CAR_COLORS.length)];
     const car=makeCar(kind,color);root.add(car.g);
@@ -181,7 +181,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   function carPos(car){
     const r=car.road,ux=(r.b[0]-r.a[0])/car.len,uz=(r.b[1]-r.a[1])/car.len;
     const baseX=r.a[0]+ux*car.len*car.t,baseZ=r.a[1]+uz*car.len*car.t;
-    const rx=uz*car.dir,rz=-ux*car.dir;
+    const rx=-uz*car.dir,rz=ux*car.dir;
     return {x:baseX+rx*car.lane,z:baseZ+rz*car.lane,y:(r.y0||0)+((r.y1||0)-(r.y0||0))*car.t,heading:Math.atan2(car.dir*ux,car.dir*uz)};
   }
   for(let i=0;i<maxCars;i++)spawnCar(i);
@@ -239,11 +239,14 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     }
     for(const arr of groups.values())arr.sort((a,b)=>a.dir>0?a.t-b.t:b.t-a.t);
     const speedScale={morning:.8,day:1,school:.9,evening:.72,night:1.12}[slot]||1;
+    const spatial=new Map(),cell=20,key=(x,z)=>`${Math.floor(x/cell)},${Math.floor(z/cell)}`;
+    for(const c of cars)if(c.moving){const p=carPos(c),k=key(p.x,p.z);if(!spatial.has(k))spatial.set(k,[]);spatial.get(k).push({c,...p});}
+    if(focus&&Number.isFinite(focus.heading)){const k=key(focus.x,focus.z);if(!spatial.has(k))spatial.set(k,[]);spatial.get(k).push({c:{L:12,speed:Math.abs(focus.speed||0)},...focus});}
     let sumRatio=0,sumCars=0;
     for(const car of cars){
       if(!car.moving)continue;
       const base={sedan:12.5,suv:12,taxi:13.5,truck:9.5,sports:15.5,van:11.5}[car.kind]||12;
-      let target=base*speedScale;
+      let target=Math.min(base*speedScale,roadLimit(car.road)/3.6);
       // 교차로 근처 감속
       const r=car.road,ux=(r.b[0]-r.a[0])/car.len,uz=(r.b[1]-r.a[1])/car.len;
       const px=r.a[0]+ux*car.len*car.t,pz=r.a[1]+uz*car.len*car.t;
@@ -258,11 +261,13 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
         if(gap<12)target=Math.min(target,Math.max(0,ahead.speed+ (gap-3)*.9));
         if(gap<2.4)target=0;
       }
+      const cp=carPos(car),cx=Math.floor(cp.x/cell),cz=Math.floor(cp.z/cell);
+      for(let ix=cx-1;ix<=cx+1;ix++)for(let iz=cz-1;iz<=cz+1;iz++)for(const o of spatial.get(`${ix},${iz}`)||[]){if(o.c===car||Math.abs((o.y||0)-cp.y)>2)continue;const dx=o.x-cp.x,dz=o.z-cp.z,along=(dx*ux+dz*uz)*car.dir,lat=Math.abs(dx*uz-dz*ux);if(along>0&&along<25&&lat<2.5){const gap=along-(car.L+(o.c.L||5))/2-2;target=Math.min(target,Math.max(0,gap*.85));}}
       // 신호
       const sig=signalsAhead(car,time);
       if(sig){
         const stop=sig.d-Math.max(4,(sig.L.radius||0)+3);
-        if((sig.phase==='red'||(sig.phase==='yellow'&&sig.d>12))&&stop>-1)target=Math.min(target,Math.max(0,(stop-1.5)*.9));
+        if(sig.phase!=='green'&&stop>=-0.15)target=Math.min(target,Math.max(0,(stop-1.5)*.9));
       }
       // 철도 건널목
       for(const c of CROSSINGS){
@@ -273,7 +278,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       // 가속/감속
       const acc=car.speed<target?2.6:-6.5;
       car.speed+=(target-car.speed)*Math.min(1,dt*(car.speed<target?1.1:2.4));
-      car.speed=Math.max(0,car.speed);
+      car.speed=Math.max(0,Math.min(car.speed,target+Math.max(0,car.speed-target)*.25));if(ahead)car.speed=Math.min(car.speed,Math.max(0,(Math.abs(ahead.t-car.t)*car.len-(ahead.L+car.L)/2-2)/Math.max(dt,.001)));if(sig&&sig.phase!=='green'){const remain=sig.d-Math.max(4,(sig.L.radius||0)+3)-car.L/2;if(remain>=0)car.speed=Math.min(car.speed,remain/Math.max(dt,.001));}
       car.brake=target<car.speed-.4||car.speed<.4;
       sumRatio+=car.speed/Math.max(1,target);sumCars++;
       // 진행
@@ -282,7 +287,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       const p=carPos(car);
       // 회전 보정(코너에서 차선 이동을 부드럽게)
       if(car.fixT>0){car.fixT-=dt;const f=Math.max(0,car.fixT)/.55;p.x+=car.fixX*f;p.z+=car.fixZ*f;}
-      car.g.position.set(p.x,p.y+.12,p.z);car.visual+=(p.heading-car.visual)*Math.min(1,dt*7);car.g.rotation.y=car.visual;
+      car.g.position.set(p.x,p.y+.12,p.z);car.visual+=Math.atan2(Math.sin(p.heading-car.visual),Math.cos(p.heading-car.visual))*Math.min(1,dt*7);car.g.rotation.y=car.visual;
       if(car.vis){
         for(const w of car.wheels)w.rotation.y+=car.speed*dt/.33;
         if(car.tail)for(const t of car.tail)t.material=car.brake?tailOn:tailOff;
@@ -293,16 +298,17 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     /* -------- AI 버스 -------- */
     for(const b of buses){
       const route=b.route;
-      b.s+=b.speed*dt;
-      if(b.s>route.total)b.s-=route.total;
+      if(b.s>=route.total-.01){b.speed=0;b.wait=0;b.s=0;}
       const p=routePoint(route,b.s);
       // 정류장 정차
-      let targetSpeed=b.wait>0?0:9.5*(slot==='night'?1.1:1);
+      let targetSpeed=b.wait>0?0:Math.min(roadLimit(nearestRoad(p.x,p.z))/3.6,9.5*(slot==='night'?1.1:1)*congestion.city);
       const nextStop=route.stops.find(s=>s.at>b.s+.4&&s.at-b.s<26);
       if(nextStop&&b.wait<=0&&nextStop.at-b.s<6){b.wait=5.5;b.s=nextStop.at;}
       if(b.wait>0){b.wait-=dt;targetSpeed=0;}
       const ux=Math.sin(p.heading),uz=Math.cos(p.heading);for(const L of intersections){if(!L.light||L.elevated)continue;const dx=L.x-p.x,dz=L.z-p.z,d=dx*ux+dz*uz;if(d<0||d>65||Math.abs(dx*uz-dz*ux)>5)continue;if(signalForDir(L,time,ux,uz)!=='green'){const gap=d-(L.radius||L.maxW/2)-5;if(gap>=-2)targetSpeed=Math.min(targetSpeed,Math.max(0,gap*.9));}}
-      b.speed+=(targetSpeed-b.speed)*Math.min(1,dt*(targetSpeed>b.speed?1.2:3));
+      for(const c of cars){if(!c.moving)continue;const q=carPos(c),dx=q.x-p.x,dz=q.z-p.z,d=dx*ux+dz*uz;if(d>0&&d<24&&Math.abs(dx*uz-dz*ux)<2.8)targetSpeed=Math.min(targetSpeed,Math.max(0,(d-9)*.85));}
+      for(const c of CROSSINGS){const dx=c.x-p.x,dz=c.z-p.z,d=dx*ux+dz*uz;if(d>0&&d<45&&Math.abs(dx*uz-dz*ux)<12&&crossingActiveAt(c.z,time))targetSpeed=Math.min(targetSpeed,Math.max(0,(d-8)*.8));}
+      b.speed=Math.min(targetSpeed,b.speed+dt*2);b.s=Math.min(route.total,b.s+b.speed*dt);
       const bnear=fx===null||Math.hypot(p.x-fx,p.z-fz)<520;
       b.mesh.g.visible=bnear;
       if(bnear){b.mesh.g.position.set(p.x,groundHeight(p.x,p.z,b.mesh.g.position.y)+.12,p.z);b.mesh.g.rotation.y=p.heading;}
@@ -310,12 +316,12 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     }
     /* -------- 자전거 -------- */
     for(const bk of bikes){
-      bk.t+=bk.dir*bk.speed*dt/bk.len;
+      const br=bk.road,bux=(br.b[0]-br.a[0])/bk.len,buz=(br.b[1]-br.a[1])/bk.len;const bs=signalsAhead({road:br,t:bk.t,len:bk.len,dir:bk.dir},time);const v=bs&&bs.phase!=='green'&&bs.d<Math.max(6,(bs.L.radius||0)+4)&&bs.d>=0?0:bk.speed;bk.t+=bk.dir*v*dt/bk.len;
       if(bk.t>1||bk.t<0){bk.dir*=-1;bk.t=Math.min(.99,Math.max(.01,bk.t));}
       const r=bk.road,ux=(r.b[0]-r.a[0])/bk.len,uz=(r.b[1]-r.a[1])/bk.len;
       const bx=r.a[0]+ux*bk.len*bk.t, bz=r.a[1]+uz*bk.len*bk.t;
       const off=(r.w/2-.9)*bk.dir;
-      bk.mesh.g.position.set(bx+uz*off,.26,bz-ux*off);
+      bk.mesh.g.position.set(bx-uz*off,.26,bz+ux*off);
       bk.mesh.g.rotation.y=Math.atan2(bk.dir*ux,bk.dir*uz);
       bk.phase+=dt*7*bk.speed/5;
       for(const w of bk.mesh.wheels)w.rotation.x+=bk.speed*dt/.32;
@@ -338,11 +344,11 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       const dot=nux*dir*fwd.x+nuz*dir*fwd.z;
       if(dot>bestDot){bestDot=dot;best={road:nr,end:n.end,dir,len:nl};}
     }
-    if(!best||bestDot<-.5){car.dir*=-1;car.t=car.dir>0?.001:.999;car.speed=Math.min(car.speed,4);return;}
+    if(!best||bestDot<-.5){car.t=endKey==='b'?.999:.001;car.speed=0;return;}
     // 새 차선으로 이동
     const old=carPos(car);
     car.road=best.road;car.dir=best.dir;car.len=best.len;
-    const lanes=laneOffsets(best.road);car.lane=lanes[Math.floor(rand()*lanes.length)];
+    const lanes=laneOffsets(best.road);car.lane=lanes.reduce((a,b)=>Math.abs(a-car.lane)<Math.abs(b-car.lane)?a:b);
     car.t=best.end==='a'?0.001:.999;
     const np=carPos(car);
     car.fixX=old.x-np.x;car.fixZ=old.z-np.z;car.fixT=.55;

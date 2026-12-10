@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261210terrain3';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261211drive1';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -139,14 +139,24 @@ export function crossingInfo(s){
   return best;
 }
 
-export function createState(route,trans,slotId='morning',typeId='low'){const s=route.stops[0];return {route,trans,slot:slotId,type:typeId,busType:busTypeById(typeId),x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:1,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,prevZ:s.z,offTime:0,overTime:0,bell:false,bellT:0,missedBell:0};}
+export function createState(route,trans,slotId='morning',typeId='low'){const s=route.stops[0];return {route,trans,slot:slotId,type:typeId,busType:busTypeById(typeId),x:s.x,z:s.z,heading:Math.atan2(s.dx,s.dz),speed:0,steer:0,gear:trans==='auto'?-2:0,rpm:800,door:[false,false],doorAnim:[0,0],signal:'off',hand:false,stopIndex:0,progress:s.at,time:0,score:100,passengers:0,boarded:0,alighted:0,revenue:0,tollPaid:false,done:false,crashCooldown:0,violations:0,redRuns:0,crossingRuns:0,prevX:s.x,prevZ:s.z,offTime:0,overTime:0,bell:false,bellT:0,missedBell:0};}
 export const GEAR_RATIOS=[0,18,33,48,67,85,105];
 /* 시간대별 교통량·정체 계수 (HUD·AI 차량 공용) */
 export const CONGESTION={morning:{cars:1.6,city:.62,speed:.78,label:'출근 정체'},day:{cars:1.0,city:1.0,speed:1.0,label:'원활'},school:{cars:1.15,city:.92,speed:.95,label:'보통'},evening:{cars:1.75,city:.55,speed:.7,label:'퇴근 정체'},night:{cars:.4,city:1.25,speed:1.12,label:'한산'}};
 export const congestionFor=id=>CONGESTION[id]||CONGESTION.day;
 export function trafficStatus(level){return level<.55?'정체':level<.82?'서행':'원활';}
-export function gearName(s){return s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D':String(s.gear);}
-export function shift(s,d){const next=clamp(s.gear+d,-1,s.trans==='auto'?1:6);if((next===-1||s.gear===-1)&&Math.abs(s.speed)>.5)return false;s.gear=next;return true;}
+export function gearName(s){return s.gear===-2?'P':s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D'+(s.autoGear||1):String(s.gear);}
+export function selectGear(s,next,clutch=false,brake=false){
+ if(!Number.isInteger(next)||next<(s.trans==='auto'?-2:-1)||next>(s.trans==='auto'?1:6))return false;
+ if(next===s.gear)return true;
+ if((next<0||s.gear<0)&&Math.abs(s.speed)>.25)return false;
+ if(s.trans==='manual'&&!clutch)return false;
+ if(s.trans==='auto'&&s.gear===-2&&!brake)return false;
+ s.gear=next;return true;
+}
+export function shift(s,d,clutch=false,brake=false){return selectGear(s,clamp(s.gear+d,s.trans==='auto'?-2:-1,s.trans==='auto'?1:6),clutch,brake);}
+export function simulationMinute(start,time){const [h,m]=slotById(start).clock.split(':').map(Number);return (h*60+m+Math.floor(time/2.4))%1440;}
+export function liveSlot(start,time){const m=simulationMinute(start,time);return m>=360&&m<600?'morning':m>=600&&m<900?'day':m>=900&&m<1020?'school':m>=1020&&m<1200?'evening':'night';}
 export function stopDistance(s){const p=s.route.stops[s.stopIndex];return p?Math.hypot(s.x-p.x,s.z-p.z):Infinity;}
 export function atStop(s){const p=s.route.stops[s.stopIndex];return !!p&&stopDistance(s)<(s.route.id==='village'?7:9)&&Math.abs(s.speed)<.38&&Math.cos(s.heading)*p.dz+Math.sin(s.heading)*p.dx>.60;}
 export function roadLimit(r){return r.type==='highway'?90:r.type==='alley'||r.type==='old'?30:50;}
@@ -154,14 +164,14 @@ export function roadLimit(r){return r.type==='highway'?90:r.type==='alley'||r.ty
 export function tick(s,input,dt,colliders=[]){
   s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);s.prevX=s.x;s.prevZ=s.z;
   const bt=s.busType||busTypeById('low');
-  const r=nearestRoad(s.x,s.z),limit=roadLimit(r),steerTarget=(input.left?1:0)-(input.right?1:0);
+  const r=nearestRoad(s.x,s.z),limit=roadLimit(r),steerTarget=Number.isFinite(input.wheel)?input.wheel:(input.left?1:0)-(input.right?1:0);
   s.steer+=(steerTarget-s.steer)*Math.min(1,dt*4.5);
   const gear=s.gear,manual=s.trans==='manual',ratio=manual?([0,18,33,48,67,85,105][Math.max(0,gear)]||18):100,speedkm=Math.abs(s.speed)*3.6;
-  const max=gear<0?15:manual?ratio:bt.maxSpeed,traction=gear===0?0:gear<0?-1:1,locked=s.door.some(Boolean)||s.doorAnim.some(v=>v>.04)||s.hand;
-  let a=(input.gas&&!locked?traction*(manual?bt.accel*.98-(Math.max(1,gear)-1)*.18:bt.accel)*Math.max(.08,1-speedkm/(max+5)):0);
+  const max=gear<0?15:manual?ratio:bt.maxSpeed,traction=gear===0||gear===-2||manual&&input.clutch?0:gear<0?-1:1,locked=s.door.some(Boolean)||s.doorAnim.some(v=>v>.04)||s.hand||gear===-2;
+  let a=(input.gas&&!input.brake&&!locked?traction*(manual?bt.accel*.98-(Math.max(1,gear)-1)*.18:bt.accel)*Math.max(.08,1-speedkm/(max+5)):0);
   a-=s.speed*.014+Math.sign(s.speed)*.075;if(input.brake||locked)a-=Math.sign(s.speed)*(locked?8:5.4);
   let next=s.speed+a*dt;if((!input.gas||input.brake||locked||gear===0)&&s.speed*next<=0)next=0;if(locked&&Math.abs(next)<.25)next=0;
-  s.speed=clamp(next,-15/3.6,bt.maxSpeed/3.6);
+  s.speed=clamp(next,-15/3.6,bt.maxSpeed/3.6);s.autoGear=Math.max(1,Math.min(6,1+Math.floor(Math.abs(s.speed)*3.6/16)));
   if(Math.abs(s.speed)>.05){
     s.heading+=Math.tan(s.steer*bt.steer)*s.speed/bt.wheelbase*dt/(1+speedkm/48);
     const nx=s.x+Math.sin(s.heading)*s.speed*dt,nz=s.z+Math.cos(s.heading)*s.speed*dt;
@@ -220,9 +230,9 @@ export function demandFor(stop,slotId='morning'){const slot=slotById(slotId);ret
 export function groupsFor(stop,index,route,slotId='morning',random=Math.random){
   if(stop.terminal&&index===route.stops.length-1)return [];
   const p=demandFor(stop,slotId);
-  let n=Math.round(p.n*(0.55+random()*0.9));
+  let n=Math.round(p.n*(1.0+random()*1.6));
   if(route.id==='express')n=Math.round(n*.85);
-  n=Math.max(0,Math.min(5,n));
+  n=Math.max(0,Math.min(12,n));
   const totalW=Object.values(p.mix).reduce((a,b)=>a+b,0),groups=[];
   for(let i=0;i<n;i++){
     let r=random()*totalW,cat='adult';

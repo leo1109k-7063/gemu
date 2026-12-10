@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261210terrain3';
-import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261210terrain3';
-import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261210terrain3';
+import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261211drive1';
+import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261211drive1';
+import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261211drive1';
 
 /* ==========================================================================
    표면 높이 규칙 — 모든 면을 서로 다른 높이에 둔다(겹침·z-fighting 0건의 근거)
@@ -199,7 +199,7 @@ export function buildRoads(world,B,RB,opt={}){
   for(const st of medianStops){
     const len=64,ang=Math.atan2(st.dx,st.dz);
     const side=st.side||1;
-    const ix=st.curbX-(-st.dz)*1.7*side,iz=st.curbZ-st.dx*1.7*side;
+    const ix=st.curbX+(-st.dz)*1.7*side,iz=st.curbZ+st.dx*1.7*side;
     B.box(islandMat,ix,Y.sidewalk-.08,iz,3.6,.16,len,ang);
     for(const s of [-1,1])B.box(curbM,ix+(-st.dz)*1.82*s,Y.curb-.06,iz+st.dx*1.82*s,.12,.12,len,ang);
     for(let t=-len/2+3;t<len/2;t+=6)B.box(tactileM,ix+st.dx*t,Y.sidewalk+.01,iz+st.dz*t,2.4,.02,.5,ang);

@@ -636,10 +636,10 @@ function makeRoute(id,no,name,color,pts,stopDefs,desc,opt={}){
     const d=clamp(rawD,0,total);
     const pos=pAt(d);
     const median=!!opts.median;
-    const side=opts.side||1;
-    const off=(median?2.0:pos.roadWidth/2+1.6)*side;
+    const side=1;
+    const off=(median?5.3:pos.roadWidth/2+1.6)*side;
     const rx=-pos.dz,rz=pos.dx;
-    const busOff=median?3.3:off*.45;
+    const busOff=median?2.15:Math.max(1.2,pos.roadWidth/2-1.65);
     return {name:sName,place,median,d,side,at:d,x:pos.x+rx*busOff,z:pos.z+rz*busOff,
       curbX:pos.x+rx*off,curbZ:pos.z+rz*off,dx:pos.dx,dz:pos.dz,
       terminal:i===stopDefs.length-1,routeId:id};

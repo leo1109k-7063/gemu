@@ -763,3 +763,32 @@ button:disabled { opacity: .45; cursor: default }
   .pedals button { width: 56px; height: 44px; border-radius: 16px; font-size: 10px; line-height: 1.15 }
   .steering button { width: 44px; height: 44px }
 }
+/* 2026-12-11 mobile cockpit */
+#mobileGear,.mobile-doors,.mobile-signals{display:none}
+@media (pointer:coarse),(max-width:760px){
+ body.touch-drive #hud .actions{display:none}
+ body.touch-drive #hud .nav{left:max(92px,env(safe-area-inset-left));width:min(45vw,225px)}
+ body.touch-drive #hud .topright{margin-left:auto}
+ body.touch-drive #hud .topright button{font-size:10px;padding:7px 5px}
+ body.touch-drive #hud .nav .mobile-doors{display:flex;flex-direction:column;position:absolute;left:-48px;top:0;gap:4px;width:42px}
+ body.touch-drive #hud .nav .mobile-signals{display:flex;gap:6px;position:absolute;top:100%;left:0;padding-top:4px;width:100%}
+ .mobile-doors button,.mobile-signals button{pointer-events:auto;min-height:34px;padding:4px;font-size:11px;border-radius:8px;background:#172839e8;color:#fff;border:1px solid #788da4}
+ .mobile-signals button{flex:1;font-size:18px}.mobile-signals button.active,.mobile-doors button.active{background:#167448}
+ #mobileGear{display:block;position:absolute;left:8px;top:calc(var(--bt) + var(--top-h) + 150px);width:60px;height:110px;padding:10px;box-sizing:border-box;background:#19232fe8;border:1px solid #657387;border-radius:10px;pointer-events:auto;z-index:7;touch-action:none}
+ #mobileGear.manual{width:82px;height:104px}
+ #gearGate{position:relative;width:100%;height:100%;background:linear-gradient(90deg,transparent 43%,#09101b 43%,#09101b 57%,transparent 57%);border-radius:4px}
+ #mobileGear.manual #gearGate{background:linear-gradient(0deg,transparent 45%,#080d14 45%,#080d14 55%,transparent 55%),linear-gradient(90deg,transparent 12%,#080d14 12%,#080d14 24%,transparent 24%,transparent 44%,#080d14 44%,#080d14 56%,transparent 56%,transparent 76%,#080d14 76%,#080d14 88%,transparent 88%)}
+ .gear-position{position:absolute;transform:translate(-50%,-50%);padding:0;width:20px;height:20px;font-size:10px;color:white;background:#475569;border:0;border-radius:5px}
+ #gearKnob{position:absolute;left:50%;top:12%;width:23px;height:23px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 25%,#d5dce5,#44515e 55%,#17212b);border:1px solid #9ca8b6;touch-action:none;z-index:2}
+ #touchWheel{width:clamp(90px,25vw,138px);aspect-ratio:1;position:relative;touch-action:none;pointer-events:auto;user-select:none}
+ #wheelRim{width:100%;height:100%;display:block;transform-origin:center}
+ #wheelHorn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:32%;height:32%;border-radius:50%;padding:0;font-size:10px;background:#354050;border:1px solid #9da8b5}
+ .controls .pedals{align-items:flex-end;gap:9px;padding-bottom:5px}
+ .controls .pedals button{color:white;border:2px solid #8793a0;border-radius:8px;background:repeating-linear-gradient(0deg,#232d38 0 7px,#566473 7px 9px);text-shadow:0 1px 2px black;font-size:10px;width:48px;height:64px;touch-action:none}
+ .controls .pedals [data-hold=gas]{width:36px;height:92px;border-radius:10px 10px 6px 6px}
+ .controls .pedals [data-hold=clutch]{width:37px;height:61px}
+ .controls .pedals button.active{background:#2457e6;transform:translateY(3px)}
+ body.touch-drive #hud .dash{bottom:calc(var(--bb) + var(--stack-0) + 5px)}
+ body.touch-drive #hud.walking #mobileGear,body.reader-open #mobileGear{display:none}
+ body.touch-drive #hud #message{top:calc(var(--bt) + var(--top-h) + var(--nav-h) + 50px)}
+}
