@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261206v6';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261210city';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -14,6 +14,7 @@ export const BUS_TYPES=[
 export const busTypeById=id=>BUS_TYPES.find(t=>t.id===id)||BUS_TYPES[2];
 export function recommendedTypes(routeId){
   switch(routeId){
+    case 'suburb':
     case 'village': return ['mini','mid'];
     case 'branch': return ['mid','low'];
     case 'loop': return ['low','mid'];

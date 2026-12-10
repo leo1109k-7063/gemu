@@ -4,10 +4,10 @@
    ─ 레퍼런스
      · 지하철: 대전 1호선처럼 여러 번 꺾이고 굽이치는 노선 (구도심→하천→
        계획지구(시청·정부청사)→외곽)을 1·2·3호선에 재현
-     · 골목: 대림동·명동식 4m 안팎의 좁고 난잡한 골목 미로
+     · 골목: 소제동·은행동식 4m 안팎의 좁고 난잡한 골목 미로
        (ㄱ자·ㄷ자·Y자 꺾임, 비정형 교차, 막다른 골목)
      · 직각: 신도시 계획지구 2곳만 정사각 격자로 유지
-     · 경인로변: 완만하게 휘는 주 간선 + 철도 병행 + 제각각 블록·Y자·
+     · 계룡로변: 완만하게 휘는 주 간선 + 철도 병행 + 제각각 블록·Y자·
        오거리·어긋난 사거리의 불규칙 동네
    ─ 도로는 '링크(폴리라인)' 단위로 깔고, 교차점에서 잘라 그린다.
      (겹침·z-fighting 0건의 근거: 세그먼트는 교차로 안쪽을 비우고,
@@ -54,7 +54,7 @@ export function sampleSharp(pts,step=7){
   return out;
 }
 /* 결정론적 난수 — 새로고침해도 도시가 같다 */
-let _geoSeed=20261206;
+let _geoSeed=20261210;
 const grnd=()=>{_geoSeed=(Math.imul(_geoSeed,1664525)+1013904223)>>>0;return _geoSeed/4294967296;};
 
 /* ==========================================================================
@@ -152,14 +152,14 @@ L([[-970,-485],[-970,-380],[-970,-180]],ROAD_W.avenue,'city',{name:'신도시 �
 L([[-1140,-485],[-1140,-420],[-1140,-300]],ROAD_W.city,'city',{district:'nw'});
 
 /* ==========================================================================
-   2) 경인로 — 완만하게 휘는 남북 간선(철도와 나란히). 자동 고가로 고속도로 통과
+   2) 계룡로 — 완만하게 휘는 남북 간선(철도와 나란히). 자동 고가로 고속도로 통과
    ========================================================================== */
 const gyPts=[[-470,-850],[-455,-722],[-441,-592],[-462,-462],[-437,-332],[-410,-202],[-438,-82],[-407,42],[-441,162],[-413,282],[-447,402],[-419,522],[-456,652],[-431,782],[-448,850]];
 const gyW=z=>z<-700?20:z<-360?24:z<-120?28:z<260?32:z<470?24:20;
 const gyWpts=(()=>{const out=[];let d=0;out.push([0,gyW(gyPts[0][1])]);
   for(let i=1;i<gyPts.length;i++){d+=Math.hypot(gyPts[i][0]-gyPts[i-1][0],gyPts[i][1]-gyPts[i-1][1]);out.push([d,gyW(gyPts[i][1])]);}
   return out;})();
-export const gyeongin=L(gyPts,ROAD_W.trunk,'trunk',{name:'경인로',busLane:true,step:14,district:'gyeongin',wpts:gyWpts});
+export const gyeongin=L(gyPts,ROAD_W.trunk,'trunk',{name:'계룡로',busLane:true,step:14,district:'gyeongin',wpts:gyWpts});
 const gxAt=z=>{
   for(let i=1;i<gyPts.length;i++){
     if(z<=gyPts[i][1]){
@@ -171,7 +171,7 @@ const gxAt=z=>{
 };
 export const GYEONGIN={xAt:gxAt,pts:gyPts};
 
-/* 경인로 양옆 동네 — 제각각 각도로 비틀린 블록, Y자·오거리, 어긋난 사거리 */
+/* 계룡로 양옆 동네 — 제각각 각도로 비틀린 블록, Y자·오거리, 어긋난 사거리 */
 const jit=(a)=>(grnd()-.5)*a;
 const crossZ=[];
 for(let z=-800;z<=410;z+=52+grnd()*40)crossZ.push(z);
@@ -182,9 +182,9 @@ crossZ.forEach((z0,i)=>{
   if(z0>126&&z0<232)return;        // 고속도로 고가 구간
   const z=z0+jit(6),x=gxAt(z);
   const w=(i%3===0)?ROAD_W.service:ROAD_W.old;
-  // 동서 골목: 서쪽 이면도로 → 경인로 → 서비스로. 점마다 미묘하게 비틀린다
+  // 동서 골목: 서쪽 이면도로 → 계룡로 → 서비스로. 점마다 미묘하게 비틀린다
   const pts=[[x-152+jit(10),z+jit(8)],[x-96+jit(9),z+jit(9)],[x-40+jit(8),z+jit(8)],[x+jit(6),z+jit(6)],[x+22+jit(7),z+jit(7)]];
-  L(pts,w,'old',{name:(i%5===1)?'경인로 이면길':'',step:12,district:'gyeongin'});
+  L(pts,w,'old',{name:(i%5===1)?'계룡로 이면길':'',step:12,district:'gyeongin'});
   // Y자·사선으로 이웃 블록과 이어지는 좁은 길
   if(i>0&&i%3===1){
     L([[x-96,z+jit(6)],[x-150,z-46+jit(8)],[x-152,z-70]],ROAD_W.alleyW,'alley',{sharp:true,district:'gyeongin'});
@@ -213,7 +213,7 @@ for(const lane of gLanes){
     L(pts,lane.w,lane.w>=10?'service':'old',{step:18,district:'gyeongin'});
   }
 }
-/* 신도시 ↔ 경인로 연결로 */
+/* 신도시 ↔ 계룡로 연결로 */
 L([[-800,-565],[-740,-552],[-680,-560],[-598,-556]],ROAD_W.city,'city',{district:'gyeongin'});
 
 /* ==========================================================================
@@ -284,7 +284,7 @@ L([[622,-330],[640,-270],[690,-250]],ROAD_W.alley,'alley',{sharp:true,district:'
 L([[690,-250],[740,-230],[760,-180]],ROAD_W.alley,'alley',{sharp:true,district:'oldtown'});
 
 /* ==========================================================================
-   7) 대림동 골목 미로 — 좁고 난잡한 골목(ㄱ자·ㄷ자·Y자·막다른 골목)
+   7) 소제동 골목 미로 — 좁고 난잡한 골목(ㄱ자·ㄷ자·Y자·막다른 골목)
    ========================================================================== */
 function alleyMaze({x0,z0,x1,z1,cell=28,seed=1,jitter=5,drop=.18,dmin=3.8,dmax=4.8,district='daerim'}){
   let s=seed>>>0;const r=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};
@@ -333,9 +333,9 @@ function alleyMaze({x0,z0,x1,z1,cell=28,seed=1,jitter=5,drop=.18,dmin=3.8,dmax=4
   }
   return {nodes,nx,nz};
 }
-/* 대림동 — 경인로 서쪽, 철도 남쪽의 다닥다닥한 골목 마을 */
+/* 소제동 — 계룡로 서쪽, 철도 남쪽의 다닥다닥한 골목 마을 */
 const drm=alleyMaze({x0:-660,z0:430,x1:-470,z1:740,cell:24,seed:7717,jitter:5,drop:.10,district:'daerim'});
-/* 명동 — 도심 한복판 상가 골목 */
+/* 은행동 — 도심 한복판 상가 골목 */
 const myd=alleyMaze({x0:336,z0:-168,x1:504,z1:-84,cell:24,seed:3311,jitter:4,drop:.10,dmin:3.8,dmax:4.6,district:'myeongdong'});
 /* 골목 미로 ↔ 큰길 연결(입구) */
 L([[-482,468],[-470,470],[gxAt(470)-15,472]],ROAD_W.alleyW,'alley',{sharp:true,district:'daerim'});
@@ -382,7 +382,7 @@ for(const x of sCols)for(let i=1;i<sRows.length;i++)L([[x+jit(4),sRows[i-1]],[x+
 L([[-230,540],[-150,540]],ROAD_W.city,'city',{district:'south'});
 L([[-230,700],[-150,700]],ROAD_W.city,'city',{district:'south'});
 L([[-230,780],[-150,780]],ROAD_W.city,'city',{district:'south'});
-/* 공항로 — 공항 터미널 앞을 지나 경인로 남단과 이어진다 */
+/* 공항로 — 공항 터미널 앞을 지나 계룡로 남단과 이어진다 */
 L([[-1140,795],[-980,790],[-860,780],[-740,770],[-660,752],[-540,748],[-470,752],[-448,758]],ROAD_W.avenue,'city',{name:'공항로',district:'airport'});
 L([[-985,790],[-1000,700]],ROAD_W.city,'city',{district:'airport'});
 
@@ -461,6 +461,15 @@ export const tunnel={x:-1108,to:-1061,z:-180,halfW:11.4,height:7.2};
    · 넓은 도로(≥8m)가 만나면 신호 교차로, 골목(3.8~4.8m)은 무신호 접합
    · 잘라 그리기 반경은 상대 도로 폭에 맞춘다(작은 골목이 사라지지 않게 상한)
    ========================================================================== */
+// New district connections, before intersection indexing.
+const expoPath=[[520,420],[600,430],[680,465],[760,500],[880,540],[970,540],[1060,540]];
+L(expoPath,ROAD_W.avenue,'city',{name:'엑스포로',sharp:true,district:'se'});
+const suburbPath=[[-736,770],[-690,770],[-630,794],[-570,804],[-510,790],[-448,758]];
+L(suburbPath,ROAD_W.old,'old',{name:'외삼로',sharp:true,district:'south'});
+L([[-690,770],[-680,820],[-620,830]],ROAD_W.lane,'old',{name:'외삼마을길',sharp:true,district:'south'});
+L([[-1060,420],[-1110,462],[-1120,515],[-1080,570],[-980,480]],ROAD_W.alleyW,'alley',{name:'대동 산복길',sharp:true,district:'mountain'});
+L([[880,450],[830,460],[790,420],[760,380],[700,380]],ROAD_W.old,'old',{name:'대전천로',sharp:true,district:'south'});
+L([[1060,-470],[1150,-420],[1240,-350],[1280,-180]],ROAD_W.city,'city',{name:'동서대로',sharp:true,district:'ne'});
 export const intersections=[];
 {
   const CELL=42,buckets=new Map();
@@ -594,7 +603,8 @@ function makeRoute(id,no,name,color,pts,stopDefs,desc,opt={}){
     return {x:sg.a[0]+sg.dx*sg.len*t,z:sg.a[1]+sg.dz*sg.len*t,dx:sg.dx,dz:sg.dz,roadWidth:(()=>{const r=nearestRoad(sg.a[0]+sg.dx*sg.len*t,sg.a[1]+sg.dz*sg.len*t);return r?r.w:16;})()};
   };
   const stops=stopDefs.map((def,i)=>{
-    const [sName,d,place='terminal',opts={}]=def;
+    const [sName,rawD,place='terminal',opts={}]=def;
+    const d=clamp(rawD,0,total);
     const pos=pAt(d);
     const median=!!opts.median;
     const side=opts.side||1;
@@ -611,7 +621,7 @@ const R=[];
 /* 간선 101 — 중앙버스전용차로. 정류장은 중앙섬 승강장 */
 R.push(makeRoute('trunk','101','간선버스',0x1e65bb,[[-790,-180],[1330,-180]],[
   ['서부 차고지',44,'terminal',{side:-1}],
-  ['경인로 아파트',300,'apartment',{median:true}],
+  ['계룡로 아파트',300,'apartment',{median:true}],
   ['중앙시장',640,'market',{median:true}],
   ['서대전네거리',900,'company',{median:true}],
   ['회사·시청광장',1160,'company',{median:true}],
@@ -650,14 +660,14 @@ R.push(makeRoute('loop','01','순환버스',0x0e8f86,[[-50,-62],[60,-56],[220,-6
 /* 지선 5511 — 신도시 주거·학교·시장 */
 R.push(makeRoute('branch','5511','지선버스',0x7a4fbf,[[-970,-820],[-970,-650],[-885,-650],[-885,-565],[-800,-565],[-800,-735],[-1055,-735],[-1055,-565],[-1140,-565],[-1140,-650],[-970,-650]],[
   ['신도시 센터',90,'company'],
-  ['신도시 아파트',380,'apartment'],
-  ['아파트 1단지',700,'apartment'],
-  ['푸른초등학교',1010,'school'],
-  ['새솔시장',1270,'market'],
-  ['새솔아파트',1500,'apartment'],
-  ['한빛고등학교',1760,'school'],
-  ['북문시장',2030,'market']
-],'약 1.9 km · 8개 정류장 · 서부 신도시·주거단지·학교·시장을 잇는 지선'));
+  ['신도시 아파트',265,'apartment'],
+  ['아파트 1단지',450,'apartment'],
+  ['푸른초등학교',640,'school'],
+  ['새솔시장',820,'market'],
+  ['새솔아파트',1000,'apartment'],
+  ['한빛고등학교',1180,'school'],
+  ['북문시장',1330,'market']
+],'약 1.4 km · 8개 정류장 · 서부 신도시·주거단지·학교·시장을 잇는 지선'));
 /* 심야 N62 — 강을 두 번 건너는 순환 */
 R.push(makeRoute('night','N62','심야버스',0x2b3b8f,[[-58,-60],[-58,-180],[120,-180],[298,-180],[298,-60],[520,-60],[520,420],[298,420],[120,420],[-58,420],[-58,240],[-58,-60]],[
   ['중앙시장',260,'market'],
@@ -666,6 +676,8 @@ R.push(makeRoute('night','N62','심야버스',0x2b3b8f,[[-58,-60],[-58,-180],[12
   ['야시장',1720,'market'],
   ['시청광장',2060,'company']
 ],'약 2.2 km · 5개 정류장 · 강을 두 번 건너는 야간 거점 순환'));
+R.push(makeRoute('expo','705','엑스포 간선',0x2374c6,expoPath,[['한빛종합운동장',35,'company'],['엑스포공원',160,'company'],['도안신도시',300,'apartment'],['도안중앙',520,'terminal']],'엑스포로 · 운동장 · 도안신도시'));
+R.push(makeRoute('suburb','외곽 21','외곽 마을',0x39864b,suburbPath,[['외삼마을',20,'terminal'],['외삼리 입구',105,'mountain'],['공항 배후마을',195,'apartment'],['계룡로 남단',285,'terminal']],'외삼로 · 교외 주택 · 공항 배후마을'));
 export const routes={};for(const r of R)routes[r.id]=r;
 
 export function routePosition(r,d){
@@ -687,7 +699,7 @@ export const toll={x:-640,z:180};
 export const medianStops=routes.trunk.stops.filter(s=>s.median);
 
 /* ==========================================================================
-   철도 — 지상 복선. 도시를 세로로 관통(경인로와 나란히).
+   철도 — 지상 복선. 도시를 세로로 관통(계룡로와 나란히).
    ========================================================================== */
 export const rail={x:-330,from:-820,to:820,stationZ:-244,
   dip:{from:140,to:220,y:-2.4},viaduct:{from:-820,to:-620,y:6.2},tunnel:{from:690,to:820}};
@@ -701,16 +713,16 @@ export const railCrossings=[{z:-180},{z:420}];
 /* ==========================================================================
    지하철 — 대전 1호선처럼 여러 번 꺾이는 노선. 역은 도시 거점에 붙인다.
    · L1: 구도심(동부역·중앙로) → 한빛역 → 서대전(남쪽으로 꺾임) →
-        경인로변 → 서북 신도시(시청·정부청사) → 유성온천·반석
+        계룡로변 → 서북 신도시(시청·정부청사) → 유성온천·반석
    · L2: 도심 순환(강을 두 번 건너고 네 번 꺾인다)
    · L3: 서→동을 사선으로 가로지르는 지그재그
    ========================================================================== */
 export const landmarks=[
-  {kind:'tower',name:'한빛 스카이타워',x:-191,z:-120,w:46,d:46,icon:'🏙',night:'led',door:{x:-191,z:-94}},
+  {kind:'tower',name:'한빛탑',x:-191,z:-120,w:46,d:46,icon:'🏙',night:'led',door:{x:-191,z:-94}},
   {kind:'stadium',name:'한빛종합운동장',x:700,z:300,w:100,d:100,icon:'🏟',night:'flood',door:{x:700,z:352}},
   {kind:'cityhall',name:'시청사 시계탑',x:-842,z:-525,w:72,d:54,icon:'🏛',night:'clock',door:{x:-842,z:-490}},
   {kind:'mall',name:'센트럴 백화점',x:900,z:-159,w:92,d:74,icon:'🏬',night:'led',door:{x:900,z:-112}},
-  {kind:'bridge',name:'한강 사장교 주탑',x:120,z:-180,w:100,d:34,icon:'🌉',night:'cable'},
+  {kind:'bridge',name:'갑천 사장교 주탑',x:120,z:-180,w:100,d:34,icon:'🌉',night:'cable'},
   {kind:'observatory',name:'북악 전망타워',x:-1090,z:500,w:60,d:60,icon:'🗼',night:'beacon',door:{x:-1090,z:530}},
   {kind:'university',name:'한빛대학교 본관',x:1060,z:-635,w:96,d:70,icon:'🎓',night:'clock',door:{x:1060,z:-599}},
   {kind:'airport',name:'서남 국제공항',x:-1000,z:660,w:150,d:120,icon:'✈',night:'led',door:{x:-1000,z:698}}
@@ -741,6 +753,7 @@ function pickEntrance(st){
 }
 
 export const metroLines=[
+
   {id:'L1',no:'1',name:'1호선 판암선',color:0x0052a4,
    path:[[1300,-10],[1180,-40],[1040,-70],[900,-102],[790,-126],[660,-150],[560,-136],[452,-108],[350,-96],[240,-112],[120,-150],[30,-200],[-330,-244],[-408,-160],[-420,-60],[-470,10],[-520,-60],[-560,-170],[-610,-280],[-670,-370],[-730,-440],[-800,-470],[-860,-520],[-930,-585],[-1000,-655],[-1060,-715],[-1100,-775]],
    stations:[[1272,-10,'판암역','yard'],[1090,-60,'신흥역'],[920,-96,'대동역'],[790,-126,'동부역'],[660,-150,'중앙로역'],[500,-118,'중구청역'],[350,-96,'강변역'],[180,-132,'오룡역'],[-330,-244,'한빛역'],[-420,-60,'서대전역'],[-520,-60,'용문역'],[-610,-280,'청파역'],[-800,-470,'시청역','cut'],[-930,-585,'정부청사역','cut'],[-1000,-655,'유성온천역'],[-1100,-775,'반석역']]},
@@ -749,7 +762,8 @@ export const metroLines=[
    stations:[[-330,-244,'한빛역'],[60,-350,'충무로역'],[380,-372,'중앙시장역'],[650,-250,'동부시장역'],[700,-60,'성수역','elev'],[560,90,'강변시장역'],[300,150,'대학역'],[0,220,'남문역'],[-300,300,'문화의거리역'],[-470,140,'서부시장역']]},
   {id:'L3',no:'3',name:'3호선 강변선',color:0xef7c1c,
    path:[[-1140,-120],[-1040,-70],[-930,-40],[-830,-60],[-720,-120],[-620,-190],[-520,-160],[-430,-90],[-350,-40],[-250,-120],[-150,-60],[-40,-20],[60,-70],[160,-30],[260,-90],[350,-30],[450,30],[540,-40],[640,-120],[740,-20],[830,80],[930,180],[1030,270],[1130,340],[1230,400],[1300,430]],
-   stations:[[-1140,-120,'서부공원역'],[-930,-40,'과학관역'],[-720,-120,'신도시남역'],[-520,-160,'경인로역'],[-350,-40,'도마역'],[-250,-120,'가수원역'],[-40,-20,'강변북역'],[160,-30,'한강시장역'],[350,-30,'중구청앞역'],[540,-40,'백화점역'],[740,-20,'센트럴역'],[930,180,'한강역'],[1130,340,'동남신도시역']]}
+   stations:[[-1140,-120,'서부공원역'],[-930,-40,'과학관역'],[-720,-120,'신도시남역'],[-520,-160,'계룡로역'],[-350,-40,'도마역'],[-250,-120,'가수원역'],[-40,-20,'강변북역'],[160,-30,'갑천시장역'],[350,-30,'중구청앞역'],[540,-40,'백화점역'],[740,-20,'센트럴역'],[930,180,'갑천역'],[1130,340,'동남신도시역']]},
+  {id:'L4',no:'4',name:'4호선 엑스포선',color:0x8e51a5,path:[[-330,-244],[-150,-180],[120,-180],[350,-96],[520,120],[520,420],[760,500],[1060,540],[1240,720]],stations:[[-330,-244,'한빛역'],[-150,-180,'서대전네거리'],[350,-96,'강변역'],[520,120,'시청남역'],[520,420,'엑스포역','elev'],[760,500,'도안역','elev'],[1060,540,'도안중앙역','elev'],[1240,720,'외곽차량기지','yard']]}
 ];
 /* 역 좌표를 경로 위로 붙이고(거점 위치 유지), 출입구 자리를 미리 계산 */
 for(const ln of metroLines){
@@ -793,6 +807,9 @@ for(const ln of metroLines){
   for(const st of ln.stations){
     const e=pickEntrance(st);st.ex=e.x;st.ez=e.z;
   }
+}
+for(const line of metroLines)for(const st of line.stations){
+  st.transfer=metroLines.filter(o=>o!==line&&o.stations.some(t=>t.name===st.name&&Math.hypot(t.x-st.x,t.z-st.z)<80)).map(o=>o.id);
 }
 export const subwayLines=metroLines.flatMap(Ln=>Ln.stations.map(st=>({name:st.name,line:Ln.name,lineNo:Ln.no,color:Ln.color,x:st.x,z:st.z,type:st.type})));
 export const metroStation=(metroLines[0].stations.find(s=>s.name==='한빛역'))||metroLines[0].stations[1];

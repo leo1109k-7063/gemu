@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261206v6';
-import {rail,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261206v6';
-import {subwayTile,stoneLedge} from './textures.js?v=20261206v6';
+import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261210city';
+import {rail,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261210city';
+import {subwayTile,stoneLedge} from './textures.js?v=20261210city';
 
 /* ==========================================================================
    철도 · 지하철 에셋
@@ -40,6 +40,9 @@ function coach(parent,{len=18.4,body=0xd9dee1,stripe=0x2f5fa8,stripes=2,windows=
   }
   for(const dz of [-len/2+.6,len/2-.6])bogie(g,dz);
   box(g,1.0,.3,2.0,0,4.32,-len*.18,darkM);
+  for(const side of [-1,1]){for(let j=0;j<12;j++)box(g,.04,.035,.12,side*1.52,1.18,-len*.2+j*.15,darkM);
+    for(const dz of [-len*.24,len*.24]){box(g,.035,1.65,.035,side*1.57,1.84,dz,darkM);box(g,.045,.20,.06,side*1.57,1.70,dz+.28,steel);}}
+  for(let j=0;j<8;j++)box(g,1.0,.045,.06,0,4.50,-len*.18-.7+j*.2,steel);
   return g;
 }
 /* 기관차 — 유선형 앞코(고속열차) 또는 각진 차체(여객·화물) */
@@ -51,13 +54,14 @@ function loco(parent,{len=18.4,body=0xdfe4e8,stripe=0x1a4f9c,sleek=true,zi=0,pan
   box(g,2.9,.34,len-.2,0,3.32,0,mat(0x9aa1a4));
   box(g,2.9,.42,len,0,.7,0,darkM);
   if(sleek){
-    box(g,2.86,1.5,2.6,0,1.9,len/2+1.2,bodyM);
-    box(g,2.5,1.1,2.0,0,2.5,len/2+2.0,bodyM);
-    box(g,1.9,.8,1.4,0,2.9,len/2+2.6,bodyM);
-    box(g,1.5,.9,.08,0,2.85,len/2+3.28,mat(0x16242f,{roughness:.12,metalness:.55}));
+    const sections=[[0,1.48,1.1,3.36],[.9,1.44,1.05,3.30],[1.9,1.20,1.03,2.95],[2.8,.82,1.0,2.28],[3.35,.30,1.06,1.68]];
+    const vertices=[],indices=[];for(const [z,w,lo,hi] of sections)for(let i=0;i<24;i++){const a=i*Math.PI/12;vertices.push(Math.cos(a)*w,(lo+hi)/2+Math.sin(a)*(hi-lo)/2,len/2+z);}
+    for(let j=0;j<sections.length-1;j++)for(let i=0;i<24;i++){const a=j*24+i,b=j*24+(i+1)%24;indices.push(a,b,a+24,b,b+24,a+24);}
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals();const nose=new T.Mesh(geo,bodyM);nose.material=bodyM.clone();nose.material.side=T.DoubleSide;g.add(nose);
+    box(g,1.5,.9,.08,0,2.85,len/2+1.55,mat(0x16242f,{roughness:.12,metalness:.55}));
     box(g,2.4,.18,.1,0,1.12,len/2+3.2,mat(0xfff2c0,{emissive:0xfff2c0,emissiveIntensity:1.3}));
     for(const s of [-1,1])box(g,.34,.24,.1,s*1.0,1.6,len/2+3.18,mat(0xfff3c4,{emissive:0xfff3c4,emissiveIntensity:1.6}));
-    box(g,2.2,.28,1.2,0,3.42,len/2+1.6,stripeM);
+    box(g,2.2,.10,.14,0,3.32,len/2+.45,stripeM);
   }else{
     box(g,2.96,1.4,1.2,0,2.1,len/2+.6,bodyM);
     box(g,2.2,.9,.08,0,2.5,len/2+1.2,mat(0x16242f,{roughness:.15,metalness:.5}));
@@ -150,6 +154,9 @@ function subwayCar(parent,{len=16.2,lineColor=0x00a84d,zi=0}){
   for(const s of [-1,1])for(const dz of [-4.6,0,4.6]){box(g,.05,1.9,1.15,s*1.47,1.75,dz,mat(0x9aa4ab));box(g,.055,.8,1.1,s*1.475,2.5,dz,win);}
   for(const end of [-1,1])box(g,1.9,1.1,.06,0,2.5,end*(len/2-.02),win);
   box(g,.8,.16,1.6,0,3.5,0,mat(0x6f777c));
+  for(const dz of [-len*.34,len*.34])bogie(g,dz);
+  for(const side of [-1,1])for(const dz of [-4.6,0,4.6]){box(g,.045,1.9,.035,side*1.50,1.75,dz,dark);box(g,.05,.22,.06,side*1.51,1.7,dz+.25,lineM);box(g,.06,.13,1.23,side*1.48,.78,dz,dark);}
+  for(let j=0;j<9;j++)box(g,.76,.035,.05,0,3.61,-.7+j*.17,dark);
   return g;
 }
 function subwayTrain(line,{cars=3}={}){
@@ -332,7 +339,7 @@ export function buildTransit(world,B){
       if(!p)continue;
       B.box(mat(0xc3c6c0,{roughness:.88}),p[0],4.6,p[1],2.6,9.2,2.6);
       B.box(mat(0x9aa3a9,{roughness:.7}),p[0],9.35,p[1],17,.7,26,ang);
-      for(const s2 of [-1,1])B.box(line.color,p[0]+Math.cos(ang)*s2*8.2,9.9,p[1]-Math.sin(ang)*s2*8.2,.3,.4,26,ang);
+      for(const s2 of [-1,1])B.box(mat(line.color),p[0]+Math.cos(ang)*s2*8.2,9.9,p[1]-Math.sin(ang)*s2*8.2,.3,.4,26,ang);
     }
   }
   return out;

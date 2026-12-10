@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail} from './map.js?v=20261206v6';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261206v6';
-import {destLed} from './textures.js?v=20261206v6';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261206v6';
+import {roads,routes,intersections,stopLineOffset,rail,groundHeight} from './map.js?v=20261210city';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261210city';
+import {destLed} from './textures.js?v=20261210city';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt} from './sim.js?v=20261210city';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -30,6 +30,13 @@ function mergeParts(parts){
   for(const p of parts){const g=new T.BoxGeometry(p[0],p[1],p[2]).toNonIndexed();const m=new T.Matrix4().makeTranslation(p[3]||0,p[4]||0,p[5]||0);g.applyMatrix4(m);pos.push(...g.attributes.position.array);norm.push(...g.attributes.normal.array);uv.push(...g.attributes.uv.array);g.dispose();}
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(norm,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));return geo;
 }
+// Longitudinal eight-point section loft; shared geometry vocabulary for painted shells.
+function shell(sections){
+  const v=[],ix=[];for(const [z,w,y0,y1] of sections){const a=w/2,h=y1-y0;for(const [x,y] of [[-a*.78,y0],[-a,y0+h*.22],[-a,y1-h*.22],[-a*.76,y1],[a*.76,y1],[a,y1-h*.22],[a,y0+h*.22],[a*.78,y0]])v.push(x,y,z);}
+  for(let i=0;i<sections.length-1;i++)for(let j=0;j<8;j++){const a=i*8+j,b=i*8+(j+1)%8,c=b+8,d=a+8;ix.push(a,d,b,b,d,c);}
+  for(let j=1;j<7;j++){ix.push(0,j,j+1);const a=(sections.length-1)*8;ix.push(a,a+j+1,a+j);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(ix);g.computeVertexNormals();return g;
+}
 function makeCar(kind='sedan',color=0xf2f3f4){
   const g=new T.Group(),m=bodyMat(color);
   let L=4.5,W=1.82,low=.62,bodyH=.55,cabH=.55,cabL=2.25,cabZ=-.18;
@@ -49,8 +56,18 @@ function makeCar(kind='sedan',color=0xf2f3f4){
     glassParts.push([W*.86,cabH*.72,.06,0,low+bodyH/2+cabH*.55,cabZ+cabL/2-.02],[W*.92,cabH*.62,cabL*.72,0,low+bodyH/2+cabH*.58,cabZ-.05]);
   }
   for(const s of [-1,1])bodyParts.push([.16,.1,.24,s*(W/2+.04),low+bodyH*.75,cabZ+cabL/2-.3]);
-  const bodyMesh=new T.Mesh(mergeParts(bodyParts),m);g.add(bodyMesh);
-  if(glassParts.length){const gm=new T.Mesh(mergeParts(glassParts),carGlass);g.add(gm);}
+  const bodyMesh=new T.Mesh(mergeParts(bodyParts),m);
+  if(kind==='truck')g.add(bodyMesh);else{
+    const top=low+bodyH*.5,bot=low-bodyH*.5;
+    g.add(new T.Mesh(shell([[-L*.5,W*.78,bot+.08,top-.06],[-L*.42,W,bot,top],[-L*.23,W,bot,top+.05],[L*.23,W,bot,top+.05],[L*.42,W*.98,bot,top],[L*.5,W*.74,bot+.08,top-.10]]),m));
+    const y=top,zt=cabZ;g.add(new T.Mesh(shell([[zt-cabL*.54,W*.86,y,y+.04],[zt-cabL*.34,W*.76,y,y+cabH],[zt+cabL*.25,W*.76,y,y+cabH],[zt+cabL*.55,W*.86,y,y+.04]]),carGlass));
+    g.add(new T.Mesh(shell([[zt-cabL*.34,W*.75,y+cabH-.05,y+cabH+.025],[zt+cabL*.25,W*.75,y+cabH-.05,y+cabH+.025]]),m));
+    for(const side of [-1,1]){for(const z of [zt-.55,zt+.48]){box(g,.035,.045,.22,side*(W/2+.014),top-.07,z,plateM);}
+      box(g,.035,bodyH*.68,.035,side*(W/2+.012),low,zt,blackM);
+      box(g,.20,.10,.26,side*(W/2+.06),top+.05,zt+cabL*.38,m);
+    }
+  }
+  if(glassParts.length&&kind==='truck'){const gm=new T.Mesh(mergeParts(glassParts),carGlass);g.add(gm);}
   const head=[];const tail=[];
   for(const s of [-1,1]){
     head.push([.42,.16,.08,s*(W/2-.34),low+.16,L/2-.02]);
@@ -58,7 +75,9 @@ function makeCar(kind='sedan',color=0xf2f3f4){
   }
   const headMesh=new T.Mesh(mergeParts(head),lampOff);g.add(headMesh);
   const tailMesh=new T.Mesh(mergeParts(tail),tailOff);g.add(tailMesh);
-  box(g,W*.9,.14,.06,0,low+.03,L/2+.01,blackM);
+  box(g,W*.76,.14,.07,0,low+.03,L/2+.01,blackM);
+  for(let j=0;j<4;j++)box(g,W*.65,.016,.075,0,low-.02+j*.04,L/2+.045,rimM);
+  box(g,.5,.14,.04,0,low-.06,-L/2-.04,plateM);
   box(g,.5,.16,.03,0,low-.06,L/2+.03,plateM);
   const wheels=[addWheel(g,-W/2+.06,L/2-1.0),addWheel(g,W/2-.06,L/2-1.0),addWheel(g,-W/2+.06,-L/2+1.0),addWheel(g,W/2-.06,-L/2+1.0)];
   if(kind==='truck')wheels.push(addWheel(g,-W/2+.06,-L/2+2.2,.36),addWheel(g,W/2-.06,-L/2+2.2,.36));
@@ -85,6 +104,13 @@ function makeAIBus(route){
   for(const z of [-L/2+1.8,L/2-3.2])for(const s of [-1,1])box(g,.06,2.0,1.1,s*1.26,1.55,z,mat(0x37454f));
   for(const z of [L/2-2.0,-L/2+2.0])for(const s of [-1,1]){const w=addWheel(g,s*1.12,z,.46);}
   box(g,W*.9,.3,.1,0,.9,L/2+.02,mat(0x1a222a));
+  for(const side of [-1,1]){
+    for(let z=-L/2+1.5;z<L/2-1;z+=1.45){box(g,.075,1.05,.07,side*(W/2+.015),2.45,z,blackM);box(g,.045,.045,1.30,side*(W/2+.025),2.0,z,plateM);}
+    box(g,.10,.12,.50,side*(W/2+.20),2.55,L/2-.25,blackM);box(g,.14,.36,.23,side*(W/2+.28),2.38,L/2-.12,carGlass);
+    box(g,.055,.55,2.0,side*(W/2+.02),1.25,-L*.27,plateM);
+  }
+  for(let j=0;j<10;j++)box(g,1.6,.035,.08,0,3.32,-.6+j*.095,blackM);
+  box(g,.48,.16,.035,0,.65,-L/2-.05,plateM);
   const dest=new T.Mesh(new T.PlaneGeometry(1.9,.3),new T.MeshBasicMaterial({map:destLed(route.no,route.name,'#ffc23a')}));
   dest.position.set(0,2.8,L/2+.06);g.add(dest);
   const side=new T.Mesh(new T.PlaneGeometry(3.2,.5),new T.MeshBasicMaterial({map:labelTexture(`${route.no} ${route.name}`,'#132433','#ffe08a',512,96)}));
@@ -133,7 +159,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   const roadPool=[];
   for(const r of roads){
     const len=Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1]);
-    if(len<25||r.type==='depot'||r.w<7)continue;
+    if(len<10||r.type==='depot'||r.w<7)continue;
     const weight=Math.max(1,Math.round(len/120))*(r.type==='highway'?2:1)*(r.w>=12?2:1);
     for(let i=0;i<weight;i++)roadPool.push(r);
   }
@@ -149,18 +175,18 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const car=makeCar(kind,color);root.add(car.g);
     Object.assign(car,{road:r,dir,lane,t,len,kind,color,speed:0,desired:0,brake:false,vis:true,fixT:0,fixX:0,fixZ:0,heading:0,visual:0,stopped:0});
     // 시작 위치
-    const p=carPos(car);car.g.position.set(p.x,.26,p.z);car.visual=p.heading;car.g.rotation.y=p.heading;
+    const p=carPos(car);car.g.position.set(p.x,p.y+.12,p.z);car.visual=p.heading;car.g.rotation.y=p.heading;
     cars.push(car);
   }
   function carPos(car){
     const r=car.road,ux=(r.b[0]-r.a[0])/car.len,uz=(r.b[1]-r.a[1])/car.len;
     const baseX=r.a[0]+ux*car.len*car.t,baseZ=r.a[1]+uz*car.len*car.t;
     const rx=uz*car.dir,rz=-ux*car.dir;
-    return {x:baseX+rx*car.lane,z:baseZ+rz*car.lane,heading:Math.atan2(car.dir*ux,car.dir*uz)};
+    return {x:baseX+rx*car.lane,z:baseZ+rz*car.lane,y:(r.y0||0)+((r.y1||0)-(r.y0||0))*car.t,heading:Math.atan2(car.dir*ux,car.dir*uz)};
   }
   for(let i=0;i<maxCars;i++)spawnCar(i);
   // 다른 노선 버스
-  const routeList=[routes.trunk,routes.village,routes.express,routes.loop,routes.branch,routes.night];
+  const routeList=Object.values(routes);
   for(let i=0;i<busCount;i++){
     const route=routeList[i%routeList.length];
     const b=makeAIBus(route);root.add(b.g);
@@ -168,7 +194,8 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
   }
   // 자전거
   for(let i=0;i<maxBikes;i++){
-    const r=roadPool[Math.floor(rand()*roadPool.length)];
+    const bikePool=roadPool.filter(r=>r.type!=='highway'&&r.type!=='ramp'&&!r.bridge);
+    const r=bikePool[Math.floor(rand()*bikePool.length)]||roadPool[0];
     const dir=rand()<.5?1:-1;
     const bike=makeBike(CAR_COLORS[Math.floor(rand()*CAR_COLORS.length)]);
     root.add(bike.g);
@@ -252,7 +279,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       const p=carPos(car);
       // 회전 보정(코너에서 차선 이동을 부드럽게)
       if(car.fixT>0){car.fixT-=dt;const f=Math.max(0,car.fixT)/.55;p.x+=car.fixX*f;p.z+=car.fixZ*f;}
-      car.g.position.set(p.x,.26,p.z);car.visual+=(p.heading-car.visual)*Math.min(1,dt*7);car.g.rotation.y=car.visual;
+      car.g.position.set(p.x,p.y+.12,p.z);car.visual+=(p.heading-car.visual)*Math.min(1,dt*7);car.g.rotation.y=car.visual;
       if(car.vis){
         for(const w of car.wheels)w.rotation.y+=car.speed*dt/.33;
         if(car.tail)for(const t of car.tail)t.material=car.brake?tailOn:tailOff;
@@ -274,7 +301,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       b.speed+=(targetSpeed-b.speed)*Math.min(1,dt*(targetSpeed>b.speed?1.2:3));
       const bnear=fx===null||Math.hypot(p.x-fx,p.z-fz)<520;
       b.mesh.g.visible=bnear;
-      if(bnear){b.mesh.g.position.set(p.x,.26,p.z);b.mesh.g.rotation.y=p.heading;}
+      if(bnear){b.mesh.g.position.set(p.x,groundHeight(p.x,p.z,b.mesh.g.position.y)+.12,p.z);b.mesh.g.rotation.y=p.heading;}
       for(const w of b.mesh.g.children)if(w.type==='Group')w.rotation.y+=b.speed*dt/.46;
     }
     /* -------- 자전거 -------- */
@@ -299,6 +326,8 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     let best=null,bestDot=-2;
     for(const n of list){
       if(n.road===r)continue;
+      if(Math.abs((endKey==='b'?r.y1:r.y0)-(n.end==='a'?n.road.y0:n.road.y1))>1.5)continue;
+      if((r.type==='highway')!==(n.road.type==='highway')&&r.type!=='ramp'&&n.road.type!=='ramp')continue;
       const nr=n.road,nl=Math.hypot(nr.b[0]-nr.a[0],nr.b[1]-nr.a[1]);
       const nux=(nr.b[0]-nr.a[0])/nl,nuz=(nr.b[1]-nr.a[1])/nl;
       const dir=n.end==='a'?1:-1;

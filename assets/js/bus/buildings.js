@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,highwayIC,highway} from './map.js?v=20261206v6';
-import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261206v6';
-import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261206v6';
-import {Y,offsetPoly} from './roads.js?v=20261206v6';
+import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,highwayIC,highway} from './map.js?v=20261210city';
+import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261210city';
+import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261210city';
+import {Y,offsetPoly} from './roads.js?v=20261210city';
 
 /* ==========================================================================
    건물 — 개성 있는 7가지 유형 + 모든 가로변 건물 실내 출입
@@ -313,7 +313,7 @@ export function buildBuildings(world,B,ctx){
     if(!free(cx,cz,w+gap,d+gap))return;
     stats.free++;
     if(Math.hypot(cx-0,cz-0)>50&&cx>river.x0-16&&cx<river.x1+16)return;
-    const front={x:cx+nx*(d/2),z:cz+nz*(d/2),ry};
+    const front={x:cx-nx*(d/2),z:cz-nz*(d/2),ry};
     const h=kind==='office'?officeTower(cx,cz,w,d,ry,front,idx)
       :kind==='apartment'?apartment(cx,cz,w,d,ry,front,idx)
       :kind==='mall'?atriumMall(cx,cz,w,d,ry,front,idx)
@@ -358,7 +358,7 @@ export function buildBuildings(world,B,ctx){
     for(const side of [-1,1]){
       for(let t=link.w<5.4?5:12;t<total-(link.w<5.4?5:12);t+=step){
         const r=rand();
-        const kind=link.w<5.4?(r<.42?'shop':r<.72?'house':'villa')
+        const kind=['mountain','south','airport'].includes(link.district)&&link.type!=='city'?(r<.65?'house':r<.9?'villa':'shop'):['nw','se'].includes(link.district)&&link.w>=12?(r<.50?'apartment':r<.7?'office':r<.85?'mall':'shop'):link.w<5.4?(r<.42?'shop':r<.72?'house':'villa')
           :link.type==='alley'?(r<.5?'house':r<.8?'villa':'shop')
           :link.type==='old'?(r<.35?'house':r<.7?'villa':'shop')
           :link.type==='avenue'?(r<.3?'office':r<.5?'apartment':r<.72?'mall':'shop')
@@ -373,8 +373,10 @@ export function buildBuildings(world,B,ctx){
     const xx=x+(rand()-.5)*7,zz=z+(rand()-.5)*7;
     if(!free(xx,zz,20,20))continue;
     if(rand()<.16){addTree(xx,zz,.9+rand()*.5);continue;}
+    const rural=(xx<-750&&zz>440)||(zz>760&&xx<0);
+    if(rural&&rand()<.68){addTree(xx,zz,1+rand()*.7);continue;}
     const r=rand();
-    const kind=r<.34?'apartment':r<.55?'villa':r<.7?'house':r<.85?'shop':'office';
+    const kind=rural?(r<.78?'house':'villa'):r<.34?'apartment':r<.55?'villa':r<.7?'house':r<.85?'shop':'office';
     const w=kind==='house'?8+rand()*3:12+rand()*9,d=kind==='house'?9+rand()*3:12+rand()*9;
     if(!free(xx,zz,w+3,d+3))continue;
     const ry=Math.floor(rand()*4)*Math.PI/2+ (rand()-.5)*.3;

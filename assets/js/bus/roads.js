@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261206v6';
-import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261206v6';
-import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261206v6';
+import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261210city';
+import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261210city';
+import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261210city';
 
 /* ==========================================================================
    표면 높이 규칙 — 모든 면을 서로 다른 높이에 둔다(겹침·z-fighting 0건의 근거)

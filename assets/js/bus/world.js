@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261206v6';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261206v6';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261206v6';
-import {buildTransit,updateTransit} from './transit.js?v=20261206v6';
-import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261206v6';
-import {buildRoads,Y} from './roads.js?v=20261206v6';
-import {buildBuildings} from './buildings.js?v=20261206v6';
-import {buildLandmarks} from './landmarks.js?v=20261206v6';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261206v6';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210city';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210city';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210city';
+import {buildTransit,updateTransit} from './transit.js?v=20261210city';
+import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261210city';
+import {buildRoads,Y} from './roads.js?v=20261210city';
+import {buildBuildings} from './buildings.js?v=20261210city';
+import {buildLandmarks} from './landmarks.js?v=20261210city';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261210city';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -459,11 +459,39 @@ export function buildWorld(scene){
     for(const zz of [tz-tw-.9,tz+tw+.9])B.box(portalM,px,(th+1.4)/2,zz,3.2,th+1.4,2.6);
     B.box(portalM,px,th+.8,tz,3.2,1.6,tw*2+5.2);
   }
+  B.box(tunnelWall,(t0+t1)/2,th+.4,tz,t1-t0,.8,tw*2+1.2);
   for(let x=t0+6;x<t1-4;x+=8)box(world,.5,.12,.5,x,th-.25,tz,mat(0xfff0c0,{emissive:0xffe9a8,emissiveIntensity:.9}));
 
   /* ---------- 차고지 ---------- */
   buildDepot(world,B,colliders,facilities,rm);
 
+  /* District stop furniture and legible roadside direction boards. */
+  const stopSeen=[];
+  const shelterM=mat(0x344a58,{metalness:.55,roughness:.35}),roofStop=mat(0x71848c,{metalness:.35}),seatStop=mat(0x9b7653);
+  const board=(text,x,y,z,ry,w,h,bg='#155e49')=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:labelTexture(text,bg,'#ffffff',1024,256),side:T.DoubleSide}));m.position.set(x,y,z);m.rotation.y=ry;world.add(m);};
+  for(const r of Object.values(routes))for(const st of r.stops){
+    const x=st.curbX,z=st.curbZ,ang=Math.atan2(st.dx,st.dz),rx=-st.dz,rz=st.dx;
+    if(groundHeight(x,z,0)>1||x>river.x0&&x<river.x1||stopSeen.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;
+    const nr=nearestRoad(x,z);if(!st.median&&nr&&nr.edge<.1)continue;
+    stopSeen.push({x,z});const size=st.median?8:st.place==='terminal'?9:nr&&nr.w<10?0:5.4;
+    B.box(shelterM,x,1.55,z,.13,3.1,.13);
+    board(r.no+'  '+st.name,x,2.95,z,ang+Math.PI/2,Math.min(3.5,Math.max(2.2,size)),.65,'#15446a');
+    if(size){const sx=x+rx*st.side*.65,sz=z+rz*st.side*.65;
+      for(const k of [-1,1])B.box(shelterM,sx+st.dx*k*size*.42,1.45,sz+st.dz*k*size*.42,.12,2.9,.12);
+      B.box(roofStop,sx,2.85,sz,1.45,.18,size,ang);
+      B.box(seatStop,sx, .55,sz,.38,.13,size*.65,ang);
+      B.box(shelterM,sx,.28,sz,.25,.5,size*.58,ang);
+    }
+  }
+  const signed=[];
+  for(const l of links){if(!l.name||!['trunk','highway','city'].includes(l.type)||l.pts.length<3)continue;
+    const a=l.pts[Math.floor(l.pts.length*.3)],c=l.pts[Math.floor(l.pts.length*.3)+1];if(!c)continue;
+    const len=Math.hypot(c[0]-a[0],c[1]-a[1])||1,dx=(c[0]-a[0])/len,dz=(c[1]-a[1])/len;
+    const x=a[0]-dz*(l.w/2+2),z=a[1]+dx*(l.w/2+2);if(x>river.x0&&x<river.x1)continue;
+    if(signed.some(p=>p.name===l.name&&Math.hypot(p.x-x,p.z-z)<230))continue;signed.push({name:l.name,x,z});
+    const y=groundHeight(x,z,0);B.box(shelterM,x,y+2.7,z,.18,5.4,.18);
+    board(l.name,x,y+5.3,z,Math.atan2(dx,dz),5.8,1.45,l.type==='highway'?'#16613e':'#17528c');
+  }
   /* ---------- 건물·랜드마크 ---------- */
   const bctx={colliders,facilities,enterables,addTree,occupied:null,nearRoad:nearestRoad};
   const bgrid=buildBuildings(world,B,bctx);

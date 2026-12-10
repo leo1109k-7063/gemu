@@ -1,5 +1,5 @@
-import {roads,routes,intersections,highwayIC,depot,metroStation,toll,rail,railCrossings,subwayLines,metroLines,landmarks,schoolZones,overpasses,CITY,river,highway,ramps} from './map.js?v=20261206v6';
-import {TIME_SLOTS,demandFor,congestionFor,trafficStatus} from './sim.js?v=20261206v6';
+import {roads,routes,intersections,highwayIC,depot,metroStation,toll,rail,railCrossings,subwayLines,metroLines,landmarks,schoolZones,overpasses,CITY,river,highway,ramps} from './map.js?v=20261210city';
+import {TIME_SLOTS,demandFor,congestionFor,trafficStatus} from './sim.js?v=20261210city';
 
 /* ==========================================================================
    🗺️ 도시 맵 — 시간대·레이어 + 확대/축소(휠·핀치·버튼) + 드래그 이동

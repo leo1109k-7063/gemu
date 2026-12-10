@@ -106,6 +106,8 @@ export class RibbonBatch{
 
 /* 정적 박스 메시를 재질별 InstancedMesh로 굽는다(도시 전체 배칭). */
 export function bakeStatics(root){
+  root.updateMatrixWorld(true);
+  const invRoot=root.matrixWorld.clone().invert();
   const buckets=new Map(),remove=[];
   root.traverse(o=>{
     if(!o.isMesh||!o.geometry||o.geometry.type!=='BoxGeometry')return;
@@ -114,7 +116,7 @@ export function bakeStatics(root){
     const k=matKey(o.material);
     let arr=buckets.get(k);if(!arr)buckets.set(k,arr=[]);
     const pos=new T.Vector3(),quat=new T.Quaternion(),scl=new T.Vector3();
-    o.updateMatrix();o.matrix.decompose(pos,quat,scl);
+    o.updateMatrix();new T.Matrix4().multiplyMatrices(invRoot,o.matrixWorld).decompose(pos,quat,scl);
     const gp=o.geometry.parameters||{width:1,height:1,depth:1};
     scl.set((gp.width||1)*scl.x,(gp.height||1)*scl.y,(gp.depth||1)*scl.z);
     arr.push({pos,quat,scl,m:o.material});

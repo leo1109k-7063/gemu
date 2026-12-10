@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {landmarks,nearestRoad,CITY} from './map.js?v=20261206v6';
-import {mat,box,cyl,labelTexture} from './prims.js?v=20261206v6';
-import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261206v6';
-import {Y} from './roads.js?v=20261206v6';
+import {landmarks,nearestRoad,CITY} from './map.js?v=20261210city';
+import {mat,box,cyl,labelTexture} from './prims.js?v=20261210city';
+import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261210city';
+import {Y} from './roads.js?v=20261210city';
 
 /* ==========================================================================
    대표 랜드마크 — 곡면·트러스·커튼월·첨탑·계단식 매스·야간 조명
@@ -33,44 +33,15 @@ export function buildLandmarks(world,B,colliders,facilities,enterables){
     const {x,z,kind}=L;
     const add=(w,h,d,px,py,pz,m,ry=0)=>B.box(m,px,py,pz,w,h,d,ry);
     if(kind==='tower'){
-      /* 한빛 스카이타워 — 계단식 5단 매스 + 커튼월 + 전망대 + 첨탑 */
-      add(50,4,50,x,Y.pad+2,z,conc);
-      const tiers=[[34,22,34],[31,20,31],[28,18,28],[24,16,24],[20,14,20]];
-      let yy=Y.pad+4;
-      for(let i=0;i<tiers.length;i++){
-        const [w,h,d]=tiers[i];
-        add(w,h,d,x,yy+h/2,z,glass);
-        // 층별 띠
-        for(let f=1;f<Math.round(h/4.2);f++)add(w+.4,.18,d+.4,x,yy+f*4.2,z,dark);
-        // 코너 리브
-        for(const sx of [-1,1])for(const sz of [-1,1])add(.8,h,.8,x+sx*(w/2-.2),yy+h/2,z+sz*(d/2-.2),steel);
-        add(w+.7,.6,d+.7,x,yy+h,z,white);
-        yy+=h;
-      }
-      // 전망대
-      const obsW=30;
-      add(obsW+6,2.4,obsW+6,x,yy+1.2,z,conc);
-      add(obsW,5.2,obsW,x,yy+4.4,z,darkGlass);
-      for(let i=0;i<16;i++){const a=i/16*Math.PI*2;add(.6,5.2,.6,x+Math.cos(a)*(obsW/2),yy+4.4,z+Math.sin(a)*(obsW/2),steel);}
-      add(obsW+3,1.2,obsW+3,x,yy+7.6,z,white);
-      add(obsW+1.4,.3,obsW+1.4,x,yy+8.2,z,glow(0xffe6a8,.9));
-      // 첨탑
-      cyl === null;
-      const spire=new T.Mesh(new T.ConeGeometry(3.6,26,10),steel);spire.position.set(x,yy+21,z);world.add(spire);
-      add(2.2,4,2.2,x,yy+10,z,steel);
-      const beacon=new T.Mesh(new T.SphereGeometry(1.1,10,8),glow(0xff3b30,1.4));beacon.position.set(x,yy+35,z);world.add(beacon);
-      // 로비 캐노피
-      add(30,1.0,10,x,Y.pad+6,z+22,white);
-      for(const sx of [-1,1])add(1.0,6,1.0,x+sx*13,Y.pad+3,z+26,steel);
-      add(26,10,1.2,x,Y.pad+5,z+25.6,glass);
-      for(let i=0;i<8;i++)add(1.2,10,.5,x-13+i*3.7,Y.pad+5,z+25.9,steel);
-      panel('한빛 스카이타워','HANBIT SKY TOWER',x,Y.pad+13,z+25.2,0,24,3.4);
-      // 광장·조경
-      add(60,.3,26,x,Y.pad,z+36,stone);
-      for(const sx of [-22,22])for(const sz of [30,40])add(3.2,1.4,3.2,x+sx,Y.pad+1,z+sz,grass);
-      colliders.push({x,z,w:54,d:54});
-      facilities.push({kind:'landmark3d',name:L.name,x,z,w:60,d:60,icon:L.icon});
-      enterables.push({kind:'landmark',sub:'tower',x,z,ry:0,w:52,d:52,doorX:x,doorZ:z+27,name:L.name});
+      // Daejeon Expo-inspired circular observation tower, not a survey replica.
+      const disc=(rt,rb,h,y,m)=>{const o=new T.Mesh(new T.CylinderGeometry(rt,rb,h,48),m);o.position.set(x,y,z);world.add(o);};
+      disc(24,27,1.2,.7,stone);disc(9,14,4,3,conc);disc(4.4,6.5,58,33,white);
+      for(let k=0;k<8;k++){const a=k*Math.PI/4;add(.5,55,.5,x+Math.cos(a)*4.7,33,z+Math.sin(a)*4.7,steel);}
+      disc(15,5,5,63,steel);disc(16,15,3,67,white);disc(15,15,5,71,darkGlass);disc(17,15,2,74.5,white);disc(10,17,3,77,steel);disc(2.4,4,10,83,white);disc(.45,1.2,12,94,steel);
+      for(let k=0;k<32;k++){const a=k*Math.PI/16;add(.16,4.8,.16,x+Math.cos(a)*15,71,z+Math.sin(a)*15,steel);}
+      const ring=new T.Mesh(new T.TorusGeometry(16,.25,8,64),glow(0x8edcff));ring.rotation.x=Math.PI/2;ring.position.set(x,73.7,z);world.add(ring);
+      add(15,4,8,x,2.1,z+20,darkGlass);panel('한빛탑','HANBIT TOWER',x,4.8,z+24.1,0,14,2.1);
+      colliders.push({x,z,w:32,d:32});facilities.push({kind:'landmark3d',name:L.name,x,z,w:54,d:54,icon:L.icon});enterables.push({kind:'landmark',sub:'tower',x,z,ry:0,w:32,d:32,doorX:x,doorZ:z+27,name:L.name});
     }
     else if(kind==='stadium'){
       /* 종합운동장 — 트러스 지붕 링 + 관중석 + 조명타워 + 잔디 */
