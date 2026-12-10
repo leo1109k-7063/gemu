@@ -15,9 +15,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const move = (a, b, rate, dt) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), rate * dt);
 
 export class FlightSim {
-  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null, bankLimit = false }) {
+  constructor({ aircraft, runwayEnd, difficulty, events = true, wind = null, seed = 1, obstacles = null, bankLimit = false, freeLanding = false }) {
     this.spec = aircraft;
     this.bankLimit = bankLimit;
+    // 자유 착륙 모드: 착륙 후에도 계속 비행하고, 터치 앤 고·재착륙을 허용합니다.
+    // false(기존 정밀 착륙 모드)에서는 아래 규칙이 예전 그대로 엄격하게 적용됩니다.
+    this.free = !!freeLanding;
     this.K = K * (aircraft.kFactor ?? 1);
     this.runway = runwayEnd;
     // 산·건물 충돌 형상 (world.js 가 만든 것과 같은 데이터)
@@ -226,7 +229,7 @@ export class FlightSim {
   }
 
   update(dt, input = {}) {
-    if (this.paused || this.phase === 'stopped' || this.phase === 'over' || this.phase === 'takeoffDone') return;
+    if (this.paused || this.phase === 'over' || this.phase === 'takeoffDone' || (!this.free && this.phase === 'stopped')) return;
     dt = Math.min(0.05, dt);
     this.T += dt;
     this.state.brake = !!input.brake;
@@ -295,8 +298,12 @@ export class FlightSim {
     // A low wing or inverted tail can hit even before the reference point reaches zero.
     const wingClearance = s.y + spec.gearH + spec.wingY * Math.cos(s.ph) - spec.span / 2 * Math.abs(Math.sin(s.ph));
     const tailClearance = s.y + spec.gearH + spec.tailH * Math.cos(s.ph);
-    if (wingClearance < 0 || tailClearance < 0) return this.fail('기울기 과다 — 날개 또는 수직꼬리날개 지면 충돌');
-    if (s.y <= 0 && this.phase === 'takeoff') return this.fail('이륙 후 고도 상실 — 지면 충돌');
+    if (this.free) {
+      // 자유 착륙: 살짝 스치는 접촉은 경고·감점으로 처리하고, 심한 자세만 추락시킵니다.
+      if (wingClearance < -2 || tailClearance < -2 || (s.y < 2 && Math.abs(s.ph) > 65 * D)) return this.fail('심각한 날개 또는 꼬리 지면 충돌');
+      if (wingClearance < 0 || tailClearance < 0) { s.scrape = true; this.calloutOnce('scrape', '기체 지면 접촉', 'warn'); }
+    } else if (wingClearance < 0 || tailClearance < 0) return this.fail('기울기 과다 — 날개 또는 수직꼬리날개 지면 충돌');
+    if (!this.free && s.y <= 0 && this.phase === 'takeoff') return this.fail('이륙 후 고도 상실 — 지면 충돌');
     if (s.y < 0) s.y = 0;
     // 산·건물에 닿으면 통과하지 못하고 그 자리에서 게임오버
     const blockedAir = this.sweep({ x: prevX, z: prevZ, y: prevY }, s);
@@ -320,11 +327,17 @@ export class FlightSim {
         return;
       }
     }
+    if (this.free && this.traffic?.active && s.y < 7 && Math.abs(s.x - this.traffic.x) < spec.span * 0.5 && Math.abs(s.z - this.traffic.z) < spec.length) return this.fail('다른 항공기와 충돌했습니다');
+
     if (this.phase === 'approach') {
       if (s.y <= (s.gear > 0.9 ? 0 : 1.6) && s.gam <= 0.02) return this.land();
-      if (s.z > this.runway.length + 350) return this.fail('활주로를 지나쳐 버렸습니다 (착륙 실패)');
-      if (s.y > 1200 && s.z > 0) return this.fail('고도를 너무 높게 유지했습니다');
+      if (!this.free) {
+        if (s.z > this.runway.length + 350) return this.fail('활주로를 지나쳐 버렸습니다 (착륙 실패)');
+        if (s.y > 1200 && s.z > 0) return this.fail('고도를 너무 높게 유지했습니다');
+      }
     }
+    // 자유 모드: 이륙 상승 중에도 지면에 다시 내려앉으면 착지로 처리합니다.
+    if (this.free && this.phase === 'takeoff' && s.y <= (s.gear > 0.9 ? 0 : 1.6) && s.gam <= 0.02) return this.land();
 
     // 착륙 후 지상 활주로 이탈
     const ra = s.y * 3.281;
@@ -353,13 +366,24 @@ export class FlightSim {
     this.lastRadioAlt = ra;
   }
 
+  /** 이륙 완료 처리 — 자유 모드는 종료하지 않고 다시 접근(착륙 가능) 단계로 이어 갑니다. */
+  finishTakeoff() {
+    const s = this.state;
+    if (this.free) {
+      this.phase = 'approach';
+      this.emit('phase', { phase: 'approach' });
+    } else {
+      this.phase = 'takeoffDone';
+    }
+    this.emit('takeoffSuccess', { V: s.V, z: s.z, engineOut: s.engineOut });
+  }
+
   updateTakeoffAir(dt, input) {
     const s = this.state;
     this.updateAir(dt, input);
     if (this.phase !== 'takeoff') return;
     if (s.y > 150 && s.gear < 0.12 && Math.abs(s.ph) < 0.35 && s.gam > 0 && !s.stalled) {
-      this.phase = 'takeoffDone';
-      this.emit('takeoffSuccess', { V: s.V, z: s.z, engineOut: s.engineOut });
+      this.finishTakeoff();
     }
   }
 
@@ -381,7 +405,9 @@ export class FlightSim {
     const cl0 = 0.25 + 0.3 * s.flaps;
     const CL = (cl0 + 5 * s.th) * (1 - 0.75 * s.spoiler);
     const aL = q * CL;
-    const grass = Math.abs(s.x) > this.runway.width / 2;
+    const grass = Math.abs(s.x) > this.runway.width / 2 || (this.free && (s.z < 0 || s.z > this.runway.length));
+    // 자유 모드: 활주로에 다른 기체가 있으면 지상에서도 충돌합니다.
+    if (this.free && this.traffic?.active && Math.abs(s.x - this.traffic.x) < spec.span * 0.5 && Math.abs(s.z - this.traffic.z) < spec.length) return this.fail('다른 항공기와 충돌했습니다');
     let Th = 3.4 * Math.max(0, s.n1 - 0.06);
     if (s.engineOut) Th *= 0.45;
     if (s.reverse) Th = -1.8 * Math.max(0, s.n1 - 0.06) * Math.min(1, s.V / 10);
@@ -397,13 +423,14 @@ export class FlightSim {
       if (!this._called?.has('eighty') && s.V * 1.944 >= 80) this.calloutOnce('eighty', '80', 'atc');
     }
     const brakeForce = (!s.brakeFail && s.brake) ? 2.8 * (0.6 + 0.4 * s.spoiler) : 0;
-    const fr = (grass ? 1.8 : 0.15) + brakeForce + 0.9 * s.spoiler;
+    const fr = (this.free && s.gear < 0.9 ? 3.5 : grass ? 1.8 : 0.15) + brakeForce + 0.9 * s.spoiler;
     s.V = Math.max(0, s.V + (Th - q * (0.03 + 0.05 * CL * CL)) * dt - fr * dt);
     // 지상 활주: 기수 조작
     s.th += (pi * 0.12 - s.th * 0.4) * dt;
     s.th = clamp(s.th, 0, 0.2);
     s.ph *= Math.max(0, 1 - 4 * dt);
-    s.psi += (ru * 0.3 * Math.min(1, s.V / 15) - s.psi * 0.15 * Math.min(1, s.V / 20) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt;
+    if (this.free) s.psi = wrap(s.psi + (ru * 0.3 * Math.min(1, s.V / 15) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt);
+    else s.psi += (ru * 0.3 * Math.min(1, s.V / 15) - s.psi * 0.15 * Math.min(1, s.V / 20) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt;
     const prevGX = s.x, prevGZ = s.z, prevGY = s.y;
     s.x += s.V * Math.sin(s.psi) * dt;
     s.z += s.V * Math.cos(s.psi) * dt;
@@ -411,8 +438,16 @@ export class FlightSim {
     const blockedGround = this.sweep({ x: prevGX, z: prevGZ, y: prevGY }, s);
     if (blockedGround) { this.crashInto(blockedGround, s); return; }
 
+    // 자유 모드: 멈췄거나 롤아웃 중에 다시 스로틀을 올리면 그 자리에서 재이륙(터치 앤 고)합니다.
+    if (this.free && (this.phase === 'rollout' || this.phase === 'stopped') && s.thr > 0.65 && !s.reverse && s.gear > 0.9 && s.spoiler < 0.2 && !s.brake) {
+      if (this.phase === 'rollout') this.finishLanding(true);
+      this.phase = 'takeoff'; this.outcome = null; this._called = new Set();
+      s.v1Called = false; s.vrCalled = false; this.engineFailPlanned = false;
+      this.emit('phase', { phase: 'takeoff' });
+      this.say('다시 이륙 — 스로틀 유지, VR에서 기수 올림', 'atc');
+    }
     if (this.phase === 'takeoff') {
-      if (aL > G && s.V > 40) {
+      if (aL > G && s.V > 40 && (!this.free || (s.gear > 0.9 && !s.reverse && !s.brake))) {
         s.onGround = false;
         s.gam = 0.02;
         s.y = 0.2;
@@ -424,12 +459,11 @@ export class FlightSim {
       }
       if (!s.onGround) {
         if (s.y > 150 && s.gear < 0.1) {
-          this.phase = 'takeoffDone';
-          this.emit('takeoffSuccess', { V: s.V, z: s.z, engineOut: s.engineOut });
+          this.finishTakeoff();
           return;
         }
       }
-      if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (이륙 실패)');
+      if (!this.free && s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (이륙 실패)');
       if (s.engineOut && s.V < 0.5 && s.thr < 0.3) {
         this.phase = 'over';
         this.outcome = 'rto';
@@ -441,37 +475,53 @@ export class FlightSim {
 
     // 착륙 롤아웃
     // 옛 step(): 활주로를 벗어나도 38 m/s 이하이면 잔디에서 감속해 정지할 수 있었습니다.
-    if (grass && s.V > 38) return this.fail('고속으로 활주로를 이탈했습니다');
-    if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (활주로 끝)');
-    if (Math.abs(s.x) > this.runway.width / 2 + 12) return this.fail('활주로 밖으로 벗어났습니다');
+    if (!this.free) {
+      if (grass && s.V > 38) return this.fail('고속으로 활주로를 이탈했습니다');
+      if (s.z > this.runway.length && s.V > 3) return this.fail('활주로를 오버런했습니다 (활주로 끝)');
+      if (Math.abs(s.x) > this.runway.width / 2 + 12) return this.fail('활주로 밖으로 벗어났습니다');
+    } else if (this.phase === 'rollout' && !s.offRunwayWarned && s.V > 8 &&
+      (Math.abs(s.x) > this.runway.width / 2 + 6 || s.z > this.runway.length + 60 || s.z < -60)) {
+      s.offRunwayWarned = true;
+      this.say('활주로를 벗어났습니다 — 그 자리에서 감속할 수 있습니다 (착륙 점수 감점)', 'warn');
+    }
     // 브레이크 고장 시 남은 활주로와 필요한 정지거리 안내
     if (s.brakeFail && this.phase === 'rollout') {
       s.brakeLeft = Math.max(0, this.runway.length - s.z);
       s.brakeNeed = s.V * s.V / (2 * 1.55);
     }
     // 옛 step(): 완전히 멈추고(V<=0.01) 스로틀이 0.4 미만일 때만 착륙 종료
-    if (s.V <= 0.01 && s.thr < 0.4) this.finishLanding();
+    if (s.V <= 0.01 && s.thr < 0.4 && this.phase === 'rollout') this.finishLanding();
   }
 
   land() {
     const s = this.state;
     const vs = s.V * Math.sin(s.gam);
-    let reason = null;
-    if (this.traffic && this.traffic.active) reason = '복행 지시를 무시하고 착륙했습니다 — 활주로에 항공기가 있었습니다';
-    else if (s.gear < 0.9) reason = '랜딩기어를 내리지 않아 동체착륙했습니다';
-    else if (s.z < -30) reason = '활주로 앞 지면에 충돌했습니다';
-    else if (Math.abs(s.x) > this.runway.width / 2 - 1) reason = '활주로 밖에 착지했습니다 (중심선 이탈)';
-    else if (s.z > this.runway.length) reason = '활주로 끝을 넘어 착지했습니다';
-    else if (Math.abs(s.ph) > 0.16) reason = '날개 끝이 지면에 닿았습니다 (기울기 과다)';
-    else if (s.th > 0.21) reason = '꼬리가 활주로에 닿았습니다 (기수 너무 높음)';
-    else if (s.th < -0.03) reason = '앞바퀴가 먼저 닿아 파손되었습니다 (기수 너무 낮음)';
-    else if (vs < -5.5) reason = '너무 강하게 착지했습니다 (강하율 과다)';
-    else if (Math.abs(s.psi) > 0.25) reason = '활주로 방향과 너무 틀어져 착지했습니다';
-    if (reason) return this.fail(reason);
+    if (this.free) {
+      // 자유 착륙: 치명적인 충격·자세만 추락시키고, 나머지는 경고 후 계속 활주합니다.
+      if (vs < -12 || Math.abs(s.ph) > 65 * D || s.th > 35 * D || s.th < -25 * D) return this.fail('치명적인 접지 충격 또는 기체 자세');
+      if (s.gear < 0.9) this.say('동체 착륙 — 기어 전개 후 이동 가능 여부를 확인하세요', 'warn');
+      if (s.scrape || vs < -5.5 || Math.abs(s.ph) > 0.16) this.say('거친 접지 — 착륙 점수 감점', 'warn');
+    } else {
+      let reason = null;
+      if (this.traffic && this.traffic.active) reason = '복행 지시를 무시하고 착륙했습니다 — 활주로에 항공기가 있었습니다';
+      else if (s.gear < 0.9) reason = '랜딩기어를 내리지 않아 동체착륙했습니다';
+      else if (s.z < -30) reason = '활주로 앞 지면에 충돌했습니다';
+      else if (Math.abs(s.x) > this.runway.width / 2 - 1) reason = '활주로 밖에 착지했습니다 (중심선 이탈)';
+      else if (s.z > this.runway.length) reason = '활주로 끝을 넘어 착지했습니다';
+      else if (Math.abs(s.ph) > 0.16) reason = '날개 끝이 지면에 닿았습니다 (기울기 과다)';
+      else if (s.th > 0.21) reason = '꼬리가 활주로에 닿았습니다 (기수 너무 높음)';
+      else if (s.th < -0.03) reason = '앞바퀴가 먼저 닿아 파손되었습니다 (기수 너무 낮음)';
+      else if (vs < -5.5) reason = '너무 강하게 착지했습니다 (강하율 과다)';
+      else if (Math.abs(s.psi) > 0.25) reason = '활주로 방향과 너무 틀어져 착지했습니다';
+      if (reason) return this.fail(reason);
+    }
 
     s.onGround = true; s.y = 0; s.gam = 0; s.reverse = false;
-    s.touchdown = { vs, x: s.x, z: s.z, pit: s.th, V: s.V, psi: s.psi, hard: vs < -2.5, smoke: clamp((-vs - 0.4) / 3.6, 0, 1) };
+    s.touchdown = { vs, x: s.x, z: s.z, pit: s.th, bank: s.ph, gear: s.gear, scrape: !!s.scrape, V: s.V, psi: s.psi, hard: vs < -2.5, smoke: clamp((-vs - 0.4) / 3.6, 0, 1) };
+    s.scrape = false;
+    s.offRunwayWarned = false;
     this.phase = 'rollout';
+    this.emit('phase', { phase: 'rollout' });
     this.say(vs > -1.2 ? '부드러운 착지! 스포일러·역추진·브레이크로 감속하세요' : vs > -3 ? '착지! 감속하세요' : '쿵! 거친 착지', vs > -3 ? 'atc' : 'warn');
     this.emit('touchdown', s.touchdown);
     if (this.eventsEnabled && this.rand() < this.difficulty.chance * 0.45) {
@@ -481,9 +531,9 @@ export class FlightSim {
     }
   }
 
-  finishLanding() {
+  finishLanding(touchAndGo = false) {
     const s = this.state, t = s.touchdown;
-    if (!t) return this.fail('착지 기록이 없습니다');
+    if (!t) { if (this.free) return; return this.fail('착지 기록이 없습니다'); }
     const vs = -t.vs;
     const a = Math.max(0, 40 - Math.max(0, vs - 1.5) * 9);
     const b = Math.max(0, 20 - Math.max(0, Math.abs(t.x) - 2) * 0.65 - Math.abs(t.psi) * 25);
@@ -491,16 +541,19 @@ export class FlightSim {
     const c = Math.max(0, 20 - dz * 0.02);
     const pd = t.pit / D;
     const d = Math.max(0, 10 - Math.max(0, Math.abs(pd - 6) - 4) * 1.2);
-    const ok = Math.abs(s.x) <= this.runway.width / 2 && s.z <= this.runway.length;
+    const ok = !touchAndGo && Math.abs(s.x) <= this.runway.width / 2 && s.z >= 0 && s.z <= this.runway.length;
     const e = ok ? 10 : 0;
-    let total = Math.round(a + b + c + d + e);
-    if (this.attempt > 1) total = Math.round(total * 0.95);
+    let total = a + b + c + d + e;
+    if (!this.free && this.attempt > 1) total = Math.round(total * 0.95);
+    // 자유 모드 감점: 젖혀진 기울기·기어 미전개·기체 접촉
+    total -= Math.max(0, Math.abs(t.bank || 0) / D - 5) * 1.5 + (t.gear < 0.9 ? 35 : 0) + (t.scrape ? 15 : 0);
+    total = Math.round(total);
     total = clamp(total, 0, 100);
     s.stoppedAt = { z: s.z, x: s.x };
     this.score = total;
     this.phase = 'stopped';
     this.outcome = 'landed';
-    this.emit('stopped', { score: total, touchdown: t, stop: s.stoppedAt, attempt: this.attempt });
+    this.emit('stopped', { score: total, touchdown: t, stop: s.stoppedAt, attempt: this.attempt, touchAndGo });
   }
 
   fail(reason) {

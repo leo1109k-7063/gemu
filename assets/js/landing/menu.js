@@ -38,6 +38,8 @@ export class Menu {
     this.airportId = 'ICN';
     this.difficulty = 1;
     this.view = 'cockpit';
+    // 'free' = 자유 비행(착륙 후 계속 비행·터치 앤 고) · 'train' = 기존 정밀 착륙 훈련
+    this.mode = 'free';
     this.bind();
   }
 
@@ -80,6 +82,12 @@ export class Menu {
       this.onView?.(this.view);
       this.render();
     });
+    $('menu-mode')?.addEventListener('click', e => {
+      const card = e.target.closest('[data-mode]');
+      if (!card) return;
+      this.mode = card.dataset.mode === 'train' ? 'train' : 'free';
+      this.render();
+    });
     $('menu-start')?.addEventListener('click', () => this.onStart?.(this.selection()));
     $('menu-help-toggle')?.addEventListener('click', () => $('menu-help')?.classList.toggle('hidden'));
   }
@@ -91,7 +99,8 @@ export class Menu {
       aircraftId: this.aircraftId,
       airportId: this.airportId,
       difficulty: this.difficulty,
-      view: this.view
+      view: this.view,
+      mode: this.mode === 'train' ? 'train' : 'free'
     };
   }
 
@@ -133,6 +142,17 @@ export class Menu {
       $('menu-difficulty').innerHTML = this.difficulties.map(d =>
         `<button type="button" class="diff-card ${this.difficulty === d.id ? 'selected' : ''}" data-diff="${d.id}" aria-pressed="${this.difficulty === d.id}" style="--diff:${d.color}">
           <b>${d.name}</b><small>${d.desc}</small><em>🪙 ${d.coin}+ · XP ${d.xp}+</em>
+        </button>`).join('');
+    }
+
+    if ($('menu-mode')) {
+      const modes = [
+        { id: 'free', icon: '🕊️', name: '자유 비행', desc: '착륙 후에도 계속 조종 · 터치 앤 고 · 재착륙 · 게이트 견인 선택' },
+        { id: 'train', icon: '🎯', name: '정밀 착륙 (기존)', desc: '중심선·활주로를 벗어나면 실패. 착륙→견인→이륙 점수' }
+      ];
+      $('menu-mode').innerHTML = modes.map(m =>
+        `<button type="button" class="mode-card ${this.mode === m.id ? 'selected' : ''}" data-mode="${m.id}" aria-pressed="${this.mode === m.id}">
+          <b>${m.icon} ${m.name}</b><small>${m.desc}</small>
         </button>`).join('');
     }
 

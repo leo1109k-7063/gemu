@@ -4,14 +4,14 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261210r14';
+import { FlightSim } from './physics.js?v=20261210free1';
 import { ATC } from './atc.js?v=20261204r1';
 import { World } from './world.js?v=20261210r16';
 import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261210r13';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
 import { HUD } from './hud.js?v=20261210r14';
-import { Menu } from './menu.js?v=20261204r1';
+import { Menu } from './menu.js?v=20261210free1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
 import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261210r16';
@@ -73,8 +73,8 @@ const input = new Input({ onAction: act });
 const app = {
   mode: 'menu', airport: null, runwayEnd: null, sim: null, atc: null, world: null,
   aircraft: null, spec: null, towTruck: null, gate: null, paused: false,
-  matchId: null, claimed: false, selection: { aircraftId: 'a220', airportId: 'ICN', difficulty: 1, view: 'cockpit' },
-  hangar: null, preview: null, last: 0, ready: false
+  matchId: null, claimed: false, selection: { aircraftId: 'a220', airportId: 'ICN', difficulty: 1, view: 'cockpit', mode: 'free' },
+  hangar: null, preview: null, last: 0, ready: false, lastLanding: null
 };
 
 /* ---------------- 비행 정보 표시 설정 ---------------- */
@@ -287,7 +287,8 @@ function startGame(selection = menu.selection()) {
     app.mode = 'playing';
     app.airport = AIRPORTS.find(a => a.id === selection.airportId) || AIRPORTS[0];
     app.spec = AIRCRAFT_BY_ID[selection.aircraftId] || AIRCRAFT[0];
-    app.selection = { ...selection, airportId: app.airport.id, aircraftId: app.spec.id };
+    app.selection = { ...selection, airportId: app.airport.id, aircraftId: app.spec.id, mode: selection.mode === 'train' ? 'train' : 'free' };
+    app.selection.mode = app.selection.mode || 'free';
     menu.hide();
     $('menu-overlay').classList.add('hidden');
 
@@ -313,7 +314,8 @@ function startGame(selection = menu.selection()) {
     app.sim = new FlightSim({
       aircraft: app.spec, runwayEnd, difficulty, events: true, wind,
       seed: (Date.now() % 100000) + 17,
-      obstacles: app.world.obstacles, bankLimit
+      obstacles: app.world.obstacles, bankLimit,
+      freeLanding: app.selection.mode === 'free'
     });
     hud.clearLog();
     app.sim.on('message', m => hud.push(m.text, m.kind));
@@ -342,9 +344,11 @@ function startGame(selection = menu.selection()) {
     });
     app.sim.on('phase', p => hud.setPhase(phaseLabel(p.phase)));
 
+    $('btn-tow-free').classList.add('hidden');
     $('btn-skip').classList.add('hidden');
     app.matchId = newMatchId();
     app.claimed = false;
+    app.lastLanding = null;
     hud.setAirport(app.airport, runwayEnd);
     hud.setGate(app.gate);
     hud.setPhase('최종 접근');
@@ -431,7 +435,9 @@ function handleSimEvent(type, data) {
       // 강풍 이벤트가 시작되는 순간 기체가 흔들립니다 (이후 상시 흔들림 없음)
       view.impact(0.18); break;
     case 'stopped':
-      showLandingResult(data); break;
+      if (data.touchAndGo) showTouchAndGoResult(data);
+      else showLandingResult(data);
+      break;
     case 'crash':
       // 지형·건물 충돌 포함 모든 추락: 충격음 + 강한 화면 흔들림 + 경고
       audio.crash(data?.collision ? 1 : 0.55);
@@ -447,7 +453,12 @@ function handleSimEvent(type, data) {
     case 'pushDone':
       showHoldResult(); break;
     case 'takeoffSuccess':
-      showTakeoffResult(data); break;
+      // 자유 비행에서는 이륙 후에도 계속 조종합니다. 정밀 모드는 기존처럼 결과 화면을 띄웁니다.
+      if (app.selection.mode === 'free') {
+        hud.flash('이륙 성공 · 계속 비행하세요 — 착륙·터치 앤 고 반복 가능', 'atc');
+        hud.push(`이륙 성공 · ${Math.round(data.V * 1.944)} kt · 활주 ${Math.round(data.z - 80)} m`, 'atc');
+      } else showTakeoffResult(data);
+      break;
     case 'rto':
       showResultOverlay({
         title: '🛑 이륙 중단(RTO) 성공',
@@ -484,17 +495,31 @@ function touchdownRows(t) {
 function showLandingResult(data) {
   const t = data.touchdown;
   const score = data.score;
+  app.lastLanding = data;
   const rows = [['착륙 점수', `${score} / 100`, score >= 75 ? 'good' : score >= 60 ? 'warn' : 'bad'], ...touchdownRows(t),
     ['정지 위치', `${Math.round(data.stop.z)} m`, data.stop.z <= app.runwayEnd.length ? 'good' : 'bad']];
+  const freeMode = app.selection.mode === 'free';
   const actions = [];
-  if (score >= 50 && app.gate) actions.push({ act: 'tow', label: '견인 시작 → 게이트', primary: true });
+  if (freeMode) actions.push({ act: 'resume', label: '계속 비행 (재이륙)', primary: true });
+  if (score >= 50 && app.gate) actions.push({ act: 'tow', label: '견인 시작 → 게이트', primary: !freeMode });
   actions.push({ act: 'retry', label: '다시 도전' });
   actions.push({ act: 'menu', label: '메뉴' });
   showResultOverlay({
-    title: score >= 90 ? '🏆 완벽한 착륙!' : score >= 75 ? '👍 훌륭한 착륙' : score >= 60 ? '🙂 무난한 착륙' : '😅 안전하게 멈췄습니다',
-    subtitle: `${app.airport.name} 활주로 ${app.runwayEnd.designator} · 난이도 ${(DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name}`,
-    rows, actions, tone: score >= 60 ? 'ok' : 'bad', reward: '🪙 보상 확인 중…'
+    title: score >= 90 ? '🏆 완벽한 착륙!' : score >= 75 ? '👍 훌륭한 착륙' : score >= 60 ? '🙂 무난한 착륙' : '😅 안전하게 멈춰습니다',
+    subtitle: `${app.airport.name} 활주로 ${app.runwayEnd.designator} · 난이도 ${(DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name}${freeMode ? ' · 자유 비행' : ''}`,
+    rows, actions, tone: score >= 60 ? 'ok' : 'bad',
+    reward: app.claimed ? '이번 비행 보상은 이미 지급됐습니다.' : '🪙 보상 확인 중…'
   });
+  claimReward(score, 'landed');
+}
+
+/** 자유 비행 터치 앤 고: 결과 화면으로 멈추지 않고 콘솔에 기록만 남깁니다. */
+function showTouchAndGoResult(data) {
+  app.lastLanding = data;
+  const score = data.score;
+  const t = data.touchdown || {};
+  hud.flash(`터치 앤 고 · 착륙 ${score}점 — 계속 비행 중`, 'atc');
+  hud.push(`착륙 ${score}점 · 접지 ${Math.round(-(t.vs || 0) * 196.85)} fpm · ${t.gear < 0.9 ? '기어 미전개 ' : ''}${t.z >= 0 && t.z <= app.runwayEnd.length ? '활주로 위' : '활주로 밖'}`, 'atc');
   claimReward(score, 'landed');
 }
 
@@ -569,8 +594,24 @@ function showTakeoffResult(data) {
 }
 
 /* ---------------- 단계 진행 ---------------- */
+/** 자유 비행: 결과 화면을 닫고 그 자리에서 다시 조종을 이어갑니다. */
+function resumeFlight() {
+  if (!app.sim) return;
+  hud.hideResult();
+  app.mode = 'playing';
+  app.paused = false;
+  // 재이륙 준비: 전개된 스포일러와 역추진을 풀어 스로틀만 올리면 다시 뜰 수 있게 합니다.
+  if (app.sim.state.spoilerTarget > 0) app.sim.setSpoiler(false);
+  if (app.sim.state.reverse) app.sim.setReverse(false);
+  input.setActive(true);
+  input.setThrottle(app.sim.state.thr || 0);
+  hud.setPhase(phaseLabel(app.sim.phase));
+  hud.flash('계속 비행 — 스포일러를 접었습니다. 스로틀(W)을 올리면 그 자리에서 재이륙합니다', 'atc');
+}
+
 function startTow() {
-  if (!app.sim || app.sim.phase !== 'stopped') return;
+  if (!app.sim || app.sim.phase !== 'stopped' || app.sim.state.V >= 0.1 || !app.gate) return;
+  $('btn-tow-free').classList.add('hidden');
   hud.hideResult();
   app.mode = 'playing';
   const built = buildTaxiPath(app.world.frame, app.sim.state, app.gate, app.airport, app.world.obstacles, app.spec.span / 2 + 8);
@@ -605,6 +646,7 @@ function beginTakeoff() {
   app.mode = 'playing';
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.beginTakeoff();
+  $('btn-tow-free').classList.add('hidden');
   $('btn-skip').classList.add('hidden');
   hud.setPhase('이륙 활주');
   hud.flash('스로틀 100% (W) · 플랩 10° (F) · VR에서 기수 올림', 'atc');
@@ -625,6 +667,7 @@ function goMenu(force = false) {
   input.setActive(false);
   clearGame();
   app.mode = 'menu';
+  $('btn-tow-free').classList.add('hidden');
   $('btn-skip').classList.add('hidden');
   document.body.classList.add('in-menu');
   menu.show();
@@ -708,6 +751,7 @@ function toggleHelp() {
   el.style.display = el.style.display === 'flex' ? 'none' : 'flex';
 }
 
+$('btn-tow-free').addEventListener('click', startTow);
 $('btn-skip').addEventListener('click', () => act('skip'));
 $('btn-view').addEventListener('click', toggleView);
 $('btn-pause').addEventListener('click', togglePause);
@@ -728,6 +772,7 @@ $('result-overlay').addEventListener('click', e => {
   if (a === 'retry') startGame(app.selection);
   else if (a === 'menu') goMenu(true);
   else if (a === 'tow') startTow();
+  else if (a === 'resume') resumeFlight();
   else if (a === 'push') startPush();
   else if (a === 'takeoff') beginTakeoff();
 });
@@ -753,6 +798,7 @@ function frame(now) {
       }
       app.atc?.update(dt);
       const st = app.sim.snapshot();
+      $('btn-tow-free').classList.toggle('hidden', !(app.selection.mode === 'free' && app.mode === 'playing' && st.phase === 'stopped' && st.V < 0.1 && app.gate));
       placeAircraft();
       app.world?.update(dt, now / 1000, st, camera);
       hud.update(st, app.airport, app.runwayEnd);
@@ -804,9 +850,10 @@ async function boot() {
       aircraftId: params.get('aircraft') || 'a220',
       airportId: params.get('airport') || 'ICN',
       difficulty: Number(params.get('diff') ?? 1),
-      view: params.get('view') === 'chase' ? 'chase' : 'cockpit'
+      view: params.get('view') === 'chase' ? 'chase' : 'cockpit',
+      mode: params.get('mode') === 'train' ? 'train' : 'free'
     };
-    menu.aircraftId = sel.aircraftId; menu.airportId = sel.airportId; menu.difficulty = sel.difficulty; menu.view = sel.view;
+    menu.aircraftId = sel.aircraftId; menu.airportId = sel.airportId; menu.difficulty = sel.difficulty; menu.view = sel.view; menu.mode = sel.mode;
     menu.render();
     startGame(sel);
   }

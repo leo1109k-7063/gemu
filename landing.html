@@ -239,6 +239,12 @@ button{font-family:inherit}
 .ap-name{font-size:11px;font-weight:800}
 .ap-card small{grid-column:2;font-size:9px;color:#8fb4d8;line-height:1.25}
 #menu-difficulty{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#menu-mode{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.mode-card{background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:8px;color:#e8f3fa;cursor:pointer;text-align:left}
+.mode-card.selected{border-color:var(--ac2);background:#14322a;box-shadow:0 0 0 2px #5ee08a33}
+.mode-card b{display:block;font-size:12px;color:#d9f7e5}
+.mode-card.selected b{color:#8dffb4}
+.mode-card small{display:block;font-size:9px;color:#9fb8ca;line-height:1.3;margin-top:2px}
 .diff-card{--diff:#ffcf40;background:rgba(10,21,33,.78);border:2px solid #2b465d;border-radius:10px;padding:8px;color:#e8f3fa;cursor:pointer;text-align:left}
 .diff-card.selected{border-color:var(--diff);box-shadow:0 0 0 2px color-mix(in srgb,var(--diff) 30%,transparent)}
 .diff-card b{display:block;font-size:12px;color:var(--diff)}
@@ -421,6 +427,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
       <button class="chip" id="btn-mute" type="button">🔊 소리</button>
       <button class="chip" id="btn-settings" type="button" aria-label="비행 설정" title="비행 설정">⚙ <span>설정</span></button>
       <button class="chip" id="btn-help" type="button">❔ 조작</button>
+      <button class="chip hidden" id="btn-tow-free" type="button">게이트 견인</button>
       <button class="chip hidden" id="btn-skip" type="button">⏩ 건너뛰기</button>
       <button class="chip" id="btn-restart" type="button">↻ 다시</button>
       <button class="chip" id="btn-menu" type="button">≡ 메뉴</button>
@@ -517,7 +524,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
     <div class="menu-head">
       <div>
         <h1>✈️ 비행기 <span>착륙시키기</span> <small style="font-size:14px;color:#8fb4d8">3D</small></h1>
-        <p>공항 10곳 · 기체 5종 · 관제(ATC)가 지정한 활주로에 착륙하고, 토잉카로 실제 터미널 게이트까지 이동하세요.</p>
+        <p>공항 10곳 · 기체 5종 · 관제(ATC)가 지정한 활주로에 착륙하고, 토잉카로 실제 터미널 게이트까지 이동하세요. 자유 비행에서는 착륙 후에도 계속 날 수 있습니다.</p>
         <div id="menu-profile">불러오는 중…</div>
       </div>
       <div class="links">
@@ -539,6 +546,10 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
           <div id="menu-airports"></div>
         </section>
         <section class="card">
+          <h2>비행 모드 <small>자유 착륙 패치 반영</small></h2>
+          <div id="menu-mode"></div>
+        </section>
+        <section class="card">
           <h2>난이도 <small>이벤트 발생 확률</small></h2>
           <div id="menu-difficulty"></div>
         </section>
@@ -555,6 +566,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
         <section class="card">
           <h2>출발 전 확인</h2>
           <p class="small-note">기어를 내리고(G), 플랩 30°(F)를 설정한 뒤 3° 글라이드로 내려오세요. 70점 이상이면 코인, 점수가 높을수록 XP를 더 받습니다. 복행·강풍·브레이크 고장·이륙 중 엔진 고장 이벤트가 발생합니다.</p>
+          <p class="small-note">🕊️ 자유 비행: 착지 후에도 조종을 이어 가고, 롤아웃 중 스로틀을 올리면 터치 앤 고로 다시 뜨며, 멈춘 뒤에도 재이륙하거나 게이트로 견인할 수 있습니다.</p>
           <div class="menu-actions">
             <button class="btn primary" id="menu-start" type="button">착륙 시작 →</button>
             <span id="menu-selected-name"></span>
@@ -650,6 +662,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261210r16"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261210free1"></script>
 </body>
 </html>
