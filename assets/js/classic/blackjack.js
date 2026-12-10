@@ -1,5 +1,5 @@
 // 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=65';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=69';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
 
 const SUITS = ['S', 'H', 'D', 'C'];

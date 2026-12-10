@@ -4,6 +4,7 @@
 //  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
 //  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
 // =========================================================
+import * as Casino from './casino-api.js?v=69';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
 import { isTesterDebugGame } from './dev-reveal.js?v=65';
@@ -90,6 +91,7 @@ export function toast(message, kind = 'ok') {
  * @returns {Promise<{ok:boolean, loggedIn:boolean, duplicate?:boolean, coins?:number, xp?:number, granted_coins?:number, granted_xp?:number, message?:string}>}
  */
 export async function claimClassicReward({ game, mode, outcome, matchId }) {
+  if(Casino.games[game] && Casino.ticketId()) return {ok:false,loggedIn:true,message:'칩 정산 게임은 일반 보상 없음'};
   if(isTesterDebugGame(game)){toast('테스터 디버그 모드: 보상 없음');return {ok:false,loggedIn:true,message:'테스터 디버그 모드: 보상 없음'};}
   const profile = getSession();
   if (!profile?.nickname) {
@@ -162,6 +164,8 @@ export function showResult(opts) {
   } = opts || {};
 
   removeResult();
+  const casinoGame = Object.hasOwn(Casino.games, game);
+  const casinoTicket = casinoGame ? Casino.ticketId() : null;
 
   const overlay = document.createElement('div');
   overlay.id = 'cg-result-overlay';
@@ -181,12 +185,17 @@ export function showResult(opts) {
       </div>
     </div>`;
   overlay.querySelector('.cg-result-icon').textContent = icon;
+  if (casinoGame) {
+    const link=overlay.querySelector('a[href="classic-game-center.html"]');
+    link.href='casino-center.html'; link.textContent='← 카지노 센터';
+  }
   overlay.querySelector('h2').textContent = title;
   overlay.querySelector('.cg-result-sub').textContent = sub;
   const rewardLine = overlay.querySelector('.cg-reward-line');
   const restartBtn = overlay.querySelector('[data-act="restart"]');
-  restartBtn.textContent = restartLabel;
+  restartBtn.textContent = casinoTicket ? '카지노 센터로' : restartLabel;
   restartBtn.addEventListener('click', () => {
+    if(casinoTicket){location.href='casino-center.html';return;}
     removeResult();
     try { onRestart?.(); } catch (error) { console.error(error); }
   });
@@ -198,6 +207,11 @@ export function showResult(opts) {
     return overlay;
   }
 
+  if(casinoTicket){
+    const retry=document.createElement('button');retry.className='btn btn-line';retry.type='button';retry.textContent='칩 정산 다시 시도';retry.hidden=true;overlay.querySelector('.cg-btns').prepend(retry);
+    async function finish(){retry.disabled=true;retry.hidden=true;rewardLine.textContent='서버에서 칩 정산 중…';try{const r=await Casino.settle(casinoTicket,game);rewardLine.textContent='칩 정산: '+Casino.resultText(r.ticket);window.dispatchEvent(new CustomEvent('casino-settled',{detail:r.ticket}));}catch(e){rewardLine.textContent=Casino.errorText(e);retry.hidden=false;}finally{retry.disabled=false;}}
+    retry.onclick=finish;finish();return overlay;
+  }
   const expect = REWARD_TABLE[outcome]?.[mode];
   rewardLine.textContent = expect
     ? `예상 보상: 🪙 ${expect.coins} 코인 · ⭐ ${expect.xp} XP`
@@ -231,6 +245,7 @@ export function mountRewardNote(elementId, game, mode) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById(elementId);
   if (!el) return;
+  if(Object.hasOwn(Casino.games,game)&&Casino.ticketId()){el.textContent='칩 계약 모드 · 게임 승패와 별도로 서버에서 칩 정산 (일반 보상 없음)';return;}
   const win = REWARD_TABLE.win[mode] || REWARD_TABLE.win.solo;
   el.textContent = `이기면 🪙 ${win.coins} 코인 · ⭐ ${win.xp} XP / 지면 ⭐ ${REWARD_TABLE.lose[mode]?.xp || 1} XP`;
   el.dataset.game = game;

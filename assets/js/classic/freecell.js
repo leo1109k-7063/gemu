@@ -1,5 +1,5 @@
 // 프리셀 — 프리셀 4칸 + 기초 4칸 + 8열, 연속 이동 지원
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=69';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
