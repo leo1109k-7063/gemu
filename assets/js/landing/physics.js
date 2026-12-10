@@ -109,11 +109,11 @@ export class FlightSim {
     this.goAroundEvent = false;
     if (this.eventsEnabled && !this.gaDone) {
       const r = this.rand();
-      if (r < this.difficulty.chance * 0.55) {
+      if (r < this.difficulty.chance * 0.10) {
         this.goAroundEvent = true;
         this.traffic = { z: 900 + this.rand() * 350, x: 0, active: true };
         this.gaZ = -(1500 + this.rand() * 1500);
-      } else if (r < this.difficulty.chance) {
+      } else if (r < this.difficulty.chance * 0.55) {
         this.strongWind();
       }
     }
@@ -401,6 +401,9 @@ export class FlightSim {
     const pi = clamp(input.pitch || 0, -1, 1);
     const ri = clamp(input.bank || 0, -1, 1);
     const ru = clamp(input.rudder || 0, -1, 1);
+    const rotate = this.phase === 'takeoff' && s.gear > .9 && !s.brake && !s.reverse && s.V * 1.944 >= spec.perf.vr - 3;
+    s.th = rotate ? clamp(s.th + (pi * .12 - s.th * .4) * dt, 0, .2) : move(s.th, 0, .35, dt);
+    s.ph = 0; s.gam = 0;
     const q = this.K * Math.max(s.V, 0) ** 2;
     const cl0 = 0.25 + 0.3 * s.flaps;
     const CL = (cl0 + 5 * s.th) * (1 - 0.75 * s.spoiler);
@@ -426,8 +429,7 @@ export class FlightSim {
     const fr = (this.free && s.gear < 0.9 ? 3.5 : grass ? 1.8 : 0.15) + brakeForce + 0.9 * s.spoiler;
     s.V = Math.max(0, s.V + (Th - q * (0.03 + 0.05 * CL * CL)) * dt - fr * dt);
     // 지상 활주: 기수 조작
-    s.th += (pi * 0.12 - s.th * 0.4) * dt;
-    s.th = clamp(s.th, 0, 0.2);
+    // Rotation is evaluated above, only near VR.
     s.ph *= Math.max(0, 1 - 4 * dt);
     if (this.free) s.psi = wrap(s.psi + (ru * 0.3 * Math.min(1, s.V / 15) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt);
     else s.psi += (ru * 0.3 * Math.min(1, s.V / 15) - s.psi * 0.15 * Math.min(1, s.V / 20) - (s.engineOut ? 0.09 * Math.min(1, s.V / 15) : 0)) * dt;
@@ -447,7 +449,7 @@ export class FlightSim {
       this.say('다시 이륙 — 스로틀 유지, VR에서 기수 올림', 'atc');
     }
     if (this.phase === 'takeoff') {
-      if (aL > G && s.V > 40 && (!this.free || (s.gear > 0.9 && !s.reverse && !s.brake))) {
+      if (rotate && s.th > .035 && aL > G && s.V > 40 && (!this.free || (s.gear > 0.9 && !s.reverse && !s.brake))) {
         s.onGround = false;
         s.gam = 0.02;
         s.y = 0.2;
@@ -649,13 +651,13 @@ export class FlightSim {
     const p = path[s.towIndex];
     const dx = p.x - s.x, dz = p.z - s.z;
     const d = Math.hypot(dx, dz);
-    if (d < 3.5) { s.towIndex += 1; return; }
+    if (d < 0.05) { s.x=p.x; s.z=p.z; s.towIndex += 1; return; }
     const ux = dx / d, uz = dz / d;
     const target = Math.atan2(ux, uz) + (this.phase === 'push' ? Math.PI : 0);
     let e = target - s.psi;
     e = Math.atan2(Math.sin(e), Math.cos(e));
     s.psi += clamp(e * 2.0, -1, 1) * dt;
-    const speed = Math.min(14, Math.max(3, d / 1.4)) * Math.max(0.25, Math.cos(Math.abs(e)));
+    const speed = Math.min(this.phase === 'push' ? 4 : 8, d / Math.max(dt,.001)) * Math.max(0, Math.cos(e)) * Math.max(.1, Math.min(1,d/5));
     s.V = speed;
     const prevTX = s.x, prevTZ = s.z, prevTY = s.y;
     s.x += ux * speed * dt;
@@ -670,7 +672,8 @@ export class FlightSim {
   finishTow() {
     if (this.towFinished) return;
     this.towFinished = true;
-    if (this.phase === 'push') { this.state.psi = 0; this.state.V = 0; }
+    this.state.V = 0;
+    if (this.phase === 'push') { this.state.psi = 0; }
     if (this.phase === 'tow') {
       this.emit('towDone', { gate: this.state.gate });
     } else if (this.phase === 'push') {
@@ -687,7 +690,7 @@ export class FlightSim {
       flaps: s.flaps, flapTarget: s.flapTarget, spoiler: s.spoiler, brake: s.brake,
       brakeFail: s.brakeFail, reverse: s.reverse, onGround: s.onGround,
       wind: this.wind, headwind: s.headwind, windKt: this.wind ? this.wind.speed * 1.944 : 0,
-      al: s.al, v1Called: s.v1Called, vrCalled: s.vrCalled, engineFailBeforeV1: this.engineFailBeforeV1,
+      aeroK: this.K, al: s.al, v1Called: s.v1Called, vrCalled: s.vrCalled, engineFailBeforeV1: this.engineFailBeforeV1,
       engineOut: s.engineOut, gaStarted: s.gaStarted, traffic: this.traffic,
       touchdown: s.touchdown, score: this.score, outcome: this.outcome,
       callout: this.callout, calloutT: this.calloutT, T: this.T,

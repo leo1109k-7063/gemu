@@ -232,9 +232,9 @@ export class HUD {
     }
     el.classList.toggle('hidden', !marks.length && !['approach','takeoff','takeoffDone','rollout','tow','push','stopped'].includes(phase));
     if (!this._vsBuilt) {
-      el.innerHTML = `<div class="vs-summary"><b class="vs-now"></b><span class="vs-labels"></span></div><div class="vs-track"><span class="vs-ticks"></span><span class="vs-needle"></span></div><div class="vs-thr-row"><span class="vs-thr-label"></span><div class="vs-thr-track"><i class="vs-thr-needle"></i></div></div>`;
+      el.innerHTML = `<div class="vs-summary"><b class="vs-now"></b><span class="vs-labels"></span></div><div class="vs-track"><span class="vs-ticks"></span><span class="vs-needle"></span></div><div class="vs-thr-row"><span class="vs-thr-label"></span><div class="vs-thr-track"><i class="vs-thr-rec"></i><i class="vs-thr-needle"></i></div></div>`;
       this._vsBuilt = true;
-      this._vsEls = { labels: el.querySelector('.vs-labels'), ticks: el.querySelector('.vs-ticks'), needle: el.querySelector('.vs-needle'), now: el.querySelector('.vs-now'), thr: el.querySelector('.vs-thr-needle'), thrLabel: el.querySelector('.vs-thr-label') };
+      this._vsEls = { labels: el.querySelector('.vs-labels'), ticks: el.querySelector('.vs-ticks'), needle: el.querySelector('.vs-needle'), now: el.querySelector('.vs-now'), thr: el.querySelector('.vs-thr-needle'), thrLabel: el.querySelector('.vs-thr-label'), rec: el.querySelector('.vs-thr-rec') };
     }
     const ground = ['rollout','tow','push','stopped'].includes(phase);
     const max = Math.max(ground ? 40 : 200, Math.ceil((Math.max(kt, ...marks.map(m => m[1])) + 5) / 20) * 20);
@@ -250,7 +250,18 @@ export class HUD {
     this._vsEls.now.textContent = kt + ' KT';
     const thrust = Math.round(Math.max(0, Math.min(1, state.thr || 0)) * 100);
     this._vsEls.thr.style.left = thrust + '%';
-    this._vsEls.thrLabel.textContent = 'THR ' + thrust + '%';
+    let rec = 0;
+    if (phase === 'takeoff' && state.onGround || state.gaStarted && !state.onGround) rec = 1;
+    else if (!ground && target > 0) {
+      const V = Math.max(1,state.V), q=(state.aeroK || .001668)*V*V;
+      const cl=(.25+.3*(state.flaps||0)+5*(state.al||0))*(1-.35*(state.spoiler||0));
+      const drag=q*(.03+.025*(state.gear||0)+.025*(state.flaps||0)+.08*(state.spoiler||0)+.05*cl*cl+Math.min(.65,Math.max(0,Math.abs(state.al||0)-.22)*1.2));
+      rec=.06+(drag+9.81*Math.sin(state.gam||0)+(target/1.944-V)*.18)/(3.4*(state.engineOut?.45:1)*Math.max(.5,Math.cos((state.th||0)-(state.gam||0))));
+    }
+    const recommended=Math.round(Math.max(0,Math.min(1,rec))*100);
+    this._vsEls.rec.style.left=recommended+'%';
+    this._vsEls.rec.style.display=phase==='tow'||phase==='push'?'none':'';
+    this._vsEls.thrLabel.textContent = 'THR '+thrust+'% · '+(phase==='tow'||phase==='push'?'AUTO':'REC '+recommended+'%');
   }
 
   /** 플레어 타이밍 안내 */

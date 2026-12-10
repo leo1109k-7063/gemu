@@ -4,7 +4,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import * as TX from './textures.js?v=20261204r1';
 import { airportStyle } from './data.js?v=20261204r1';
-import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter } from './layout.js?v=20261210r16';
+import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter, gateTaxiPoints } from './layout.js?v=20261211flight1';
 import { buildObstacles } from './obstacles.js?v=20261204r1';
 import { getTerrain } from './terrain.js?v=20261204r1';
 import { addPublicScenery, sceneryProfile } from './scenery-r16.js?v=20261210r16';
@@ -399,7 +399,7 @@ export class World {
         const c = new THREE.Mesh(new THREE.BoxGeometry(half + 48 - half + 8, 0.14, 26), mat);
         c.position.set(side * (half + 30), 0.13, z);
         taxi.add(c);
-        const cl = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 26), yellow);
+        const cl = new THREE.Mesh(new THREE.BoxGeometry(56, 0.03, 0.7), yellow);
         cl.position.set(side * (half + 30), 0.22, z);
         taxi.add(cl);
         // 분기점 이름 표지 (연결로 문자)
@@ -437,13 +437,7 @@ export class World {
       const lead = meta ? f.toLocal(meta.lead.x, meta.lead.z) : { x: gl.x + side * 40, z: gl.z };
       const spine = meta ? f.toLocal(meta.spine.x, meta.spine.z) : { x: gl.x + side * 84, z: gl.z };
       const taxiZ = clamp(spine.z, 150, r.length + 900);
-      const pts = [
-        { x: laneX, z: taxiZ },
-        { x: spine.x, z: taxiZ },
-        spine,
-        lead,
-        gl
-      ];
+      const pts = gateTaxiPoints(f, this.gate);
       const addStrip = (a, b, width, material, y = 0.13) => {
         const dx = b.x - a.x, dz = b.z - a.z;
         const len = Math.hypot(dx, dz);

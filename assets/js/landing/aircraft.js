@@ -446,7 +446,7 @@ function buildWing(spec, side, parts, g) {
   }
 
   /* 항법등 (좌 적 / 우 녹) + 스트로브 */
-  const nav = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), glowM(side < 0 ? '#ff3b30' : '#35ff6a'));
+  const nav = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), glowM(side > 0 ? '#ff3b30' : '#35ff6a'));
   nav.position.set(side * (tip.x - 0.25), tip.y + 0.08, tip.leZ - 0.1);
   g.add(nav);
   parts.navLights.push(nav);
@@ -727,7 +727,9 @@ function buildGear(spec, parts, g) {
     grp.userData.retractSign=steer?1:-Math.sign(x);
     grp.userData.baseX=x;grp.userData.baseZ=z;
     grp.userData.doors=[];
+    radius = Math.min(radius, (y0-groundY)*.55);
     const axleY = groundY + radius - y0;
+    grp.userData.contact = new THREE.Vector3(0,groundY-y0,z-z);
     // 스트럿
     const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, Math.max(0.6, axleY * -1), 8), metal('#c7ced2'));
     strut.position.y = axleY / 2;
@@ -762,7 +764,7 @@ function buildGear(spec, parts, g) {
     return grp;
   };
   const noseZ = spec.length / 2 - spec.noseLen - 1.0;
-  makeLeg(0, noseZ, 2, 1, 0.56, 0.34, true);
+  makeLeg(0, noseZ, 2, 1, gr.radius*.72, gr.width*.76, true);
   for (const s of [-1, 1]) makeLeg(s * spec.gearX, spec.gearZ, 2, gr.bogie, gr.radius, gr.width, false);
 }
 
@@ -775,7 +777,7 @@ export function buildAircraft(spec, options = {}) {
   const L = spec.length, R = spec.fuselageR;
   const parts = {
     high, livery: createExteriorLivery(spec, {high}),
-    gearGroups: [], engines: [], navLights: [], strobes: [], hull: [], surfaces: [], winglets: []
+    gearGroups: [], engines: [], navLights: [], strobes: [], beacons: [], landingLights: [], taxiLights: [], hull: [], surfaces: [], winglets: []
   };
 
   /* 동체 */
@@ -817,7 +819,14 @@ export function buildAircraft(spec, options = {}) {
   landingLight.position.set(0, -R * 0.35, noseZ - 1.4);
   landingLight.scale.setScalar(3.2);
   g.add(landingLight);
-  parts.strobes.push(landingLight);
+  parts.landingLights.push(landingLight);
+  parts.taxiLights.push(taxi);
+  for (const side of [-1,1]) {
+    const light=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.glowTexture('#fff5dd'),transparent:true,depthWrite:false}));
+    light.position.set(side*spec.engineX*.65,spec.wingY+.05,L*.08); light.scale.setScalar(2.8); g.add(light); parts.landingLights.push(light);
+    const beacon=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.glowTexture('#ff2424'),transparent:true,depthWrite:false}));
+    beacon.position.set(0,side*(R+.08),0); beacon.scale.setScalar(2); g.add(beacon); parts.beacons.push(beacon);
+  }
   for (const side of [-1, 1]) {
     const ant = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 1.0), metal('#cfd6db'));
     ant.position.set(side * R * 0.25, R * 0.96, -L * 0.08);
@@ -1284,7 +1293,12 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
   }
   // 항법등 점멸 (스트로브)
   const blink = (t % 1.2) < 0.08;
-  for (const s of p.strobes) s.visible = blink;
+  const ground = state.onGround ?? (state.y === 0);
+  const runway = state.phase === 'takeoff' || state.phase === 'rollout';
+  for (const s of p.strobes) s.visible = blink && (!ground || runway);
+  for (const s of p.beacons) s.visible = (state.n1 ?? .3) > .055 && t % 1.1 < .16;
+  for (const s of p.landingLights) s.visible = runway || (!ground && (state.y ?? 0) < 3048);
+  for (const s of p.taxiLights) s.visible = ground && !runway && (state.V ?? 0) > .2;
 
   const flap=clamp((state.flaps??0)/3,0,1);
   const spoiler=clamp(state.spoiler??0,0,1);

@@ -145,64 +145,26 @@ export function gateOutward(gate) {
   return { x: n.x * sign, z: n.z * sign };
 }
 
-/** 착륙 후 게이트까지 유도로·주기장 유도선을 따르는 경로 (활주로 로컬 좌표) */
-export function buildTaxiPath(frame, state, gate, airport, obstacles = null, pad = 24) {
-  const gl = gate ? frame.toLocal(gate.x, gate.z) : { x: 60, z: 1100 };
-  const meta = gateMeta(gate, frame.runwayEnd);
-  const side = gl.x >= 0 ? 1 : -1;
-  const half = frame.runwayEnd.width / 2;
-  const offset = half + 48;
-  const stopZ = state.stoppedAt?.z ?? state.z ?? 500;
-  const plan = taxiwayPlan(frame.runwayEnd, airport);
-  const exit = exitConnector(plan, stopZ, frame.runwayEnd.length);
-  const exitZ = exit.z;
-  const gz = clamp(gl.z, 120, frame.runwayEnd.length + 900);
-  const parallel = taxiwayLetter(plan, side);
-  const path = [];
-  path.push({ x: state.x, z: stopZ });
-  path.push({ x: 0, z: exitZ });
-  path.push({ x: side * offset, z: exitZ });
-
-  if (meta) {
-    const spine = frame.toLocal(meta.spine.x, meta.spine.z);
-    const lead = frame.toLocal(meta.lead.x, meta.lead.z);
-    const taxiZ = clamp(spine.z, 120, frame.runwayEnd.length + 900);
-    if (Math.abs(taxiZ - exitZ) > 22) path.push({ x: side * offset, z: taxiZ });
-    path.push({ x: spine.x, z: taxiZ });
-    if (Math.abs(spine.z - taxiZ) > 18) path.push(spine);
-    if (Math.hypot(lead.x - spine.x, lead.z - spine.z) > 12) path.push(lead);
-    path.push({ x: gl.x, z: gl.z });
-  } else {
-    if (Math.abs(gz - exitZ) > 25) path.push({ x: side * offset, z: gz });
-    path.push({ x: gl.x, z: gl.z });
-  }
-  const routed = routeAroundBoxes(frame, path, obstacles?.boxes, { pad });
-  return { path: routed, gateLocal: gl, side, parallel, connector: exit.letter, plan };
+/** Shared pavement centerline, from parallel taxiway to gate. */
+export function gateTaxiPoints(frame, gate) {
+  const gl=frame.toLocal(gate.x,gate.z), side=Math.sign(gl.x)||1;
+  const meta=gateMeta(gate,frame.runwayEnd);
+  const lead=meta?frame.toLocal(meta.lead.x,meta.lead.z):{x:gl.x+side*40,z:gl.z};
+  const spine=meta?frame.toLocal(meta.spine.x,meta.spine.z):{x:gl.x+side*84,z:gl.z};
+  const taxiZ=clamp(spine.z,150,frame.runwayEnd.length+100);
+  return [{x:side*(frame.runwayEnd.width/2+48),z:taxiZ},{x:spine.x,z:taxiZ},spine,lead,gl];
 }
-
-
-/** 푸시백 후 이륙 활주로 시작점까지 (활주로 로컬) */
-export function buildPushPath(frame, gate, obstacles = null, pad = 24) {
-  const gl = gate ? frame.toLocal(gate.x, gate.z) : { x: 60, z: 1100 };
-  const meta = gateMeta(gate, frame.runwayEnd);
-  const side = Math.sign(gl.x) || 1;
-  const offset = frame.runwayEnd.width / 2 + 48;
-  const out = [{ x: gl.x, z: gl.z }];
-
-  if (meta) {
-    const lead = frame.toLocal(meta.lead.x, meta.lead.z);
-    const spine = frame.toLocal(meta.spine.x, meta.spine.z);
-    const taxiZ = clamp(spine.z, 200, frame.runwayEnd.length - 100);
-    if (Math.hypot(lead.x - gl.x, lead.z - gl.z) > 10) out.push(lead);
-    if (Math.hypot(spine.x - lead.x, spine.z - lead.z) > 10) out.push(spine);
-    out.push({ x: side * offset, z: taxiZ }, { x: side * offset, z: 130 }, { x: 0, z: 90 });
-  } else {
-    const z = clamp(gl.z, 200, frame.runwayEnd.length - 100);
-    out.push({ x: side * offset, z: z }, { x: side * offset, z: 130 }, { x: 0, z: 90 });
-  }
-  return routeAroundBoxes(frame, out, obstacles?.boxes, { pad });
+export function buildTaxiPath(frame,state,gate,airport,obstacles=null,pad=24) {
+  const gatePts=gateTaxiPoints(frame,gate), side=Math.sign(gatePts[0].x)||1;
+  const plan=taxiwayPlan(frame.runwayEnd,airport), exit=exitConnector(plan,state.z,frame.runwayEnd.length);
+  const path=[{x:state.x,z:state.z},{x:0,z:state.z},{x:0,z:exit.z},{x:gatePts[0].x,z:exit.z},...gatePts];
+  return {path,gateLocal:gatePts.at(-1),side,parallel:taxiwayLetter(plan,side),connector:exit.letter,plan};
 }
-
+export function buildPushPath(frame,gate,obstacles=null,pad=24,airport=null) {
+  const pts=gateTaxiPoints(frame,gate).reverse(), lane=pts.at(-1);
+  const exit=taxiwayPlan(frame.runwayEnd,airport).connectors[0]?.z??210;
+  return [...pts,{x:lane.x,z:exit},{x:0,z:exit},{x:0,z:80}];
+}
 
 /* ---------------- 건물을 피해 가는 유도로 경로 ---------------- */
 

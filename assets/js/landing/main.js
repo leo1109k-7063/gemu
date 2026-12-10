@@ -4,17 +4,17 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261204r1';
-import { FlightSim } from './physics.js?v=20261210free1';
+import { FlightSim } from './physics.js?v=20261211flight1';
 import { ATC } from './atc.js?v=20261204r1';
-import { World } from './world.js?v=20261210r16';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261210r13';
+import { World } from './world.js?v=20261211flight1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261211flight1';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261210r14';
+import { HUD } from './hud.js?v=20261211flight1';
 import { Menu } from './menu.js?v=20261210free1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
-import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261210r16';
+import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261211flight1';
 import * as TX from './textures.js?v=20261204r1';
 
 const $ = id => document.getElementById(id);
@@ -128,9 +128,12 @@ let initialHudMode = 'classic';
 try { initialHudMode = localStorage.getItem(hudModeKey) || 'classic'; } catch (_) {}
 applyHudMode(initialHudMode);
 let bankLimit = false, throttleMode = 'buttons';
+try { input.invert = localStorage.getItem('gemu.landing.pitchInvert') === 'on'; } catch (_) {}
 try { bankLimit = localStorage.getItem('gemu.landing.bankLimit') === 'on'; throttleMode = localStorage.getItem('gemu.landing.throttleMode') === 'slider' ? 'slider' : 'buttons'; } catch (_) {}
 function applyControlSettings() {
   input.releaseAll();
+  flightSettings.querySelectorAll('[name="pitch-invert"]').forEach(r => r.checked = r.value === (input.invert ? 'on' : 'off'));
+  try { localStorage.setItem('gemu.landing.pitchInvert', input.invert ? 'on' : 'off'); } catch (_) {}
   document.body.dataset.throttleMode = throttleMode;
   if (app.sim) app.sim.bankLimit = bankLimit;
   flightSettings.querySelectorAll('[name="bank-limit"]').forEach(r => r.checked = r.value === (bankLimit ? 'on' : 'off'));
@@ -147,7 +150,7 @@ $('menu-settings').addEventListener('click', openFlightSettings);
 $('btn-settings').addEventListener('click', openFlightSettings);
 $('settings-close').addEventListener('click', () => flightSettings.close());
 $('settings-done').addEventListener('click', () => flightSettings.close());
-flightSettings.addEventListener('change', e => { if(e.target.name==='scenery-optimization')applySceneryOptimization(e.target.value); else if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} });
+flightSettings.addEventListener('change', e => { if(e.target.name==='pitch-invert'){input.invert=e.target.value==='on';applyControlSettings();} else if(e.target.name==='scenery-optimization')applySceneryOptimization(e.target.value); else if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} });
 flightSettings.addEventListener('close', () => input.releaseAll());
 // 설정 키 입력이 기존 비행 조작이나 Enter 시작 키로 전달되지 않도록 합니다.
 for (const type of ['keydown', 'keyup']) flightSettings.addEventListener(type, e => e.stopPropagation());
@@ -385,7 +388,10 @@ function placeAircraft() {
   const grp = app.aircraft.group;
   grp.visible = true;
   grp.rotation.order = 'YXZ';
-  grp.position.set(wp.x, st.y + spec.gearH, wp.z);
+  const onRunway = Math.abs(st.x)<=app.runwayEnd.width/2 && st.z>=0 && st.z<=app.runwayEnd.length;
+  const pavement = onRunway ? .71 : (st.towTruck ? .215 : .05);
+  const mainContact = st.onGround && st.gear>.9 ? spec.gearH*Math.cos(st.th)-spec.gearZ*Math.sin(st.th) : spec.gearH;
+  grp.position.set(wp.x, st.y + mainContact + (st.onGround ? pavement : 0), wp.z);
   // heading 은 도, st.psi 는 라디안입니다. psi 를 도로 착각해 *D 로 묶으면 선회가 0.017배로 줄어듭니다.
   grp.rotation.y = app.runwayEnd.heading * D + st.psi;
   grp.rotation.x = -st.th;
@@ -631,7 +637,7 @@ function startPush() {
   if (!app.sim) return;
   hud.hideResult();
   app.mode = 'playing';
-  const path = buildPushPath(app.world.frame, app.gate, app.world.obstacles, app.spec.span / 2 + 8);
+  const path = buildPushPath(app.world.frame, app.gate, app.world.obstacles, app.spec.span / 2 + 8, app.airport);
   if (!app.towTruck) { app.towTruck = buildTowCar(); scene.add(app.towTruck); }
   app.sim.startPush(path, app.gate);
   $('btn-skip').classList.remove('hidden');
@@ -722,6 +728,7 @@ function act(a) {
   else if (a === 'reverse') sim.setReverse(!sim.state.reverse);
   else if (a === 'invert') {
     input.invert = !input.invert;
+    applyControlSettings();
     hud.flash(`상하 조작 반전: ${input.invert ? 'ON (↑ 기수 올림)' : 'OFF (↓ 기수 올림)'}`, 'atc');
   }
   else if (a === 'restart') startGame(app.selection);
