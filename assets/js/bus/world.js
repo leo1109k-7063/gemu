@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210roadfix';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210roadfix';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210roadfix';
-import {buildTransit,updateTransit} from './transit.js?v=20261210roadfix';
-import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261210roadfix';
-import {buildRoads,Y} from './roads.js?v=20261210roadfix';
-import {buildBuildings} from './buildings.js?v=20261210roadfix';
-import {buildLandmarks} from './landmarks.js?v=20261210roadfix';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261210roadfix';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops} from './map.js?v=20261210densefinal';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed} from './prims.js?v=20261210densefinal';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261210densefinal';
+import {buildTransit,updateTransit} from './transit.js?v=20261210densefinal';
+import {signalPhase,crossSignalPhase,slotById} from './sim.js?v=20261210densefinal';
+import {buildRoads,Y} from './roads.js?v=20261210densefinal';
+import {buildBuildings} from './buildings.js?v=20261210densefinal';
+import {buildLandmarks} from './landmarks.js?v=20261210densefinal';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261210densefinal';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -399,16 +399,14 @@ export function buildWorld(scene){
   /* ---------- 지상 철도·건널목·기차역 ---------- */
   const railSteel=mat(0x9aa3a9,{metalness:.72,roughness:.32});
   const railBallast=mat(0x8b8377,{map:gravel(),roughness:1}),railSleeper=mat(0x5a4634);
-  function railStrip(z0,z1,y0,y1){
-    const len=Math.hypot(z1-z0,y1-y0)||1,my=(y0+y1)/2,mz=(z0+z1)/2,tilt=Math.atan2(y1-y0,z1-z0);
-    B.boxRot(railBallast,rail.x,my+.02,mz,6.8,.22,len,-tilt,0,0);
-    for(const off of [-3.42,-1.98,1.98,3.42])B.boxRot(railSteel,rail.x+off,my+.24,mz,.16,.16,len,-tilt,0,0);
-    for(let z=z0;z<z1;z+=2.6)B.box(railSleeper,rail.x,my+.14,z,6.0,.12,.5);
+  function railStrip(z0,z1){
+    for(const [off,w,h,m] of [[0,6.8,.22,railBallast],...[-3.42,-1.98,1.98,3.42].map(o=>[o,.16,.16,railSteel])]){const a=railPose(z0,off),b=railPose(z1,off),dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y;B.boxRot(m,(a.x+b.x)/2,(a.y+b.y)/2+(off?.24:.02),(a.z+b.z)/2,w,h,Math.hypot(dx,dz,dy)+.08,-Math.atan2(dy,Math.hypot(dx,dz)),Math.atan2(dx,dz),0);}
   }
-  for(let z=rail.from;z<rail.to;z+=20){const z1=Math.min(z+20,rail.to);railStrip(z,z1,railDipY(z),railDipY(z1));}
+  for(let z=rail.from;z<rail.to;z+=5)railStrip(z,Math.min(z+5,rail.to));
+  for(let z=rail.from;z<rail.to;z+=2.6){const p=railPose(z);B.boxRot(railSleeper,p.x,p.y+.14,p.z,6,.12,.5,0,p.yaw,0);}
   const viaDek=mat(0xb9bdb6,{roughness:.85});
-  for(let z=rail.viaduct.from+8;z<rail.viaduct.to;z+=26)B.box(viaDek,rail.x,railDipY(z)-.55,z,8.6,.7,26);
-  for(let z=rail.viaduct.from+16;z<rail.viaduct.to-8;z+=26)B.box(viaDek,rail.x,railDipY(z)/2,z,2.6,railDipY(z),2.6);
+  for(let z=rail.viaduct.from;z<rail.viaduct.to;z+=8){const p=railPose(z+4);B.boxRot(viaDek,p.x,p.y-.55,p.z,8.6,.7,8.15,0,p.yaw,0);}
+  for(let z=rail.viaduct.from+16;z<rail.viaduct.to-8;z+=26){const p=railPose(z);B.box(viaDek,p.x,p.y/2,p.z,2.6,p.y,2.6);}
   const railHillM=mat(0x5c7d4e,{roughness:.95,map:gravel()});
   box(world,90,26,140,rail.x,12,rail.tunnel.from+70,railHillM);
   for(const z of [rail.tunnel.from,rail.tunnel.to])B.box(mat(0x8d8f88),rail.x,3.2,z,10,7.2,1.2);

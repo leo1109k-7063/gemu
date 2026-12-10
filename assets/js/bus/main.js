@@ -1,12 +1,13 @@
+import {placeSurfaceTrain} from './transit.js?v=20261210densefinal';
 import * as T from '../landing/vendor/three.module.min.js';
-import {groundHeight,roads,routes,nearestRoad,routePosition,clamp,toll,intersections,stopLineOffset,medianStops,placeInfo,rail,railDipY,subwayLines,CITY,river,landmarks} from './map.js?v=20261210roadfix';
-import {buildWorld,box,mat,applyTimeOfDay,setSignalState} from './world.js?v=20261210roadfix';
-import {makeBus,person,createWalkers,updateWalkers} from './vehicle.js?v=20261210roadfix';
-import {createState,gearName,shift,stopDistance,atStop,roadLimit,tick,recover,groupsFor,fareAmount,verifyFare,typeName,alightRatio,demandFor,TIME_SLOTS,TIME_BY_ID,slotById,signalPhase,crossSignalPhase,phaseName,nextSignal,trainZ,trainStates,crossingActive,crossingActiveAt,crossingInfo,RAILRUN,CROSSINGS,congestionFor,trafficStatus,BUS_TYPES,busTypeById,recommendedTypes} from './sim.js?v=20261210roadfix';
-import {createTraffic} from './traffic.js?v=20261210roadfix';
-import {createMapView} from './mapview.js?v=20261210roadfix';
-import {createInteriorHost} from './interiors.js?v=20261210roadfix';
-import {createWalk,updateWalk,walkCamera,nearDoor,EYE} from './walk.js?v=20261210roadfix';
+import {groundHeight,roads,routes,nearestRoad,routePosition,clamp,toll,intersections,stopLineOffset,medianStops,placeInfo,rail,railDipY,subwayLines,CITY,river,landmarks} from './map.js?v=20261210densefinal';
+import {buildWorld,box,mat,applyTimeOfDay,setSignalState} from './world.js?v=20261210densefinal';
+import {makeBus,person,createWalkers,updateWalkers} from './vehicle.js?v=20261210densefinal';
+import {createState,gearName,shift,stopDistance,atStop,roadLimit,tick,recover,groupsFor,fareAmount,verifyFare,typeName,alightRatio,demandFor,TIME_SLOTS,TIME_BY_ID,slotById,signalPhase,crossSignalPhase,phaseName,nextSignal,trainZ,trainStates,crossingActive,crossingActiveAt,crossingInfo,RAILRUN,CROSSINGS,congestionFor,trafficStatus,BUS_TYPES,busTypeById,recommendedTypes} from './sim.js?v=20261210densefinal';
+import {createTraffic} from './traffic.js?v=20261210densefinal';
+import {createMapView} from './mapview.js?v=20261210densefinal';
+import {createInteriorHost} from './interiors.js?v=20261210densefinal';
+import {createWalk,updateWalk,walkCamera,nearDoor,EYE} from './walk.js?v=20261210densefinal';
 const $=id=>document.getElementById(id),coarse=matchMedia('(pointer:coarse)').matches;let gazeYaw=0,gazePitch=0,gazeActive=false;
 let player=null,interiorHost=null,walking=false,walkInput={f:false,b:false,l:false,r:false,run:false},walkPrompt='',lastInteract=0;
 let renderer,scene,camera,world,bus,s,playing=false,paused=false,route=routes.trunk,trans='auto',slotId='morning',busType='low',view=0,lookRight=false,lookAngle=0,dragAngle=0,dragPitch=0,groups=[],waiting=[],onboard=[],alighters=[],fareType='adult',fareCount=1,pending=null,stage='idle',boardTimer=0,alightRemaining=0,stopServed=false,notice='',noticeUntil=0,last=performance.now(),hudAcc=0,audio,engineOsc,engineGain,acc=0,frames=0,quality=1,walkers=[],walkTime=0,freeCam=false,traffic=null,trafficInfo={congestion:1,label:'원활'},mapView=null;const input={left:false,right:false,gas:false,brake:false};
@@ -155,8 +156,7 @@ function updateRail(t){
   if(world.trains)world.trains.forEach((tr,i)=>{
     const s2=st[i];if(!s2){tr.g.visible=false;return;}
     tr.g.visible=true;
-    tr.g.position.set(RAILRUN.x+tr.track*2.7,.45+railDipY(s2.z),s2.z);
-    tr.g.rotation.y=s2.dir>0?0:Math.PI;
+    placeSurfaceTrain(tr,s2.z,s2.dir);
   });
   const blink=Math.floor(t*3)%2===0;
   for(const c of world.crossings){

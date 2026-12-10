@@ -1,5 +1,5 @@
-import {roads,routes,intersections,highwayIC,depot,metroStation,toll,rail,railCrossings,subwayLines,metroLines,landmarks,schoolZones,overpasses,CITY,river,highway,ramps} from './map.js?v=20261210roadfix';
-import {TIME_SLOTS,demandFor,congestionFor,trafficStatus} from './sim.js?v=20261210roadfix';
+import {roads,routes,intersections,highwayIC,depot,metroStation,toll,rail,railX,railCrossings,subwayLines,metroLines,landmarks,schoolZones,overpasses,CITY,river,highway,ramps} from './map.js?v=20261210densefinal';
+import {TIME_SLOTS,demandFor,congestionFor,trafficStatus} from './sim.js?v=20261210densefinal';
 
 /* ==========================================================================
    🗺️ 도시 맵 — 시간대·레이어 + 확대/축소(휠·핀치·버튼) + 드래그 이동
@@ -85,7 +85,7 @@ export function createMapView(world){
     c.beginPath();c.moveTo(...P(highway.from,highway.z));c.lineTo(...P(highway.to,highway.z));c.stroke();
     // 철도
     c.strokeStyle='#8f9aa2';c.lineWidth=2;c.setLineDash([5,4]);
-    c.beginPath();c.moveTo(...P(rail.x,rail.from));c.lineTo(...P(rail.x,rail.to));c.stroke();c.setLineDash([]);
+    c.beginPath();c.moveTo(...P(railX(rail.from),rail.from));for(let z=rail.from+5;z<=rail.to;z+=5)c.lineTo(...P(railX(z),z));c.stroke();c.setLineDash([]);
 
     const placed=[];
     const tryLabel=(text,px,pz,color='#dbe8f3',size=9)=>{

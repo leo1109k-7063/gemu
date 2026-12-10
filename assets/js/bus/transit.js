@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261210roadfix';
-import {rail,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261210roadfix';
-import {subwayTile,stoneLedge} from './textures.js?v=20261210roadfix';
+import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261210densefinal';
+import {rail,railPose,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261210densefinal';
+import {subwayTile,stoneLedge} from './textures.js?v=20261210densefinal';
 
 /* ==========================================================================
    철도 · 지하철 에셋
@@ -112,12 +112,16 @@ function surfaceTrain(kind){
         box(g,2.5,.4,len-2.0,0,3.05,z,mat(0x23282c));
         box(g,2.86,.16,len-1.4,0,3.2,z,mat(0x6f7880));
       }
-      for(const dz of [-len/2+.9,len/2-.9])bogie(g,0);
+      for(const dz of [-len/2+.9,len/2-.9])bogie(g,z+dz);
       flats.push(z);
     }
   }
   const total=cars*len;
-  return {g,len:total,cars,kind};
+  const units=[];
+  for(let i=0;i<cars;i++){const offset=((cars-1)/2-i)*len;const unit=new T.Group();unit.userData.offset=offset;units.push(unit);}
+  for(const child of [...g.children]){const i=Math.max(0,Math.min(cars-1,Math.round((cars-1)/2-child.position.z/len)));const unit=units[i];unit.add(child);child.position.z-=unit.userData.offset;}
+  for(const unit of units){g.add(unit);bakeStatics(unit);}
+  return {g,len:total,cars,kind,units};
 }
 
 /* ---------------------------------------------------------------- 지하철 */
@@ -271,6 +275,7 @@ function elevStation(st,line,ang){
 }
 
 /* ---------------------------------------------------------------- 조립 */
+export function placeSurfaceTrain(tr,z,dir=1){for(const unit of tr.units){const p=railPose(z+unit.userData.offset*dir,tr.track*2.7);unit.position.set(p.x,p.y+.45,p.z);unit.rotation.y=p.yaw+(dir<0?Math.PI:0);}}
 export function buildTransit(world,B){
   const out={trains:[],metro:{lines:[]},stations:[]};
   /* ===== 지상 열차 4편성 (KTX·ITX·무궁화·화물) ===== */
@@ -282,18 +287,16 @@ export function buildTransit(world,B){
   ];
   for(const sc of schedule){
     const tr=surfaceTrain(sc.kind);
-    tr.g.position.set(rail.x+sc.track*2.7,.45,-800);
-    bakeStatics(tr.g);
+    tr.track=sc.track;placeSurfaceTrain(tr,-800,sc.dir);
     world.add(tr.g);
     tr.g.userData.dynamic=true;
-    out.trains.push({g:tr.g,kind:sc.kind,dir:sc.dir,track:sc.track,len:tr.len});
+    out.trains.push({g:tr.g,kind:sc.kind,dir:sc.dir,track:sc.track,len:tr.len,units:tr.units});
   }
-  // 역에 정박한 여객열차·화물열차 (정적)
+  // 역에 정박한 여객열차·화물열차 (정적) — 곡선 선로 정렬(railPose)에 맞춰 배치
   const parked=surfaceTrain('mugunghwa');
-  parked.g.position.set(rail.x-2.7,.42,rail.stationZ+120);bakeStatics(parked.g);world.add(parked.g);
+  parked.track=-1;placeSurfaceTrain(parked,rail.stationZ+120,1);world.add(parked.g);
   const parkedF=surfaceTrain('freight');
-  parkedF.g.position.set(rail.x+2.7,.42,rail.stationZ-150);bakeStatics(parkedF.g);world.add(parkedF.g);
-
+  parkedF.track=1;placeSurfaceTrain(parkedF,rail.stationZ-150,1);world.add(parkedF.g);
   /* ===== 지하철 노선별 역·전동차 ===== */
   for(const line of metroLines){
     for(const st of line.stations){

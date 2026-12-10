@@ -65,6 +65,7 @@ export const roads=[];
 let linkSeq=0;
 function addLink(pts,w,type,opt={}){
   const id=linkSeq++;
+  if(pts.length===2 && ['nw','ne','se'].includes(opt.district) && !opt.name && !opt.busLane && !opt.elev){const [a,b]=pts;const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len>65){const bend=2.2*Math.sin((a[0]+b[0])/280+(a[1]+b[1])/350);pts=[a,[(a[0]+b[0])/2-dz/len*bend,(a[1]+b[1])/2+dx/len*bend],b];opt={...opt,curved:true};}}
   const sampled=opt.preSampled?pts:((opt.sharp||!opt.curved)?sampleSharp(pts,opt.step||12):sampleCurve(pts,opt.step||16));
   const clean=[];
   for(const p of sampled){
@@ -468,6 +469,23 @@ L([[-690,770],[-680,820],[-620,830]],ROAD_W.lane,'old',{name:'외삼마을길',s
 L([[-1060,420],[-1110,462],[-1120,515],[-1080,570],[-980,480]],ROAD_W.alleyW,'alley',{name:'대동 산복길',sharp:true,district:'mountain'});
 L([[880,450],[830,460],[790,420],[760,380],[700,380]],ROAD_W.old,'old',{name:'대전천로',sharp:true,district:'south'});
 L([[1060,-470],[1150,-420],[1240,-350],[1280,-180]],ROAD_W.city,'city',{name:'동서대로',sharp:true,district:'ne'});
+// Connected residential infill: preserve parks, campuses, airport, river, IC and railway corridor.
+{
+ const C=64, buckets=new Map();
+ const key=(x,z)=>`${x},${z}`;
+ function index(r){for(let i=Math.floor(Math.min(r.a[0],r.b[0])/C);i<=Math.floor(Math.max(r.a[0],r.b[0])/C);i++)for(let j=Math.floor(Math.min(r.a[1],r.b[1])/C);j<=Math.floor(Math.max(r.a[1],r.b[1])/C);j++){const k=key(i,j);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(r);}}
+ roads.forEach(index);
+ function nearby(x,z,rad){const set=new Set();for(let i=Math.floor((x-rad)/C);i<=Math.floor((x+rad)/C);i++)for(let j=Math.floor((z-rad)/C);j<=Math.floor((z+rad)/C);j++)for(const r of buckets.get(key(i,j))||[])set.add(r);return set;}
+ const reserved=[[-700,80,90,75],[420,700,90,70],[930,-300,65,65],[-1075,-525,50,48],[-191,-120,38,38],[700,300,72,72],[-842,-525,52,42],[900,-159,63,54],[1060,-635,100,105],[-1000,660,180,125],[-1090,500,65,65],[-760,-252,90,75]];
+ const safe=(x,z)=>x>CITY.x0+12&&x<CITY.x1-12&&z>CITY.z0+12&&z<CITY.z1-12&&(x<-27||x>277)&&Math.abs(z-180)>28&&Math.abs(x-railX(z))>21&&!highwayIC.some(i=>Math.hypot(x-i.x,z-180)<115)&&!reserved.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)&&!schoolZones.some(s=>Math.abs(x-s.x)<45&&Math.abs(z-s.z)<45);
+ function near(x,z,rad=180){let best=null;for(const r of nearby(x,z,rad)){if(r.type==='highway'||r.ramp||r.bridge||Math.max(Math.abs(r.y0),Math.abs(r.y1))>.5)continue;const a=project(x,z,r.a,r.b);if(a.dist<rad&&(!best||a.dist<best.dist))best={...a,r};}return best;}
+ function add(a,b,mid){const pts=sampleCurve([a,mid,b],9);if(pts.some(([x,z])=>!safe(x,z)))return false;for(let i=2;i<pts.length-2;i++){const [x,z]=pts[i];const n=near(x,z,22);if(n&&n.dist<n.r.w/2+4&&Math.hypot(x-a[0],z-a[1])>22&&Math.hypot(x-b[0],z-b[1])>22)return false;}const l=L(pts,6.4,'lane',{preSampled:true,noAutoOverpass:true,district:'infill'});l.segs.forEach(index);return true;}
+ // Search both axes for opposing streets. Staggered sampling avoids repetitive square blocks.
+ for(const spacing of [82,55,38])for(let z=-810;z<825;z+=spacing)for(let x=-1110;x<1320;x+=spacing){const xx=x+8*Math.sin(z/141+x/290),zz=z+9*Math.cos(x/180-z/240);if(!safe(xx,zz))continue;const n=near(xx,zz,130);if(!n||n.dist<spacing*.36)continue;
+  for(const angle of [0,Math.PI/2,.35,Math.PI/2+.35]){const ux=Math.cos(angle),uz=Math.sin(angle);let ends=[];for(const sign of [-1,1]){let found=null;for(let d=12;d<=155;d+=6){const a=xx+ux*d*sign,b=zz+uz*d*sign;if(!safe(a,b))break;const hit=near(a,b,11);if(hit&&hit.dist<9){found=[hit.x,hit.z];break;}}ends.push(found);}if(ends.every(Boolean)&&Math.hypot(ends[0][0]-ends[1][0],ends[0][1]-ends[1][1])>35&&add(ends[0],ends[1],[xx,zz]))break;}
+ }
+}
+
 export const intersections=[];
 {
   const CELL=42,buckets=new Map();
@@ -589,7 +607,8 @@ export const placeInfo={
   mountain:{label:'산길',kind:'산길'},
   terminal:{label:'차고지·터미널',kind:'터미널'}
 };
-export function nearestRoad(x,z){let best=null;for(const r of roads){const p=project(x,z,r.a,r.b);const edge=p.dist-r.w/2;if(!best||edge<best.edge)best={...p,...r,edge};}return best;}
+let nearIndex=null;const NC=64;
+export function nearestRoad(x,z){if(!nearIndex){nearIndex=new Map();for(const r of roads){for(let i=Math.floor(Math.min(r.a[0],r.b[0])/NC);i<=Math.floor(Math.max(r.a[0],r.b[0])/NC);i++)for(let j=Math.floor(Math.min(r.a[1],r.b[1])/NC);j<=Math.floor(Math.max(r.a[1],r.b[1])/NC);j++){const k=i+','+j;if(!nearIndex.has(k))nearIndex.set(k,[]);nearIndex.get(k).push(r);}}}let best=null;const seen=new Set(),ix=Math.floor(x/NC),iz=Math.floor(z/NC);for(let k=0;k<50;k++){for(let i=ix-k;i<=ix+k;i++)for(let j=iz-k;j<=iz+k;j++){if(k&&Math.max(Math.abs(i-ix),Math.abs(j-iz))!==k)continue;for(const r of nearIndex.get(i+','+j)||[]){if(seen.has(r))continue;seen.add(r);const p=project(x,z,r.a,r.b),edge=p.dist-r.w/2;if(!best||edge<best.edge)best={...p,...r,edge};}}if(best&&best.edge+50<k*NC)break;}return best;}
 export const nearestRoads=(x,z,n=3)=>roads.map(r=>{const p=project(x,z,r.a,r.b);return {r,p,edge:p.dist-r.w/2};}).sort((a,b)=>a.edge-b.edge).slice(0,n);
 
 function makeRoute(id,no,name,color,pts,stopDefs,desc,opt={}){
@@ -705,6 +724,14 @@ export const medianStops=routes.trunk.stops.filter(s=>s.median);
    ========================================================================== */
 export const rail={x:-330,from:-820,to:820,stationZ:-244,
   dip:{from:140,to:220,y:-2.4},viaduct:{from:-820,to:-620,y:6.2},tunnel:{from:690,to:820}};
+// Smooth railway alignment; fixed station, crossing and tunnel approaches.
+export function railX(z){
+  const knots=[[-820,-365],[-690,-365],[-560,-350],[-400,-330],[-310,-330],[-125,-330],[0,-355],[120,-350],[220,-330],[310,-315],[385,-330],[455,-330],[560,-305],[650,-330],[820,-330]];
+  for(let i=1;i<knots.length;i++)if(z<=knots[i][0]){const [a,x]=knots[i-1],[b,y]=knots[i];const t=clamp((z-a)/(b-a),0,1);return x+(y-x)*t*t*(3-2*t);}
+  return -330;
+}
+export function railPose(z,off=0){const dx=(railX(z+.5)-railX(z-.5));const yaw=Math.atan2(dx,1);return {x:railX(z)+off*Math.cos(yaw),z:z-off*Math.sin(yaw),yaw,y:railDipY(z)};}
+
 export const railDipY=z=>{
   const d=rail.dip;if(z>=d.from&&z<=d.to){const m=(d.from+d.to)/2,h=(d.to-d.from)/2,t=Math.abs(z-m)/h;return d.y*(1-t*t);}
   const v=rail.viaduct;if(z>=v.from&&z<=v.to){const a=Math.max(0,Math.min(1,(z-v.from)/40)),b=Math.max(0,Math.min(1,(v.to-z)/40));return v.y*Math.min(a,b);}
@@ -734,7 +761,7 @@ export const landmarks=[
 function clearance(x,z){
   const r=nearestRoad(x,z);
   let c=r?r.dist-r.w/2:1e9;
-  const railC=Math.abs(x-rail.x);
+  const railC=Math.abs(x-railX(z));
   if(Math.abs(z)>rail.tunnel.from-10&&Math.abs(z)<rail.tunnel.to+10)c=Math.min(c,railC-16);
   else if(railC<16)c=Math.min(c,railC-16);
   for(const l of landmarks){

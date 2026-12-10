@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,highwayIC,highway} from './map.js?v=20261210roadfix';
-import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261210roadfix';
-import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261210roadfix';
-import {Y,offsetPoly} from './roads.js?v=20261210roadfix';
+import {links,roads,nearestRoad,CITY,river,landmarks,depot,parkZones,metroLines,rail,railX,highwayIC,highway} from './map.js?v=20261210densefinal';
+import {mat,box,cyl,rand,labelTexture} from './prims.js?v=20261210densefinal';
+import {brick,tileWall,plaster,concretePanel,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,stoneLedge,roof,gravel,tactile} from './textures.js?v=20261210densefinal';
+import {Y,offsetPoly} from './roads.js?v=20261210densefinal';
 
 /* ==========================================================================
    건물 — 개성 있는 7가지 유형 + 모든 가로변 건물 실내 출입
@@ -55,7 +55,7 @@ export function buildBuildings(world,B,ctx){
   markRect(depot.x,depot.z,depot.w+26,depot.d+24);
   for(const L of landmarks)markRect(L.x,L.z,L.w+34,L.d+34);
   for(const p of parkZones)markRect(p.x,p.z,p.w,p.d);
-  markRect(rail.x,0,26,(rail.to-rail.from));
+  for(let z=rail.from;z<=rail.to;z+=6)markCircle(railX(z),z,14);
   markRect((river.x0+river.x1)/2,0,river.x1-river.x0+40,1700);
   for(const ic of highwayIC)markCircle(ic.x,180,90);
   // 지하철 출입구 자리
