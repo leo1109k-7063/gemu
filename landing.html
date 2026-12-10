@@ -407,6 +407,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
  .mc-flap{top:calc(96px + env(safe-area-inset-top) + var(--r14-alert-height,0px));}
 }
 
+.vs-thr-rec{position:absolute;top:-4px;width:4px;height:13px;background:#5ee08a;transform:translateX(-50%);border-radius:2px}.vs-thr-needle{z-index:2}.vs-thr-label{font-size:10px}
 </style>
 </head>
 <body>
@@ -618,6 +619,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
     <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="high"><span><b>고급 그래픽 (R12)</b><small>기종별 외형 개선과 정밀한 곡면 · 가동부 수정</small></span></label>
     <label class="hud-choice"><input type="radio" name="aircraft-graphics" value="economy"><span><b>경제적 그래픽</b><small>R11 외형 기반 · 가동부 수정 · 모델 및 텍스처 경량화 (모바일 권장)</small></span></label>
   </fieldset>
+  <fieldset><legend>기수 상하 조작</legend><label class="hud-choice"><input type="radio" name="pitch-invert" value="off" checked><span><b>기본</b><small>↓ 기수 올림 / ↑ 기수 내림</small></span></label><label class="hud-choice"><input type="radio" name="pitch-invert" value="on"><span><b>상하 반전</b><small>↑ 기수 올림 / ↓ 기수 내림</small></span></label></fieldset>
   <fieldset style="margin-top:14px"><legend>뱅크각 제한</legend>
     <label class="hud-choice"><input type="radio" name="bank-limit" value="on"><span><b>켜기</b><small>좌우 35°까지 기울기 제한</small></span></label>
     <label class="hud-choice"><input type="radio" name="bank-limit" value="off" checked><span><b>끄기</b><small>360° 회전 허용 · 기존 비행 물리 유지</small></span></label>
@@ -662,6 +664,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261210free1"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261211flight1"></script>
 </body>
 </html>
