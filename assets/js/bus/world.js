@@ -454,10 +454,10 @@ export function buildWorld(scene){
     const x=st.curbX,z=st.curbZ,ang=Math.atan2(st.dx,st.dz),rx=-st.dz,rz=st.dx;
     if(st.unverified||groundHeight(x,z,0)>1||x>river.x0&&x<river.x1||stopSeen.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;
     const nr=nearestRoad(x,z);if(!st.median&&nr&&nr.edge<.1)continue;
-    stopSeen.push({x,z});const size=st.sw>=2.8?5.4:0;
+    stopSeen.push({x,z});const size=st.median?8:(st.sw>=2.8?5.4:0);
     B.box(shelterM,x,1.55,z,.13,3.1,.13);
     board(r.no+'  '+st.name,x,2.95,z,ang+Math.PI/2,Math.min(3.5,Math.max(2.2,size)),.65,'#15446a');
-    if(size&&[-2.7,2.7].every(k=>[-.73,.73].every(o=>{const n=nearestRoad(x+st.dx*k+rx*o,z+st.dz*k+rz*o);return n.edge>.15&&n.edge<st.sw+.15;}))){const sx=x,sz=z;
+    if(size&&(st.median||[-2.7,2.7].every(k=>[-.73,.73].every(o=>{const n=nearestRoad(x+st.dx*k+rx*o,z+st.dz*k+rz*o);return n.edge>.15&&n.edge<st.sw+.15;})))){const sx=x,sz=z;
       for(const k of [-1,1])B.box(shelterM,sx+st.dx*k*size*.42,1.45,sz+st.dz*k*size*.42,.12,2.9,.12);
       B.box(roofStop,sx,2.85,sz,1.45,.18,size,ang);
       B.box(seatStop,sx, .55,sz,.38,.13,size*.65,ang);

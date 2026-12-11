@@ -650,8 +650,14 @@ function makeRoute(id,no,name,color,pts,stopDefs,desc,opt={}){
     return {x:sg.a[0]+sg.dx*sg.len*t,z:sg.a[1]+sg.dz*sg.len*t,dx:sg.dx,dz:sg.dz,roadWidth:(()=>{const r=nearestRoad(sg.a[0]+sg.dx*sg.len*t,sg.a[1]+sg.dz*sg.len*t);return r?r.w:16;})()};
   };
   const stops=stopDefs.map((def,i)=>{
-    const [sName,rawD,place='terminal']=def;
+    const [sName,rawD,place='terminal',opts={}]=def;
     const d=clamp(rawD,0,total), lo=i?Math.max(0,(clamp(stopDefs[i-1][1],0,total)+d)/2):0, hi=i+1<stopDefs.length?Math.min(total,(d+clamp(stopDefs[i+1][1],0,total))/2):total;
+    /* 중앙버스전용차로 정류장 — 정의된 중앙섬 승강장 자리를 그대로 쓴다(중앙차로 5.3m·버스 2.15m) */
+    if(opts.median){
+      const pos=pAt(d),rx=-pos.dz,rz=pos.dx;
+      return {name:sName,place,median:true,d,side:1,at:d,x:pos.x+rx*2.15,z:pos.z+rz*2.15,curbX:pos.x+rx*5.3,curbZ:pos.z+rz*5.3,
+        dx:pos.dx,dz:pos.dz,sw:8,roadId:null,terminal:i===stopDefs.length-1,routeId:id};
+    }
     let best=null;
     for(let delta=0;delta<=Math.max(d-lo,hi-d)+4;delta+=4)for(const sign of delta?[-1,1]:[1]){
       const at=clamp(d+delta*sign,lo,hi),pos=pAt(at);
