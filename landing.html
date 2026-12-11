@@ -126,7 +126,8 @@ button{font-family:inherit}
   .mc-button,.mc-stick{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
   .mc-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;width:clamp(43px,12vw,58px);height:clamp(43px,12vw,58px);border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(16,29,47,.72);color:#fff;box-shadow:0 3px 12px #0008;backdrop-filter:blur(5px);font-size:18px;font-weight:800;line-height:1;position:absolute;margin:0;padding:0;cursor:pointer}
   .mc-button small{font-size:9px;color:#e3ecf7;font-weight:600;white-space:nowrap}
-  .mc-button:active,.mc-button.is-down{background:rgba(255,176,32,.85);color:#101820;border-color:#fff}
+  /* 활성·눌림 표시는 버튼 색 자체를 노란색으로 (주황 → 노랑) */
+  .mc-button:active,.mc-button.is-down{background:#facc15;color:#101820;border-color:#fff}
   .mc-button.is-down small{color:#101820}
   .mc-stick{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:clamp(118px,35vw,164px);height:clamp(118px,35vw,164px);border-radius:50%;border:2px solid #ffffff9c;background:radial-gradient(circle,#21324b99 0%,#0b1729ab 70%);box-shadow:inset 0 0 30px #02061188,0 4px 22px #0007}
   .mc-stick::before,.mc-stick::after{content:'';position:absolute;opacity:.45;background:#fff;pointer-events:none}
@@ -142,11 +143,12 @@ button{font-family:inherit}
   .mc-side.left{left:max(9px,env(safe-area-inset-left))}
   .mc-side.right{right:max(9px,env(safe-area-inset-right))}
   .mc-side .mc-button{position:relative}
-  .mc-flap{position:absolute;right:max(9px,env(safe-area-inset-right));top:calc(275px + env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:30px;border:1.5px solid #ffffffa0;background:#13253dcc;pointer-events:auto;overflow:hidden;box-shadow:0 3px 12px #0007}
-  .mc-flap .mc-button{position:relative;width:clamp(45px,12vw,58px);height:clamp(47px,13vw,60px);border:0;border-radius:0;box-shadow:none;background:transparent;backdrop-filter:none}
-  .mc-flap .mc-button+.mc-button{border-top:1px solid #ffffff55}
-  .mc-flap .mc-button.is-down{background:#ffb020;color:#111}
-  .mc-flap .mc-button.is-down small{color:#111}
+  /* 랜딩기어 버튼은 손가락으로 누르기 쉽게 다른 버튼보다 크게 */
+  .mc-side .mc-button.mc-gear{width:clamp(58px,16vw,76px);height:clamp(58px,16vw,76px);font-size:23px}
+  .mc-side .mc-button.mc-gear small{font-size:10px}
+  /* 플랩도 랜딩기어처럼 동그란 버튼 두 개로 (직사각형 알약 제거) */
+  .mc-flap{position:absolute;right:max(9px,env(safe-area-inset-right));top:calc(275px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;pointer-events:none;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
+  .mc-flap .mc-button{position:relative;width:clamp(48px,13vw,60px);height:clamp(48px,13vw,60px)}
   /* 3D HUD: 옛 화면에는 없던 상단 카드·칩을 한 줄로 줄여 조작 버튼 자리를 비웁니다. */
   #ui{z-index:4}
   #hud-top{top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;gap:6px}
@@ -184,7 +186,8 @@ button{font-family:inherit}
   .mc-throttle .mc-button{font-size:14px}
   .mc-caption{font-size:10px}
   .mc-flap{top:calc(96px + env(safe-area-inset-top))}
-  .mc-flap .mc-button{width:42px;height:43px}
+  .mc-flap .mc-button{width:46px;height:46px}
+  .mc-side .mc-button.mc-gear{width:54px;height:54px;font-size:20px}
   #hud-info{padding:4px 7px;max-width:34vw}
   #hud-airport{font-size:9px}
   #hud-runway{font-size:8px}
@@ -342,7 +345,8 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 #flight-settings fieldset{padding:0;border:0;margin:0;min-width:0}
 #flight-settings legend{font-size:13px;font-weight:800;color:#dff0fb;margin-bottom:8px}
 .hud-choice{display:flex;gap:10px;align-items:center;padding:12px;margin-bottom:8px;background:#14283a;border:1px solid #36516a;border-radius:10px;cursor:pointer}
-.hud-choice:has(input:checked){border-color:var(--ac);background:#203548}
+.hud-choice:has(input:checked){border-color:#ffe9a0;background:linear-gradient(180deg,#ffd75e,#f0b62a);color:#161616}
+.hud-choice:has(input:checked) b,.hud-choice:has(input:checked) small{color:#1b1607}
 .hud-choice input{accent-color:var(--ac);flex:none;width:18px;height:18px}
 .hud-choice b,.hud-choice small{display:block}.hud-choice b{font-size:14px}.hud-choice small{margin-top:4px;font-size:11px;line-height:1.4;color:#b9d3e6}
 #settings-done{width:100%;margin-top:6px}
@@ -379,11 +383,16 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 #vspeeds{padding:4px 8px;background:#081018d9;border:1px solid #536778;border-radius:7px;box-sizing:border-box;color:white;font:700 10px/1.25 system-ui,sans-serif}
 .vs-summary{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:3px}.vs-now{position:static;font-size:11px;white-space:nowrap}.vs-labels{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.vs-track{height:9px;overflow:visible}.vs-tick{position:absolute;top:-1px;height:10px;width:3px;transform:translateX(-50%)}.vs-needle{background:#70d9ff;box-shadow:none;top:-2px;height:13px;width:3px}.vs-thr-row{display:flex;gap:6px;align-items:center;margin-top:4px}.vs-thr-label{white-space:nowrap;min-width:52px}.vs-thr-track{position:relative;flex:1;height:5px;background:#536778;border-radius:3px}.vs-thr-needle{position:absolute;top:-3px;width:3px;height:11px;background:white;transform:translateX(-50%);box-shadow:0 0 4px white}
 @media (pointer:coarse){
- #mobile-alert-stack{display:flex;position:fixed;top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);width:min(88vw,460px);flex-direction:column;align-items:center;gap:2px;z-index:7;pointer-events:none}
+ /* 알림은 레이아웃을 밀지 않고 속도 바 위에 반투명하게 겹쳐 뜹니다. */
+ #mobile-alert-stack{display:flex;position:fixed;top:calc(env(safe-area-inset-top) + 2px);left:50%;transform:translateX(-50%);width:min(94vw,420px);flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;z-index:9;pointer-events:none}
  #mobile-alert-stack #warnings,#mobile-alert-stack #callout,#mobile-alert-stack #hud-message{position:static!important;transform:none!important;max-width:100%;width:max-content;box-sizing:border-box;margin:0;font-size:11px;text-align:center}
  #mobile-alert-stack #warnings:empty,#mobile-alert-stack #callout:not(.show),#mobile-alert-stack #hud-message:not(.show){display:none}
- #mobile-alert-stack #callout.show{font-size:18px;line-height:1.1}
- #mobile-alert-stack #hud-message{padding:4px 8px;border-radius:7px}
+ #mobile-alert-stack #callout.show{font-size:18px;line-height:1.1;padding:1px 8px;border-radius:8px;background:rgba(8,16,26,.42);border:1px solid rgba(159,231,255,.32);text-shadow:0 1px 8px #000}
+ #mobile-alert-stack #hud-message{padding:3px 10px;border-radius:8px;background:rgba(8,16,26,.36);border:1px solid rgba(130,170,200,.5)}
+ #mobile-alert-stack #hud-message[data-kind="warn"]{background:rgba(62,46,4,.36);border-color:rgba(255,207,64,.65);color:#ffe8a6}
+ #mobile-alert-stack #hud-message[data-kind="emergency"]{background:rgba(72,10,14,.4);border-color:rgba(255,91,91,.7);color:#ffdede}
+ #mobile-alert-stack #hud-message[data-kind="atc"]{background:rgba(10,34,52,.36);border-color:rgba(90,169,230,.62);color:#d6efff}
+ #mobile-alert-stack .warn-line{background:rgba(60,10,14,.44);border-color:rgba(255,91,91,.7);font-size:10px;padding:2px 9px}
  #hud-top{top:calc(var(--r14-alert-height,0px) + env(safe-area-inset-top) + 5px)}
  body[data-throttle-mode="slider"] .mc-throttle{display:none}
  body[data-throttle-mode="slider"] .mc-slider-group{position:fixed;right:max(5px,env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;pointer-events:none}
@@ -396,8 +405,8 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
  #vspeeds,body[data-hud-mode="instruments"] #vspeeds{position:fixed;top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + 3px);bottom:auto;left:50%;width:min(94vw,420px);z-index:6}
  #hud-top{top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + var(--r14-speed-height,0px) + 8px)}
  .mc-side{top:calc(72px + env(safe-area-inset-top) + var(--r14-alert-height,0px) + var(--r14-speed-height,0px))}
- .mc-flap{top:auto;bottom:calc(clamp(132px,38vw,166px) + 32px + env(safe-area-inset-bottom))}
- body[data-throttle-mode="slider"] .mc-flap{bottom:calc(clamp(85px,21vh,155px) + 65px + env(safe-area-inset-bottom))}
+ .mc-flap{top:auto;bottom:calc(clamp(132px,38vw,166px) + 60px + env(safe-area-inset-bottom))}
+ body[data-throttle-mode="slider"] .mc-flap{bottom:calc(clamp(85px,21vh,155px) + 78px + env(safe-area-inset-bottom))}
 }
 @media (pointer:coarse) and (orientation:landscape){
  #vspeeds,body[data-hud-mode="instruments"] #vspeeds{position:fixed;top:auto;bottom:env(safe-area-inset-bottom);left:50%;width:min(94vw,420px);z-index:6}
@@ -408,11 +417,25 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 }
 
 .vs-thr-rec{position:absolute;top:-4px;width:4px;height:13px;background:#5ee08a;transform:translateX(-50%);border-radius:2px}.vs-thr-needle{z-index:2}.vs-thr-label{font-size:10px}
+/* 스크롤(세로 바) 스로틀에도 같은 초록색 목표를 표시합니다. */
+.mc-slider-shell{position:relative;display:block;line-height:0;pointer-events:auto}
+.mc-throttle-goal{position:absolute;left:-5px;right:-5px;height:3px;border-radius:2px;background:#5ee08a;box-shadow:0 0 6px #5ee08a;pointer-events:none;z-index:3}
+.mc-throttle-goal::after{content:'';position:absolute;right:-4px;top:-3px;width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:5px solid #5ee08a}
+#mc-throttle-goal-label{position:absolute;left:-2px;transform:translateX(-100%);color:#5ee08a;font:800 9px/1 system-ui;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+body[data-throttle-mode="buttons"] .mc-throttle-goal,body[data-throttle-mode="buttons"] #mc-throttle-goal-label{display:none}
 
-#flight-autos{position:absolute;left:8px;top:42%;display:flex;flex-direction:column;gap:4px;pointer-events:auto}#flight-autos button{font:700 10px system-ui;padding:6px;border:1px solid #8194a8;border-radius:5px;background:#203346;color:white}.flight-active,#flight-autos button.flight-active{background:#facc15!important;color:#161616!important}.flight-active small{color:#161616!important}
+/* 활성 상태는 텍스트·테두리가 아니라 버튼 색 자체를 노란색으로 칠합니다. */
+.flight-active{background:#facc15!important;color:#161616!important}.flight-active small{color:#161616!important}
 #route-box{position:absolute;right:35px;top:22%;width:145px;background:#091724e8;color:white;border-radius:5px;padding:3px;font:10px monospace}#route-box canvas{width:100%;display:block}#route-target{display:block;overflow-wrap:anywhere}
-#loc-guide,#gs-guide{position:fixed;background:#091724d9;color:white;border-radius:5px;font:10px monospace;pointer-events:none;z-index:8}#loc-guide{bottom:calc(env(safe-area-inset-bottom) + 4px);left:50%;transform:translateX(-50%);width:min(200px,42vw);height:22px;display:flex;align-items:center;gap:4px;padding:3px}#gs-guide{right:calc(env(safe-area-inset-right) + 3px);top:44%;height:min(140px,35vh);width:21px;display:flex;flex-direction:column;align-items:center;padding:3px}#loc-track,#gs-track{position:relative;flex:1;background:repeating-linear-gradient(90deg,transparent 0 23%,white 24% 25%,transparent 26% 49%);height:1px;border-bottom:1px solid white}#gs-track{height:auto;width:1px;border-bottom:0;border-left:1px solid white;background:none}#loc-track:after,#gs-track:after{content:'';position:absolute;background:white;left:50%;top:50%;width:2px;height:9px;transform:translate(-50%,-50%)}#gs-track:after{width:9px;height:2px}#loc-mark,#gs-mark{position:absolute;width:8px;height:8px;background:#dc55ff;transform:translate(-50%,-50%) rotate(45deg);top:50%;left:50%;z-index:2}#mini-strip{display:none}
-@media(pointer:coarse){#route-box{top:26%;right:28px;width:clamp(80px,16vw,115px)}#flight-autos{top:46%;left:5px;max-width:100px;z-index:7}#flight-autos button{padding:4px;font-size:9px}#ui{z-index:7}#ui>*:not(#flight-autos):not(#hud-top){pointer-events:none}#instrument-panel{display:none!important}body[data-hud-mode="instruments"] #mini-strip{display:flex;position:fixed;bottom:calc(29px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#091724ed;color:white;align-items:center;gap:5px;padding:2px 5px;border-radius:5px;font:10px monospace;height:48px;white-space:nowrap}#mini-att{height:44px;width:72px}body[data-hud-mode="instruments"] #hud-message{bottom:calc(85px + env(safe-area-inset-bottom));max-width:45vw}body[data-hud-mode="instruments"] #flare-cue{bottom:95px;top:auto}#vspeeds,body[data-hud-mode="instruments"] #vspeeds{top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + 3px);bottom:auto;width:min(50vw,350px)}.mc-stick,.mc-throttle,body[data-throttle-mode="slider"] .mc-slider-group{bottom:calc(30px + env(safe-area-inset-bottom))}.mc-side.right,.mc-flap{right:28px}#gs-guide{top:40%;height:29vh}}
+#loc-guide,#gs-guide{position:fixed;background:#091724d9;color:white;border-radius:5px;font:10px monospace;pointer-events:none;z-index:8} #loc-guide{bottom:calc(env(safe-area-inset-bottom) + 4px);left:50%;transform:translateX(-50%);width:min(208px,44vw);height:22px;display:flex;align-items:center;gap:4px;padding:3px}#gs-guide{right:calc(env(safe-area-inset-right) + 3px);top:44%;height:min(140px,35vh);width:21px;display:flex;flex-direction:column;align-items:center;padding:3px}#loc-track,#gs-track{position:relative;flex:1;background:repeating-linear-gradient(90deg,transparent 0 23%,white 24% 25%,transparent 26% 49%);height:1px;border-bottom:1px solid white}#gs-track{height:auto;width:1px;border-bottom:0;border-left:1px solid white;background:none}#loc-track:after,#gs-track:after{content:'';position:absolute;background:white;left:50%;top:50%;width:2px;height:9px;transform:translate(-50%,-50%)}#gs-track:after{width:9px;height:2px}#loc-mark,#gs-mark{position:absolute;width:8px;height:8px;background:#dc55ff;transform:translate(-50%,-50%) rotate(45deg);top:50%;left:50%;z-index:2}#loc-mark.on,#gs-mark.on{background:#5ee08a;box-shadow:0 0 6px #5ee08a}#loc-status{font-size:9px;white-space:nowrap;font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}#gs-value{font-size:8px;line-height:1.2;color:#cfe6f4;white-space:nowrap;margin-top:2px}#mini-strip{display:none}
+@media(pointer:coarse){#route-box{top:26%;right:28px;width:clamp(80px,16vw,115px)}#ui{z-index:7}#ui>*:not(#hud-top){pointer-events:none}#instrument-panel{display:none!important}body[data-hud-mode="instruments"] #mini-strip{display:flex;position:fixed;bottom:calc(29px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#091724ed;color:white;align-items:center;gap:5px;padding:2px 5px;border-radius:5px;font:10px monospace;height:48px;white-space:nowrap}#mini-att{height:44px;width:72px}body[data-hud-mode="instruments"] #hud-message{bottom:calc(85px + env(safe-area-inset-bottom));max-width:45vw}body[data-hud-mode="instruments"] #flare-cue{bottom:95px;top:auto}#vspeeds,body[data-hud-mode="instruments"] #vspeeds{top:calc(env(safe-area-inset-top) + var(--r14-alert-height,0px) + 3px);bottom:auto;width:min(50vw,350px)}.mc-stick,.mc-throttle,body[data-throttle-mode="slider"] .mc-slider-group{bottom:calc(30px + env(safe-area-inset-bottom))}.mc-side.right,.mc-flap{right:28px}#gs-guide{top:40%;height:29vh}}
+
+/* 마지막 순서: 가로 화면에서 플랩 버튼이 ND 지도에 가리지 않도록 왼쪽 위로 옮깁니다. */
+@media (pointer:coarse) and (orientation:landscape){
+  .mc-flap{top:calc(100px + env(safe-area-inset-top));right:auto;left:max(9px,env(safe-area-inset-left));flex-direction:row;gap:7px}
+  .mc-flap .mc-button{width:42px;height:42px}
+  .mc-side{align-items:center}
+}
 </style>
 </head>
 <body>
@@ -420,9 +443,8 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 <div id="vignette"></div>
 
 <div id="ui">
-<div id="flight-autos"><button id="auto-spoiler-btn" type="button">AUTO SPLR ARM</button><button id="auto-brake-btn" type="button">AUTO BRK 2</button></div>
 <div id="route-box"><canvas id="route-nd" width="160" height="160"></canvas><span id="route-target"></span></div>
-<div id="loc-guide"><span id="loc-status">LOC</span><div id="loc-track"><i id="loc-mark"></i></div></div><div id="gs-guide"><span id="gs-status">G/S</span><div id="gs-track"><i id="gs-mark"></i></div></div>
+<div id="loc-guide"><span id="loc-status">LOC</span><div id="loc-track"><i id="loc-mark"></i></div></div><div id="gs-guide"><span id="gs-status">G/S</span><span id="gs-value">--</span><div id="gs-track"><i id="gs-mark"></i></div></div>
 <div id="mini-strip"><canvas id="mini-att" width="144" height="88"></canvas><div>ALT <b id="mini-alt"></b><br>FLAP <b id="mini-flap"></b></div></div>
   <div id="hud-top">
     <div id="hud-info" class="glass">
@@ -498,7 +520,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
 <!-- 모바일 조작 (e11f2b9 / cf49043 그대로 — data-key 로 press() 를 그대로 호출) -->
 <div id="mobile-controls" aria-label="모바일 비행기 조종 장치">
   <div class="mc-side left">
-    <button type="button" class="mc-button" data-key="KeyG" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
+    <button type="button" class="mc-button mc-gear" data-key="KeyG" aria-label="랜딩기어 G">G<small>랜딩기어</small></button>
     <button type="button" class="mc-button" data-key="KeyX" aria-label="스포일러 X">X<small>스포일러</small></button>
     <button type="button" class="mc-button" data-key="KeyR" aria-label="역추진 R">R<small>역추진</small></button>
   </div>
@@ -516,7 +538,7 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
   </div>
   <div class="mc-slider-group" role="group" aria-label="세로 스로틀 및 방향타">
     <div class="mc-slider-rudder"><button type="button" class="mc-button" data-key="KeyQ" data-hold="true" aria-label="왼쪽 방향타">◀<small>Q 좌</small></button><button type="button" class="mc-button" data-key="KeyE" data-hold="true" aria-label="오른쪽 방향타">▶<small>E 우</small></button></div>
-    <div class="mc-slider-column"><span id="mc-throttle-value">30%</span><input id="mc-throttle-slider" type="range" min="0" max="100" step="1" value="30" aria-label="스로틀" aria-orientation="vertical"><span>THR</span></div>
+    <div class="mc-slider-column"><span id="mc-throttle-value">30%</span><div class="mc-slider-shell"><input id="mc-throttle-slider" type="range" min="0" max="100" step="1" value="30" aria-label="스로틀" aria-orientation="vertical"><i id="mc-throttle-goal" class="mc-throttle-goal" aria-hidden="true"></i><span id="mc-throttle-goal-label" aria-hidden="true">62%</span></div><span>THR</span></div>
   </div>
   <div class="mc-throttle" role="group" aria-label="스로틀과 방향타 화살표 버튼">
     <span class="mc-caption">스로틀 · 방향타</span>
@@ -637,6 +659,16 @@ body[data-hud-mode="instruments"] #flare-cue{bottom:calc(var(--ip-bottom,12px) +
     <label class="hud-choice"><input type="radio" name="throttle-mode" value="buttons" checked><span><b>방향키식</b><small>기존 W/S 증가·감소 버튼</small></span></label>
     <label class="hud-choice"><input type="radio" name="throttle-mode" value="slider"><span><b>스크롤식 (세로 바)</b><small>흰색 손잡이를 위아래로 움직여 직접 조절</small></span></label>
   </fieldset>
+  <fieldset style="margin-top:14px"><legend>초록색 쓰로틀 목표</legend>
+    <label class="hud-choice"><input type="radio" name="goal-mode" value="rec" checked><span><b>적정 조절 (지금처럼)</b><small>목표 속도에 맞추려면 지금 필요한 스로틀을 계산해 초록색으로 보여 줍니다. 값이 계속 움직입니다.</small></span></label>
+    <label class="hud-choice"><input type="radio" name="goal-mode" value="speed"><span><b>목표속도 고정 출력</b><small>초록색에 스로틀을 두면 그 출력에서 낼 수 있는 최대 속도가 목표 속도가 됩니다. 속도가 목표를 넘지 않습니다.</small></span></label>
+    <p class="small-note">스크롤식 스로틀을 쓰면 오른쪽 세로 스크롤 바에도 같은 초록색 목표가 표시됩니다.</p>
+  </fieldset>
+  <fieldset style="margin-top:14px"><legend>오토파일럿</legend>
+    <label class="hud-choice"><input type="checkbox" id="set-auto-spoiler"><span><b>자동 스포일러 (AUTO SPLR)</b><small>접지하면 스포일러를 자동으로 펼칩니다.</small></span></label>
+    <label class="hud-choice" for="set-auto-brake"><span><b>자동 브레이크 (AUTO BRK)</b><small>접지 후 자동으로 거는 브레이크 단계</small></span><select id="set-auto-brake"><option value="0">끔</option><option value="1">1단</option><option value="2">2단</option><option value="3">3단</option><option value="4">최대 (MAX)</option></select></label>
+    <p class="small-note">화면 왼쪽의 AUTO SPLR · AUTO BRK 버튼은 이 설정으로 옮겼습니다. 켠 상태는 이 창에서 확인합니다.</p>
+  </fieldset>
   <fieldset><legend>공항 맵 최적화</legend>
     <label class="hud-choice"><input type="radio" name="scenery-optimization" value="on"><span><b>켜기</b><small>주변 도시·랜드마크·도로를 6km 이내에서 생성, 7.2km 밖에서 해제 (모바일 권장)</small></span></label>
     <label class="hud-choice"><input type="radio" name="scenery-optimization" value="off"><span><b>끄기</b><small>전체 주변 경관 표시</small></span></label>
@@ -673,6 +705,6 @@ function __landingError(message){
 addEventListener('error', e => __landingError(e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||'')));
 addEventListener('unhandledrejection', e => __landingError('Promise: ' + (e.reason?.message || e.reason)));
 </script>
-<script type="module" src="assets/js/landing/main.js?v=20261211scenery3"></script>
+<script type="module" src="assets/js/landing/main.js?v=20261211hudfix1"></script>
 </body>
 </html>

@@ -40,6 +40,8 @@ export class FlightSim {
     this.score = 0;
     this.attempt = 1;
     this.gaDone = false;
+    // 설정 창에서 고른 오토파일럿 값 (main.js 가 덮어씁니다)
+    this.autoPrefs = { autoSpoiler: true, autoBrake: 2 };
     this.resetApproach(wind);
   }
 
@@ -105,7 +107,7 @@ export class FlightSim {
     this.outcome = null;
     this.score = 0;
     this.T = 0;
-    Object.assign(this.state,{autoSpoiler:true,autoBrake:2,autoSpoilerActive:false,autoBrakeActive:false});
+    Object.assign(this.state,{autoSpoiler:this.autoPrefs.autoSpoiler,autoBrake:this.autoPrefs.autoBrake,autoSpoilerActive:false,autoBrakeActive:false});
     this.route = []; this.routeIndex=0;
     if(this.spawnMode !== 'direct') {
       const side=this.spawnMode==='random' && this.rand()<.5?-1:1;
@@ -348,7 +350,7 @@ export class FlightSim {
         const side=s.x<0?-1:1;
         const exitZ=Math.max(this.runway.length+2200,s.z+2200);
         this.route=[{x:0,z:exitZ,alt:3000,name:'GA01'},{x:side*4500,z:exitZ,alt:3000,name:'GA02'},{x:side*4500,z:-9000,alt:2500,name:'GA03'},{x:side*1700,z:-9000,alt:2000,name:'GA04'},{x:0,z:-7000,alt:1200,name:'AP02'},{x:0,z:-4000,alt:700,name:'FINAL'}];
-        s.autoSpoiler=true; s.autoBrake=2;
+        s.autoSpoiler=this.autoPrefs.autoSpoiler; s.autoBrake=this.autoPrefs.autoBrake;
         this._called=new Set();
         this.emit('routeChanged',{});
         return;

@@ -33,13 +33,14 @@ export class HUD {
       this._instrumentObserver.observe(this.instrumentPanel);
     }
     addEventListener('resize', () => this.syncInstrumentLayout());
+    // 알림은 속도 바 위에 겹쳐 뜨므로 레이아웃 높이(--r14-alert-height)는 더 이상 계산하지 않습니다.
+    this.goalMode = 'rec';
     if (typeof ResizeObserver !== 'undefined') {
-      const stack = $('mobile-alert-stack'), speed = this.el.vspeeds;
+      const speed = this.el.vspeeds;
       this._mobileObserver = new ResizeObserver(() => {
-        document.body.style.setProperty('--r14-alert-height', (stack?.getBoundingClientRect().height || 0) + 'px');
+        document.body.style.setProperty('--r14-alert-height', '0px');
         document.body.style.setProperty('--r14-speed-height', (speed?.getBoundingClientRect().height || 0) + 'px');
       });
-      if (stack) this._mobileObserver.observe(stack);
       if (speed) this._mobileObserver.observe(speed);
     }
   }
@@ -171,17 +172,24 @@ export class HUD {
   updateCompact(s,r) {
     const pref=k=>localStorage.getItem('flight.'+k)!=='off';
     const set=(id,t)=>{const e=$(id);if(e)e.textContent=t;};
-    const btn=(id,on,t)=>{const e=$(id);e.classList.toggle('flight-active',!!on);e.textContent=t;};
+    const btn=(id,on,t)=>{const e=$(id);if(!e)return;e.classList.toggle('flight-active',!!on);e.textContent=t;};
     btn('auto-spoiler-btn',s.autoSpoiler,'AUTO SPLR '+(s.autoSpoilerActive?'ACTIVE':s.autoSpoiler?'ARM':'OFF'));
     btn('auto-brake-btn',s.autoBrake,'AUTO BRK '+(['OFF','1','2','3','MAX'][s.autoBrake]||'OFF')+(s.autoBrakeActive?' ACTIVE':''));
     for(const [key,on] of [['KeyG',s.gearTarget>.5],['KeyX',s.spoiler>.1],['KeyR',s.reverse],['KeyB',s.brake||s.autoBrakeActive]])document.querySelectorAll('[data-key="'+key+'"]').forEach(e=>e.classList.toggle('flight-active',!!on));
     const valid=!s.onGround&&s.z< -30&&Math.abs(s.x)<Math.max(450,-s.z*.32)&&Math.abs(s.psi)<.85&&!s.gaStarted;
     const limit=v=>Math.max(-1,Math.min(1,v));
     const loc=limit(-Math.atan2(s.x,-s.z)/(.0436));
-    const gs=limit((3-Math.atan2(s.y,-s.z)*180/Math.PI)/.7);
-    $('loc-mark').style.left=(50+loc*45)+'%';$('gs-mark').style.top=(50-gs*45)+'%';
-    $('loc-mark').hidden=!valid;$('gs-mark').hidden=!valid;
-    set('loc-status',valid?'LOC':'LOC —');set('gs-status',valid?'G/S':'G/S —');
+    // devDeg > 0 이면 글라이드슬로프(3°)보다 높은 상태 → 막대는 아래로(내려가라는 표시)
+    const devDeg=3-Math.atan2(s.y,-s.z)*180/Math.PI;
+    const gs=limit(devDeg/.7);
+    const locMark=$('loc-mark'),gsMark=$('gs-mark');
+    if(locMark){locMark.style.left=(50+loc*45)+'%';locMark.hidden=!valid;locMark.classList.toggle('on',!!(valid&&Math.abs(loc)<.2));}
+    if(gsMark){gsMark.style.top=(50-gs*45)+'%';gsMark.hidden=!valid;gsMark.classList.toggle('on',!!(valid&&Math.abs(gs)<.35));}
+    // 활주로 중심선 기준 편차: R(오른쪽)/L(왼쪽) — 계기 표기와 같은 방식
+    set('loc-status',valid?`LOC ${s.x>=0?'R':'L'}${Math.round(Math.abs(s.x))}m`:'LOC —');
+    set('gs-status',valid?'G/S':'G/S —');
+    // 지금의 접근 각도(°). 목표는 3.0° — 막대 위치와 함께 보면 높고 낮음이 바로 보입니다.
+    set('gs-value',valid?(Math.atan2(s.y,-s.z)*180/Math.PI).toFixed(1)+'°':'--');
     set('mini-alt',Math.round(s.y*3.281)+' ft');set('mini-flap',Math.round(s.flaps)*10+'°');
     const c=$('mini-att'),g=c.getContext('2d'),w=c.width,h=c.height,boeing=s.maker==='Boeing';
     g.clearRect(0,0,w,h);g.save();g.beginPath();if(boeing)g.rect(3,3,w-6,h-6);else g.ellipse(w/2,h/2,w/2-3,h/2-3,0,0,Math.PI*2);g.clip();g.translate(w/2,h/2);g.rotate(-s.ph);g.translate(0,s.th*180/Math.PI*2);g.fillStyle=boeing?'#1974c9':'#259dce';g.fillRect(-500,-500,1000,500);g.fillStyle='#875022';g.fillRect(-500,0,1000,500);g.strokeStyle='white';g.lineWidth=1.5;for(let a=-40;a<=40;a+=5){let len=a===0?300:a%10===0?25:12;g.beginPath();g.moveTo(-len,-a*2);g.lineTo(len,-a*2);g.stroke();if(a&&a%10===0){g.fillStyle='white';g.font='9px sans-serif';g.fillText(Math.abs(a),len+3,-a*2+3);}}g.restore();g.strokeStyle=boeing?'white':'#ffed29';g.lineWidth=2;g.beginPath();g.moveTo(12,h/2);g.lineTo(w/2-12,h/2);g.lineTo(w/2-12,h/2+6);g.moveTo(w-12,h/2);g.lineTo(w/2+12,h/2);g.lineTo(w/2+12,h/2+6);g.stroke();g.strokeRect(w/2-3,h/2-3,6,6);g.strokeStyle='white';for(const a of [-60,-45,-30,-20,-10,0,10,20,30,45,60]){let t=a*D;g.beginPath();g.moveTo(w/2+Math.sin(t)*38,h/2-Math.cos(t)*38);g.lineTo(w/2+Math.sin(t)*43,h/2-Math.cos(t)*43);g.stroke();}
@@ -271,18 +279,44 @@ export class HUD {
     this._vsEls.now.textContent = kt + ' KT';
     const thrust = Math.round(Math.max(0, Math.min(1, state.thr || 0)) * 100);
     this._vsEls.thr.style.left = thrust + '%';
+    const goalMode = this.goalMode === 'speed' ? 'speed' : 'rec';
     let rec = 0;
     if (phase === 'takeoff' && state.onGround || state.gaStarted && !state.onGround) rec = 1;
     else if (!ground && target > 0) {
-      const V = Math.max(1,state.V), q=(state.aeroK || .001668)*V*V;
+      const Vt = target / 1.944;                                   // 목표 속도 (m/s)
+      const V = Math.max(1, goalMode === 'speed' ? Vt : state.V);
+      const q=(state.aeroK || .001668)*V*V;
       const cl=(.25+.3*(state.flaps||0)+5*(state.al||0))*(1-.35*(state.spoiler||0));
       const drag=q*(.03+.025*(state.gear||0)+.025*(state.flaps||0)+.08*(state.spoiler||0)+.05*cl*cl+Math.min(.65,Math.max(0,Math.abs(state.al||0)-.22)*1.2));
-      rec=.06+(drag+9.81*Math.sin(state.gam||0)+(target/1.944-V)*.18)/(3.4*(state.engineOut?.45:1)*Math.max(.5,Math.cos((state.th||0)-(state.gam||0))));
+      const climb=9.81*Math.sin(state.gam||0);
+      const engine=3.4*(state.engineOut?.45:1)*Math.max(.5,Math.cos((state.th||0)-(state.gam||0)));
+      // ① 적정 조절: 지금 속도를 목표로 끌어오는 데 필요한 스로틀 (매 순간 바뀜)
+      // ② 목표속도 고정 출력: 목표 속도에서 힘의 평형이 되는 스로틀 — 그 출력의 최대 속도가 목표가 됩니다.
+      rec = goalMode === 'speed'
+        ? .06 + (drag + climb) / engine
+        : .06 + (drag + climb + (Vt - state.V) * .18) / engine;
     }
     const recommended=Math.round(Math.max(0,Math.min(1,rec))*100);
     this._vsEls.rec.style.left=recommended+'%';
     this._vsEls.rec.style.display=phase==='tow'||phase==='push'?'none':'';
-    this._vsEls.thrLabel.textContent = 'THR '+thrust+'% · '+(phase==='tow'||phase==='push'?'AUTO':'REC '+recommended+'%');
+    this._vsEls.thrLabel.textContent = 'THR '+thrust+'% · '+(phase==='tow'||phase==='push'?'AUTO':(goalMode==='speed'?'SET ':'REC ')+recommended+'%');
+    this.updateThrottleGoal(recommended, phase==='tow'||phase==='push');
+  }
+
+  /** 스크롤(세로 바) 스로틀에도 초록색 목표를 같은 위치로 표시합니다. */
+  updateThrottleGoal(pct, hidden = false) {
+    const goal = document.getElementById('mc-throttle-goal');
+    if (!goal) return;
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    goal.style.display = hidden ? 'none' : '';
+    // 세로 range 의 손잡이(5px) 이동 범위에 맞춰 아래에서부터 위치를 잡습니다.
+    goal.style.bottom = 'calc((100% - 6px) * ' + (p / 100) + ' + 3px)';
+    const label = document.getElementById('mc-throttle-goal-label');
+    if (label) {
+      label.textContent = p + '%';
+      label.style.display = hidden ? 'none' : '';
+      label.style.bottom = 'calc((100% - 6px) * ' + (p / 100) + ')';
+    }
   }
 
   /** 플레어 타이밍 안내 */

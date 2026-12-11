@@ -4,13 +4,13 @@
 import * as THREE from './vendor/three.module.min.js';
 import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
 import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
-import { FlightSim } from './physics.js?v=20261211scenery3';
+import { FlightSim } from './physics.js?v=20261211hudfix1';
 import { ATC } from './atc.js?v=20261211flight2';
 import { World } from './world.js?v=20261211scenery3';
 import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261211flight2';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261211flight2';
+import { HUD } from './hud.js?v=20261211hudfix1';
 import { Menu } from './menu.js?v=20261210free1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
@@ -141,7 +141,56 @@ function applyControlSettings() {
   try { localStorage.setItem('gemu.landing.bankLimit', bankLimit ? 'on' : 'off'); localStorage.setItem('gemu.landing.throttleMode', throttleMode); } catch (_) {}
 }
 applyControlSettings();
+
+/* ---------------- 초록색 쓰로틀 목표 · 오토파일럿 설정 ---------------- */
+const goalModeKey = 'gemu.landing.goalMode';
+let goalMode = 'rec';
+try { goalMode = localStorage.getItem(goalModeKey) === 'speed' ? 'speed' : 'rec'; } catch (_) {}
+function applyGoalMode() {
+  hud.goalMode = goalMode;
+  flightSettings.querySelectorAll('[name="goal-mode"]').forEach(r => { r.checked = r.value === goalMode; });
+  try { localStorage.setItem(goalModeKey, goalMode); } catch (_) {}
+}
+applyGoalMode();
+
+// 자동 스포일러·자동 브레이크는 화면 버튼 대신 설정에서 고릅니다.
+const autoSpoilerKey = 'gemu.landing.autoSpoiler', autoBrakeKey = 'gemu.landing.autoBrake';
+let autoSpoilerPref = true, autoBrakePref = 2;
+try {
+  const v = localStorage.getItem(autoSpoilerKey); if (v !== null) autoSpoilerPref = v === 'on';
+  const b = localStorage.getItem(autoBrakeKey); if (b !== null) { const n = Number(b); if (n >= 0 && n <= 4) autoBrakePref = n; }
+} catch (_) {}
+function syncAutopilotDialog() {
+  const st = app.sim ? app.sim.state : null;
+  const spoiler = flightSettings.querySelector('#set-auto-spoiler');
+  const brake = flightSettings.querySelector('#set-auto-brake');
+  if (spoiler) spoiler.checked = st ? !!st.autoSpoiler : autoSpoilerPref;
+  if (brake) brake.value = String(st ? (st.autoBrake || 0) : autoBrakePref);
+}
+function applyAutopilotSettings(save = true) {
+  const prefs = { autoSpoiler: autoSpoilerPref, autoBrake: autoBrakePref };
+  if (app.sim) {
+    app.sim.autoPrefs = { ...prefs };
+    const st = app.sim.state;
+    st.autoSpoiler = autoSpoilerPref;
+    st.autoBrake = autoBrakePref;
+    if (!autoSpoilerPref) { st.autoSpoilerActive = false; }
+    if (!autoBrakePref) { st.autoBrakeActive = false; }
+  }
+  if (save) {
+    try {
+      localStorage.setItem(autoSpoilerKey, autoSpoilerPref ? 'on' : 'off');
+      localStorage.setItem(autoBrakeKey, String(autoBrakePref));
+    } catch (_) {}
+  }
+  syncAutopilotDialog();
+}
+applyAutopilotSettings(false);
+
 function openFlightSettings() {
+  // 창을 열 때 지금 비행 상태의 오토파일럿 값을 그대로 보여 줍니다 (저장된 기본값은 건드리지 않음).
+  syncAutopilotDialog();
+  if (flightSettings.open) return;
   if (flightSettings.open) return;
   input.releaseAll();
   flightSettings.showModal();
@@ -150,7 +199,7 @@ $('menu-settings').addEventListener('click', openFlightSettings);
 $('btn-settings').addEventListener('click', openFlightSettings);
 $('settings-close').addEventListener('click', () => flightSettings.close());
 $('settings-done').addEventListener('click', () => flightSettings.close());
-flightSettings.addEventListener('change', e => { if(e.target.name==='pitch-invert'){input.invert=e.target.value==='on';applyControlSettings();} else if(e.target.name==='scenery-optimization')applySceneryOptimization(e.target.value); else if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} });
+flightSettings.addEventListener('change', e => { if(e.target.name==='pitch-invert'){input.invert=e.target.value==='on';applyControlSettings();} else if(e.target.name==='scenery-optimization')applySceneryOptimization(e.target.value); else if (e.target.name === 'hud-mode') applyHudMode(e.target.value); else if(e.target.name==='aircraft-graphics')applyAircraftGraphics(e.target.value); else if(e.target.name==='bank-limit'){bankLimit=e.target.value==='on';applyControlSettings();} else if(e.target.name==='throttle-mode'){throttleMode=e.target.value==='slider'?'slider':'buttons';applyControlSettings();} else if(e.target.name==='goal-mode'){goalMode=e.target.value==='speed'?'speed':'rec';applyGoalMode();} else if(e.target.id==='set-auto-spoiler'){autoSpoilerPref=e.target.checked;applyAutopilotSettings();} else if(e.target.id==='set-auto-brake'){autoBrakePref=Number(e.target.value)||0;applyAutopilotSettings();} });
 flightSettings.addEventListener('close', () => input.releaseAll());
 // 설정 키 입력이 기존 비행 조작이나 Enter 시작 키로 전달되지 않도록 합니다.
 for (const type of ['keydown', 'keyup']) flightSettings.addEventListener(type, e => e.stopPropagation());
@@ -320,6 +369,9 @@ function startGame(selection = menu.selection()) {
       obstacles: app.world.obstacles, bankLimit,
       freeLanding: app.selection.mode === 'free', spawnMode: localStorage.getItem("flight.spawn") || "turn"
     });
+    app.sim.autoPrefs = { autoSpoiler: autoSpoilerPref, autoBrake: autoBrakePref };
+    app.sim.state.autoSpoiler = autoSpoilerPref;
+    app.sim.state.autoBrake = autoBrakePref;
     hud.clearLog();
     app.sim.on('message', m => hud.push(m.text, m.kind));
     app.sim.on('*', handleSimEvent);
@@ -748,6 +800,7 @@ function togglePause() {
   app.sim.setPaused(app.paused);
   $('pause-overlay').style.display = app.paused ? 'flex' : 'none';
   $('btn-pause').textContent = app.paused ? '▶ 계속' : '⏸ 일시정지';
+  $('btn-pause').classList.toggle('active', app.paused);
   // 터치로 일시정지 버튼을 누를 때, 뒤이어 발생하는 click이 방금 켜진 오버레이에 닿아
   // 곧바로 해제되는 것을 막습니다.
   app.pausedAt = app.paused ? performance.now() : 0;
@@ -843,8 +896,6 @@ camera.updateProjectionMatrix();
 /* ---------------- 부팅 ---------------- */
 async function boot() {
   for(const el of document.querySelectorAll('[data-flight-pref]')){const k=el.dataset.flightPref;const saved=localStorage.getItem('flight.'+k);if(el.type==='checkbox')el.checked=saved!=='off';else if(saved)el.value=saved;el.addEventListener('change',()=>localStorage.setItem('flight.'+k,el.type==='checkbox'?(el.checked?'on':'off'):el.value));}
-  $('auto-spoiler-btn').onclick=()=>{const s=app.sim?.state;if(!s)return;s.autoSpoiler=!s.autoSpoiler;if(!s.autoSpoiler){s.autoSpoilerActive=false;s.spoilerTarget=0;}};
-  $('auto-brake-btn').onclick=()=>{const s=app.sim?.state;if(!s)return;s.autoBrake=(s.autoBrake+1)%5;s.autoBrakeActive=false;};
 
   document.body.classList.add('in-menu');
   buildPreview(app.selection.aircraftId);
