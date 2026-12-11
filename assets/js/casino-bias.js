@@ -113,9 +113,9 @@ export function bjWinProb(p, d) {
 export function bjRoundTarget(target, net, roundsLeft, rnd = Math.random) {
   const last = roundsLeft <= 1;
   if (target === 'win') {
-    if (net > 0) return { outcome: last ? 'win' : 'neutral', center: last ? 0.66 : 0.52 };
-    if (net < 0) return { outcome: 'win', center: last ? 0.60 : 0.52 };
-    return { outcome: 'win', center: rnd() < 0.7 ? 0.52 : 0.5 };
+    if (net > 0) return { outcome: last ? 'win' : 'neutral', center: last ? 0.70 : 0.56 };
+    if (net < 0) return { outcome: 'win', center: last ? 0.64 : 0.56 };
+    return { outcome: 'win', center: rnd() < 0.7 ? 0.56 : 0.52 };
   }
   if (target === 'lose') {
     if (net > 0) return { outcome: 'lose', center: last ? 0.18 : 0.24 };
@@ -124,7 +124,7 @@ export function bjRoundTarget(target, net, roundsLeft, rnd = Math.random) {
   }
   // push(무승부): 최종 순손익 0을 노립니다.
   if (net > 0) return { outcome: 'lose', center: last ? 0.22 : 0.3 };
-  if (net < 0) return { outcome: 'win', center: last ? 0.60 : 0.52 };
+  if (net < 0) return { outcome: 'win', center: last ? 0.64 : 0.56 };
   if (last) return { outcome: 'push', center: 0.5 };
   return rnd() < 0.45 ? { outcome: 'push', center: 0.5 } : { outcome: rnd() < 0.5 ? 'win' : 'lose', center: 0.5 };
 }
