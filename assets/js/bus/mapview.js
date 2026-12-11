@@ -1,5 +1,5 @@
-import {roads,routes,intersections,highwayIC,depot,metroStation,toll,rail,railX,railCrossings,subwayLines,metroLines,landmarks,schoolZones,overpasses,CITY,river,highway,ramps} from './map.js?v=20261211drive1';
-import {TIME_SLOTS,demandFor,congestionFor,trafficStatus} from './sim.js?v=20261211drive1';
+import {roads,routes,intersections,highwayIC,depot,metroStation,toll,rail,railX,railCrossings,subwayLines,metroLines,landmarks,schoolZones,overpasses,CITY,river,highway,ramps} from './map.js?v=20261211mark1';
+import {TIME_SLOTS,demandFor,congestionFor,trafficStatus} from './sim.js?v=20261211mark1';
 
 /* ==========================================================================
    🗺️ 도시 맵 — 시간대·레이어 + 확대/축소(휠·핀치·버튼) + 드래그 이동
@@ -186,7 +186,7 @@ export function createMapView(world){
     if(s.median)return 'island';
     const f=facilities.find(f=>f.kind&&f.kind.startsWith('shelter:')&&f.name===s.name);
     if(f)return f.kind.split(':')[1];
-    if(s.place==='mountain')return 'sign';
+    if(s.sw<2.8||s.place==='mountain')return 'sign';
     return 'shelter';
   }
   function setSlot(id){slot=id;render();document.querySelectorAll('#mapSlots [data-mslot]').forEach(b=>b.classList.toggle('selected',b.dataset.mslot===id));}

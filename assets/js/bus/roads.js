@@ -1,7 +1,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight} from './map.js?v=20261211drive1';
-import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261211drive1';
-import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261211drive1';
+import {roads,links,intersections,highway,highwayIC,ramps,overpasses,medianStops,routes,nearestRoad,river,groundHeight,lanesPerDirection,laneWidth,signalLegs,railX,railCrossings} from './map.js?v=20261211mark1';
+import {mat,box,cyl,Batch,RibbonBatch,rand} from './prims.js?v=20261211mark1';
+import {asphalt,sidewalk,tactile,roof,gravel,concretePanel} from './textures.js?v=20261211mark1';
 
 /* ==========================================================================
    표면 높이 규칙 — 모든 면을 서로 다른 높이에 둔다(겹침·z-fighting 0건의 근거)
@@ -125,71 +125,32 @@ export function buildRoads(world,B,RB,opt={}){
 
   /* ---------- 보도·연석·점자 ---------- */
   for(const link of links){
-    if(link.type==='highway'||link.ramp){
-      const pts=subPoly(link,0,link.total);
-      for(const side of [-1,1])RB.add(whiteM,mapY(offsetBy(pts,p=>(p[4]/2-.35)*side),Y.mark),.075,0,1);
-      if(link.type==='highway')for(const side of [-1,1])for(const k of [1,2,3])dashed(offsetBy(pts,()=>side*k*3.5),4,7,Y.mark,whiteM,.075,RB);
-      continue;
-    }
-    if(link.noSidewalk)continue;
-    const sw=swOf(link);
-    if(sw<=0)continue;
-    const iv=keepIntervals(link,0.6);
-    for(const [a,b] of iv){
+    const sw=link.noSidewalk||link.type==='highway'||link.ramp?0:swOf(link);
+    if(sw>0)for(const [a,b] of keepIntervals(link,0.6)){
       const pts=subPoly(link,a,b);
-      for(const s of [-1,1]){
-        const walk=offsetBy(pts,p=>(p[4]/2+sw/2)*s);
-        RB.add(sidewalkM,mapY(walk,Y.sidewalk),sw/2,0,.5);
-        const curb=offsetBy(pts,p=>(p[4]/2+.14)*s);
-        RB.add(curbM,mapY(curb,Y.curb),.16,0,1);
-        const tac=offsetBy(pts.filter(p=>p[4]>=12),p=>(p[4]/2+sw-.42)*s);
+      for(const side of [-1,1]){
+        RB.add(sidewalkM,mapY(offsetBy(pts,p=>(p[4]/2+sw/2)*side),Y.sidewalk),sw/2,0,.5);
+        RB.add(curbM,mapY(offsetBy(pts,p=>(p[4]/2+.10)*side),Y.curb),.10,0,1);
+        const tac=offsetBy(pts.filter(p=>p[4]>=12),p=>(p[4]/2+sw-.42)*side);
         if(tac.length>1)RB.add(tactileM,mapY(tac,Y.sidewalk+.012),.20,0,1);
       }
     }
-    /* 차선 — 폭에 따라 차로 수가 바뀐다 */
-    const li=keepIntervals(link,1.2);
-    for(const [a,b] of li){
+    // Markings stop before the junction and crossing; no random bicycle or turn lanes.
+    if(link.w<6)continue;
+    const n=lanesPerDirection(link),lw=laneWidth(link);
+    for(const [a,b] of keepIntervals(link,5.8)){
       const pts=subPoly(link,a,b);
-      const maxLanes=Math.max(2,Math.round(Math.max(...pts.map(p=>p[4]))/3.6));
-      if(link.w>=11){
-        for(const s of [-1,1]){
-          const cl=offsetBy(pts.filter(p=>p[4]>=11),p=>.19*s);
-          if(cl.length>1)RB.add(yellowM,mapY(cl,Y.mark),.075,0,1);
-        }
-      }
-      /* 차로 경계 점선 — 차로 폭 3.5m 기준, 도로 폭이 커지는 곳부터 선이 생긴다 */
-      if(maxLanes>=4){
-        for(let k=1;k<maxLanes/2;k++){
-          const off=k*3.5;
-          for(const s of [-1,1]){
-            for(const run of runsWhere(pts,p=>off<p[4]/2-.5)){
-              dashed(offsetBy(run,p=>off*s),3.4,5.6,Y.mark,whiteM,.07,RB);
-            }
+      const runs=runsWhere(pts,p=>!railCrossings.some(c=>Math.abs(p[1]-c.z)<8&&Math.abs(p[0]-railX(c.z))<12));
+      for(const run of runs){
+        if(link.type==='highway'){for(const side of [-1,1])RB.add(yellowM,mapY(offsetBy(run,()=>.55*side),Y.mark),.075,0,1);}else if(!link.ramp)RB.add(yellowM,mapY(run,Y.mark),.075,0,1);
+        for(const side of [-1,1]){
+          if(link.w>=8.2||link.ramp)RB.add(whiteM,mapY(offsetBy(run,p=>(p[4]/2-(link.type==='highway'?2:.15))*side),Y.mark),.075,0,1);
+          if(!link.ramp)for(let k=1;k<n;k++){
+            /* 중앙버스전용차로 — 가장 안쪽 차로 경계는 청색 실선 */
+            if(link.busLane&&k===1)RB.add(blueM,mapY(offsetBy(run,()=>k*lw*side),Y.mark+.004),.10,0,1);
+            else dashed(offsetBy(run,()=>k*lw*side),link.type==='highway'?10:3,link.type==='highway'?10:5,Y.mark,whiteM,.075,RB);
           }
         }
-      }
-      /* 바깥 경계선 */
-      for(const s of [-1,1]){
-        const edge=offsetBy(pts,p=>(p[4]/2-.34)*s);
-        RB.add(whiteM,mapY(edge,Y.mark),.07,0,1);
-      }
-      /* 중앙버스전용차로 — 청색 실선 + 마름모 + '버스전용' */
-      if(link.busLane){
-        for(const s of [-1,1]){
-          const solid=offsetBy(pts.filter(p=>p[4]>=12),p=>4.35*s);
-          if(solid.length>1)RB.add(blueM,mapY(solid,Y.mark+.004),.10,0,1);
-          for(const run of runsWhere(pts,p=>p[4]>=12))dashed(offsetBy(run,p=>3.15*s),2.2,9,Y.mark+.004,blueM,.06,RB);
-        }
-      }
-      /* 자전거 띠 */
-      if(link.type==='city'&&(link.id%4===0)){
-        for(const s of [-1,1]){
-          for(const run of runsWhere(pts,p=>p[4]>=14))RB.add(greenM,mapY(offsetBy(run,p=>(p[4]/2-1.5)*s),Y.mark+.002),.75,0,1);
-        }
-      }
-      /* 고속도로 갓길 경계 */
-      if(link.type==='highway'){
-        for(const s of [-1,1])RB.add(whiteM,mapY(offsetBy(pts,p=>(p[4]/2-2.4)*s),Y.mark),.08,0,1);
       }
     }
   }
@@ -205,73 +166,16 @@ export function buildRoads(world,B,RB,opt={}){
     for(let t=-len/2+3;t<len/2;t+=6)B.box(tactileM,ix+st.dx*t,Y.sidewalk+.01,iz+st.dz*t,2.4,.02,.5,ang);
   }
 
-  /* ---------- 횡단보도·정지선 ---------- */
-  for(const L of intersections){
-    if(L.elevated||!L.light)continue;
-    const done=new Set();
-    for(let k=0;k<L.roads.length;k++){
-      const rw=L.roads[k].road,ow=Math.max(L.maxW,2*(L.radius||0));
-      const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
-      const ang=Math.atan2(ux,uz),px=-uz,pz=ux;
-      for(const sx of [-1,1]){
-        const dx=ux*sx,dz=uz*sx;
-        const key=Math.round(dx*5)+','+Math.round(dz*5);if(done.has(key))continue;
-        if(!L.roads.some(({road:r})=>r.link===rw.link&&r.link.pts.some(p=>(p[0]-L.x)*dx+(p[1]-L.z)*dz>ow/2+5)))continue;done.add(key);
-        const cd=ow/2+2.6;
-        const cx=L.x+ux*cd*sx,cz=L.z+uz*cd*sx;
-        for(const side of [-1,1])B.box(whiteM,cx+ux*sx*1.2+px*side*rw.w/4,Y.cross,cz+uz*sx*1.2+pz*side*rw.w/4,rw.w/2-1.8,.02,.5,ang);
-        const n=Math.floor(rw.w/2/1.15);
-        for(let i=-n;i<=n;i++)B.box(whiteM,cx+px*i*1.15,Y.cross,cz+pz*i*1.15,.66,.02,3.2,ang);
-        crossArrows.push({x:cx+ux*sx*15,z:cz+uz*sx*15,dx:ux*sx,dz:uz*sx,px,pz});
-      }
-    }
-  }
-
-  /* ---------- 교차로 유도선 — 진입 각도에 맞춘 곡선·사선 좌회전/직진 ---------- */
-  for(const L of intersections){
-    if(L.elevated||!L.light||L.maxW<12||L.axes?.length>2)continue;
-    const legs=L.roads.slice(0,4).map(o=>{
-      const r=o.road;
-      const ux=(r.b[0]-r.a[0])/r.len,uz=(r.b[1]-r.a[1])/r.len;
-      /* 교차로에서 그 도로 쪽으로 나가는 방향 */
-      const mx=L.x-r.a[0],mz=L.z-r.a[1];
-      const sgn=(mx*ux+mz*uz)>=0?1:-1;
-      return {ux:ux*sgn,uz:uz*sgn,w:r.w};
-    });
-    if(legs.length<2)continue;
-    const R=Math.max(6,L.maxW*.32);
-    for(let i=0;i<legs.length;i++){
-      const a=legs[i],b=legs[(i+1)%legs.length];
-      /* 두 진입로 사이를 잇는 완만한 곡선(좌회전·우회전 유도선) */
-      const p0=[L.x+a.ux*R-a.uz*1.7,L.z+a.uz*R+a.ux*1.7];
-      const p2=[L.x+b.ux*R-b.uz*1.7,L.z+b.uz*R+b.ux*1.7];
-      const c=[L.x+(a.ux+b.ux)*R*.42,L.z+(a.uz+b.uz)*R*.42];
-      const curve=sampleQuad(p0,c,p2,12);
-      dashPoly(curve,1.5,1.5,RB,whiteM,.13,Y.guide);
-    }
-    /* 직진 유도선 — 서로 마주 보는 두 진입로 */
-    let bestPair=null;
-    for(let i=0;i<legs.length;i++)for(let j=i+1;j<legs.length;j++){
-      const dot=legs[i].ux*legs[j].ux+legs[i].uz*legs[j].uz;
-      if(!bestPair||dot<bestPair.dot)bestPair={i,j,dot};
-    }
-    if(bestPair&&bestPair.dot<-.75){
-      const a=legs[bestPair.i],b=legs[bestPair.j];
-      for(const off of [-2.2,2.2]){
-        const p0=[L.x+a.ux*R-a.uz*off,L.z+a.uz*R+a.ux*off];
-        const p1=[L.x+b.ux*R-b.uz*off,L.z+b.uz*R+b.ux*off];
-        dashPoly([p0,[(p0[0]+p1[0])/2,(p0[1]+p1[1])/2],p1],1.8,1.6,RB,whiteM,.12,Y.guide);
-      }
-    }
-    /* 유턴 유도선 — 폭이 넓은 교차로의 좌측 차로 */
-    if(L.maxW>=20&&legs.length<=4){
-      for(const a of legs){
-        if(a.w<20)continue;
-        const p0=[L.x+a.ux*R-a.uz*3.4,L.z+a.uz*R+a.ux*3.4];
-        const p2=[L.x+a.ux*(R*.45)-a.uz*6.2,L.z+a.uz*(R*.45)+a.ux*6.2];
-        const c=[L.x+a.ux*(R*.95)-a.uz*8.4,L.z+a.uz*(R*.95)+a.ux*8.4];
-        dashPoly(sampleQuad(p0,c,p2,10),1.2,1.2,RB,whiteM,.12,Y.guide);
-      }
+  // Inbound stop line only; zebra bars span the carriageway without entering sidewalks.
+  for(const j of intersections){
+    if(!j.light||j.elevated)continue;
+    for(const leg of signalLegs(j)){
+      const {dx,dz,w,reach}=leg,px=dz,pz=-dx,ang=Math.atan2(dx,dz);
+      const cd=reach-1.5,cx=j.x+dx*cd,cz=j.z+dz*cd;
+      const count=Math.floor((w-.4)/1.0);
+      for(let i=0;i<count;i++){const off=(i-(count-1)/2);B.box(whiteM,cx+px*off,Y.cross,cz+pz*off,.5,.012,3,ang);}
+      const stop=reach+1.0;
+      B.box(whiteM,j.x+dx*stop+px*w/4,Y.cross,j.z+dz*stop+pz*w/4,w/2-.25,.012,.45,ang);
     }
   }
 
@@ -327,13 +231,13 @@ function dashPoly(pts,on,off,RB,m,width,y){
     let t0=0;
     while(t0<len){
       const phase=(acc+t0)%(on+off);
-      const segLen=Math.min(len-t0,on-Math.min(phase,on));
+      const segLen=Math.min(len-t0,phase<on?on-phase:on+off-phase);
       if(phase<on&&segLen>.25){
         const p0=[a[0]+(b[0]-a[0])*t0/len,a[1]+(b[1]-a[1])*t0/len,y+(a[2]||0)+((b[2]||0)-(a[2]||0))*t0/len];
         const p1=[a[0]+(b[0]-a[0])*(t0+segLen)/len,a[1]+(b[1]-a[1])*(t0+segLen)/len,y+(a[2]||0)+((b[2]||0)-(a[2]||0))*(t0+segLen)/len];
         RB.add(m,[p0,p1],width,0,1);
       }
-      t0+=Math.max(.25,segLen);
+      t0+=Math.max(1e-5,segLen);
     }
     acc+=len;
   }
@@ -346,13 +250,13 @@ function dashed(pts,on,off,y,m,width,RB){
     let t0=0;
     while(t0<len){
       const phase=(acc+t0)%(on+off);
-      const segLen=Math.min(len-t0,on-Math.min(phase,on));
+      const segLen=Math.min(len-t0,phase<on?on-phase:on+off-phase);
       if(phase<on&&segLen>.3){
         const p0=[a[0]+(b[0]-a[0])*t0/len,a[1]+(b[1]-a[1])*t0/len,y+(a[2]||0)+((b[2]||0)-(a[2]||0))*t0/len];
         const p1=[a[0]+(b[0]-a[0])*(t0+segLen)/len,a[1]+(b[1]-a[1])*(t0+segLen)/len,y+(a[2]||0)+((b[2]||0)-(a[2]||0))*(t0+segLen)/len];
         RB.add(m,[p0,p1],width,0,1);
       }
-      t0+=Math.max(.25,segLen);
+      t0+=Math.max(1e-5,segLen);
     }
     acc+=len;
   }

@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {landmarks,nearestRoad,CITY} from './map.js?v=20261211drive1';
-import {mat,box,cyl,labelTexture} from './prims.js?v=20261211drive1';
-import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261211drive1';
-import {Y} from './roads.js?v=20261211drive1';
+import {landmarks,nearestRoad,CITY} from './map.js?v=20261211mark1';
+import {mat,box,cyl,labelTexture} from './prims.js?v=20261211mark1';
+import {concretePanel,curtainGlass,stoneLedge,gravel,roof} from './textures.js?v=20261211mark1';
+import {Y} from './roads.js?v=20261211mark1';
 
 /* ==========================================================================
    대표 랜드마크 — 곡면·트러스·커튼월·첨탑·계단식 매스·야간 조명

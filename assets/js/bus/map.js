@@ -557,16 +557,16 @@ export const intersections=[];
     const segs=[...byRoad.values()];
     if(new Set(segs.map(s=>s.r.link)).size<2)continue;
     const maxW=Math.max(...segs.map(s=>s.r.w));
-    const wide=segs.filter(s=>s.r.w>=8);
-    const light=new Set(wide.map(s=>s.r.link)).size>=2&&wide.reduce((a,s)=>a+s.r.w,0)>=27;
+    const wide=segs.filter(s=>s.r.w>=9&&!s.r.link.ramp);
+    const light=segs.every(s=>s.r.w>=9&&!s.r.link.ramp)&&new Set(wide.map(s=>s.r.link)).size>=2&&maxW>=16;
     const elevated=segs.some(s=>{const y=s.r.y0+(s.r.y1-s.r.y0)*s.t;return y>1.0;});
     const j={id:'i'+intersections.length,x:+g.x.toFixed(2),z:+g.z.toFixed(2),
       w1:segs[0].r.w,w2:(segs[1]||segs[0]).r.w,
       d1:[(segs[0].r.b[0]-segs[0].r.a[0])/segs[0].r.len,(segs[0].r.b[1]-segs[0].r.a[1])/segs[0].r.len],
       d2:(segs[1]?[(segs[1].r.b[0]-segs[1].r.a[0])/segs[1].r.len,(segs[1].r.b[1]-segs[1].r.a[1])/segs[1].r.len]:[0,1]),
-      roads:[],light,elevated,cycle:46,green:19,yellow:3,maxW};
+      roads:[],light:light&&!elevated,elevated,cycle:46,green:19,yellow:3,maxW};
     j.axes=[];for(const o of segs.filter(o=>o.r.w>=8)){const r=o.r,u=[(r.b[0]-r.a[0])/r.len,(r.b[1]-r.a[1])/r.len];if(!j.axes.some(v=>Math.abs(v[0]*u[0]+v[1]*u[1])>.94))j.axes.push(u);}
-    if(j.axes.length>2){j.cycle=j.axes.length*23;}if(j.axes.length)j.d1=j.axes[0];
+    if(j.axes.length<2)j.light=false;if(j.axes.length>2){j.cycle=j.axes.length*23;}if(j.axes.length)j.d1=j.axes[0];
     j.offset=((((-j.x*.07-j.z*.03)%j.cycle)+j.cycle)%j.cycle);
     for(const s of segs){
       const r=s.r;
@@ -583,6 +583,24 @@ export const intersections=[];
     intersections.push(j);
   }
   for(const r of roads)if(r.xs)r.xs.sort((a,b)=>a.t-b.t);
+}
+
+// Single cross-section definition for paint and NPC lanes.
+export function lanesPerDirection(r){return r.type==='highway'?Math.max(1,Math.floor((r.w/2-2.0)/3.25)):Math.max(1,Math.floor(r.w/6.4));}
+export function laneWidth(r){return (r.w/2-(r.type==='highway'?2.0:0))/lanesPerDirection(r);}
+export function signalLegs(j){
+ if(j.legs)return j.legs;
+ const out=[];
+ for(const {road:r} of j.roads){const ux=(r.b[0]-r.a[0])/r.len,uz=(r.b[1]-r.a[1])/r.len;
+  for(const sign of [-1,1]){const dx=ux*sign,dz=uz*sign;
+   const reach=Math.max(j.radius||0,j.maxW/2)+3;
+   const x=j.x+dx*reach,z=j.z+dz*reach;
+   const n=nearestRoad(x,z);if(!n||(n.link!==r.link&&(!r.link.name||n.link.name!==r.link.name))||n.dist>1.8)continue;
+   if(out.some(l=>l.dx*dx+l.dz*dz>.96))continue;
+   out.push({dx,dz,w:r.w,r,reach});
+  }
+ }
+ return out;
 }
 
 /* ==========================================================================
@@ -632,17 +650,30 @@ function makeRoute(id,no,name,color,pts,stopDefs,desc,opt={}){
     return {x:sg.a[0]+sg.dx*sg.len*t,z:sg.a[1]+sg.dz*sg.len*t,dx:sg.dx,dz:sg.dz,roadWidth:(()=>{const r=nearestRoad(sg.a[0]+sg.dx*sg.len*t,sg.a[1]+sg.dz*sg.len*t);return r?r.w:16;})()};
   };
   const stops=stopDefs.map((def,i)=>{
-    const [sName,rawD,place='terminal',opts={}]=def;
-    const d=clamp(rawD,0,total);
-    const pos=pAt(d);
-    const median=!!opts.median;
-    const side=1;
-    const off=(median?5.3:pos.roadWidth/2+1.6)*side;
-    const rx=-pos.dz,rz=pos.dx;
-    const busOff=median?2.15:Math.max(1.2,pos.roadWidth/2-1.65);
-    return {name:sName,place,median,d,side,at:d,x:pos.x+rx*busOff,z:pos.z+rz*busOff,
-      curbX:pos.x+rx*off,curbZ:pos.z+rz*off,dx:pos.dx,dz:pos.dz,
-      terminal:i===stopDefs.length-1,routeId:id};
+    const [sName,rawD,place='terminal']=def;
+    const d=clamp(rawD,0,total), lo=i?Math.max(0,(clamp(stopDefs[i-1][1],0,total)+d)/2):0, hi=i+1<stopDefs.length?Math.min(total,(d+clamp(stopDefs[i+1][1],0,total))/2):total;
+    let best=null;
+    for(let delta=0;delta<=Math.max(d-lo,hi-d)+4;delta+=4)for(const sign of delta?[-1,1]:[1]){
+      const at=clamp(d+delta*sign,lo,hi),pos=pAt(at);
+      for(const r of roads){
+        if(r.w<6||r.link.noSidewalk||r.link.ramp||r.type==='highway'||r.type==='bridge'||Math.max(r.y0,r.y1)>.3)continue;
+        if(Math.abs(r.a[0]-pos.x)>r.len+45||Math.abs(r.a[1]-pos.z)>r.len+45)continue;
+        const q=project(pos.x,pos.z,r.a,r.b), dot=q.dx*pos.dx+q.dz*pos.dz;
+        if(q.dist>35||Math.abs(dot)<.85)continue;
+        const dx=q.dx*Math.sign(dot),dz=q.dz*Math.sign(dot),rx=-dz,rz=dx,sw=r.w<8.2?1.2:3;
+        const off=r.w/2+sw/2, cx=q.x+rx*off,cz=q.z+rz*off;
+        if(cx>river.x0-3&&cx<river.x1+3||Math.abs(cx-railX(cz))<15)continue;
+        const along=r.link.acc[r.i-1]+q.t*r.len;
+        if(r.link.segs.some(seg=>seg.cuts.some(c=>!c.j.elevated&&Math.abs(r.link.acc[seg.i-1]+c.t*seg.len-along)<c.r+6)))continue;
+        if(intersections.some(j=>!j.elevated&&Math.hypot(j.x-q.x,j.z-q.z)<10))continue;
+        if([-3,0,3].some(k=>{const n=nearestRoad(cx+dx*k,cz+dz*k);return n.edge<.25||n.edge>sw+.4;}))continue;
+        const score=delta+q.dist*3;
+        if(!best||score<best.score)best={score,at,x:q.x+rx*(r.w/2-1.65),z:q.z+rz*(r.w/2-1.65),curbX:cx,curbZ:cz,dx,dz,sw,roadId:r.id};
+      }
+      if(best&&best.score<=delta)break;
+    }
+    if(!best){const pos=pAt(d),r=nearestRoad(pos.x,pos.z),q=project(pos.x,pos.z,r.a,r.b),sign=Math.sign(q.dx*pos.dx+q.dz*pos.dz)||1,dx=q.dx*sign,dz=q.dz*sign,sw=r.w<8.2?1.2:3;best={at:d,x:q.x-dz*(r.w/2-1.65),z:q.z+dx*(r.w/2-1.65),curbX:q.x-dz*(r.w/2+sw/2),curbZ:q.z+dx*(r.w/2+sw/2),dx,dz,sw,roadId:r.id,unverified:true};}
+    return {...best,name:sName,place,median:false,d:best.at,side:1,terminal:i===stopDefs.length-1,routeId:id};
   });
   return {id,no,name,color,path,pts,segs,total,stops,desc};
 }
@@ -652,7 +683,7 @@ R.push(makeRoute('trunk','101','간선버스',0x1e65bb,[[-790,-180],[1330,-180]]
   ['서부 차고지',44,'terminal',{side:-1}],
   ['계룡로 아파트',300,'apartment',{median:true}],
   ['중앙시장',640,'market',{median:true}],
-  ['서대전네거리',900,'company',{median:true}],
+  ['서대전네거리',740,'company',{median:true}],
   ['회사·시청광장',1160,'company',{median:true}],
   ['대학교',1420,'university',{median:true}],
   ['동부역',1670,'company',{median:true}],
@@ -693,7 +724,7 @@ R.push(makeRoute('branch','5511','지선버스',0x7a4fbf,[[-970,-820],[-970,-650
   ['아파트 1단지',450,'apartment'],
   ['푸른초등학교',640,'school'],
   ['새솔시장',820,'market'],
-  ['새솔아파트',1000,'apartment'],
+  ['새솔아파트',940,'apartment'],
   ['한빛고등학교',1180,'school'],
   ['북문시장',1330,'market']
 ],'약 1.4 km · 8개 정류장 · 서부 신도시·주거단지·학교·시장을 잇는 지선'));
@@ -708,6 +739,7 @@ R.push(makeRoute('night','N62','심야버스',0x2b3b8f,[[-58,-60],[-58,-180],[12
 R.push(makeRoute('expo','705','엑스포 간선',0x2374c6,expoPath,[['한빛종합운동장',35,'company'],['엑스포공원',160,'company'],['도안신도시',300,'apartment'],['도안중앙',520,'terminal']],'엑스포로 · 운동장 · 도안신도시'));
 R.push(makeRoute('suburb','외곽 21','외곽 마을',0x39864b,suburbPath,[['외삼마을',20,'terminal'],['외삼리 입구',105,'mountain'],['공항 배후마을',195,'apartment'],['계룡로 남단',285,'terminal']],'외삼로 · 교외 주택 · 공항 배후마을'));
 export const routes={};for(const r of R)routes[r.id]=r;
+for(const j of intersections)if(j.light){j.legs=signalLegs(j);if(j.legs.length<3)j.light=false;}
 
 export function routePosition(r,d){
   const s=r.segs.find(v=>d<=v.start+v.len)||r.segs.at(-1),t=clamp((d-s.start)/s.len,0,1);

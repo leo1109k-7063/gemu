@@ -1,9 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {mat,box,cyl,labelTexture} from './prims.js?v=20261211drive1';
-import {metroLines} from './map.js?v=20261211drive1';
-import {metroSchedule} from './metro-service.js?v=20261211drive1';
-import {person} from './vehicle.js?v=20261211drive1';
-import {subwayTile,floorGrip,seatFabric,storefront,signBoard,ledSign,stoneLedge,glassPane,tactile,curtainGlass} from './textures.js?v=20261211drive1';
+import {mat,box,cyl,labelTexture} from './prims.js?v=20261211mark1';
+import {metroLines} from './map.js?v=20261211mark1';
+import {metroSchedule} from './metro-service.js?v=20261211mark1';
+import {person} from './vehicle.js?v=20261211mark1';
+import {subwayTile,floorGrip,seatFabric,storefront,signBoard,ledSign,stoneLedge,glassPane,tactile,curtainGlass} from './textures.js?v=20261211mark1';
 
 /* ==========================================================================
    실내 — 도시 밖 전용 공간(x≈4600)에 한 번씩 짓고, 들어갈 때 그 자리로 이동한다.

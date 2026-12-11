@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261211drive1';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261211mark1';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -159,7 +159,7 @@ export function simulationMinute(start,time){const [h,m]=slotById(start).clock.s
 export function liveSlot(start,time){const m=simulationMinute(start,time);return m>=360&&m<600?'morning':m>=600&&m<900?'day':m>=900&&m<1020?'school':m>=1020&&m<1200?'evening':'night';}
 export function stopDistance(s){const p=s.route.stops[s.stopIndex];return p?Math.hypot(s.x-p.x,s.z-p.z):Infinity;}
 export function atStop(s){const p=s.route.stops[s.stopIndex];return !!p&&stopDistance(s)<(s.route.id==='village'?7:9)&&Math.abs(s.speed)<.38&&Math.cos(s.heading)*p.dz+Math.sin(s.heading)*p.dx>.60;}
-export function roadLimit(r){return r.type==='highway'?90:r.type==='alley'||r.type==='old'?30:50;}
+export function roadLimit(r){return r.type==='highway'?90:r.w<10||r.type==='alley'||r.type==='old'?30:50;}
 
 export function tick(s,input,dt,colliders=[]){
   s.time+=dt;s.crashCooldown=Math.max(0,s.crashCooldown-dt);s.prevX=s.x;s.prevZ=s.z;
@@ -190,7 +190,7 @@ export function tick(s,input,dt,colliders=[]){
     if(!L.light)continue;
     const along=(L.x-s.x)*hvx+(L.z-s.z)*hvz;
     const lat=Math.abs((L.x-s.x)*(-hvz)+(L.z-s.z)*hvx);
-    const stopD=Math.max(L.w1,L.w2)/2+10;
+    const stopD=Math.max(L.radius||0,L.maxW/2)+4;
     const prevAlong=(L.x-s.prevX)*hvx+(L.z-s.prevZ)*hvz;
     if(prevAlong>stopD&&along<=stopD&&lat<Math.max(L.w1,L.w2)/2+3&&Math.abs(s.speed)>.8&&signalForDir(L,s.time,hvx,hvz)==='red'){
       s.score=Math.max(0,s.score-6);s.violations++;s.redRuns++;warning='신호 위반! 적색 신호에 진입했습니다.';

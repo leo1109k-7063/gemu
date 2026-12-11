@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops,mountainHeight,mountainMask,landZone,openLots} from './map.js?v=20261211drive1';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed,createDistanceRenderer} from './prims.js?v=20261211drive1';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261211drive1';
-import {buildTransit,updateTransit} from './transit.js?v=20261211drive1';
-import {signalPhase,crossSignalPhase,signalForDir,slotById} from './sim.js?v=20261211drive1';
-import {buildRoads,Y} from './roads.js?v=20261211drive1';
-import {buildBuildings} from './buildings.js?v=20261211drive1';
-import {buildLandmarks} from './landmarks.js?v=20261211drive1';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261211drive1';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops,mountainHeight,mountainMask,landZone,openLots,signalLegs,lanesPerDirection,laneWidth} from './map.js?v=20261211mark1';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed,createDistanceRenderer} from './prims.js?v=20261211mark1';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261211mark1';
+import {buildTransit,updateTransit} from './transit.js?v=20261211mark1';
+import {signalPhase,crossSignalPhase,signalForDir,slotById,roadLimit} from './sim.js?v=20261211mark1';
+import {buildRoads,Y} from './roads.js?v=20261211mark1';
+import {buildBuildings} from './buildings.js?v=20261211mark1';
+import {buildLandmarks} from './landmarks.js?v=20261211mark1';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261211mark1';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -189,24 +189,14 @@ export function buildWorld(scene){
   const rm=buildRoads(world,B,RB,{addTree});
   RB.flush(world);
 
-  /* ---------- 교차로 횡단보도 화살표 데칼 ---------- */
-  for(const L of intersections){
-    if(L.elevated||!L.light||L.axes?.length>2)continue;
-    for(let k=0;k<L.roads.length;k++){
-      const rw=L.roads[k].road,ow=Math.max(L.maxW,2*(L.radius||0));
-      const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
-      const px=-uz,pz=ux;
-      for(const sx of [-1,1]){
-        const cd=ow/2+2.6,cxx=L.x+ux*cd*sx,czz=L.z+uz*cd*sx;
-        const dx=ux*sx,dz=uz*sx;
-        const ax=cxx+dx*(ow/2+14),az=czz+dz*(ow/2+14);
-        roadDecal(world,2.2,6.0,arrowCanvas('straight'),dx,dz,ax-px*2.6,az-pz*2.6,Y.cross+.004);
-        roadDecal(world,2.0,5.4,arrowCanvas('left'),dx,dz,ax+px*2.4,az+pz*2.4,Y.cross+.004);
-        roadDecal(world,2.0,5.4,arrowCanvas('right'),dx,dz,ax-px*2.4,az-pz*2.4,Y.cross+.004);
-      }
-      for(const sx of [-1,1])roadDecal(world,1.9,2.8,diamondCanvas(),ux*sx,uz*sx,L.x+ux*sx*(ow/2+30),L.z+uz*sx*(ow/2+30),Y.cross+.004);
-    }
-  }
+  // Only mark a general straight approach where a matching road exists; no fictitious turn lanes.
+  for(const j of intersections){if(!j.light)continue;for(const l of signalLegs(j)){
+    const {dx,dz,w,reach,r}=l;
+    if(w<12)continue;
+    const d=reach+8,lw=laneWidth(r),x=j.x+dx*d+dz*lw/2,z=j.z+dz*d-dx*lw/2;
+    const n=nearestRoad(x,z);if(n.edge>-.8||intersections.some(q=>q!==j&&!q.elevated&&Math.hypot(q.x-x,q.z-z)<(q.radius||0)+5))continue;
+    if(signalLegs(j).some(q=>q.dx*dx+q.dz*dz<-.95))roadDecal(world,1.0,4.5,arrowCanvas('straight'),-dx,-dz,x,z,Y.mark+.004);
+  }}
 
   /* ---------- 신호등 ---------- */
   const signalCaseM=mat(0x1b2026,{roughness:.6}),signalHoodM=mat(0x12171b,{roughness:.6});
@@ -218,37 +208,23 @@ export function buildWorld(scene){
   }
   for(const L of intersections){
     if(!L.light)continue;
-    const seenApproaches=new Set();
-    /* 진입 도로마다 실제 각도(atan2)에 맞춰 기둥·헤드를 개별 배치 — Y자·오거리·사선 사거리 포함 */
-    for(let li=0;li<L.roads.length;li++){
-      const rw=L.roads[li].road;
-      if(rw.w<8)continue;                       // 골목 진입로엔 신호등을 세우지 않는다
-      const ux=(rw.b[0]-rw.a[0])/rw.len,uz=(rw.b[1]-rw.a[1])/rw.len;
-      const otherW=Math.max(...L.roads.filter((o,k)=>k!==li).map(o=>o.road.w),rw.w);
-      const junctionHalf=Math.max(rw.w/2,otherW/2,L.radius||0);
-      for(const s of [-1,1]){
-        const dx=ux*s,dz=uz*s;
-        if(!rw.link.pts.some(p=>(L.x-p[0])*dx+(L.z-p[1])*dz>junctionHalf+4))continue;
-        const key=Math.round(dx*6)+','+Math.round(dz*6);if(seenApproaches.has(key))continue;seenApproaches.add(key);
-        const rx=dz,rz=-dx;                     // 진행 방향의 오른쪽
-        const px0=L.x-dx*(junctionHalf+3.0)+rx*(rw.w/2+1.7);
-        const pz0=L.z-dz*(junctionHalf+3.0)+rz*(rw.w/2+1.7);
-        const armLen=Math.min(rw.w/2+2.6,13);
+    for(const l of signalLegs(L)){
+        const dx=-l.dx,dz=-l.dz,rw=l.r,rx=-dz,rz=dx;
+        const px0=L.x-dx*(l.reach+3)+rx*(rw.w/2+1.2),pz0=L.z-dz*(l.reach+3)+rz*(rw.w/2+1.2);
+        const armLen=rw.w/4+1.2;
         B.cyl(rm.poleM,px0,3.1,pz0,.18,6.2);
         B.box(rm.poleM,px0-rx*armLen/2,6.25,pz0-rz*armLen/2,.14,.14,armLen,Math.atan2(-rx,-rz));
-        const hx=px0-rx*armLen,hz=pz0-rz*armLen;
-        const ry2=Math.atan2(-dx,-dz);           // 다가오는 차량을 향한다
+        const hx=px0-rx*armLen,hz=pz0-rz*armLen,ry2=Math.atan2(-dx,-dz);
         B.box(signalCaseM,hx,6.25,hz,2.3,.62,.14,ry2);
         B.box(signalHoodM,hx,6.58,hz,2.34,.1,.34,ry2);
         addHead('a',L,hx-dx*.10,6.25,hz-dz*.10,ry2,2.2,.55,[dx,dz]);
-      }
     }
-    // 보행 신호등
-    const px=-L.d1[1],pz=L.d1[0];
-    for(const sx of [-1,1])for(const s2 of [-1,1]){
-      const cx=L.x+px*sx*(L.w1/2+1.4)+L.d1[0]*s2*(L.w2/2+1.4),cz=L.z+pz*sx*(L.w1/2+1.4)+L.d1[1]*s2*(L.w2/2+1.4);
+    // Place pedestrian heads on both actual sidewalk ends of each zebra crossing.
+    for(const l of signalLegs(L))for(const side of [-1,1]){
+      const px=-l.dz*side,pz=l.dx*side,cd=l.reach-1.5;
+      const cx=L.x+l.dx*cd+px*(l.w/2+1),cz=L.z+l.dz*cd+pz*(l.w/2+1);
       B.cyl(rm.poleM,cx,1.35,cz,.11,2.7);
-      addHead('ped',L,cx,2.55,cz,Math.atan2(-px,-pz),.44,.9);
+      addHead('ped',L,cx,2.55,cz,Math.atan2(-px,-pz),.44,.9,[l.dx,l.dz]);
     }
     facilities.push({kind:'signal',x:L.x,z:L.z,w:Math.max(L.w1,L.w2)+6,d:Math.max(L.w1,L.w2)+6,skip:true});
   }
@@ -292,37 +268,34 @@ export function buildWorld(scene){
     }
   }
 
-  /* ---------- 중앙버스차로 노면표시(버스전용 마킹) ---------- */
+  // Speed markings follow actual road geometry and the simulation's limit.
+  for(const l of links){if(l.w<9||l.ramp||l.type==='highway'||l.bridge)continue;
+    for(let k=0;k<l.segs.length;k+=12){const r=l.segs[k];if(r.len<5||Math.max(r.y0,r.y1)>.2)continue;
+      const dx=(r.b[0]-r.a[0])/r.len,dz=(r.b[1]-r.a[1])/r.len,x=(r.a[0]+r.b[0])/2,z=(r.a[1]+r.b[1])/2;
+      if(intersections.some(j=>!j.elevated&&Math.hypot(j.x-x,j.z-z)<(j.radius||0)+12))continue;
+      for(const side of [-1,1]){const off=laneWidth(r)/2*side;roadDecal(world,1.7,4.2,limitCanvas(roadLimit(r)),dx*side,dz*side,x-dz*off,z+dx*off,Y.mark+.004);}
+    }
+  }
+
+  /* ---------- 중앙버스차로 노면표시(버스전용 마름모·문자) — 가장 안쪽 차로 ---------- */
   for(const link of links){
     if(!link.busLane)continue;
-    let acc=0;
-    for(let t=30;t<link.total-30;t+=42){
-      let p=null,dir=[1,0];
-      acc=0;
-      for(let i=1;i<link.pts.length;i++){
-        const segLen=Math.hypot(link.pts[i][0]-link.pts[i-1][0],link.pts[i][1]-link.pts[i-1][1]);
-        if(t<=acc+segLen||i===link.pts.length-1){
-          const u=(t-acc)/Math.max(.001,segLen);
-          p=[link.pts[i-1][0]+(link.pts[i][0]-link.pts[i-1][0])*u,link.pts[i-1][1]+(link.pts[i][1]-link.pts[i-1][1])*u];
-          dir=[(link.pts[i][0]-link.pts[i-1][0])/segLen,(link.pts[i][1]-link.pts[i-1][1])/segLen];break;
+    for(const seg of link.segs){
+      if(seg.len<24||seg.ramp)continue;
+      const dx=(seg.b[0]-seg.a[0])/seg.len,dz=(seg.b[1]-seg.a[1])/seg.len,ang=Math.atan2(dx,dz);
+      const off=Math.max(1.6,laneWidth(seg)/2);
+      for(let t=26;t<seg.len-16;t+=42){
+        const x=seg.a[0]+dx*t,z=seg.a[1]+dz*t;
+        if(intersections.some(j=>!j.elevated&&Math.hypot(j.x-x,j.z-z)<(j.radius||0)+10))continue;
+        for(const s of [-1,1]){
+          roadDecal(world,1.5,2.4,busDiamondCanvas(),dx,dz,x-dz*off*s,z+dx*off*s,Y.mark+.004);
+          roadDecal(world,1.4,4.0,textCanvas('버스전용'),dx,dz,x-dz*off*s+dx*6.4,z+dx*off*s+dz*6.4,Y.mark+.004);
         }
-        acc+=segLen;
-      }
-      if(!p)continue;
-      // 안전지대 아님: 교차로 근처는 건너뛴다
-      const nearJ=intersections.some(L=>Math.hypot(L.x-p[0],L.z-p[1])<Math.max(L.w1,L.w2)/2+8);
-      if(nearJ)continue;
-      for(const s of [-1,1]){
-        roadDecal(world,1.6,2.5,busDiamondCanvas(),dir[0],dir[1],p[0]-dir[1]*2.5*s,p[1]+dir[0]*2.5*s,Y.mark+.004);
-        roadDecal(world,1.5,4.4,textCanvas('버스전용'),dir[0],dir[1],p[0]-dir[1]*2.5*s+dir[0]*7,p[1]+dir[0]*2.5*s+dir[1]*7,Y.mark+.004);
       }
     }
   }
-  // 속도 제한·자전거·어린이보호구역
-  for(const [x,z] of [[-596,-172.6],[-430,-172.6],[-250,-172.6],[150,-172.6],[480,-172.6],[720,-172.6]])
-    roadDecal(world,2.6,7.5,limitCanvas(50),1,0,x,z,Y.mark+.004);
-  for(const [x,z] of [[-500,-180],[300,-180],[-300,60],[-410,-300]])
-    roadDecal(world,1.4,4.0,bikeCanvas(),0,1,x,z,Y.mark+.004);
+
+  /* ---------- 어린이보호구역 — 노면 표시·30 제한·표지판 ---------- */
   for(const zone of schoolZones){
     roadDecal(world,zone.w-1,zone.d*.9,schoolCanvas(),0,1,zone.x,zone.z,Y.mark+.004);
     for(const s of [-1,1]){
@@ -479,12 +452,12 @@ export function buildWorld(scene){
   const board=(text,x,y,z,ry,w,h,bg='#155e49')=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:labelTexture(text,bg,'#ffffff',1024,256),side:T.DoubleSide}));m.position.set(x,y,z);m.rotation.y=ry;world.add(m);};
   for(const r of Object.values(routes))for(const st of r.stops){
     const x=st.curbX,z=st.curbZ,ang=Math.atan2(st.dx,st.dz),rx=-st.dz,rz=st.dx;
-    if(groundHeight(x,z,0)>1||x>river.x0&&x<river.x1||stopSeen.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;
+    if(st.unverified||groundHeight(x,z,0)>1||x>river.x0&&x<river.x1||stopSeen.some(p=>Math.hypot(x-p.x,z-p.z)<12))continue;
     const nr=nearestRoad(x,z);if(!st.median&&nr&&nr.edge<.1)continue;
-    stopSeen.push({x,z});const size=st.median?8:st.place==='terminal'?9:nr&&nr.w<10?0:5.4;
+    stopSeen.push({x,z});const size=st.sw>=2.8?5.4:0;
     B.box(shelterM,x,1.55,z,.13,3.1,.13);
     board(r.no+'  '+st.name,x,2.95,z,ang+Math.PI/2,Math.min(3.5,Math.max(2.2,size)),.65,'#15446a');
-    if(size){const sx=x+rx*st.side*.65,sz=z+rz*st.side*.65;
+    if(size&&[-2.7,2.7].every(k=>[-.73,.73].every(o=>{const n=nearestRoad(x+st.dx*k+rx*o,z+st.dz*k+rz*o);return n.edge>.15&&n.edge<st.sw+.15;}))){const sx=x,sz=z;
       for(const k of [-1,1])B.box(shelterM,sx+st.dx*k*size*.42,1.45,sz+st.dz*k*size*.42,.12,2.9,.12);
       B.box(roofStop,sx,2.85,sz,1.45,.18,size,ang);
       B.box(seatStop,sx, .55,sz,.38,.13,size*.65,ang);
@@ -544,7 +517,7 @@ export function buildWorld(scene){
   function updateSignals(time){
     const cnt={};
     for(const hd of headList){
-      const phase=hd.dir?signalForDir(hd.light,time,...hd.dir):hd.kind==='ped'?(hd.light.axes?.length>2?'red':crossSignalPhase(hd.light,time)==='green'?'green':'red'):(hd.kind==='b'?crossSignalPhase(hd.light,time):signalPhase(hd.light,time));
+      const phase=hd.kind==='ped'?(signalForDir(hd.light,time,...hd.dir)==='red'&&signalForDir(hd.light,time-2,...hd.dir)==='red'&&signalForDir(hd.light,time+3,...hd.dir)==='red'?'green':'red'):hd.dir?signalForDir(hd.light,time,...hd.dir):hd.kind==='ped'?(hd.light.axes?.length>2?'red':crossSignalPhase(hd.light,time)==='green'?'green':'red'):(hd.kind==='b'?crossSignalPhase(hd.light,time):signalPhase(hd.light,time));
       const key=hd.kind+'|'+phase,im=sigMeshes[key];if(!im)continue;
       const i=cnt[key]||0;if(i>=im.instanceMatrix.count)continue;
       im.setMatrixAt(i,hd.matrix);cnt[key]=i+1;

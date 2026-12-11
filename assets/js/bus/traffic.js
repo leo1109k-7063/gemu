@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail,groundHeight,nearestRoad} from './map.js?v=20261211drive1';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261211drive1';
-import {destLed} from './textures.js?v=20261211drive1';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.js?v=20261211drive1';
+import {roads,routes,intersections,stopLineOffset,rail,groundHeight,nearestRoad,lanesPerDirection,laneWidth} from './map.js?v=20261211mark1';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261211mark1';
+import {destLed} from './textures.js?v=20261211mark1';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.js?v=20261211mark1';
 
 /* ==========================================================================
    AI 교통 — 세단·SUV·택시·화물·스포츠카, 다른 노선 버스, 자전거
@@ -163,7 +163,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const weight=Math.max(1,Math.round(len/120))*(r.type==='highway'?2:1)*(r.w>=12?2:1);
     for(let i=0;i<weight;i++)roadPool.push(r);
   }
-  function laneOffsets(r){if(r.w===24)return [7.2,10.4];const n=r.w>=28?4:r.w>=20?3:r.w>=14?2:1;const lw=r.w/(2*n);return Array.from({length:n},(_,i)=>(i+.5)*lw);}
+  function laneOffsets(r){const n=lanesPerDirection(r),lw=laneWidth(r);return Array.from({length:n},(_,i)=>(i+.5)*lw);}
   function spawnCar(i){
     const r=roadPool[Math.floor(rand()*roadPool.length)];
     const len=Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1]);
@@ -208,6 +208,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const xs=car.road.xs||[];
     let best=null;
     for(const it of xs){
+      if(!it.L.light||it.L.elevated)continue;
       const d=(it.t-car.t)*car.len*car.dir;
       if(d>-6&&d<80&&(!best||d<best.d)){
         const ux=(car.road.b[0]-car.road.a[0])/car.len,uz=(car.road.b[1]-car.road.a[1])/car.len;
@@ -358,7 +359,9 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const seg=route.segs.find(v=>s<=v.start+v.len)||route.segs[route.segs.length-1];
     const t=Math.min(1,Math.max(0,(s-seg.start)/seg.len));
     const dx=(seg.b[0]-seg.a[0])/seg.len,dz=(seg.b[1]-seg.a[1])/seg.len;
-    return {x:seg.a[0]+dx*seg.len*t-dz*2.4,z:seg.a[1]+dz*seg.len*t+dx*2.4,heading:Math.atan2(dx,dz)};
+    const x=seg.a[0]+dx*seg.len*t,z=seg.a[1]+dz*seg.len*t,r=nearestRoad(x,z),off=Math.max(1.2,r.w/2-(r.type==='highway'?2:0)-laneWidth(r)/2);
+    const st=route.stops.find(p=>Math.abs(p.at-s)<.5);if(st)return {x:st.x,z:st.z,heading:Math.atan2(st.dx,st.dz)};
+    return {x:x-dz*off,z:z+dx*off,heading:Math.atan2(dx,dz)};
   }
 
   function status(){
