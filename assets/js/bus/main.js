@@ -271,9 +271,9 @@ selectRoute('trunk');try{init();requestAnimationFrame(loop);}catch(e){console.er
 /* ---------------- 모바일 HUD 배치 동기화 ----------------
    하단 HUD는 .controls → .actions → .dash 순서로 쌓입니다.
    버튼 줄바꿈/안내문 길이로 높이가 변해도 겹치지 않도록 실측값을 CSS 변수로 넘깁니다. */
-const hudActions=document.querySelector('.actions'),hudControls=document.querySelector('.controls'),hudNav=document.querySelector('.nav'),hudTop=document.querySelector('.top');
-function syncHudVars(){const root=document.documentElement.style;const ctl=hudControls?hudControls.offsetHeight:0;if(hudActions)root.setProperty('--actions-h',hudActions.offsetHeight+'px');if(ctl){root.setProperty('--controls-h',ctl+'px');root.setProperty('--stack-0',(ctl+12)+'px');}else root.setProperty('--stack-0','0px');if(hudNav&&hudNav.offsetHeight)root.setProperty('--nav-h',hudNav.offsetHeight+'px');if(hudTop&&hudTop.offsetHeight)root.setProperty('--top-h',hudTop.offsetHeight+'px');}
-if(window.ResizeObserver){const ro=new ResizeObserver(()=>syncHudVars());for(const el of [hudActions,hudControls,hudNav,hudTop])if(el)ro.observe(el);}
+const hudActions=document.querySelector('.actions'),hudControls=document.querySelector('.controls'),hudNav=document.querySelector('.nav'),hudTop=document.querySelector('.top'),hudMap=document.querySelector('.map');
+function syncHudVars(){const root=document.documentElement.style;const ctl=hudControls?hudControls.offsetHeight:0;if(hudActions)root.setProperty('--actions-h',hudActions.offsetHeight+'px');if(ctl){root.setProperty('--controls-h',ctl+'px');root.setProperty('--stack-0',(ctl+12)+'px');}else root.setProperty('--stack-0','0px');if(hudNav&&hudNav.offsetHeight)root.setProperty('--nav-h',hudNav.offsetHeight+'px');if(hudTop&&hudTop.offsetHeight)root.setProperty('--top-h',hudTop.offsetHeight+'px');if(hudMap&&hudMap.offsetHeight)root.setProperty('--map-h',hudMap.offsetHeight+'px');}
+if(window.ResizeObserver){const ro=new ResizeObserver(()=>syncHudVars());for(const el of [hudActions,hudControls,hudNav,hudTop,hudMap])if(el)ro.observe(el);}
 window.addEventListener('resize',syncHudVars);window.addEventListener('orientationchange',()=>setTimeout(syncHudVars,180));syncHudVars();
 if(coarse){document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('gesturestart',e=>e.preventDefault());}
 
