@@ -4,7 +4,7 @@
 //  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
 //  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
 // =========================================================
-import * as Casino from './casino-api.js?v=69';
+import * as Casino from './casino-api.js?v=70';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
 import { isTesterDebugGame } from './dev-reveal.js?v=65';
@@ -209,7 +209,10 @@ export function showResult(opts) {
 
   if(casinoTicket){
     const retry=document.createElement('button');retry.className='btn btn-line';retry.type='button';retry.textContent='칩 정산 다시 시도';retry.hidden=true;overlay.querySelector('.cg-btns').prepend(retry);
-    async function finish(){retry.disabled=true;retry.hidden=true;rewardLine.textContent='서버에서 칩 정산 중…';try{const r=await Casino.settle(casinoTicket,game);rewardLine.textContent='칩 정산: '+Casino.resultText(r.ticket);window.dispatchEvent(new CustomEvent('casino-settled',{detail:r.ticket}));}catch(e){rewardLine.textContent=Casino.errorText(e);retry.hidden=false;}finally{retry.disabled=false;}}
+    const chipResult=Casino.resultOf(outcome);
+    const outcomeLabel={win:'승리',push:'무승부',lose:'패배'}[chipResult];
+    const hint=document.createElement('p');hint.className='cg-note';hint.textContent=`이번 판 결과: ${outcomeLabel} · 실제 게임 승패로 칩을 정산합니다.`;overlay.querySelector('.cg-result-sub').after(hint);
+    async function finish(){retry.disabled=true;retry.hidden=true;rewardLine.textContent='서버에서 칩 정산 중…';try{const r=await Casino.settle(casinoTicket,game,chipResult);rewardLine.textContent='칩 정산: '+Casino.resultText(r.ticket);window.dispatchEvent(new CustomEvent('casino-settled',{detail:r.ticket}));}catch(e){rewardLine.textContent=Casino.errorText(e);retry.hidden=false;}finally{retry.disabled=false;}}
     retry.onclick=finish;finish();return overlay;
   }
   const expect = REWARD_TABLE[outcome]?.[mode];
@@ -245,7 +248,7 @@ export function mountRewardNote(elementId, game, mode) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById(elementId);
   if (!el) return;
-  if(Object.hasOwn(Casino.games,game)&&Casino.ticketId()){el.textContent='칩 계약 모드 · 게임 승패와 별도로 서버에서 칩 정산 (일반 보상 없음)';return;}
+  if(Object.hasOwn(Casino.games,game)&&Casino.ticketId()){el.textContent='칩 계약 모드 · 설정 확률로 딜러·패가 구성되고 실제 게임 승패로 칩 정산 (일반 보상 없음)';return;}
   const win = REWARD_TABLE.win[mode] || REWARD_TABLE.win.solo;
   el.textContent = `이기면 🪙 ${win.coins} 코인 · ⭐ ${win.xp} XP / 지면 ⭐ ${REWARD_TABLE.lose[mode]?.xp || 1} XP`;
   el.dataset.game = game;

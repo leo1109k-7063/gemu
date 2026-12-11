@@ -1,5 +1,7 @@
 // 프리셀 — 프리셀 4칸 + 기초 4칸 + 8열, 연속 이동 지원
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=69';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=70';
+import * as Bias from '../casino-bias.js?v=70';
+import * as Casino from '../casino-api.js?v=70';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -71,7 +73,7 @@ export function isWon(state) {
 
 /* ---------------- 화면 ---------------- */
 
-const state = { undo: [], matchId: '' };
+const state = { undo: [], matchId: '', contract: null, contractError: '' };
 let game = null;
 let sel = null;
 let STEP = 24;
@@ -95,10 +97,38 @@ function restore(raw) {
 function newGame() {
   state.undo = [];
   state.matchId = newMatchId();
-  game = dealFreecell();
+  if (state.contract?.target) {
+    const rnd = state.contract.rnd;
+    game = Bias.pickDeal(r => dealFreecell(r), state.contract.target, Bias.fcScore, rnd, 30);
+  } else {
+    game = dealFreecell();
+  }
   sel = null;
   render();
-  setStatus('카드는 모두 앞면이에요. 빈 칸을 활용해 A부터 쌓아 보세요.');
+  if (state.contract?.target) {
+    setStatus(`칩 계약 · ${Casino.oddsTextFor('freecell', state.contract.ticket.odds)} · 실제 클리어/포기 결과로 칩을 정산합니다.`);
+  } else {
+    setStatus('카드는 모두 앞면이에요. 빈 칸을 활용해 A부터 쌓아 보세요.');
+  }
+}
+
+async function loadContract() {
+  state.contractError = '';
+  setStatus('칩 계약을 확인하는 중…');
+  try {
+    const t = await Casino.contract('freecell');
+    if (!t) { newGame(); return; }
+    if (t.settled_at) {
+      state.contractError = '이미 정산한 게임입니다. 카지노 센터에서 새 게임을 시작하세요.';
+      setStatus(state.contractError);
+      return;
+    }
+    state.contract = { target: Bias.normalizeTarget(t.target), rnd: Bias.makeRng(t.seed ?? 1), ticket: t };
+    newGame();
+  } catch (e) {
+    state.contractError = Casino.errorText(e) + ' 「새 게임」을 누르면 다시 확인합니다.';
+    setStatus(state.contractError);
+  }
 }
 
 function setStatus(text) {
@@ -414,10 +444,15 @@ function init() {
       handleClick(event);
     }
   });
-  $('new-game').addEventListener('click', newGame);
+  $('new-game').addEventListener('click', () => {
+    if (state.contractError) { loadContract(); return; }
+    if (Casino.ticketId()) { toast('칩 계약 판은 한 번뿐입니다. 포기하려면 게임 위 계약 패널에서 「포기하고 칩 정산」을 누르세요.', 'err'); return; }
+    newGame();
+  });
   $('undo').addEventListener('click', handleUndo);
   $('to-foundation').addEventListener('click', sendSelectionToFoundation);
   mountRewardNote('reward-note', 'freecell', 'solo');
+  if (Casino.ticketId()) { loadContract(); return; }
   newGame();
 }
 

@@ -1,5 +1,7 @@
 // 클론다이크 솔리테어 — 1장 / 3장 뽑기, 되돌리기, 자동 기초 올리기
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=69';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=70';
+import * as Bias from '../casino-bias.js?v=70';
+import * as Casino from '../casino-api.js?v=70';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -77,7 +79,7 @@ export function isWon(state) {
 
 /* ---------------- 화면 ---------------- */
 
-const state = { drawCount: 1, undo: [], matchId: '' };
+const state = { drawCount: 1, undo: [], matchId: '', contract: null, contractError: '' };
 let sel = null; // { zone:'tableau'|'waste'|'foundation', index, cardIndex }
 
 const $ = id => (typeof document === 'undefined' ? null : document.getElementById(id));
@@ -108,10 +110,39 @@ function newGame(drawCount = state.drawCount) {
   state.drawCount = drawCount;
   state.undo = [];
   state.matchId = newMatchId();
-  game = deal(drawCount);
+  if (state.contract?.target) {
+    // 칩 계약: 설정 확률에 맞는 난이도의 판을 배분합니다(승리 성향=풀리는 덱, 패배 성향=막히는 덱).
+    const rnd = state.contract.rnd;
+    game = Bias.pickDeal(r => deal(drawCount, undefined, r), state.contract.target, Bias.solScore, rnd, 30);
+  } else {
+    game = deal(drawCount);
+  }
   sel = null;
   render();
-  setStatus(`새 게임을 시작했어요. ${drawCount}장 뽑기 모드입니다.`);
+  if (state.contract?.target) {
+    setStatus(`칩 계약 · ${Casino.oddsTextFor('solitaire', state.contract.ticket.odds)} · ${drawCount}장 뽑기 · 실제 클리어/포기 결과로 칩을 정산합니다.`);
+  } else {
+    setStatus(`새 게임을 시작했어요. ${drawCount}장 뽑기 모드입니다.`);
+  }
+}
+
+async function loadContract() {
+  state.contractError = '';
+  setStatus('칩 계약을 확인하는 중…');
+  try {
+    const t = await Casino.contract('solitaire');
+    if (!t) { newGame(); return; }
+    if (t.settled_at) {
+      state.contractError = '이미 정산한 게임입니다. 카지노 센터에서 새 게임을 시작하세요.';
+      setStatus(state.contractError);
+      return;
+    }
+    state.contract = { target: Bias.normalizeTarget(t.target), rnd: Bias.makeRng(t.seed ?? 1), ticket: t };
+    newGame();
+  } catch (e) {
+    state.contractError = Casino.errorText(e) + ' 「새 게임」을 누르면 다시 확인합니다.';
+    setStatus(state.contractError);
+  }
 }
 
 function setStatus(text) {
@@ -505,18 +536,24 @@ function init() {
       handleClick(event);
     }
   });
-  $('new-game').addEventListener('click', () => newGame());
+  $('new-game').addEventListener('click', () => {
+    if (state.contractError) { loadContract(); return; }
+    if (Casino.ticketId()) { toast('칩 계약 판은 한 번뿐입니다. 포기하려면 게임 위 계약 패널에서 「포기하고 칩 정산」을 누르세요.', 'err'); return; }
+    newGame();
+  });
   $('undo').addEventListener('click', handleUndo);
   $('to-foundation').addEventListener('click', sendSelectionToFoundation);
   $('auto-collect').addEventListener('click', autoCollect);
   document.querySelectorAll('[data-draw]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (Casino.ticketId()) { toast('칩 계약 판에서는 뽑기 방식을 바꿀 수 없습니다.', 'err'); return; }
       const n = Number(btn.dataset.draw);
       document.querySelectorAll('[data-draw]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
       newGame(n);
     });
   });
   mountRewardNote('reward-note', 'solitaire', 'solo');
+  if (Casino.ticketId()) { loadContract(); return; }
   newGame(1);
 }
 

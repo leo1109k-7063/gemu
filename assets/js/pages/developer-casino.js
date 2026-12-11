@@ -1,5 +1,5 @@
 import {getSession,getBankToken,saveBankToken} from '../game-api.js?v=20261208bank1';
-import * as C from '../casino-api.js?v=69';
+import * as C from '../casino-api.js?v=70';
 const $=id=>document.getElementById(id);let revision=null,busy=false;
 for(const [g,name] of Object.entries(C.games)){const el=document.createElement('fieldset');el.innerHTML=`<legend>${name}</legend><div class="casino-admin-row">${['이익 (2배)','원금 (1배)','손실 (0배)'].map((n,i)=>`<label>${n}<input type="number" min="0" max="100" step="1" required id="${g}-${i}"></label>`).join('')}</div><p id="${g}-total" class="total"></p>`;$('odds').append(el);}
 function values(){return Object.fromEntries(Object.keys(C.games).map(g=>[g,[0,1,2].map(i=>$(g+'-'+i).value===''?NaN:Number($(g+'-'+i).value))]));}

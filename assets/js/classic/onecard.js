@@ -1,6 +1,8 @@
 // 원카드 — AI 대전, 공격 카드(2·A·조커) · J 점프 · Q 방향전환 · 7 무늬 변경 · 원카드 선언
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=69';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=70';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
+import * as Bias from '../casino-bias.js?v=70';
+import * as Casino from '../casino-api.js?v=70';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const COLOR_LABEL = { red: '빨강', yellow: '노랑', green: '초록', blue: '파랑' };
@@ -180,7 +182,7 @@ export function aiChoose(state, difficulty = 'medium') {
 
 /* ---------------- 화면 ---------------- */
 
-const state = { difficulty: 'medium', matchId: '', busy: false, pendingWild: null };
+const state = { difficulty: 'medium', matchId: '', busy: false, pendingWild: null, contract: null, contractError: '', needContract: false };
 let game = null;
 const $ = id => (typeof document === 'undefined' ? null : document.getElementById(id));
 
@@ -288,7 +290,7 @@ function render() {
 }
 
 function onPickCard(card, ok) {
-  if (state.busy || game.over) return;
+  if (!game || state.busy || game.over) return;
   if (game.turn !== 0) {
     toast('상대 차례예요.', 'err');
     return;
@@ -328,10 +330,15 @@ function doPlay(player, cardId, color) {
   else setStatus('내 차례예요. 낼 카드를 고르세요.');
 }
 
+function aiLevel() {
+  // 칩 계약 판에서는 설정 확률에 맞춘 세기(유리한 판=쉬움, 불리한 판=어려움)를 씁니다.
+  return state.contract?.target ? Bias.ocAiLevel(state.contract.target) : state.difficulty;
+}
+
 function scheduleAi() {
   // AI도 한 장이 남으면 '원카드'를 선언합니다. 난이도가 높을수록 잘 선언해요.
   if (game.hands[1].length === 1 && game.declared[1] === false && !game.over) {
-    const chance = { easy: 0.5, medium: 0.8, hard: 1 }[state.difficulty] ?? 0.8;
+    const chance = { easy: 0.5, medium: 0.8, hard: 1 }[aiLevel()] ?? 0.8;
     if (Math.random() < chance) {
       game.declared[1] = true;
       toast('AI: 원카드! 🃏');
@@ -341,13 +348,13 @@ function scheduleAi() {
   state.busy = true;
   render();
   setTimeout(() => {
-    const choice = aiChoose(game, state.difficulty);
+    const choice = aiChoose(game, aiLevel());
     state.busy = false;
     if (choice.type === 'draw') {
       const drawn = drawCards(game, 1, 1);
       const canPlay = drawn.length && isPlayable(drawn[0], topCard(game), game.currentColor);
       if (canPlay) {
-        const again = aiChoose(game, state.difficulty);
+        const again = aiChoose(game, aiLevel());
         if (again.type === 'play') { doPlay(1, again.cardId, again.color); return; }
       }
       game.turn = 0;
@@ -391,18 +398,45 @@ function openColorPicker() {
 }
 
 function newGame() {
-  game = createGame();
+  const rnd = state.contract?.rnd || Math.random;
+  game = createGame(rnd);
+  if (state.contract?.target) Bias.ocShape(game, state.contract.target, rnd);
   state.busy = false;
   state.pendingWild = null;
   state.matchId = newMatchId();
   $('color-picker').hidden = true;
   render();
-  setStatus('내 차례예요. 낼 카드를 고르세요.');
-  mountRewardNote('reward-note', 'onecard', `ai_${state.difficulty}`);
+  if (state.contract?.target) {
+    setStatus(`칩 계약 · ${Casino.oddsTextFor('onecard', state.contract.ticket.odds)} · 실제 승패로 칩을 정산합니다. 내 차례예요.`);
+  } else {
+    setStatus('내 차례예요. 낼 카드를 고르세요.');
+  }
+  mountRewardNote('reward-note', 'onecard', `ai_${aiLevel()}`);
+}
+
+async function loadContract() {
+  state.contractError = '';
+  state.needContract = true;
+  setStatus('칩 계약을 확인하는 중…');
+  try {
+    const t = await Casino.contract('onecard');
+    if (!t) { state.needContract = false; newGame(); return; }
+    if (t.settled_at) {
+      state.contractError = '이미 정산한 게임입니다. 카지노 센터에서 새 게임을 시작하세요.';
+      setStatus(state.contractError);
+      return;
+    }
+    state.contract = { target: Bias.normalizeTarget(t.target), rnd: Bias.makeRng(t.seed ?? 1), ticket: t };
+    state.needContract = false;
+    newGame();
+  } catch (e) {
+    state.contractError = Casino.errorText(e) + ' 「새 게임」을 누르면 다시 확인합니다.';
+    setStatus(state.contractError);
+  }
 }
 
 function handleDraw() {
-  if (state.busy || game.over || game.turn !== 0) return;
+  if (!game || state.busy || game.over || game.turn !== 0) return;
   const before = game.hands[0].length;
   const drawn = drawCards(game, 0, 1);
   if (!drawn.length) {
@@ -423,7 +457,7 @@ function handleDraw() {
 }
 
 function handleDeclare() {
-  if (game.hands[0].length !== 1) return;
+  if (!game || game.hands[0].length !== 1) return;
   game.declared[0] = true;
   render();
   toast('원카드! 🎉');
@@ -431,7 +465,11 @@ function handleDeclare() {
 
 function init() {
   if (!$('hand')) return;
-  $('new-game').addEventListener('click', newGame);
+  $('new-game').addEventListener('click', () => {
+    if (state.contractError) { loadContract(); return; }
+    if (Casino.ticketId()) { toast('칩 계약은 한 판으로 끝납니다. 카지노 센터에서 새로 시작하세요.', 'err'); return; }
+    newGame();
+  });
   $('draw').addEventListener('click', handleDraw);
   $('declare').addEventListener('click', handleDeclare);
   document.querySelectorAll('[data-level]').forEach(btn => {
@@ -441,6 +479,7 @@ function init() {
       newGame();
     });
   });
+  if (Casino.ticketId()) { loadContract(); return; }
   newGame();
 }
 
