@@ -514,8 +514,11 @@ button:disabled { opacity: .45; cursor: default }
   #menu .menuCard > #start { grid-area: 10 / 2 }
   #menu .menuCard > .mapBtn { grid-area: 11 / 2 }
   #menu .menuCard > #resume { grid-area: 12 / 2 }
-  #menu .menuCard > .back { grid-area: 5 / 1; justify-self: start; text-align: left; margin-top: 8px }
-  #menu .menuCard > .hint { grid-area: 6 / 1; margin-top: 8px }
+  #menu .menuCard > .back { grid-area: 6 / 1; justify-self: start; text-align: left; margin-top: 8px }
+  #menu .menuCard > .hint { grid-area: 7 / 1; margin-top: 8px }
+  /* 맵 로딩 방식: 변속 방식과 같은 칸에 겹치지 않도록 좌측 열로 분리 */
+  #menu .menuCard > .lbl-mapmode { grid-area: 4 / 1 }
+  #menu .menuCard > .seg-mapmode { grid-area: 5 / 1 }
   #menu .menuCard > #loadError { grid-area: 13 / 1 / 14 / 3 }
   .routes button { padding: 7px 8px }
   .vehicles button { padding: 6px 6px 5px }
