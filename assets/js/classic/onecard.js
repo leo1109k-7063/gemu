@@ -479,7 +479,15 @@ function init() {
       newGame();
     });
   });
-  if (Casino.ticketId()) { loadContract(); return; }
+  if (Casino.ticketId()) {
+    // 칩 계약 판에서는 설정 확률이 AI 세기를 정하므로 난이도 버튼을 잠급니다.
+    document.querySelectorAll('[data-level]').forEach(b => {
+      b.disabled = true;
+      b.title = '칩 계약 판에서는 설정 확률에 따라 AI 세기가 정해집니다.';
+    });
+    loadContract();
+    return;
+  }
   newGame();
 }
 
