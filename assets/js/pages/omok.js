@@ -4,7 +4,7 @@
 import { initUI, toast, countUp } from '../ui.js';
 import { getOmok, startOmok, submitOmok, onClassRefresh } from '../db.js';
 import { readLogin, clearLogin } from '../login.js';
-import { mountAvatar, avatarSVG, react, bindReactions } from '../avatar.js';
+import { mountAvatar, avatarSVG, react, bindReactions } from '../avatar.js?v=71fix2';
 import { N, emptyBoard, aiMove, isWin, winLine, isFull } from '../omok.js';
 
 initUI();

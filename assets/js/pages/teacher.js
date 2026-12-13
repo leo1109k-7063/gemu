@@ -13,7 +13,7 @@ import {
   listLessons, saveLesson, deleteLesson, sendClassRefresh,
   listWorksheets, saveWorksheet, countWorksheetAnswers,
 } from '../db.js';
-import { PARTS, SLOTS, SLOT_NAMES } from '../avatar-parts.js';
+import { PARTS, SLOTS, SLOT_NAMES } from '../avatar-parts.js?v=71fix2';
 import { teacherGate, errMsg } from '../gate.js';
 import { parseWorksheet, renderPage, closeSims, simHref, TYPE_NAME } from '../worksheet.js';
 

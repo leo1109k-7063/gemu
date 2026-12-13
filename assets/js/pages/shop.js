@@ -2,8 +2,8 @@
 import { initUI, toast, esc, countUp } from '../ui.js';
 import { getShop, buyAvatarItem, requestPurchase, saveAvatar } from '../db.js';
 import { readLogin, clearLogin } from '../login.js';
-import { avatarSVG, mountAvatar, react, bindReactions, normalize } from '../avatar.js';
-import { PARTS, SLOTS, SLOT_NAMES } from '../avatar-parts.js';
+import { avatarSVG, mountAvatar, react, bindReactions, normalize } from '../avatar.js?v=71fix2';
+import { PARTS, SLOTS, SLOT_NAMES } from '../avatar-parts.js?v=71fix2';
 
 initUI();
 bindReactions();

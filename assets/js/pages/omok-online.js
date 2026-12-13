@@ -4,9 +4,9 @@
 import { initUI, toast, esc } from '../ui.js';
 import { omState, omJoin, omLeave, omPlay, onGameRefresh, sendGameRefresh, onClassRefresh } from '../db.js';
 import { readLogin, clearLogin } from '../login.js';
-import { mountAvatar, avatarSVG, react, bindReactions, setWaiting } from '../avatar.js';
+import { mountAvatar, avatarSVG, react, bindReactions, setWaiting } from '../avatar.js?v=71fix2';
 import { N, winLine } from '../omok.js';
-import { loadOmokRank } from '../omok-rank-view.js';
+import { loadOmokRank } from '../omok-rank-view.js?v=71fix2';
 
 initUI();
 bindReactions();

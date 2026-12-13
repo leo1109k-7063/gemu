@@ -3,12 +3,12 @@ import {
   avatarSVG,
   mountAvatar,
   normalize
-} from '../avatar.js?v=66';
+} from '../avatar.js?v=71fix2';
 import {
   PARTS,
   SLOTS,
   SLOT_NAMES
-} from '../avatar-parts.js?v=66';
+} from '../avatar-parts.js?v=71fix2';
 import {
   CARD_SKINS,
   previewHTML as cardSkinPreview,

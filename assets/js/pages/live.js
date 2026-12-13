@@ -9,7 +9,7 @@ import {
   getWsFirst, acceptWsFirst, skipWsFirst, onWsFirstsChange, openWsPage, sendWsOpen,
 } from '../db.js';
 import { renderPage, closeSims } from '../worksheet.js';
-import { avatarSVG, react, setWaiting } from '../avatar.js';
+import { avatarSVG, react, setWaiting } from '../avatar.js?v=71fix2';
 import { teacherGate, errMsg } from '../gate.js';
 
 // 배경 오브는 만들지 않는다 (수업자료가 화면을 덮고 있어 보이지 않는데 계속 그려지므로)

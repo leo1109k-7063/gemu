@@ -2,7 +2,7 @@
 // box 안의 [data-r="wins"] [data-r="rate"] [data-r="min"] [data-r="me"]를 채운다
 import { esc } from './ui.js';
 import { getOmokRank } from './db.js';
-import { avatarSVG } from './avatar.js';
+import { avatarSVG } from './avatar.js?v=71fix2';
 
 const nameOf = (r) => `${r.class_id}반 ${r.nickname ?? '닉네임 미정'}`;
 

@@ -2,7 +2,7 @@
 // 망점 무늬 3단계(밝음·중간·어두움)는 캐릭터마다 접두어를 붙인 <pattern>으로 만든다.
 // 작은 크기일수록 점 간격과 선 굵기를 키워 뭉개지지 않게 한다.
 
-import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=66';
+import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=71fix2';
 
 const INK = '#15171C';
 const PAPER = '#fff';
@@ -53,7 +53,7 @@ function patterns(k) {
   const c = +k.cell.toFixed(3);
   const dot = (name, r) =>
     `<pattern id="${k.id}-${name}" patternUnits="userSpaceOnUse" width="${c}" height="${c}" patternTransform="rotate(45)">` +
-    `<rect width="${c}" height="${c}" fill="${PAPER}"/>` +
+    `<rect width="${c}" height="${c}" fill="${PAPER}" fill-opacity="1"/>` +
     `<circle cx="${c / 2}" cy="${c / 2}" r="${(c * r).toFixed(3)}" fill="${INK}"/></pattern>`;
   return dot('l', k.detail ? 0.17 : 0.11) + dot('m', 0.3) + dot('d', 0.48); // 작을 땐 밝은 점을 줄여 얼굴이 깨끗하게
 }
@@ -65,11 +65,13 @@ function drawFace(k, f, ears) {
   let s = '';
   if (ears) {
     s += f.ears.map(([x, y]) =>
+      `<ellipse cx="${x}" cy="${y}" rx="4.6" ry="6" fill="${PAPER}" ${sw(k)}/>` +
       `<ellipse cx="${x}" cy="${y}" rx="4.6" ry="6" fill="${k.L}" ${sw(k)}/>` +
       (k.detail ? `<path d="M${x + (x < 60 ? 1 : -1)} ${y - 2.5} q${x < 60 ? -2 : 2} 2.5 0 5" fill="none" ${sw(k, 0.5)}/>` : '')
     ).join('');
   }
   s += `<clipPath id="${k.id}-fc"><path d="${f.d}"/></clipPath>`;
+  s += `<path d="${f.d}" fill="${PAPER}" fill-opacity="1"/>`;
   s += `<path d="${f.d}" fill="${k.M}"/>`;
   s += `<g clip-path="url(#${k.id}-fc)"><path d="${f.d}" fill="${k.L}" transform="translate(-4.5 -4)"/></g>`;
   if (k.detail) {
@@ -126,16 +128,16 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
       drawArm(k, outfit.sleeve) +
     `</g>` +
     `<g class="av-head">` +
-      (a.outfit === 'outfit_dev' && a.eyes === 'eyes_dev' ? '' : drop('hair', call(hair.back))) +
-      (a.eyes === 'eyes_dev' ? `<path d="${face.d}" fill="#12151c" stroke="#08090c" stroke-width="2"/>` : drawFace(k, face, hair.ears !== false)) +
-      `<g class="av-eyes">${drop('eyes', call(eyes.draw))}</g>` +
-      (a.eyes === 'eyes_dev' ? '' : drop('mouth', call(mouth.draw))) +
-      (a.outfit === 'outfit_dev' && a.eyes === 'eyes_dev' ? '' : drop('hair', call(hair.front))) +
-      (acc.layer !== 'body' && !(a.outfit === 'outfit_dev' && a.eyes === 'eyes_dev') ? drop('acc', call(acc.draw)) : '') +
+      (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.back))) +
+      drawFace(k, face, hair.ears !== false) +
+      `<g class="${a.eyes === 'eyes_dev' ? 'av-mask' : 'av-eyes'}">${drop('eyes', call(eyes.draw))}</g>` +
+      drop('mouth', call(mouth.draw)) +
+      (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.front))) +
+      (acc.layer !== 'body' ? drop('acc', call(acc.draw)) : '') +
       drop('hat', a.outfit === 'outfit_dev' ? `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>` : call(hat.draw)) +
     `</g>` +
     // 펫은 (101, 32) 둘레에 그린 것을 1.5배로 키워 오른쪽 위에
-    `<g class="av-pet" style="transform-box:view-box;transform-origin:0 0" transform="translate(97 33) scale(1.5) translate(-101 -32)">${drop('pet', call(pet.draw))}</g>` +
+    `<g class="av-pet" style="transform-box:view-box;transform-origin:0 0" transform="translate(97 33) scale(${['pet_bug_alpha','pet_hamster_new','pet_lizard_71'].includes(a.pet) ? 1.18 : 1.5}) translate(-101 -32)">${drop('pet', call(pet.draw))}</g>` +
     `</svg>`;
 }
 

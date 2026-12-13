@@ -245,6 +245,14 @@ a:hover { color: var(--accent-hover); }
 .av-live .fx-wave      { animation: fx-wave 1.8s ease-out infinite var(--d, 0s); }
 .av-live .fx-wobble    { animation: fx-wobble 1.4s ease-in-out infinite var(--d, 0s); }
 .av-live .fx-scan      { animation: fx-scan 2s ease-in-out infinite; }
+/* 71fix2: 돈비 오라 — 지폐가 위에서 아래로 떨어지며 사라진다 (부품마다 --d로 시차) */
+@keyframes fx-money-rain {
+  0%   { opacity: 0; transform: translateY(-12px) rotate(-9deg); }
+  14%  { opacity: 1; }
+  78%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(18px) rotate(7deg); }
+}
+.av-live .fx-money-rain { animation: fx-money-rain 2.2s linear infinite var(--d, 0s); }
 
 
 /* 66: short, low-amplitude effects only on live avatars */

@@ -2,7 +2,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
 import { initUI, esc } from '../ui.js';
-import { avatarSVG } from '../avatar.js';
+import { avatarSVG } from '../avatar.js?v=71fix2';
 
 initUI({ measure: false });
 const $ = id => document.getElementById(id);

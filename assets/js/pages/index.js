@@ -4,7 +4,7 @@ import { CLASSES, GRADE } from '../config.js';
 import { initUI, toast, prepareDraw } from '../ui.js';
 import { studentLogin, studentLogout, getMyPage, getOmok, rkState, omState } from '../db.js';
 import { readLogin, saveLogin, clearLogin } from '../login.js';
-import { mountAvatar, react, bindReactions } from '../avatar.js';
+import { mountAvatar, react, bindReactions } from '../avatar.js?v=71fix2';
 
 initUI();
 bindReactions();

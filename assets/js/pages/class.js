@@ -4,7 +4,7 @@
 import { CLASSES, GRADE } from '../config.js';
 import { initUI, esc, toast, prepareDraw, countUp } from '../ui.js';
 import { sb, getClassPage, submitGroup, getWorksheet, saveWorksheetAnswers, submitWorksheetPage, onClassRefresh, sendClassRefresh, onWsOpen } from '../db.js';
-import { avatarSVG, react, setWaiting, bindReactions } from '../avatar.js';
+import { avatarSVG, react, setWaiting, bindReactions } from '../avatar.js?v=71fix2';
 import { readLogin, clearLogin } from '../login.js';
 import { renderPage, markFields, closeSims } from '../worksheet.js';
 
