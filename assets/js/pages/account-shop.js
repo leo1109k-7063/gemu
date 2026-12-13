@@ -1,4 +1,10 @@
-import { getSession, getBankToken } from '../game-api.js';
+import {
+  getSession,
+  getBankToken,
+  saveSession,
+  saveBankToken,
+  loginAccount
+} from '../game-api.js';
 import {
   avatarSVG,
   mountAvatar,
@@ -43,6 +49,7 @@ let wearing = null;
 let selected = null;
 let slot = 'hair';
 let busy = false;
+let reauthBusy = false;
 
 function say(message, error = false) {
   $('status').textContent = message;
@@ -88,8 +95,38 @@ const rarityOf = item => {
   return RARITY[value] ? value : 'common';
 };
 
-const devLocked = item => (rarityOf(item) === 'developer' && shop?.developer_allowed !== true) || (rarityOf(item) === 'tester' && shop?.tester_allowed !== true);
-const devMessage = item => `이 아이템은 ${rarityOf(item) === 'tester' ? 'Tester' : 'Developer'}만 살 수 있습니다`;
+/*
+ * 개발자·테스터 아이템은 서버에서 '계정 권한'과 '은행 인증(로그인 세션)'을 함께 확인합니다.
+ * 인증이 만료되면 진짜 개발자여도 권한이 없는 것처럼 막히므로, 두 경우를 나눠 보여 줍니다.
+ */
+const roleOf = item => {
+  const value = rarityOf(item);
+  return value === 'developer' || value === 'tester' ? value : null;
+};
+const roleLabel = item => roleOf(item) === 'tester' ? 'Tester' : 'Developer';
+const roleAllowed = item =>
+  roleOf(item) === 'developer'
+    ? shop?.developer_allowed === true
+    : roleOf(item) === 'tester'
+      ? shop?.tester_allowed === true
+      : true;
+
+const hasRoleInAccount = item =>
+  roleOf(item) === 'developer'
+    ? shop?.developer_role === true || profile?.is_developer === true
+    : shop?.tester_role === true || shop?.developer_role === true || profile?.is_developer === true;
+
+/* 권한은 있는데 은행 인증이 없거나 만료돼서 막힌 상태 */
+const roleAuthStuck = item => {
+  if (!roleOf(item) || roleAllowed(item) || shop?.auth_ok === true) return false;
+  return hasRoleInAccount(item);
+};
+
+/* 계정에 권한 자체가 없어서 살 수 없는 상태 */
+const devLocked = item => roleOf(item) !== null && !roleAllowed(item) && !roleAuthStuck(item);
+const devMessage = item => roleAuthStuck(item)
+  ? `${roleLabel(item)} 아이템 · 인증이 필요해요`
+  : `이 아이템은 ${roleLabel(item)}만 살 수 있습니다`;
 const owned = id =>
   (shop?.wardrobe || []).some(x => x.id === id);
 
@@ -133,7 +170,9 @@ function drawPreview() {
   ) {
     button.textContent = '착용 중';
   } else if (owned(selected.id)) {
-    button.textContent = '착용하기';
+    button.textContent = roleAuthStuck(selected) ? '인증하고 착용' : '착용하기';
+  } else if (roleAuthStuck(selected)) {
+    button.textContent = '인증하고 구매';
   } else if (selected.min_level > level()) {
     button.textContent =
       `레벨 ${selected.min_level}부터`;
@@ -179,15 +218,19 @@ function drawItems() {
     const has = owned(item.id);
 
     const locked =
-      devLocked(item) || (!has && item.min_level > level());
+      (!has && devLocked(item)) || (!has && item.min_level > level());
 
-    const foot = devLocked(item) ? devMessage(item) : worn
+    const foot = worn
       ? '착용 중'
       : has
         ? '보유 중'
-        : locked
-          ? `레벨 ${item.min_level}부터`
-          : `${item.price} 코인`;
+        : devLocked(item)
+          ? devMessage(item)
+          : roleAuthStuck(item)
+            ? `인증 필요 · ${item.price} 코인`
+            : item.min_level > level()
+              ? `레벨 ${item.min_level}부터`
+              : `${item.price} 코인`;
 
     const rarity = rarityOf(item);
 
@@ -248,6 +291,8 @@ async function load() {
     wearing = normalize(result.avatar);
 
     render();
+
+    if (needsReauth()) openReauth(false);
   } catch (error) {
     say(
       `${error.message} · Supabase SQL 쿼리를 실행했는지 확인해 주세요.`,
@@ -301,6 +346,12 @@ $('action').addEventListener(
       busy ||
       wearing[selected.slot] === selected.id
     ) {
+      return;
+    }
+
+    // 권한은 있는데 은행 인증이 만료된 경우: 비밀번호로 다시 인증한 뒤 구매·착용합니다.
+    if (roleAuthStuck(selected)) {
+      openReauth();
       return;
     }
 
@@ -401,6 +452,52 @@ async function refreshShop() {
     say(error.message, true);
   }
 }
+
+/* ---------- 개발자·테스터 아이템: 비밀번호로 다시 인증 ---------- */
+const needsReauth = () =>
+  (shop?.items || []).some(item => roleAuthStuck(item));
+
+function openReauth(focus = true) {
+  $('reauth').classList.remove('hidden');
+  say('개발자·테스터 아이템은 비밀번호로 한 번 더 인증해야 사고 쓸 수 있어요.');
+  if (focus) $('reauth-password').focus();
+}
+
+function closeReauth() {
+  $('reauth').classList.add('hidden');
+  $('reauth-password').value = '';
+}
+
+$('reauth').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (reauthBusy) return;
+  const password = $('reauth-password').value;
+  if (!/^[A-Za-z0-9]{4,8}$/.test(password)) {
+    say('비밀번호는 영어와 숫자 4~8글자예요.', true);
+    return;
+  }
+  reauthBusy = true;
+  $('reauth-submit').disabled = true;
+  try {
+    const result = await loginAccount(profile.nickname, password);
+    if (result?.profile?.id !== profile.id) {
+      throw new Error('계정이 바뀌었어요. 홈에서 다시 로그인해 주세요.');
+    }
+    saveSession({ ...profile, ...result.profile, authVersion: 2 });
+    Object.assign(profile, result.profile);
+    saveBankToken(profile.id, result.bank_token);
+    closeReauth();
+    await load();
+    say('인증했어요! 이제 개발자·테스터 아이템을 사고 쓸 수 있어요.');
+  } catch (error) {
+    say(error.message, true);
+  } finally {
+    reauthBusy = false;
+    $('reauth-submit').disabled = false;
+  }
+});
+
+$('reauth-cancel').addEventListener('click', closeReauth);
 
 load();
 

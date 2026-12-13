@@ -84,6 +84,24 @@
 .shop-message{
   min-height:1.5em
 }
+.shop-reauth{
+  margin-top:10px;
+  padding:12px;
+  border:1px solid var(--line,#ddd);
+  border-radius:14px;
+  background:var(--card,#fff)
+}
+.shop-reauth p{
+  margin:0 0 8px
+}
+.shop-reauth input{
+  min-width:120px;
+  max-width:180px;
+  padding:8px 10px;
+  border:1px solid var(--line,#ddd);
+  border-radius:10px;
+  font:inherit
+}
 @media(max-width:520px){
   .shop-top{grid-template-columns:1fr}
   .shop-preview{min-height:120px}
@@ -154,6 +172,38 @@
           class="shop-message"
           role="status">
         </p>
+
+        <form
+          id="reauth"
+          class="shop-reauth hidden"
+          autocomplete="off">
+          <p class="small-note">
+            개발자·테스터 아이템은 비밀번호로 한 번 더 인증해야
+            사고 쓸 수 있어요.
+          </p>
+          <div class="shop-actions">
+            <input
+              id="reauth-password"
+              type="password"
+              inputmode="text"
+              autocomplete="current-password"
+              aria-label="비밀번호"
+              placeholder="비밀번호"
+              maxlength="8">
+            <button
+              id="reauth-submit"
+              class="btn btn-primary"
+              type="submit">
+              인증
+            </button>
+            <button
+              id="reauth-cancel"
+              class="btn btn-line"
+              type="button">
+              닫기
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </section>
@@ -221,7 +271,7 @@
 <script src="assets/js/undo-tool.js"></script>
 <script
   type="module"
-  src="assets/js/pages/account-shop.js?v=20261213r71fix2">
+  src="assets/js/pages/account-shop.js?v=20261213shop72">
 </script>
 </body>
 </html>
