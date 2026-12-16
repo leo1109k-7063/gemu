@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d1829">
+<title>🏙️ 서울 맵 3D 탐험 | 테스터 센터</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🏙️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/css/seoul-world.css?v=20261216seoul1">
+</head>
+<body>
+<canvas id="scene" aria-label="서울 3D 탐험 화면"></canvas>
+
+<div id="loading" role="status" aria-live="polite">
+  <div class="load-card">
+    <div class="load-badge">🏙️</div>
+    <h1>서울 맵 3D 탐험</h1>
+    <p class="load-sub">mapaditer 서울 500×500 타일 · 로블록스 스타일 아바타</p>
+    <p id="loadText">불러오는 중…</p>
+    <div class="load-track"><i id="loadBar"></i></div>
+    <small>테스트 기능 · 기존 게임 기능과 무관</small>
+  </div>
+</div>
+
+<header id="hud">
+  <div class="hud-line"><strong id="areaName">서울</strong><span id="modeBadge" class="badge">3인칭</span></div>
+  <small id="coords">타일 (250, 250)</small>
+</header>
+
+<nav id="topbar" aria-label="탐험 도구">
+  <button type="button" id="btnShiftLock" title="X — 카메라 방향 고정 (Shift Lock)">Shift Lock</button>
+  <button type="button" id="btnCamera" title="C — 카메라 초기화">↺ 카메라</button>
+  <button type="button" id="btnDresser" title="상점 168종 스킨 갤러리">👕 스킨 168종</button>
+</nav>
+
+<section id="side" aria-label="미니맵과 빠른 이동">
+  <div class="mini-wrap">
+    <canvas id="minimap" width="210" height="210" aria-label="서울 미니맵"></canvas>
+    <div class="mini-legend"><i></i> 현재 위치 · <b>●</b> 주요 지점</div>
+  </div>
+  <div id="quickList" aria-label="주요 지점 빠른 이동"></div>
+</section>
+
+<aside id="dresser" class="collapsed" aria-label="스킨 갈아입히기">
+  <header class="dresser-head">
+    <div>
+      <b>🎭 스킨 갈아입히기</b>
+      <small>상점 168종 전수 3D 매핑 · 테스트용</small>
+    </div>
+    <button type="button" id="dresserClose" class="icon-btn" aria-label="스킨 패널 접기">접기 ▾</button>
+  </header>
+  <div class="dresser-body">
+    <p id="avatarSource" class="avatar-src guest">게스트 — 기본 아바타</p>
+    <div class="dresser-actions">
+      <button type="button" id="btnRandomAvatar">🎲 랜덤</button>
+      <button type="button" id="btnResetAvatar">기본값</button>
+      <span class="total-badge">10슬롯 · 168종</span>
+    </div>
+    <nav id="dresserTabs" aria-label="스킨 부위"></nav>
+    <div id="dresserItems" aria-label="스킨 목록"></div>
+    <details class="dresser-current-wrap">
+      <summary>현재 장착 중인 스킨</summary>
+      <div id="dresserCurrent"></div>
+    </details>
+  </div>
+</aside>
+
+<div id="hint">우클릭 드래그 · 화면 드래그: 시점 회전 &nbsp;|&nbsp; 휠: 줌(최소 거리 = 1인칭) &nbsp;|&nbsp; WASD/방향키: 이동 &nbsp;|&nbsp; Space: 점프 &nbsp;|&nbsp; Shift: 달리기 &nbsp;|&nbsp; X: Shift Lock &nbsp;|&nbsp; C: 카메라 초기화</div>
+
+<div id="crosshair" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="mobile" aria-label="모바일 조작">
+  <div id="joy" aria-label="이동 조이스틱"><i id="joyKnob"></i></div>
+  <div class="m-buttons">
+    <button type="button" id="btnRun" class="m-btn run">달리기</button>
+    <button type="button" id="btnJump" class="m-btn jump">점프</button>
+  </div>
+</div>
+
+<script type="module" src="../assets/js/seoul-world/main.js?v=20261216seoul1"></script>
+</body>
+</html>
