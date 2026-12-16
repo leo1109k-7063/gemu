@@ -110,6 +110,8 @@ export function initUI({ map, controls, onEquip, onResetAvatar, onRandomAvatar }
   if (btnDresserClose) btnDresserClose.addEventListener('click', () => setDresserOpen(false));
 
   /* ---------- 스킨 갤러리 (168종) ---------- */
+  // '배경(bg)'은 요청("배경은 일단 빼고")으로 탭에서 한시적으로 숨김 — PARTS/저장값 호환은 그대로 유지
+  const HIDDEN_SLOTS = new Set(['bg']);
   const dresser = $('dresser');
   const tabsEl = $('dresserTabs');
   const itemsEl = $('dresserItems');
@@ -121,6 +123,7 @@ export function initUI({ map, controls, onEquip, onResetAvatar, onRandomAvatar }
     if (!tabsEl) return;
     tabsEl.replaceChildren();
     for (const slot of SLOTS) {
+      if (HIDDEN_SLOTS.has(slot)) continue;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'slot-tab' + (slot === activeSlot ? ' on' : '');
@@ -160,7 +163,7 @@ export function initUI({ map, controls, onEquip, onResetAvatar, onRandomAvatar }
 
   function renderCurrent() {
     if (!currentEl) return;
-    const lines = SLOTS.map((s) => `<b>${SLOT_NAMES[s]}</b> ${PARTS[s][currentAvatar[s]]?.name || currentAvatar[s]}`);
+    const lines = SLOTS.filter((s) => !HIDDEN_SLOTS.has(s)).map((s) => `<b>${SLOT_NAMES[s]}</b> ${PARTS[s][currentAvatar[s]]?.name || currentAvatar[s]}`);
     currentEl.innerHTML = lines.join('<br>');
   }
 

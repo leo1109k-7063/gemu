@@ -186,6 +186,236 @@ export function verifyCoverage(parts = PARTS) {
 }
 
 /* =====================================================================
+ * 1.5. 얼굴형 3종 둥근 3D 머리 — 둥근 정도(곡률·코너 반경·비율)가 뚜렷이 다른 3가지
+ *   round  : 가장 동글동글한 넓은 타원체(코너 반경 최대)
+ *   slim   : 가로가 좁고 턱이 갸름한 세로 계란형(아래로 갈수록 좁아지는 taper)
+ *   square : 모서리가 둥글려진 로블록스풍 사각둥근형
+ * ===================================================================== */
+export const HEAD_CY = 0.40;
+export const HEAD_SHAPES = {
+  round:  { w: 0.88, h: 0.80, d: 0.86, r: 0.385, taper: 0.00, label: '둥근' },
+  slim:   { w: 0.66, h: 0.90, d: 0.74, r: 0.280, taper: 0.30, label: '갸름한' },
+  square: { w: 0.84, h: 0.80, d: 0.80, r: 0.140, taper: 0.00, label: '둥근 모서리 네모' },
+};
+
+function shapeDims(s) {
+  const a = s.w / 2, b = s.h / 2, c = s.d / 2;
+  const r = Math.max(0.001, Math.min(s.r, a, b, c) * 0.998);
+  return { a, b, c, r, A: a - r, B: b - r, C: c - r };
+}
+
+const headGeoCache = new Map();
+const headShellCache = new Map();
+const rboxCache = new Map();
+
+function taperAt(taper, b, y) {
+  if (!taper) return { f: 1, fp: 0 };
+  const t = Math.max(0, Math.min(1, (y / b + 1) / 2));
+  const sm = t * t * (3 - 2 * t);
+  return { f: (1 - taper) + taper * sm, fp: taper * 6 * t * (1 - t) / (2 * b) };
+}
+
+// 둥근 머리 지오메트리 (BoxGeometry 6면 그룹 유지 → 앞면 headFrontMat, 뒷면 headBackMat 그대로 사용)
+export function buildHeadGeometry(shapeKey, seg = 20) {
+  const key = shapeKey + '|' + seg;
+  const hit = headGeoCache.get(key);
+  if (hit) return hit;
+  const s = HEAD_SHAPES[shapeKey] || HEAD_SHAPES.round;
+  const { b, r, A, B, C } = shapeDims(s);
+  const g = new T.BoxGeometry(1, 1, 1, seg, seg, seg);
+  const pos = g.attributes.position, norm = g.attributes.normal, uv = g.attributes.uv;
+  const count = pos.count;
+  const qx = new Float32Array(count), qy = new Float32Array(count), qz = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    qx[i] = pos.getX(i) * s.w; qy[i] = pos.getY(i) * s.h; qz[i] = pos.getZ(i) * s.d;
+  }
+  const taper = s.taper || 0;
+  for (let i = 0; i < count; i++) {
+    const px0 = qx[i], py0 = qy[i], pz0 = qz[i];
+    const ix = Math.max(-A, Math.min(A, px0));
+    const iy = Math.max(-B, Math.min(B, py0));
+    const iz = Math.max(-C, Math.min(C, pz0));
+    const dx = px0 - ix, dy = py0 - iy, dz = pz0 - iz;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    const nx0 = dx / dl, ny0 = dy / dl, nz0 = dz / dl;
+    let px = ix + nx0 * r, py = iy + ny0 * r, pz = iz + nz0 * r;
+    let nx = nx0, ny = ny0, nz = nz0;
+    if (taper > 0) {
+      const { f, fp } = taperAt(taper, b, py);
+      px *= f; pz *= f;
+      const mx = nx0 / f, mz = nz0 / f;
+      const my = ny0 - (fp / f) * ((ix + nx0 * r) * nx0 + (iz + nz0 * r) * nz0);
+      const ml = Math.hypot(mx, my, mz) || 1;
+      nx = mx / ml; ny = my / ml; nz = mz / ml;
+    }
+    pos.setXYZ(i, px, py, pz);
+    norm.setXYZ(i, nx, ny, nz);
+  }
+  // 앞(+z)·뒤(-z) 면 UV를 평면 투영으로: 얼굴/뒷머리 SVG가 얼굴형 가로·세로 비율을 그대로 따라간다
+  const perFace = (seg + 1) * (seg + 1);
+  for (let i = 0; i < count; i++) {
+    const face = Math.floor(i / perFace);
+    // Three.js BoxGeometry 관례(윗변 v=1)와 동일하게: 위→v=1, 아래→v=0
+    if (face === 4) uv.setXY(i, qx[i] / s.w + 0.5, 0.5 + qy[i] / s.h);
+    else if (face === 5) uv.setXY(i, 0.5 - qx[i] / s.w, 0.5 + qy[i] / s.h);
+  }
+  g.userData.orig = { qx, qy, qz }; // 셸 영역 판정용 원래 큐브 좌표(둥글리기 전)
+  g.computeBoundingSphere();
+  headGeoCache.set(key, g);
+  return g;
+}
+
+// 둥근 모서리 박스 (의상 소매·밑단·신발 등 3D 의상 레이어 공용)
+function roundedBoxGeometry(w, h, d, r = 0.04, seg = 3) {
+  const rr0 = Math.max(0.006, Math.min(r, w / 2, h / 2, d / 2));
+  const key = `${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}|${rr0.toFixed(3)}|${seg}`;
+  const hit = rboxCache.get(key);
+  if (hit) return hit;
+  const g = new T.BoxGeometry(w, h, d, seg, seg, seg);
+  const pos = g.attributes.position, nor = g.attributes.normal;
+  const a = w / 2, b = h / 2, c = d / 2;
+  const A = a - rr0, B = b - rr0, C = c - rr0;
+  for (let i = 0; i < pos.count; i++) {
+    const px0 = pos.getX(i), py0 = pos.getY(i), pz0 = pos.getZ(i);
+    const ix = Math.max(-A, Math.min(A, px0));
+    const iy = Math.max(-B, Math.min(B, py0));
+    const iz = Math.max(-C, Math.min(C, pz0));
+    const dx = px0 - ix, dy = py0 - iy, dz = pz0 - iz;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    pos.setXYZ(i, ix + dx / dl * rr0, iy + dy / dl * rr0, iz + dz / dl * rr0);
+    nor.setXYZ(i, dx / dl, dy / dl, dz / dl);
+  }
+  g.computeBoundingSphere();
+  rboxCache.set(key, g);
+  return g;
+}
+
+function makeFit(shapeKey) {
+  const key = HEAD_SHAPES[shapeKey] ? shapeKey : 'round';
+  const s = HEAD_SHAPES[key];
+  return {
+    shape: key, ...s, cy: HEAD_CY,
+    sx: s.w / 0.78, sy: s.h / 0.78, sz: s.d / 0.78,
+    top: HEAD_CY + s.h / 2, bottom: HEAD_CY - s.h / 2,
+    side: s.w / 2, front: s.d / 2, back: -s.d / 2,
+  };
+}
+
+// 앞(+z) 표면의 z — x, yRel(머리 중심 기준 상대 y)
+function headFrontZ(fit, x, yRel) {
+  const { b, r, A, B, C } = shapeDims(fit);
+  let x0 = x, f = 1;
+  if (fit.taper) {
+    const t = Math.max(0, Math.min(1, (yRel / b + 1) / 2));
+    const sm = t * t * (3 - 2 * t);
+    f = (1 - fit.taper) + fit.taper * sm;
+    x0 = x / f;
+  }
+  const dx = Math.max(0, Math.abs(x0) - A);
+  const dy = Math.max(0, Math.abs(yRel) - B);
+  const rem = r * r - dx * dx - dy * dy;
+  if (rem <= 0) return 0;
+  return (C + Math.sqrt(Math.max(0, rem))) * f;
+}
+
+// 꼭대기(+y) 표면의 yRel(머리 중심 기준) — x, z 위치의 윗면 높이
+function headTopY(fit, x, z) {
+  const { r, A, B, C } = shapeDims(fit);
+  const dx = Math.max(0, Math.abs(x) - A);
+  const dz = Math.max(0, Math.abs(z) - C);
+  const rem = r * r - dx * dx - dz * dz;
+  if (rem <= 0) return 0;
+  return B + Math.sqrt(Math.max(0, rem));
+}
+
+// 옆(+x) 표면의 x — yRel, z 위치의 옆면
+function headSideX(fit, yRel, z) {
+  const { b, r, A, B, C } = shapeDims(fit);
+  const dy = Math.max(0, Math.abs(yRel) - B);
+  const dz = Math.max(0, Math.abs(z) - C);
+  const rem = r * r - dy * dy - dz * dz;
+  if (rem <= 0) return 0;
+  const f = fit.taper ? taperAt(fit.taper, b, yRel).f : 1;
+  return (A + Math.sqrt(Math.max(0, rem))) * f;
+}
+
+// 방향(중심에서 바깥으로) → 둥근 머리 표면 위 점(법선 포함). offset 만큼 표면 바깥으로 띄운다
+function headSurface(fit, dx, dy, dz, offset = 0) {
+  const len = Math.hypot(dx, dy, dz) || 1;
+  dx /= len; dy /= len; dz /= len;
+  const { b, r, A, B, C } = shapeDims(fit);
+  let lo = 0, hi = Math.max(fit.w, fit.h, fit.d) * 1.2;
+  for (let k = 0; k < 28; k++) {
+    const mid = (lo + hi) / 2;
+    const px = dx * mid, py = dy * mid, pz = dz * mid;
+    const qx = Math.max(Math.abs(px) - A, 0), qy = Math.max(Math.abs(py) - B, 0), qz = Math.max(Math.abs(pz) - C, 0);
+    const outside = Math.hypot(qx, qy, qz);
+    const inside = Math.min(Math.max(Math.abs(px) - A, Math.abs(py) - B, Math.abs(pz) - C), 0);
+    if (outside + inside - r < 0) lo = mid; else hi = mid;
+  }
+  const t = (lo + hi) / 2;
+  const p0x = dx * t, p0y = dy * t, p0z = dz * t;
+  const ix = Math.max(-A, Math.min(A, p0x)), iy = Math.max(-B, Math.min(B, p0y)), iz = Math.max(-C, Math.min(C, p0z));
+  let nx = p0x - ix, ny = p0y - iy, nz = p0z - iz;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  nx /= nl; ny /= nl; nz /= nl;
+  let px = p0x, py = p0y, pz = p0z, mx = nx, my = ny, mz = nz;
+  if (fit.taper) {
+    const { f, fp } = taperAt(fit.taper, b, p0y);
+    px *= f; pz *= f;
+    mx = nx / f; mz = nz / f;
+    my = ny - (fp / f) * (p0x * nx + p0z * nz);
+    const ml = Math.hypot(mx, my, mz) || 1;
+    mx /= ml; my /= ml; mz /= ml;
+  }
+  return {
+    x: px + mx * offset, y: HEAD_CY + py + my * offset, z: pz + mz * offset,
+    yRel: py, nx: mx, ny: my, nz: mz,
+  };
+}
+
+// 머리 표면을 감싸는 껍질(머리카락 캡·모자 챙·후드·고글 밴드) — 머리 지오메트리에서 영역(정규화 u,v,w∈[-1,1])만 남긴다
+function headShellGeometry(shapeKey, thick, regionKey, keep, seg = 26) {
+  const cacheKey = `${shapeKey}|${thick}|${regionKey}|${seg}`;
+  const hit = headShellCache.get(cacheKey);
+  if (hit) return hit;
+  const base = buildHeadGeometry(shapeKey, seg);
+  const s = HEAD_SHAPES[shapeKey] || HEAD_SHAPES.round;
+  const bp = base.attributes.position, bn = base.attributes.normal, buv = base.attributes.uv;
+  const count = bp.count;
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+    const nx = bn.getX(i), ny = bn.getY(i), nz = bn.getZ(i);
+    pos[i * 3] = x + nx * thick; pos[i * 3 + 1] = y + ny * thick; pos[i * 3 + 2] = z + nz * thick;
+    nor[i * 3] = nx; nor[i * 3 + 1] = ny; nor[i * 3 + 2] = nz;
+    uv[i * 2] = buv.getX(i); uv[i * 2 + 1] = buv.getY(i);
+  }
+  const idx = base.index.array;
+  // 영역은 '둥글리기 전 큐브 좌표'(u,v,w∈[-1,1])로 판정 → 경계가 격자 줄에 정확히 맞아 톱니 없이 매끄럽다
+  const orig = base.userData.orig;
+  const a = s.w / 2, b = s.h / 2, c = s.d / 2;
+  const kept = [];
+  const ok = (i) => keep(orig.qx[i] / a, orig.qy[i] / b, orig.qz[i] / c);
+  const okv = new Uint8Array(count);
+  for (let i = 0; i < count; i++) okv[i] = ok(i) ? 1 : 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    const i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2];
+    // 세 꼭짓점이 모두 영역 안일 때만 유지 → 경계가 격자 줄/칸에 정확히 맞아 톱니가 없다
+    if (okv[i0] && okv[i1] && okv[i2]) kept.push(i0, i1, i2);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  g.setIndex(kept);
+  g.computeBoundingSphere();
+  headShellCache.set(cacheKey, g);
+  return g;
+}
+
+
+/* =====================================================================
  * 2. 2D SVG → 캔버스 텍스처
  * ===================================================================== */
 const KIT = {
@@ -306,6 +536,7 @@ const GEO = {
   sphere: new T.SphereGeometry(0.5, 12, 10),
   cone: new T.ConeGeometry(0.5, 1, 8),
   cyl: new T.CylinderGeometry(0.5, 0.5, 1, 10),
+  cyl24: new T.CylinderGeometry(0.5, 0.5, 1, 24),
   torus: new T.TorusGeometry(0.5, 0.06, 8, 24),
   octa: new T.OctahedronGeometry(0.5, 0),
   circle: new T.CircleGeometry(0.5, 16),
@@ -314,15 +545,16 @@ const bowGeo = new T.TorusGeometry(0.5, 0.05, 6, 16, Math.PI * 1.1);
 
 const matCache = new Map();
 function mat(color, opts = {}) {
-  const key = color + '|' + (opts.emissive ?? '') + '|' + (opts.ei ?? '') + '|' + (opts.opacity ?? '') + '|' + (opts.flat ? 1 : 0) + '|' + (opts.basic ? 1 : 0);
+  const key = color + '|' + (opts.emissive ?? '') + '|' + (opts.ei ?? '') + '|' + (opts.opacity ?? '') + '|' + (opts.flat ? 1 : 0) + '|' + (opts.basic ? 1 : 0) + '|' + (opts.ds ? 1 : 0);
   let m = matCache.get(key);
   if (!m) {
     if (opts.basic) {
-      m = new T.MeshBasicMaterial({ color, transparent: opts.opacity !== undefined, opacity: opts.opacity ?? 1 });
+      m = new T.MeshBasicMaterial({ color, transparent: opts.opacity !== undefined, opacity: opts.opacity ?? 1, side: opts.ds ? T.DoubleSide : T.FrontSide });
     } else {
       m = new T.MeshLambertMaterial({
         color, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.ei ?? 0.45,
         transparent: opts.opacity !== undefined, opacity: opts.opacity ?? 1, flatShading: !!opts.flat,
+        side: opts.ds ? T.DoubleSide : T.FrontSide,
       });
     }
     matCache.set(key, m);
@@ -343,266 +575,380 @@ function piece(geo, color, sx, sy, sz, x, y, z, opts = {}) {
 /* =====================================================================
  * 4. 머리카락·모자·소품·펫·오라 빌더
  * ===================================================================== */
-function buildHair(d) {
+function buildHair(d, fit) {
   const g = new T.Group();
   const c = d.color;
-  const add = (geo, col, sx, sy, sz, x, y, z, o) => { const m = piece(geo, col, sx, sy, sz, x, y, z, o); g.add(m); return m; };
+  const sx = fit.sx, sy = fit.sy, sz = fit.sz;
+  const HC = HEAD_CY;
+  const up = new T.Vector3(0, 1, 0);
+  const shell = (thick, key, keep, col = c, opts = {}) => {
+    const geo = headShellGeometry(fit.shape, thick, key, keep);
+    const m = new T.Mesh(geo, mat(col, { ds: true, ...opts }));
+    m.position.y = HC; // 셸 지오메트리는 머리 중심(0) 기준 → 목 원점(0)에서 머리 높이로 올림
+    g.add(m); return m;
+  };
+  const put = (geo, col, w, h, dp, x, y, z, o = {}) => {
+    const m = piece(geo, col, w, h, dp, x, y, z, o); g.add(m); return m;
+  };
+  // 기존 0.78 큐브 머리 기준 좌표 → 얼굴형 비율에 맞춰 머리 중심 기준으로 변환
+  const sc = (geo, col, w, h, dp, x, y, z, o = {}) =>
+    put(geo, col, w * sx, h * sy, dp * sz, x * sx, HC + (y - HC) * sy, z * sz, o);
+  // 머리 표면 위 방향(dir)에 덩어리 얹기
+  const on = (geo, col, w, h, dp, dir, off = 0.05, o = {}) => {
+    const p = headSurface(fit, dir[0], dir[1], dir[2], off);
+    const m = piece(geo, col, w, h, dp, p.x, p.y, p.z, o);
+    if (o.orient) {
+      m.quaternion.setFromUnitVectors(up, new T.Vector3(p.nx, p.ny, p.nz).normalize());
+      if (o.tilt) m.rotateZ(o.tilt);
+    }
+    g.add(m); return m;
+  };
+  // 공통 캡: 윗머리(이마선 위) + 뒤통수·옆을 머리 곡면에 밀착시켜 덮는다
+  const capShort = (thick, key, col = c, opts = {}) =>
+    shell(thick, key, (u, v, w) => v > 0.42 || (w < 0.08 && v > -0.04) || (Math.abs(u) > 0.70 && w < 0.42 && v > 0.02), col, opts);
+  const fringe = (thick, key, col = c, opts = {}) =>
+    shell(thick, key, (u, v, w) => w > 0.30 && v > 0.44, col, opts);
+
   switch (d.style) {
     case 'short':
-      add('box', c, 0.84, 0.22, 0.84, 0, 0.79, 0);
-      add('box', c, 0.8, 0.16, 0.12, 0, 0.68, 0.37);
+      capShort(0.022, 'short');
+      fringe(0.034, 'short-fringe');
       break;
-    case 'spiky':
-      add('box', c, 0.84, 0.2, 0.84, 0, 0.78, 0);
-      for (let i = 0; i < 6; i++) {
-        const x = (i % 3 - 1) * 0.26, z = (Math.floor(i / 3) - 0.5) * 0.34;
-        add('cone', c, 0.24, 0.42, 0.24, x, 1.0, z, { rz: -x * 0.9, rx: z * 0.9 });
+    case 'buzz':
+      shell(0.008, 'buzz', (u, v, w) => v > 0.44 || (w < 0.05 && v > 0.02) || (Math.abs(u) > 0.72 && w < 0.4 && v > 0.04));
+      break;
+    case 'spiky': {
+      capShort(0.02, 'spiky');
+      const dirs = [[0, 1, 0.38], [0, 1, -0.08], [-0.55, 1, 0.08], [0.55, 1, 0.08], [-0.38, 1, -0.52], [0.38, 1, -0.52], [0, 1, -0.56]];
+      for (const dr of dirs) on('cone', c, 0.26, 0.42, 0.26, dr, 0.09, { orient: true });
+      break;
+    }
+    case 'mohawk': {
+      shell(0.03, 'mohawk', (u, v, w) => Math.abs(u) < 0.26 && v > 0.20);
+      for (const wDir of [0.66, 0.34, 0.0, -0.34, -0.66]) {
+        on('cone', c, 0.18, 0.42, 0.22, [0, 1, wDir], 0.05, { orient: true });
       }
       break;
-    case 'mohawk':
-      add('box', c, 0.8, 0.1, 0.82, 0, 0.77, 0);
-      for (let i = 0; i < 5; i++) add('box', c, 0.16, 0.36, 0.2, 0, 0.99, -0.28 + i * 0.14);
+    }
+    case 'queue': {
+      capShort(0.02, 'queue');
+      const b0 = headSurface(fit, 0, 0.05, -1, 0.05);
+      put('sphere', c, 0.22, 0.24, 0.22, b0.x, b0.y, b0.z);
+      put('sphere', c, 0.19, 0.22, 0.19, b0.x, b0.y - 0.18, b0.z - 0.07);
+      put('sphere', c, 0.17, 0.24, 0.17, b0.x, b0.y - 0.38, b0.z - 0.11);
+      put('sphere', c, 0.15, 0.24, 0.15, b0.x, b0.y - 0.58, b0.z - 0.12);
       break;
-    case 'queue':
-      add('box', c, 0.84, 0.18, 0.84, 0, 0.77, 0);
-      add('sphere', c, 0.2, 0.2, 0.2, 0, 0.55, -0.5, { ry: 1 });
-      add('sphere', c, 0.18, 0.18, 0.18, 0, 0.38, -0.56);
-      add('sphere', c, 0.16, 0.2, 0.16, 0, 0.22, -0.59);
-      add('sphere', c, 0.14, 0.22, 0.14, 0, 0.06, -0.59);
-      break;
-    case 'pineapple':
-      add('sphere', c, 0.56, 0.5, 0.56, 0, 0.93, 0, { flat: true });
+    }
+    case 'pineapple': {
+      shell(0.032, 'pineapple', (u, v, w) => v > 0.26);
+      on('sphere', c, 0.58, 0.5, 0.58, [0, 1, 0], 0.12, { flat: true });
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        add('cone', '#38934a', 0.14, 0.36, 0.14, Math.cos(a) * 0.18, 1.22, Math.sin(a) * 0.18, { rz: -Math.cos(a) * 0.5, rx: Math.sin(a) * 0.5 });
+        const p = headSurface(fit, Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35, 0.30);
+        const m = piece('cone', '#38934a', 0.14, 0.36, 0.14, p.x, p.y + 0.14, p.z);
+        m.rotation.z = -Math.cos(a) * 0.5; m.rotation.x = Math.sin(a) * 0.5;
+        g.add(m);
       }
       break;
-    case 'heihachi':
-      add('box', c, 0.84, 0.14, 0.84, 0, 0.77, 0);
-      add('cone', c, 0.32, 0.62, 0.32, -0.58, 0.98, 0, { rz: 1.0 });
-      add('cone', c, 0.32, 0.62, 0.32, 0.58, 0.98, 0, { rz: -1.0 });
-      add('sphere', c, 0.3, 0.25, 0.3, -0.32, 0.88, 0);
-      add('sphere', c, 0.3, 0.25, 0.3, 0.32, 0.88, 0);
+    }
+    case 'heihachi': {
+      shell(0.026, 'heihachi', (u, v, w) => v > 0.34 || (Math.abs(u) > 0.70 && v > -0.05 && w < 0.30));
+      const L = headSurface(fit, -1, 0.75, 0, 0.10), R = headSurface(fit, 1, 0.75, 0, 0.10);
+      const wl = piece('cone', c, 0.34, 0.72, 0.34, L.x - 0.08, L.y + 0.10, L.z); wl.rotation.z = 1.05; g.add(wl);
+      const wr = piece('cone', c, 0.34, 0.72, 0.34, R.x + 0.08, R.y + 0.10, R.z); wr.rotation.z = -1.05; g.add(wr);
+      on('sphere', c, 0.26, 0.22, 0.26, [-0.55, 1, 0], 0.05);
+      on('sphere', c, 0.26, 0.22, 0.26, [0.55, 1, 0], 0.05);
       break;
+    }
     case 'bald':
       break;
     case 'curly': {
-      add('box', c, 0.82, 0.2, 0.8, 0, 0.76, 0);
-      const pts = [[-0.34, 0.88, 0.12], [0, 0.94, 0.2], [0.34, 0.88, 0.12], [-0.38, 0.72, 0.25], [0.38, 0.72, 0.25], [-0.28, 0.98, -0.12], [0.28, 0.98, -0.12], [0, 0.9, -0.32], [0.38, 0.55, 0.1], [-0.38, 0.55, 0.1]];
-      for (const [x, y, z] of pts) add('sphere', c, 0.3, 0.3, 0.3, x, y, z);
+      capShort(0.02, 'curly');
+      const dirs = [[0.5, 0.95, 0.2], [-0.5, 0.95, 0.2], [0, 1, 0.35], [-0.4, 0.95, -0.45], [0.4, 0.95, -0.45], [0, 1, -0.3],
+        [0.9, 0.55, 0.3], [-0.9, 0.55, 0.3], [0.95, 0.5, -0.25], [-0.95, 0.5, -0.25], [0, 0.6, -0.9], [0.6, 0.5, -0.7], [-0.6, 0.5, -0.7],
+        [0.35, 0.95, 0.45], [-0.35, 0.95, 0.45]];
+      for (const dr of dirs) on('sphere', c, 0.30, 0.30, 0.30, dr, 0.06);
       break;
     }
-    case 'bob':
-      add('box', c, 0.88, 0.24, 0.86, 0, 0.78, 0);
-      add('box', c, 0.14, 0.52, 0.78, -0.42, 0.5, 0);
-      add('box', c, 0.14, 0.52, 0.78, 0.42, 0.5, 0);
-      add('box', c, 0.82, 0.58, 0.14, 0, 0.44, -0.43);
+    case 'bob': {
+      shell(0.03, 'bob-main', (u, v, w) => v > 0.42 || (w < 0.40 && v > -0.66));
+      shell(0.036, 'bob-bang', (u, v, w) => w > 0.32 && v > 0.34);
       break;
-    case 'tied':
-      add('box', c, 0.86, 0.24, 0.86, 0, 0.78, 0);
-      add('sphere', c, 0.22, 0.26, 0.22, 0.2, 0.66, -0.5);
-      add('sphere', c, 0.18, 0.36, 0.18, 0.26, 0.42, -0.6, { rz: 0.25 });
+    }
+    case 'tied': {
+      capShort(0.022, 'tied');
+      const b = headSurface(fit, 0.25, 0.15, -1, 0.06);
+      put('sphere', c, 0.22, 0.24, 0.22, b.x, b.y, b.z);
+      put('sphere', c, 0.18, 0.36, 0.18, b.x + 0.04, b.y - 0.24, b.z - 0.10, { rz: 0.25 });
       break;
-    case 'long':
-      add('box', c, 0.88, 0.24, 0.86, 0, 0.78, 0);
-      add('box', c, 0.86, 0.95, 0.14, 0, 0.26, -0.43);
-      add('box', c, 0.13, 0.68, 0.74, -0.43, 0.42, 0);
-      add('box', c, 0.13, 0.68, 0.74, 0.43, 0.42, 0);
-      add('box', c, 0.82, 0.14, 0.1, 0, 0.68, 0.38);
+    }
+    case 'long': {
+      shell(0.03, 'long-main', (u, v, w) => v > 0.42 || (w < 0.46 && v > -0.98));
+      fringe(0.035, 'long-fringe');
+      const backZ = -fit.d / 2;
+      put(roundedBoxGeometry(0.80 * sx, 0.66, 0.20, 0.05, 3), c, 1, 1, 1, 0, fit.bottom - 0.22, backZ + 0.04);
+      put(roundedBoxGeometry(0.14, 0.46, 0.34 * sz, 0.045, 3), c, 1, 1, 1, -(fit.w / 2 - 0.01), fit.bottom + 0.16, -fit.d * 0.20);
+      put(roundedBoxGeometry(0.14, 0.46, 0.34 * sz, 0.045, 3), c, 1, 1, 1, (fit.w / 2 - 0.01), fit.bottom + 0.16, -fit.d * 0.20);
       break;
+    }
     case 'einstein': {
-      add('box', c, 0.84, 0.12, 0.84, 0, 0.75, 0);
-      const pts = [[-0.38, 0.9, 0.1], [0.38, 0.9, 0.1], [0, 0.98, 0.12], [-0.3, 0.95, -0.2], [0.3, 0.95, -0.2], [0, 0.88, -0.38], [-0.44, 0.66, 0.2], [0.44, 0.66, 0.2], [0, 1.1, -0.08]];
-      for (const [x, y, z] of pts) add('sphere', c, 0.36, 0.36, 0.36, x, y, z);
+      shell(0.018, 'einstein', (u, v, w) => v > 0.46 || (Math.abs(u) > 0.72 && w < 0.3 && v > 0.1));
+      const dirs = [[0.5, 1, 0.25], [-0.5, 1, 0.25], [0, 1, 0.1], [0.35, 1, -0.4], [-0.35, 1, -0.4], [0, 1, -0.45],
+        [0.95, 0.5, 0.15], [-0.95, 0.5, 0.15], [0.6, 0.65, -0.6], [-0.6, 0.65, -0.6], [0, 0.95, 0.5]];
+      for (const dr of dirs) on('sphere', c, 0.36, 0.36, 0.36, dr, 0.06);
       break;
     }
-    case 'buzz':
-      add('box', c, 0.85, 0.08, 0.85, 0, 0.765, 0);
+    case 'side': {
+      capShort(0.022, 'side');
+      shell(0.036, 'side-fringe', (u, v, w) => w > 0.25 && v > 0.34 && u > -0.45);
+      shell(0.026, 'side-fringe2', (u, v, w) => w > 0.25 && v > 0.46 && u <= -0.45);
       break;
-    case 'side':
-      add('box', c, 0.84, 0.22, 0.84, 0, 0.79, 0);
-      add('box', c, 0.42, 0.15, 0.52, 0.1, 0.68, 0.24, { rz: -0.12 });
-      add('box', c, 0.32, 0.13, 0.14, -0.14, 0.69, 0.37);
+    }
+    case 'bun': {
+      capShort(0.022, 'bun');
+      fringe(0.032, 'bun-fringe');
+      on('sphere', c, 0.30, 0.30, 0.30, [0, 0.9, -0.55], 0.10);
       break;
-    case 'bun':
-      add('box', c, 0.84, 0.22, 0.84, 0, 0.78, 0);
-      add('sphere', c, 0.28, 0.28, 0.28, 0, 1.0, -0.14);
-      add('box', c, 0.78, 0.12, 0.1, 0, 0.68, 0.37);
+    }
+    case 'twin': {
+      capShort(0.022, 'twin');
+      fringe(0.032, 'twin-fringe');
+      on('sphere', c, 0.30, 0.30, 0.30, [-0.95, 0.5, -0.15], 0.08);
+      on('sphere', c, 0.30, 0.30, 0.30, [0.95, 0.5, -0.15], 0.08);
       break;
-    case 'twin':
-      add('box', c, 0.84, 0.22, 0.84, 0, 0.78, 0);
-      add('sphere', c, 0.3, 0.3, 0.3, -0.52, 0.8, -0.08);
-      add('sphere', c, 0.3, 0.3, 0.3, 0.52, 0.8, -0.08);
-      add('box', c, 0.78, 0.12, 0.1, 0, 0.68, 0.37);
+    }
+    case 'flame': {
+      capShort(0.02, 'flame', '#2b2b33');
+      const fl = [[-0.35, 0.42, '#ff9d2e'], [0, 0.62, '#ffd23d'], [0.35, 0.46, '#ff7a1a'], [0.05, 0.40, '#ffb347']];
+      fl.forEach(([u, h, col], i) => {
+        const p = headSurface(fit, u, 1, (i % 2 ? 0.15 : -0.15), 0.02);
+        const m = piece('cone', col, 0.3, h, 0.3, p.x, p.y + h * 0.42, p.z, { emissive: 0xff5a00, ei: 0.7 });
+        m.rotation.z = -p.x * 0.9; g.add(m);
+      });
       break;
-    case 'flame':
-      add('box', '#2b2b33', 0.84, 0.18, 0.84, 0, 0.77, 0);
-      [[-0.24, 0.45, '#ff9d2e'], [0, 0.66, '#ffd23d'], [0.24, 0.5, '#ff7a1a'], [0, 0.4, '#ffb347']].forEach(([x, h, col], i) =>
-        add('cone', col, 0.3, h, 0.3, x, 0.85 + h / 2, (i % 2 ? 0.1 : -0.1), { rz: -x * 0.6, emissive: 0xff5a00, ei: 0.7 }));
-      break;
-    case 'zero_g':
-      add('box', c, 0.82, 0.1, 0.82, 0, 0.77, 0);
+    }
+    case 'zero_g': {
+      shell(0.012, 'zero_g', (u, v, w) => v > 0.44 || (w < 0.05 && v > 0.04));
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        add('octa', c, 0.18, 0.18, 0.18, Math.cos(a) * 0.68, 0.55 + (i % 3) * 0.22, Math.sin(a) * 0.62, { emissive: 0x3aa0ff, ei: 0.5 });
+        const rr = Math.max(fit.w, fit.d) * 0.78 + 0.06;
+        put('octa', c, 0.18, 0.18, 0.18, Math.cos(a) * rr, HC - 0.16 + (i % 3) * 0.26, Math.sin(a) * rr * 0.9, { emissive: 0x3aa0ff, ei: 0.5 });
       }
       break;
-    case 'neon':
-      add('box', '#1e2230', 0.85, 0.22, 0.85, 0, 0.79, 0);
-      add('box', c, 0.56, 0.08, 0.12, 0, 0.83, 0.37, { emissive: 0x1fd6b0, ei: 0.9 });
-      add('box', c, 0.1, 0.3, 0.8, 0, 0.82, -0.06, { emissive: 0x1fd6b0, ei: 0.6 });
+    }
+    case 'neon': {
+      shell(0.024, 'neon-base', (u, v, w) => v > 0.42 || (w < 0.06 && v > 0.0) || (Math.abs(u) > 0.72 && w < 0.4 && v > 0.05), '#1e2230');
+      shell(0.04, 'neon-top', (u, v, w) => Math.abs(u) < 0.3 && v > 0.52, c, { emissive: 0x1fd6b0, ei: 0.85 });
+      shell(0.045, 'neon-front', (u, v, w) => w > 0.35 && v > 0.36 && v <= 0.52 && Math.abs(u) < 0.6, c, { emissive: 0x1fd6b0, ei: 0.7 });
       break;
-    case 'cloud':
-      add('box', c, 0.84, 0.18, 0.84, 0, 0.77, 0);
-      [[-0.32, 0.92, 0.12], [0.32, 0.92, 0.12], [0, 1.02, 0], [-0.3, 0.96, -0.2], [0.3, 0.96, -0.2], [0, 0.9, -0.34]].forEach(([x, y, z]) =>
-        add('sphere', c, 0.34, 0.32, 0.34, x, y, z));
+    }
+    case 'cloud': {
+      capShort(0.02, 'cloud');
+      const dirs = [[-0.45, 1, 0.18], [0.45, 1, 0.18], [0, 1, 0.05], [-0.4, 0.95, -0.4], [0.4, 0.95, -0.4], [0, 0.9, -0.45], [0, 1, -0.1]];
+      for (const dr of dirs) on('sphere', c, 0.36, 0.32, 0.36, dr, 0.08);
       break;
-    case 'volt':
-      add('box', '#23252e', 0.84, 0.22, 0.84, 0, 0.78, 0);
-      add('box', c, 0.1, 0.42, 0.1, -0.16, 1.02, 0, { rz: 0.5, emissive: 0xc9a600, ei: 0.9 });
-      add('box', c, 0.1, 0.34, 0.1, 0.02, 1.1, 0, { rz: -0.5, emissive: 0xc9a600, ei: 0.9 });
-      add('box', c, 0.1, 0.36, 0.1, 0.2, 1.0, 0, { rz: 0.55, emissive: 0xc9a600, ei: 0.9 });
+    }
+    case 'volt': {
+      capShort(0.022, 'volt', '#23252e');
+      const p = headSurface(fit, 0, 1, 0, 0.08);
+      put('box', c, 0.1, 0.42, 0.1, p.x - 0.14, p.y + 0.10, p.z, { rz: 0.5, emissive: 0xc9a600, ei: 0.9 });
+      put('box', c, 0.1, 0.34, 0.1, p.x + 0.02, p.y + 0.16, p.z, { rz: -0.5, emissive: 0xc9a600, ei: 0.9 });
+      put('box', c, 0.1, 0.36, 0.1, p.x + 0.16, p.y + 0.08, p.z, { rz: 0.55, emissive: 0xc9a600, ei: 0.9 });
       break;
-    case 'comet':
-      add('box', c, 0.84, 0.2, 0.84, 0, 0.78, 0);
-      add('cone', c, 0.5, 1.05, 0.5, 0, 0.62, -0.78, { rx: -1.25, emissive: 0x3d6bff, ei: 0.7 });
-      add('sphere', c, 0.2, 0.2, 0.2, 0, 0.9, -0.42, { emissive: 0x8fb0ff, ei: 0.8 });
+    }
+    case 'comet': {
+      capShort(0.022, 'comet');
+      const p = headSurface(fit, 0, 0.35, -1, 0.08);
+      const tail = piece('cone', c, 0.5, 1.0, 0.5, p.x, p.y - 0.20, p.z - 0.30, { rx: -1.35, emissive: 0x3d6bff, ei: 0.7 });
+      g.add(tail);
+      put('sphere', c, 0.2, 0.2, 0.2, p.x, p.y, p.z, { emissive: 0x8fb0ff, ei: 0.8 });
       break;
-    case 'starclips':
-      add('box', c, 0.84, 0.22, 0.84, 0, 0.78, 0);
-      [[-0.26, 0.93, 0.22], [0.22, 0.96, 0.18], [0.06, 0.92, -0.24], [-0.24, 0.92, -0.18]].forEach(([x, y, z]) =>
-        add('octa', '#ffd94a', 0.15, 0.15, 0.15, x, y, z, { emissive: 0xc9a600, ei: 0.7 }));
-      add('box', c, 0.78, 0.12, 0.1, 0, 0.68, 0.37);
+    }
+    case 'starclips': {
+      capShort(0.022, 'starclips');
+      fringe(0.032, 'starclips-fringe');
+      for (const dr of [[-0.55, 1, 0.35], [0.5, 1, 0.3], [0.2, 1, -0.5], [-0.45, 0.95, -0.4]]) {
+        on('octa', '#ffd94a', 0.16, 0.16, 0.16, dr, 0.08, { emissive: 0xc9a600, ei: 0.7 });
+      }
       break;
+    }
     default:
-      add('box', c, 0.84, 0.2, 0.84, 0, 0.78, 0);
-  }
-  // 머리 옆·뒤를 감싸는 기본 머리카락 기하 (평평한 모자처럼 보이지 않게)
-  if (['short', 'spiky', 'buzz', 'side', 'neon', 'volt', 'starclips', 'heihachi', 'queue'].includes(d.style)) {
-    add('box', c, 0.84, 0.27, 0.12, 0, 0.665, -0.38);
-    add('box', c, 0.1, 0.27, 0.7, -0.4, 0.665, 0);
-    add('box', c, 0.1, 0.27, 0.7, 0.4, 0.665, 0);
+      capShort(0.022, 'default');
   }
   return g;
 }
 
-function buildHat(d) {
+function buildHat(d, fit) {
   const g = new T.Group();
   const c = d.color, c2 = d.color2 || '#ffffff';
-  const add = (geo, col, sx, sy, sz, x, y, z, o) => { const m = piece(geo, col, sx, sy, sz, x, y, z, o); g.add(m); return m; };
+  const sx = fit.sx, sz = fit.sz;
+  const HC = HEAD_CY;
+  const b = fit.h / 2;
+  const up = new T.Vector3(0, 1, 0);
+  const top = fit.top;
+  const shell = (thick, key, keep, col = c, opts = {}) => {
+    const geo = headShellGeometry(fit.shape, thick, key, keep);
+    const m = new T.Mesh(geo, mat(col, { ds: true, ...opts }));
+    m.position.y = HC; // 셸 지오메트리는 머리 중심(0) 기준 → 목 원점(0)에서 머리 높이로 올림
+    g.add(m); return m;
+  };
+  const put = (geo, col, w, h, dp, x, y, z, o = {}) => { const m = piece(geo, col, w, h, dp, x, y, z, o); g.add(m); return m; };
+  const on = (geo, col, w, h, dp, dir, off = 0.05, o = {}) => {
+    const p = headSurface(fit, dir[0], dir[1], dir[2], off);
+    const m = piece(geo, col, w, h, dp, p.x, p.y, p.z, o);
+    if (o.orient) m.quaternion.setFromUnitVectors(up, new T.Vector3(p.nx, p.ny, p.nz).normalize());
+    g.add(m); return m;
+  };
+  const fz = (x, v) => headFrontZ(fit, x, v * b);
+  // 동물 모자 등 머리를 덮는 돔: 이마 위~뒤통수를 머리 곡면에 밀착
+  const dome = (thick = 0.036, col = c, opts = {}, key = 'dome') =>
+    shell(thick, key, (u, v, w) => v > 0.18 || (w < 0.12 && v > -0.28), col, opts);
+
   switch (d.style) {
     case 'none': break;
-    case 'captain':
-      add('cyl', c, 0.9, 0.34, 0.9, 0, 0.96, 0);
-      add('cyl', c2, 0.91, 0.09, 0.91, 0, 0.83, 0);
-      add('box', '#111318', 0.72, 0.06, 0.42, 0, 0.79, 0.45);
-      add('box', c2, 0.2, 0.1, 0.06, 0, 0.98, 0.46);
+    case 'captain': {
+      shell(0.05, 'captain-crown', (u, v, w) => v > 0.30, c);
+      shell(0.06, 'captain-band', (u, v, w) => v > 0.26 && v <= 0.40, c2);
+      put(roundedBoxGeometry(fit.w * 0.98, 0.10, fit.d * 0.98, 0.05, 3), c, 1, 1, 1, 0, top + 0.045, 0);
+      const vz = fz(0, 0.16);
+      put(roundedBoxGeometry(fit.w * 0.80, 0.035, 0.34, 0.02, 2), '#111318', 1, 1, 1, 0, HC + 0.16 * b, vz + 0.14, { rx: 0.16 });
+      put(roundedBoxGeometry(0.15, 0.10, 0.05, 0.02, 2), c2, 1, 1, 1, 0, HC + 0.33 * b, fz(0, 0.33) + 0.095);
       break;
-    case 'railcap':
-      add('cyl', c, 0.86, 0.28, 0.86, 0, 0.93, 0);
-      add('cyl', c2, 0.87, 0.06, 0.87, 0, 0.83, 0);
-      add('box', '#15171c', 0.66, 0.05, 0.36, 0, 0.8, 0.42);
+    }
+    case 'railcap': {
+      shell(0.04, 'railcap-crown', (u, v, w) => v > 0.30, c);
+      shell(0.05, 'railcap-band', (u, v, w) => v > 0.26 && v <= 0.38, c2);
+      put(roundedBoxGeometry(fit.w * 0.90, 0.07, fit.d * 0.90, 0.04, 2), c, 1, 1, 1, 0, top + 0.03, 0);
+      put(roundedBoxGeometry(fit.w * 0.72, 0.03, 0.30, 0.02, 2), '#15171c', 1, 1, 1, 0, HC + 0.15 * b, fz(0, 0.15) + 0.12, { rx: 0.15 });
       break;
-    case 'widebrim':
-      add('cyl', c, 1.6, 0.06, 1.6, 0, 0.82, 0);
-      add('cyl', c, 0.76, 0.34, 0.76, 0, 0.96, 0);
-      add('cyl', c2, 0.78, 0.08, 0.78, 0, 0.85, 0);
+    }
+    case 'widebrim': {
+      shell(0.042, 'widebrim-dome', (u, v, w) => v > 0.20, c);
+      shell(0.056, 'widebrim-band', (u, v, w) => v > 0.22 && v <= 0.38, c2);
+      put(GEO.cyl24, c, fit.w * 2.05, 0.055, fit.d * 2.05, 0, HC + 0.21 * b, 0);
       break;
-    case 'beret':
-      add('sphere', c, 0.9, 0.36, 0.9, 0.06, 0.96, 0, { rz: -0.18 });
-      add('sphere', c, 0.1, 0.1, 0.1, 0.1, 1.1, 0);
+    }
+    case 'beret': {
+      shell(0.042, 'beret-shell', (u, v, w) => v > 0.32, c);
+      put('sphere', c, fit.w * 0.96, 0.26, fit.d * 0.96, 0.03, top + 0.015, 0, { rz: -0.18 });
+      put('sphere', c, 0.09, 0.09, 0.09, 0.06, top + 0.15, 0);
       break;
-    case 'cap':
-      add('sphere', c, 0.84, 0.56, 0.84, 0, 0.85, 0);
-      add('box', c, 0.62, 0.06, 0.36, 0, 0.82, 0.5, { rx: 0.1 });
-      add('sphere', '#ffffff', 0.14, 0.14, 0.05, 0, 0.96, 0.4);
+    }
+    case 'cap': {
+      shell(0.036, 'cap-dome', (u, v, w) => v > 0.24, c);
+      put(roundedBoxGeometry(fit.w * 0.74, 0.03, 0.32, 0.02, 2), c, 1, 1, 1, 0, HC + 0.16 * b, fz(0, 0.16) + 0.13, { rx: 0.15 });
+      put('sphere', '#ffffff', 0.13, 0.13, 0.05, 0, HC + 0.42 * b, fz(0, 0.42) + 0.06);
       break;
-    case 'chick':
-      add('sphere', c, 0.86, 0.6, 0.86, 0, 0.86, 0);
-      add('cone', c2, 0.16, 0.2, 0.16, 0, 0.84, 0.46, { rx: 1.3 });
-      add('sphere', '#15171c', 0.07, 0.07, 0.05, -0.16, 0.94, 0.4);
-      add('sphere', '#15171c', 0.07, 0.07, 0.05, 0.16, 0.94, 0.4);
-      add('cone', c, 0.12, 0.22, 0.12, 0, 1.2, 0);
+    }
+    case 'chick': {
+      dome(0.036, c, {}, 'hat-chick');
+      on('cone', c2, 0.16, 0.20, 0.16, [0, 0.20, 1], 0.02, { orient: true });
+      on('sphere', '#15171c', 0.07, 0.07, 0.05, [-0.32, 0.42, 1], 0.03);
+      on('sphere', '#15171c', 0.07, 0.07, 0.05, [0.32, 0.42, 1], 0.03);
+      on('cone', c, 0.13, 0.24, 0.13, [0, 1, 0], 0.05);
       break;
-    case 'frog':
-      add('sphere', c, 0.9, 0.58, 0.86, 0, 0.86, 0);
-      add('sphere', '#ffffff', 0.2, 0.2, 0.2, -0.2, 1.08, 0.18);
-      add('sphere', '#ffffff', 0.2, 0.2, 0.2, 0.2, 1.08, 0.18);
-      add('sphere', '#15171c', 0.09, 0.09, 0.09, -0.2, 1.1, 0.27);
-      add('sphere', '#15171c', 0.09, 0.09, 0.09, 0.2, 1.1, 0.27);
-      add('box', c2, 0.4, 0.05, 0.05, 0, 0.82, 0.42);
+    }
+    case 'frog': {
+      dome(0.036, c, {}, 'hat-frog');
+      on('sphere', '#ffffff', 0.22, 0.22, 0.22, [-0.38, 0.72, 0.55], 0.03);
+      on('sphere', '#ffffff', 0.22, 0.22, 0.22, [0.38, 0.72, 0.55], 0.03);
+      on('sphere', '#15171c', 0.10, 0.10, 0.10, [-0.36, 0.78, 0.66], 0.12);
+      on('sphere', '#15171c', 0.10, 0.10, 0.10, [0.36, 0.78, 0.66], 0.12);
+      on('box', c2, fit.w * 0.42, 0.045, 0.045, [0, 0.06, 1], 0.03);
       break;
-    case 'cat':
-      add('sphere', c, 0.86, 0.56, 0.86, 0, 0.86, 0);
-      add('cone', c, 0.26, 0.3, 0.2, -0.27, 1.1, 0, { rz: 0.15 });
-      add('cone', c, 0.26, 0.3, 0.2, 0.27, 1.1, 0, { rz: -0.15 });
-      add('cone', c2, 0.14, 0.18, 0.08, -0.27, 1.1, 0.07, { rz: 0.15 });
-      add('cone', c2, 0.14, 0.18, 0.08, 0.27, 1.1, 0.07, { rz: -0.15 });
-      add('sphere', c2, 0.07, 0.05, 0.05, 0, 0.92, 0.43);
+    }
+    case 'cat': {
+      dome(0.036, c, {}, 'hat-cat');
+      on('cone', c, 0.28, 0.32, 0.20, [-0.55, 0.92, -0.05], 0.05);
+      on('cone', c, 0.28, 0.32, 0.20, [0.55, 0.92, -0.05], 0.05);
+      on('cone', c2, 0.14, 0.18, 0.08, [-0.55, 0.95, 0.02], 0.11);
+      on('cone', c2, 0.14, 0.18, 0.08, [0.55, 0.95, 0.02], 0.11);
+      on('sphere', c2, 0.075, 0.055, 0.05, [0, 0.10, 1], 0.03);
       break;
-    case 'bear':
-      add('sphere', c, 0.88, 0.58, 0.88, 0, 0.86, 0);
-      add('sphere', c, 0.26, 0.26, 0.26, -0.29, 1.07, 0);
-      add('sphere', c, 0.26, 0.26, 0.26, 0.29, 1.07, 0);
-      add('sphere', c2, 0.22, 0.16, 0.14, 0, 0.88, 0.43);
-      add('sphere', '#2a1d14', 0.08, 0.06, 0.06, 0, 0.9, 0.5);
-      add('sphere', '#15171c', 0.06, 0.06, 0.05, -0.16, 0.99, 0.4);
-      add('sphere', '#15171c', 0.06, 0.06, 0.05, 0.16, 0.99, 0.4);
+    }
+    case 'bear': {
+      dome(0.036, c, {}, 'hat-bear');
+      on('sphere', c, 0.26, 0.26, 0.26, [-0.62, 0.80, 0], 0.07);
+      on('sphere', c, 0.26, 0.26, 0.26, [0.62, 0.80, 0], 0.07);
+      on('sphere', c2, 0.24, 0.16, 0.12, [0, 0.02, 1], 0.02);
+      on('sphere', '#2a1d14', 0.09, 0.06, 0.06, [0, 0.10, 1], 0.09);
+      on('sphere', '#15171c', 0.065, 0.065, 0.05, [-0.34, 0.44, 1], 0.03);
+      on('sphere', '#15171c', 0.065, 0.065, 0.05, [0.34, 0.44, 1], 0.03);
       break;
-    case 'rabbit':
-      add('sphere', c, 0.86, 0.56, 0.86, 0, 0.86, 0);
-      add('box', c, 0.15, 0.6, 0.12, -0.18, 1.28, -0.02, { rz: 0.16 });
-      add('box', c, 0.15, 0.6, 0.12, 0.18, 1.28, -0.02, { rz: -0.16 });
-      add('box', c2, 0.07, 0.42, 0.05, -0.18, 1.28, 0.045, { rz: 0.16 });
-      add('box', c2, 0.07, 0.42, 0.05, 0.18, 1.28, 0.045, { rz: -0.16 });
-      add('sphere', c2, 0.07, 0.05, 0.05, 0, 0.92, 0.43);
+    }
+    case 'rabbit': {
+      dome(0.036, c, {}, 'hat-rabbit');
+      on(roundedBoxGeometry(0.15, 0.62, 0.12, 0.055, 3), c, 1, 1, 1, [-0.30, 1.15, -0.05], 0.10, { rz: 0.16 });
+      on(roundedBoxGeometry(0.15, 0.62, 0.12, 0.055, 3), c, 1, 1, 1, [0.30, 1.15, -0.05], 0.10, { rz: -0.16 });
+      on(roundedBoxGeometry(0.07, 0.44, 0.05, 0.02, 2), c2, 1, 1, 1, [-0.30, 1.15, 0.04], 0.155, { rz: 0.16 });
+      on(roundedBoxGeometry(0.07, 0.44, 0.05, 0.02, 2), c2, 1, 1, 1, [0.30, 1.15, 0.04], 0.155, { rz: -0.16 });
+      on('sphere', c2, 0.075, 0.055, 0.05, [0, 0.10, 1], 0.03);
       break;
-    case 'dino':
-      add('sphere', c, 0.88, 0.58, 0.88, 0, 0.86, 0);
-      for (let i = 0; i < 5; i++) add('cone', c2, 0.16, 0.22, 0.16, 0, 1.12 - Math.abs(i - 2) * 0.02, 0.24 - i * 0.13);
-      add('sphere', '#15171c', 0.06, 0.06, 0.05, -0.15, 0.92, 0.43);
-      add('sphere', '#15171c', 0.06, 0.06, 0.05, 0.15, 0.92, 0.43);
+    }
+    case 'dino': {
+      dome(0.036, c, {}, 'hat-dino');
+      for (let i = 0; i < 5; i++) {
+        on('cone', c2, 0.16, 0.22, 0.16, [0, 1, 0.62 - i * 0.33], 0.04);
+      }
+      on('sphere', '#15171c', 0.06, 0.06, 0.05, [-0.32, 0.42, 1], 0.03);
+      on('sphere', '#15171c', 0.06, 0.06, 0.05, [0.32, 0.42, 1], 0.03);
       break;
+    }
     case 'halo': {
-      const tor = add('torus', c, 0.86, 0.86, 0.86, 0, 1.14, 0, { rx: Math.PI / 2, emissive: 0xb88600, ei: 0.9 });
+      const tor = put('torus', c, fit.w * 1.18, fit.w * 1.18, fit.w * 1.18, 0, top + 0.28, 0, { rx: Math.PI / 2, emissive: 0xb88600, ei: 0.9 });
       g.userData.bob = tor;
       break;
     }
-    case 'crown':
-      add('cyl', c, 0.72, 0.24, 0.72, 0, 0.94, 0);
+    case 'crown': {
+      shell(0.045, 'crown-band', (u, v, w) => v > 0.52 && v <= 0.84, c, { emissive: 0x8a6200, ei: 0.35 });
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        add('cone', c, 0.18, 0.26, 0.18, Math.cos(a) * 0.27, 1.14, Math.sin(a) * 0.27, { emissive: 0x8a6200, ei: 0.5 });
+        const p = headSurface(fit, Math.sin(a) * 0.80, 0.95, Math.cos(a) * 0.80, 0.055);
+        put('cone', c, 0.17, 0.26, 0.17, p.x, p.y + 0.07, p.z, { emissive: 0x8a6200, ei: 0.5 });
       }
-      add('octa', c2, 0.12, 0.12, 0.08, 0, 0.97, 0.36);
-      add('octa', '#3aa0ff', 0.1, 0.1, 0.08, -0.26, 0.97, 0.16);
-      add('octa', '#38f0c8', 0.1, 0.1, 0.08, 0.26, 0.97, 0.16);
+      const yj = HC + 0.68 * b;
+      put('octa', c2, 0.11, 0.11, 0.08, 0, yj, fz(0, 0.68) + 0.075);
+      put('octa', '#3aa0ff', 0.10, 0.10, 0.08, -0.24 * sx, yj, fz(-0.24 * sx, 0.68) + 0.075);
+      put('octa', '#38f0c8', 0.10, 0.10, 0.08, 0.24 * sx, yj, fz(0.24 * sx, 0.68) + 0.075);
       break;
-    case 'astro':
-      add('sphere', c, 1.16, 1.14, 1.16, 0, 0.44, 0, { opacity: 0.32 });
-      add('box', c2, 0.62, 0.28, 0.1, 0, 0.52, 0.42, { opacity: 0.9 });
-      add('cyl', '#9aa6b5', 0.8, 0.1, 0.8, 0, 0.06, 0);
+    }
+    case 'astro': {
+      const R = Math.max(fit.w, fit.h, fit.d) * 0.66;
+      put('sphere', c, R * 2.12, R * 2.05, R * 2.12, 0, HC + 0.02, 0, { opacity: 0.30 });
+      put(roundedBoxGeometry(fit.w * 0.72, 0.30, 0.14, 0.06, 3), c2, 1, 1, 1, 0, HC + 0.08, R * 0.86, { opacity: 0.92 });
+      put(GEO.cyl24, '#9aa6b5', fit.w * 1.10, 0.10, fit.d * 1.10, 0, fit.bottom - 0.05, 0);
       break;
-    case 'wizard':
-      add('cone', c, 0.86, 0.78, 0.86, 0, 1.16, 0, { rz: 0.08 });
-      add('cyl', c, 1.3, 0.07, 1.3, 0, 0.82, 0);
-      add('cyl', c2, 0.62, 0.06, 0.62, 0, 0.87, 0);
-      add('octa', c2, 0.12, 0.12, 0.12, 0.04, 1.56, 0, { emissive: 0xc9a600, ei: 0.8 });
+    }
+    case 'wizard': {
+      shell(0.04, 'wizard-base', (u, v, w) => v > 0.30, c);
+      put(GEO.cyl24, c, fit.w * 1.80, 0.06, fit.d * 1.80, 0, HC + 0.30 * b, 0);
+      put('cone', c, fit.w * 0.96, 0.84, fit.d * 0.96, 0, top + 0.26, 0, { rz: 0.07 });
+      put(GEO.cyl24, c2, fit.w * 0.86, 0.075, fit.d * 0.86, 0, HC + 0.62 * b, 0);
+      put('octa', c2, 0.13, 0.13, 0.13, 0.05, top + 0.72, 0, { emissive: 0xc9a600, ei: 0.8 });
       break;
-    case 'alchem':
-      add('box', c, 0.6, 0.34, 0.54, 0, 0.98, 0);
-      add('cyl', c, 1.0, 0.05, 0.9, 0, 0.82, 0);
-      add('torus', c2, 0.34, 0.34, 0.34, 0, 0.98, 0.28, { rx: 0, emissive: 0x8a6200, ei: 0.5 });
-      add('box', c2, 0.62, 0.06, 0.06, 0, 0.98, 0.28);
+    }
+    case 'alchem': {
+      shell(0.036, 'alchem-base', (u, v, w) => v > 0.32, c);
+      put(GEO.cyl24, c, fit.w * 1.28, 0.055, fit.d * 1.28, 0, HC + 0.30 * b, 0);
+      put(roundedBoxGeometry(fit.w * 0.64, 0.32, fit.d * 0.64, 0.05, 3), c, 1, 1, 1, 0, top + 0.10, 0);
+      put('torus', c2, 0.34, 0.34, 0.34, 0, top + 0.10, fz(0, 0.9) + 0.08, { emissive: 0x8a6200, ei: 0.5 });
+      put('box', c2, 0.56, 0.055, 0.05, 0, top + 0.10, fz(0, 0.9) + 0.265);
       break;
-    case 'schoolberet':
-      add('sphere', c, 0.86, 0.3, 0.86, 0.04, 0.89, 0, { rz: -0.12 });
-      add('box', c2, 0.12, 0.08, 0.05, 0, 0.88, 0.42);
+    }
+    case 'schoolberet': {
+      shell(0.04, 'schoolberet', (u, v, w) => v > 0.32, c);
+      put('sphere', c, fit.w * 0.92, 0.20, fit.d * 0.92, 0.03, top + 0.02, 0, { rz: -0.12 });
+      put('box', c2, 0.12, 0.08, 0.05, 0, HC + 0.34 * b, fz(0, 0.34) + 0.09);
       break;
-    case 'saturn':
-      add('sphere', c, 0.68, 0.62, 0.68, 0, 1.04, 0);
-      add('torus', c2, 1.55, 1.55, 0.35, 0, 1.02, 0, { rx: Math.PI / 2, rz: 0.35 });
+    }
+    case 'saturn': {
+      shell(0.024, 'saturn-base', (u, v, w) => v > 0.52, c);
+      put('sphere', c, fit.w * 0.72, 0.56, fit.d * 0.72, 0, top + 0.10, 0);
+      put('torus', c2, fit.w * 1.62, fit.w * 1.62, 0.42, 0, top + 0.10, 0, { rx: Math.PI / 2, rz: 0.35 });
       break;
+    }
+    default:
+      dome(0.036, c, {}, 'hat-default');
   }
   return g;
 }
@@ -887,54 +1233,69 @@ export function createRig() {
   const headBackMat = new T.MeshLambertMaterial({ color: HEAD_SKIN });
   const torsoBodyMat = new T.MeshLambertMaterial({ color: 0xffffff });
   const torsoFrontMat = new T.MeshLambertMaterial({ color: 0xffffff });
-  const sleeveMat = new T.MeshLambertMaterial({ color: 0xcccccc });
+  const garmentMat = new T.MeshLambertMaterial({ color: 0xffffff });
   const pantsMat = new T.MeshLambertMaterial({ color: 0x33415f });
-  const shoeMat = new T.MeshLambertMaterial({ color: 0x22252c });
   const cloakMat = new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, alphaTest: 0.05, side: T.DoubleSide });
   const bgMat = new T.SpriteMaterial({ transparent: true, depthWrite: false, opacity: 0.92 });
 
-  // 다리
+  // 다리(피부/이너 레이어) + 옷 레이어 그룹
   const hipY = 0.86;
   const makeLeg = (side) => {
     const pivot = new T.Group();
     pivot.position.set(side * 0.23, hipY, 0);
     const leg = new T.Mesh(GEO.box, pantsMat);
-    leg.scale.set(0.4, 0.8, 0.44); leg.position.y = -0.4;
+    leg.scale.set(0.38, 0.74, 0.42); leg.position.y = -0.37;
     pivot.add(leg);
-    const shoe = new T.Mesh(GEO.box, shoeMat);
-    shoe.scale.set(0.43, 0.16, 0.54); shoe.position.set(0, -0.78, 0.06);
-    pivot.add(shoe);
     character.add(pivot);
     return pivot;
   };
   const legL = makeLeg(-1), legR = makeLeg(1);
+  const legClothL = new T.Group(); legL.add(legClothL);
+  const legClothR = new T.Group(); legR.add(legClothR);
 
   // 몸통 + 팔 + 머리
   const torsoGroup = new T.Group();
   torsoGroup.position.set(0, hipY, 0);
   character.add(torsoGroup);
 
-  const torso = new T.Mesh(GEO.box, [torsoBodyMat, torsoBodyMat, torsoBodyMat, torsoBodyMat, torsoFrontMat, torsoBodyMat]);
-  torso.scale.set(0.88, 0.92, 0.48);
-  torso.position.y = 0.46;
+  // 이너(피부) 몸통 — 옷 본체 안쪽
+  const torso = new T.Mesh(GEO.box, torsoBodyMat);
+  torso.scale.set(0.84, 0.86, 0.42);
+  torso.position.y = 0.45;
   torsoGroup.add(torso);
+
+  // 실제로 걸친 옷 본체(두께 있는 라운드 박스): 앞면은 2D SVG 의상 텍스처, 옆·뒤·위는 옷 색
+  const garment = new T.Mesh(
+    roundedBoxGeometry(0.94, 0.90, 0.56, 0.055, 4),
+    [garmentMat, garmentMat, garmentMat, garmentMat, torsoFrontMat, garmentMat]
+  );
+  garment.position.y = 0.45;
+  torsoGroup.add(garment);
+
+  const outfitGroup = new T.Group();
+  torsoGroup.add(outfitGroup);
 
   const makeArm = (side) => {
     const pivot = new T.Group();
     pivot.position.set(side * 0.56, 0.8, 0);
     pivot.rotation.z = side * 0.07;
-    const arm = new T.Mesh(GEO.box, sleeveMat);
+    const arm = new T.Mesh(GEO.box, skinMat); // 살색 팔(민소매·반팔에서 드러남)
     arm.scale.set(0.34, 0.86, 0.38); arm.position.y = -0.4;
     pivot.add(arm);
+    const hand = new T.Mesh(GEO.box, skinMat);
+    hand.scale.set(0.32, 0.14, 0.36); hand.position.y = -0.87;
+    pivot.add(hand);
     torsoGroup.add(pivot);
     return pivot;
   };
   const armL = makeArm(-1), armR = makeArm(1);
+  const sleeveL = new T.Group(); armL.add(sleeveL);
+  const sleeveR = new T.Group(); armR.add(sleeveR);
   const handL = new T.Group(); handL.position.set(0, -0.84, 0); armL.add(handL);
   const handR = new T.Group(); handR.position.set(0, -0.84, 0); armR.add(handR);
 
   const cloakMesh = new T.Mesh(new T.PlaneGeometry(1.7, 1.05), cloakMat);
-  cloakMesh.position.set(0, 0.42, -0.27);
+  cloakMesh.position.set(0, 0.42, -0.29);
   cloakMesh.visible = false;
   torsoGroup.add(cloakMesh);
 
@@ -945,23 +1306,26 @@ export function createRig() {
   neck.position.set(0, 0.92, 0);
   torsoGroup.add(neck);
 
-  const head = new T.Mesh(GEO.box, [skinMat, skinMat, skinMat, skinMat, headFrontMat, headBackMat]);
-  head.scale.set(0.78, 0.78, 0.78);
-  head.position.y = 0.40;
+  const neckMesh = new T.Mesh(new T.CylinderGeometry(0.15, 0.17, 0.22, 12), skinMat);
+  neck.add(neckMesh);
+
+  const head = new T.Mesh(buildHeadGeometry('round'), [skinMat, skinMat, skinMat, skinMat, headFrontMat, headBackMat]);
+  head.position.y = HEAD_CY;
   neck.add(head);
 
   const hairGroup = new T.Group(); neck.add(hairGroup);
   const hatGroup = new T.Group(); neck.add(hatGroup);
   const accHeadGroup = new T.Group(); neck.add(accHeadGroup);
   const accTorsoGroup = new T.Group(); torsoGroup.add(accTorsoGroup);
-  const accBackGroup = new T.Group(); accBackGroup.position.set(0, 0.5, -0.32); torsoGroup.add(accBackGroup);
+  const accBackGroup = new T.Group(); accBackGroup.position.set(0, 0.5, -0.30); torsoGroup.add(accBackGroup);
   const petGroup = new T.Group(); petGroup.position.set(1.15, 0, -0.25); group.add(petGroup);
   const auraGroup = new T.Group(); group.add(auraGroup);
 
-  // 배경 원형 배지 (카메라 반대쪽에 떠서 캐릭터 뒤를 장식)
+  // 배경 원형 배지: 요청("배경은 일단 빼고")으로 3D 씬에서는 표시하지 않는다 (bg 데이터·저장값 호환은 유지)
   const bgSprite = new T.Sprite(bgMat);
   bgSprite.scale.set(3.6, 3.6, 1);
   bgSprite.renderOrder = -1;
+  bgSprite.visible = false;
   group.add(bgSprite);
 
   let avatar = normalizeAvatar({});
@@ -981,20 +1345,32 @@ export function createRig() {
   }
 
   /* ---------- 소품 3D 부착 ---------- */
-  function buildAcc(geom) {
+  function buildAcc(geom, fit) {
     const add = (parent, geo, color, sx, sy, sz, x, y, z, opts) => {
       const m = piece(geo, color, sx, sy, sz, x, y, z, opts); parent.add(m); return m;
     };
+    const rbx = (parent, color, w, h, d, x, y, z, r = 0.03, opts = {}) =>
+      add(parent, roundedBoxGeometry(w, h, d, r, 2), color, 1, 1, 1, x, y, z, opts);
+    const HC = HEAD_CY, hb = fit ? fit.h / 2 : 0.4, sx = fit ? fit.sx : 1;
+    const fz = (x, v) => fit ? headFrontZ(fit, x, v * hb) : 0.43;
+    const surf = (dx, dy, dz, off = 0.04) => fit ? headSurface(fit, dx, dy, dz, off) : { x: 0, y: HC, z: 0.43, nx: 0, ny: 0, nz: 1 };
+    const band = (key, thick, keep, color, opts = {}) => {
+      if (!fit) return;
+      const geo = headShellGeometry(fit.shape, thick, key, keep);
+      const m = new T.Mesh(geo, mat(color, { ds: true, ...opts }));
+      m.position.y = HC;
+      accHeadGroup.add(m);
+    };
     switch (geom) {
-      case 'patch': add(accTorsoGroup, 'box', '#414c39', 0.2, 0.2, 0.06, 0.3, 0.42, 0.25); break;
+      case 'patch': rbx(accTorsoGroup, '#414c39', 0.2, 0.2, 0.05, 0.30, 0.44, 0.30); break;
       case 'key':
-        add(accTorsoGroup, 'box', '#353d48', 0.24, 0.14, 0.06, 0.24, 0.56, 0.25);
-        add(accTorsoGroup, 'box', '#b8c2cb', 0.06, 0.24, 0.05, 0.28, 0.4, 0.26);
-        add(accTorsoGroup, 'box', '#b8c2cb', 0.12, 0.05, 0.05, 0.31, 0.33, 0.26);
+        rbx(accTorsoGroup, '#353d48', 0.24, 0.14, 0.055, 0.24, 0.56, 0.30);
+        rbx(accTorsoGroup, '#b8c2cb', 0.06, 0.24, 0.05, 0.28, 0.40, 0.305);
+        rbx(accTorsoGroup, '#b8c2cb', 0.12, 0.05, 0.05, 0.31, 0.33, 0.305);
         break;
       case 'epaulet':
-        add(accTorsoGroup, 'box', '#eac363', 0.3, 0.07, 0.26, -0.5, 0.82, 0, { emissive: 0x7a5c00, ei: 0.5 });
-        add(accTorsoGroup, 'box', '#eac363', 0.3, 0.07, 0.26, 0.5, 0.82, 0, { emissive: 0x7a5c00, ei: 0.5 });
+        rbx(accTorsoGroup, '#eac363', 0.30, 0.06, 0.28, -0.41, 0.905, 0, 0.025, { emissive: 0x7a5c00, ei: 0.5 });
+        rbx(accTorsoGroup, '#eac363', 0.30, 0.06, 0.28, 0.41, 0.905, 0, 0.025, { emissive: 0x7a5c00, ei: 0.5 });
         break;
       case 'gun':
         add(handR, 'box', '#42464b', 0.11, 0.13, 0.82, 0, -0.04, 0.3);
@@ -1002,7 +1378,7 @@ export function createRig() {
         add(handR, 'box', '#34383c', 0.09, 0.2, 0.12, 0, -0.22, -0.04);
         break;
       case 'bow': {
-        const bow = add(handR, bowGeo, '#8a5a34', 0.7, 0.7, 0.7, 0, -0.02, 0.12, { ry: Math.PI / 2, rz: 0.4, rx: 0.2 });
+        add(handR, bowGeo, '#8a5a34', 0.7, 0.7, 0.7, 0, -0.02, 0.12, { ry: Math.PI / 2, rz: 0.4, rx: 0.2 });
         add(handR, 'box', '#e8e2cf', 0.02, 0.68, 0.02, 0, 0.02, 0.12, { rx: 0.2 });
         break;
       }
@@ -1015,50 +1391,68 @@ export function createRig() {
         add(handR, 'box', '#6a7282', 0.04, 0.03, 0.12, 0, 0.045, 0.12);
         break;
       case 'goggles':
-        add(accHeadGroup, 'box', '#2a1f3d', 0.66, 0.16, 0.08, 0, 0.43, 0.42, { opacity: 0.95 });
-        add(accHeadGroup, 'box', '#a855f7', 0.5, 0.11, 0.04, 0, 0.43, 0.46, { emissive: 0x6a2fc0, ei: 0.7, opacity: 0.85 });
-        add(accHeadGroup, 'box', '#2a1f3d', 0.86, 0.05, 0.04, 0, 0.43, 0.39);
+        band('acc-goggles-band', 0.045, (u, v, w) => v > -0.38 && v <= 0.0, '#2a1f3d');
+        rbx(accHeadGroup, '#2a1f3d', fit.w * 0.66, 0.17, 0.09, 0, HC - 0.20 * hb, fz(0, -0.20) + 0.085);
+        rbx(accHeadGroup, '#a855f7', fit.w * 0.52, 0.11, 0.04, 0, HC - 0.20 * hb, fz(0, -0.20) + 0.135, 0.02, { emissive: 0x6a2fc0, ei: 0.7, opacity: 0.9 });
         break;
-      case 'glasses':
-        add(accHeadGroup, 'box', '#15171c', 0.58, 0.045, 0.05, 0, 0.48, 0.42);
-        add(accHeadGroup, 'box', '#9fd0ff', 0.2, 0.13, 0.04, -0.15, 0.42, 0.43, { opacity: 0.55 });
-        add(accHeadGroup, 'box', '#9fd0ff', 0.2, 0.13, 0.04, 0.15, 0.42, 0.43, { opacity: 0.55 });
+      case 'glasses': {
+        const gy = -0.20 * hb;
+        rbx(accHeadGroup, '#15171c', fit.w * 0.60, 0.045, 0.045, 0, HC + gy + 0.04, fz(0, -0.10) + 0.05);
+        for (const s of [-1, 1]) {
+          const lx = s * 0.16 * sx;
+          rbx(accHeadGroup, '#9fd0ff', 0.20, 0.13, 0.035, lx, HC + gy, fz(lx, -0.22) + 0.055, 0.02, { opacity: 0.55 });
+          rbx(accHeadGroup, '#15171c', 0.22, 0.16, 0.025, lx, HC + gy, fz(lx, -0.22) + 0.038, 0.03);
+          rbx(accHeadGroup, '#15171c', 0.03, 0.035, fit.d * 0.86, s * (fit.side - 0.005), HC + gy, -0.04);
+        }
         break;
-      case 'shades':
-        add(accHeadGroup, 'box', '#15171c', 0.68, 0.17, 0.08, 0, 0.42, 0.42, { opacity: 0.92 });
-        add(accHeadGroup, 'box', '#38f0c8', 0.22, 0.1, 0.035, -0.16, 0.42, 0.47, { emissive: 0x1a9a80, ei: 0.6 });
-        add(accHeadGroup, 'box', '#ffd94a', 0.22, 0.1, 0.035, 0.16, 0.42, 0.47, { emissive: 0x9a7a00, ei: 0.6 });
+      }
+      case 'shades': {
+        const gy = -0.22 * hb;
+        for (const s of [-1, 1]) {
+          const lx = s * 0.155 * sx;
+          rbx(accHeadGroup, '#15171c', 0.26, 0.16, 0.055, lx, HC + gy, fz(lx, -0.22) + 0.045, 0.02, { opacity: 0.95 });
+          rbx(accHeadGroup, s < 0 ? '#38f0c8' : '#ffd94a', 0.22, 0.10, 0.035, lx, HC + gy, fz(lx, -0.22) + 0.08, 0.01,
+            { emissive: s < 0 ? 0x1a9a80 : 0x9a7a00, ei: 0.6 });
+        }
+        rbx(accHeadGroup, '#15171c', 0.10, 0.045, 0.05, 0, HC + gy + 0.01, fz(0, -0.22) + 0.05);
         break;
-      case 'headphones':
-        add(accHeadGroup, 'torus', '#2c303a', 0.95, 0.95, 0.7, 0, 0.76, 0, { rx: Math.PI / 2 });
-        add(accHeadGroup, 'cyl', '#3c4250', 0.18, 0.16, 0.2, -0.45, 0.42, 0, { rz: Math.PI / 2 });
-        add(accHeadGroup, 'cyl', '#3c4250', 0.18, 0.16, 0.2, 0.45, 0.42, 0, { rz: Math.PI / 2 });
+      }
+      case 'headphones': {
+        add(accHeadGroup, new T.TorusGeometry(0.5, 0.085, 8, 30, Math.PI), '#2c303a', fit.w + 0.12, fit.h + 0.10, 1, 0, HC + 0.02, 0);
+        for (const s of [-1, 1]) {
+          add(accHeadGroup, 'cyl', '#3c4250', 0.20, 0.16, 0.24, s * (fit.side + 0.065), HC + 0.02, 0, { rz: Math.PI / 2 });
+          add(accHeadGroup, 'cyl', '#22262e', 0.13, 0.05, 0.16, s * (fit.side + 0.015), HC + 0.02, 0, { rz: Math.PI / 2 });
+        }
         break;
+      }
       case 'pencil':
-        add(accHeadGroup, 'cyl', '#f2c94c', 0.06, 0.62, 0.06, 0.43, 0.58, -0.02, { rx: 0.5, rz: 0.2 });
-        add(accHeadGroup, 'cone', '#e8b4a0', 0.07, 0.12, 0.07, 0.43, 0.84, 0.12, { rx: 0.5, rz: 0.2 });
+        add(accHeadGroup, 'cyl', '#f2c94c', 0.06, 0.62, 0.06, fit.side + 0.03, HC + 0.20, -0.02, { rx: 0.5, rz: 0.2 });
+        add(accHeadGroup, 'cone', '#e8b4a0', 0.07, 0.12, 0.07, fit.side + 0.03, HC + 0.46, 0.12, { rx: 0.5, rz: 0.2 });
         break;
       case 'orbitAtom':
         for (let i = 0; i < 3; i++) {
-          const ring = add(accTorsoGroup, 'torus', ['#6fe3c8', '#6ea8ff', '#ffd94a'][i], 1.0, 1.0, 0.5, 0, 0.5, 0,
+          const ring = add(accTorsoGroup, 'torus', ['#6fe3c8', '#6ea8ff', '#ffd94a'][i], 1.04, 1.04, 0.52, 0, 0.48, 0,
             { rx: i * 1.05, rz: i * 0.7, emissive: [0x1a8f75, 0x2a5fd6, 0x8a6200][i], ei: 0.8, basic: true });
           dynamicObjects.push({ parent: ring, type: 'spin', speed: 1.2 + i * 0.4, axis: 'y' });
         }
-        add(accTorsoGroup, 'sphere', '#ffd94a', 0.16, 0.16, 0.16, 0, 0.5, 0, { emissive: 0xc9a600, ei: 0.9 });
+        add(accTorsoGroup, 'sphere', '#ffd94a', 0.16, 0.16, 0.16, 0, 0.48, 0, { emissive: 0xc9a600, ei: 0.9 });
         break;
       case 'holo': {
-        add(accHeadGroup, 'box', '#6ea8ff', 0.34, 0.22, 0.04, -0.34, 0.48, 0.36, { opacity: 0.5, emissive: 0x2a6fd6, ei: 0.7 });
-        const ring = add(accHeadGroup, 'torus', '#6fe3c8', 0.42, 0.26, 0.25, -0.34, 0.48, 0.37, { emissive: 0x1a9a80, ei: 0.8, basic: true });
+        const hx = -0.34 * sx;
+        rbx(accHeadGroup, '#6ea8ff', 0.34, 0.22, 0.04, hx, HC - 0.08 * hb, fz(hx, -0.08) + 0.10, 0.015, { opacity: 0.5, emissive: 0x2a6fd6, ei: 0.7 });
+        const ring = add(accHeadGroup, 'torus', '#6fe3c8', 0.42, 0.26, 0.25, hx, HC - 0.08 * hb, fz(hx, -0.08) + 0.115, { emissive: 0x1a9a80, ei: 0.8, basic: true });
         dynamicObjects.push({ parent: ring, type: 'spin', speed: 2.0, axis: 'z' });
         break;
       }
-      case 'ribbon':
-        add(accHeadGroup, 'box', '#e88aa8', 0.28, 0.16, 0.08, -0.26, 0.74, 0.22);
-        add(accHeadGroup, 'sphere', '#d4557c', 0.1, 0.1, 0.1, -0.26, 0.74, 0.28);
+      case 'ribbon': {
+        const p = surf(-0.55, 0.85, 0.30, 0.03);
+        rbx(accHeadGroup, '#e88aa8', 0.28, 0.16, 0.08, p.x, p.y, p.z + 0.03);
+        add(accHeadGroup, 'sphere', '#d4557c', 0.1, 0.1, 0.1, p.x, p.y, p.z + 0.08);
         break;
+      }
       case 'scarf':
-        add(accTorsoGroup, 'box', '#8c4a5e', 0.74, 0.16, 0.58, 0, 0.9, 0);
-        add(accTorsoGroup, 'box', '#8c4a5e', 0.16, 0.4, 0.08, 0.24, 0.62, 0.26);
+        rbx(accTorsoGroup, '#8c4a5e', 0.74, 0.16, 0.62, 0, 0.89, 0, 0.05);
+        rbx(accTorsoGroup, '#8c4a5e', 0.16, 0.40, 0.08, 0.24, 0.64, 0.30);
         break;
       case 'beaker':
         add(handR, 'cyl', '#dff6ff', 0.18, 0.36, 0.18, 0, -0.06, 0.1, { opacity: 0.55 });
@@ -1098,36 +1492,396 @@ export function createRig() {
     }
   }
 
-  /* ---------- 장착 적용 ---------- */
-  function applyOutfit(desc) {
-    torsoBodyMat.color.set(desc.body);
-    torsoFrontMat.color.set(0xffffff);
-    sleeveMat.color.set(desc.sleeve);
-    pantsMat.color.set(desc.pants);
+  /* ---------- 장착 적용: 피부/이너 위에 실제 옷을 걸친 3D 의상 레이어 ---------- */
+  function applyOutfit(id, desc, fit) {
+    const body = desc.body, sleeveC = desc.sleeve, pantsC = desc.pants;
+    garmentMat.color.set(body);
+    torsoBodyMat.color.set(body);
+    pantsMat.color.set(pantsC);
+    clearGroup(outfitGroup);
+    clearGroup(sleeveL); clearGroup(sleeveR);
+    clearGroup(legClothL); clearGroup(legClothR);
     clearGroup(extraGroup);
-    if (desc.pack) {
-      extraGroup.add(piece('box', '#dfe4ee', 0.62, 0.6, 0.24, 0, 0.45, -0.36));
-      extraGroup.add(piece('box', '#3a8fd0', 0.4, 0.14, 0.04, 0, 0.5, -0.49, { emissive: 0x1a5f9a, ei: 0.5 }));
-    }
-    if (desc.coat) {
-      extraGroup.add(piece('box', desc.body, 0.92, 0.28, 0.52, 0, 0.0, 0));
-    }
-    if (desc.glow) {
-      extraGroup.add(piece('box', desc.glow, 0.06, 0.5, 0.5, -0.45, 0.45, 0, { emissive: 0x1a9ab5, ei: 0.9 }));
-      extraGroup.add(piece('box', desc.glow, 0.06, 0.5, 0.5, 0.45, 0.45, 0, { emissive: 0x1a9ab5, ei: 0.9 }));
-      extraGroup.add(piece('box', desc.glow, 0.5, 0.07, 0.5, 0, 0.5, 0.26, { emissive: 0x1a9ab5, ei: 0.7 }));
-    }
-    if (desc.hood) {
-      extraGroup.add(piece('box', desc.body, 0.9, 0.16, 0.88, 0, 1.66, -0.02));
-      extraGroup.add(piece('box', desc.body, 0.14, 0.84, 0.86, -0.46, 1.3, -0.02));
-      extraGroup.add(piece('box', desc.body, 0.14, 0.84, 0.86, 0.46, 1.3, -0.02));
-      extraGroup.add(piece('box', desc.body, 0.86, 0.84, 0.14, 0, 1.3, -0.46));
-    }
-    if (avatar.outfit === 'outfit_hero') {
-      extraGroup.add(piece('octa', '#f6d15a', 0.26, 0.26, 0.08, 0, 0.56, 0.25, { emissive: 0x9a7a00, ei: 0.6 }));
-    }
-    if (avatar.outfit === 'outfit_champ') {
-      extraGroup.add(piece('box', '#f6d15a', 0.5, 0.1, 0.1, 0, 0.8, 0.22, { emissive: 0x8a6200, ei: 0.5 }));
+
+    const T_ = outfitGroup;
+    const add = (parent, geo, col, sxv, syv, szv, x, y, z, opts = {}) => {
+      const m = piece(typeof geo === 'string' ? GEO[geo] : geo, col, sxv, syv, szv, x, y, z, opts);
+      parent.add(m); return m;
+    };
+    const rbox = (parent, col, w, h, d, x, y, z, r = 0.03, opts = {}) =>
+      add(parent, roundedBoxGeometry(w, h, d, r, opts.seg ?? 3), col, 1, 1, 1, x, y, z, opts);
+    const cyl = (parent, col, w, h, d, x, y, z, opts = {}) => add(parent, GEO.cyl24, col, w, h, d, x, y, z, opts);
+    const sph = (parent, col, w, h, d, x, y, z, opts = {}) => add(parent, 'sphere', col, w, h, d, x, y, z, opts);
+    const tor = (parent, col, w, h, d, x, y, z, opts = {}) => add(parent, 'torus', col, w, h, d, x, y, z, opts);
+
+    const zb = 0.285; // 옷 본체 앞면(z=0.28) 바로 앞
+
+    const buildSleeve = (grp, type, color, opts = {}) => {
+      rbox(grp, color, 0.40, 0.16, 0.44, 0, -0.02, 0, 0.06);
+      if (type === 'none') return;
+      const len = type === 'short' ? 0.32 : 0.76;
+      const cy = -0.04 - len / 2;
+      rbox(grp, color, 0.375, len, 0.415, 0, cy, 0, 0.045);
+      rbox(grp, opts.cuff || color, 0.40, 0.055, 0.44, 0, cy - len / 2 + 0.02, 0, 0.02, { seg: 2 });
+    };
+    const buildPants = (grp, side, color, opts = {}) => {
+      rbox(grp, color, 0.44, 0.72, 0.48, 0, -0.37, 0, 0.05);
+      rbox(grp, opts.cuff || color, 0.46, 0.06, 0.50, 0, -0.70, 0, 0.02, { seg: 2 });
+      if (opts.sideStripe) rbox(grp, opts.sideStripe, 0.025, 0.66, 0.10, side * 0.225, -0.38, 0, 0.01, { seg: 1 });
+      if (opts.cargo) {
+        rbox(grp, opts.cargo, 0.05, 0.17, 0.20, side * 0.225, -0.30, 0.03, 0.015, { seg: 2 });
+        rbox(grp, opts.cargo, 0.06, 0.04, 0.21, side * 0.228, -0.22, 0.03, 0.01, { seg: 1 });
+      }
+      if (opts.knee) rbox(grp, opts.knee, 0.30, 0.10, 0.06, 0, -0.36, 0.235, 0.02, opts.kneeOpts || {});
+    };
+    const buildShoe = (grp, opts = {}) => {
+      const bodyC = opts.body || '#262a33', soleC = opts.sole || '#e8e8ee', toeC = opts.toe || bodyC;
+      const tall = opts.tall || 0;
+      rbox(grp, soleC, 0.46, 0.06, 0.64, 0, -0.83, 0.07, 0.025);                 // 밑창
+      rbox(grp, bodyC, 0.44, 0.16, 0.54, 0, -0.72, 0.04, 0.05);                  // 갑피
+      rbox(grp, toeC, 0.42, 0.125, 0.24, 0, -0.735, 0.285, 0.055);               // 앞코
+      rbox(grp, opts.collar || bodyC, 0.455, 0.06, 0.50, 0, -0.625, 0.01, 0.03, { seg: 2 }); // 발목 링
+      if (tall > 0) {
+        rbox(grp, bodyC, 0.445, tall, 0.48, 0, -0.60 + tall / 2, 0, 0.045);
+        rbox(grp, opts.cuff || bodyC, 0.46, 0.05, 0.50, 0, -0.60 + tall, 0, 0.02, { seg: 2 });
+        if (opts.laces) for (let i = 0; i < 3; i++)
+          rbox(grp, opts.laces, 0.16, 0.028, 0.03, 0, -0.54 + i * 0.055, 0.245, 0.01, { seg: 1 });
+      }
+      if (opts.laceSneaker) for (let i = 0; i < 2; i++)
+        rbox(grp, '#c9ccd8', 0.14, 0.025, 0.03, 0, -0.685 + i * 0.05, 0.185, 0.01, { seg: 1 });
+      if (opts.glow) rbox(grp, opts.glow, 0.475, 0.035, 0.655, 0, -0.845, 0.07, 0.02, { emissive: opts.glowE ?? 0x1a9ab5, ei: 0.7, seg: 2 });
+    };
+
+    const buttons = (xs, ys, col, z = zb + 0.02, w = 0.05, opts = {}) => {
+      for (const x of xs) for (const y of ys) add(T_, 'cyl', col, w, 0.03, w, x, y, z, { rx: Math.PI / 2, ...opts });
+    };
+    const pocket = (x, y, w, h, col, z = zb + 0.012) => rbox(T_, col, w, h, 0.04, x, y, z, 0.02, { seg: 2 });
+    const lapels = (col, z = zb + 0.025, spread = 0.42, opts = {}) => {
+      for (const s of [-1, 1]) rbox(T_, col, 0.17, 0.30, 0.055, s * 0.145, 0.735, z, 0.025, { rz: s * spread, ...opts });
+    };
+    const collarRing = (col, y = 0.905, big = 0.42, opts = {}) => tor(T_, col, big, big * 0.9, big, 0, y, 0.01, { rx: Math.PI / 2, ...opts });
+    const collarV = (col, z = zb + 0.015) => {
+      for (const s of [-1, 1]) rbox(T_, col, 0.06, 0.30, 0.045, s * 0.095, 0.78, z, 0.02, { rz: s * 0.52, seg: 2 });
+    };
+    const shirtCollar = (col, z = zb + 0.02) => {
+      for (const s of [-1, 1]) rbox(T_, col, 0.16, 0.075, 0.05, s * 0.115, 0.865, z, 0.02, { rz: s * -0.32, seg: 2 });
+      collarRing(col, 0.90, 0.40);
+    };
+    const tie = (col, z = zb + 0.035) => {
+      rbox(T_, col, 0.075, 0.075, 0.05, 0, 0.815, z, 0.02, { seg: 2 });
+      rbox(T_, col, 0.085, 0.30, 0.045, 0, 0.63, z - 0.005, 0.02, { seg: 2 });
+    };
+    const belt = (col, y = 0.09, buckle = '#f6c62e', z = 0.305, opts = {}) => {
+      rbox(T_, col, 0.965, 0.085, 0.585, 0, y, 0, 0.03, opts);
+      rbox(T_, buckle, 0.11, 0.10, 0.045, 0, y, z, 0.02, { seg: 2 });
+    };
+    const hem = (col, y = 0.03, h = 0.075, w = 0.965, d = 0.585) => rbox(T_, col, w, h, d, 0, y, 0, 0.03);
+    const skirt = (col, topY = 0.06, len = 0.56, flare = 1.16, opts = {}) => {
+      const gap = opts.gap || 0;
+      const geo = new T.CylinderGeometry(0.5, 0.5 * flare, len, 18, 1, true, gap ? gap / 2 : 0, Math.PI * 2 - gap);
+      const m = new T.Mesh(geo, mat(col, { ds: true, ...(opts.mat || {}) }));
+      m.scale.set(opts.rad ?? 1.02, 1, opts.depth ?? 0.62);
+      m.position.set(0, topY - len / 2, 0);
+      T_.add(m); return m;
+    };
+    const hoodBack = (key, col, keep, thick = 0.07, opts = {}) => {
+      const geo = headShellGeometry(fit.shape, thick, key, keep);
+      const m = new T.Mesh(geo, mat(col, { ds: true, ...opts }));
+      m.position.y = 0.92 + HEAD_CY;
+      extraGroup.add(m); return m;
+    };
+    const sleeveBoth = (type, color, opts = {}) => {
+      buildSleeve(sleeveL, type, color, opts);
+      buildSleeve(sleeveR, type, color, opts);
+    };
+    const legs = (opts = {}) => {
+      buildPants(legClothL, -1, opts.pants || pantsC, opts);
+      buildPants(legClothR, 1, opts.pants || pantsC, opts);
+      buildShoe(legClothL, opts.shoe || {});
+      buildShoe(legClothR, opts.shoe || {});
+    };
+
+    switch (id) {
+      case 'outfit_durumagi_71': {
+        sleeveBoth('long', body, { cuff: '#bfd6d2' });
+        legs({ cuff: '#4b5c66', shoe: { body: '#ece7da', sole: '#8a7a5c', toe: '#f4efe4', collar: '#fffdf7' } });
+        rbox(sleeveL, '#c9ddd9', 0.42, 0.10, 0.46, 0, -0.74, 0, 0.03, { seg: 2 });
+        rbox(sleeveR, '#c9ddd9', 0.42, 0.10, 0.46, 0, -0.74, 0, 0.03, { seg: 2 });
+        hem(body, 0.045, 0.09, 0.98, 0.60);
+        skirt(body, 0.07, 0.62, 1.14);
+        collarRing('#fffdf7', 0.905, 0.40);
+        collarV('#fffdf7');
+        rbox(T_, '#4e7e87', 0.10, 0.075, 0.05, 0.09, 0.66, zb + 0.03, 0.025, { seg: 2 });      // 고름 매듭
+        rbox(T_, '#4e7e87', 0.055, 0.26, 0.035, 0.135, 0.545, zb + 0.025, 0.015, { rz: 0.10, seg: 2 });
+        rbox(T_, '#4e7e87', 0.055, 0.22, 0.035, 0.055, 0.555, zb + 0.025, 0.015, { rz: -0.16, seg: 2 });
+        break;
+      }
+      case 'outfit_air_captain_71': {
+        sleeveBoth('long', body, { cuff: '#d4af53' });
+        for (const g of [sleeveL, sleeveR]) for (const yy of [-0.64, -0.70])
+          rbox(g, '#d4af53', 0.40, 0.045, 0.44, 0, yy, 0, 0.015, { seg: 2, emissive: 0x7a5c00, ei: 0.3 });
+        legs({ shoe: { body: '#111318', sole: '#0b0c10', toe: '#1c2028', collar: '#15171c' } });
+        hem('#1f232c', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#e9f0fa', 0.30, 0.24, 0.035, 0, 0.78, zb - 0.005, 0.02, { seg: 2 });       // 흰 셔츠 V
+        lapels(body, zb + 0.025, 0.42);
+        tie('#20242c', zb + 0.04);
+        buttons([-0.09, 0.09], [0.66, 0.55], '#d8b65a', zb + 0.02, 0.045);
+        for (const s of [-1, 1]) rbox(T_, '#d4af53', 0.18, 0.05, 0.34, s * 0.40, 0.906, 0, 0.025, { emissive: 0x7a5c00, ei: 0.35, seg: 2 });
+        break;
+      }
+      case 'outfit_rail_driver_71': {
+        sleeveBoth('long', body, { cuff: '#b58d40' });
+        for (const g of [sleeveL, sleeveR]) for (const yy of [-0.65, -0.71])
+          rbox(g, '#b58d40', 0.40, 0.04, 0.44, 0, yy, 0, 0.015, { seg: 2, emissive: 0x6b4f1a, ei: 0.3 });
+        legs({ shoe: { body: '#111318', sole: '#0b0c10', toe: '#1c2028', collar: '#15171c' } });
+        hem('#1c283f', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#e9f0fa', 0.30, 0.24, 0.035, 0, 0.78, zb - 0.005, 0.02, { seg: 2 });
+        lapels(body, zb + 0.025, 0.42);
+        tie('#365b79', zb + 0.04);
+        buttons([-0.09, 0.09], [0.66, 0.55], '#d8b65a', zb + 0.02, 0.045);
+        for (const s of [-1, 1]) rbox(T_, '#b58d40', 0.18, 0.05, 0.34, s * 0.40, 0.906, 0, 0.025, { emissive: 0x6b4f1a, ei: 0.35, seg: 2 });
+        rbox(T_, '#65bfaf', 0.20, 0.05, 0.035, 0.24, 0.60, zb + 0.02, 0.015, { emissive: 0x1a8a7a, ei: 0.4, seg: 2 }); // 흉장
+        rbox(T_, '#e7c16a', 0.20, 0.035, 0.03, 0.24, 0.56, zb + 0.02, 0.012, { seg: 1 });
+        break;
+      }
+      case 'outfit_patient': {
+        sleeveBoth('long', body, { cuff: '#cfe2ee' });
+        legs({ cuff: '#8fc2cf', shoe: { body: '#dfe9f0', sole: '#b8ccd6', toe: '#e9f2f8', collar: '#eef4f6' } });
+        skirt(body, 0.06, 0.34, 1.12);
+        hem(body, 0.04, 0.08, 0.97, 0.59);
+        collarV('#9fd0d8');
+        buttons([0], [0.70, 0.58, 0.46], '#9fd0d8', zb + 0.02, 0.04);
+        pocket(-0.24, 0.36, 0.18, 0.14, '#d4e9f4');
+        for (const [x, y] of [[0.25, 0.52], [-0.14, 0.44], [0.12, 0.30], [0.28, 0.34]])
+          rbox(T_, '#83b8cb', 0.08, 0.06, 0.02, x, y, zb + 0.034, 0.01, { seg: 1 });
+        break;
+      }
+      case 'outfit_military': {
+        sleeveBoth('long', body, { cuff: '#3e4a2c' });
+        legs({ cargo: '#48562f', cuff: '#3e4a2c', shoe: { body: '#2f2a22', sole: '#15130f', toe: '#3a342a', collar: '#241f19', tall: 0.20, laces: '#8a8064' } });
+        hem('#4c5a34', 0.035, 0.085, 0.97, 0.59);
+        lapels('#4a5632', zb + 0.025, 0.40);
+        rbox(T_, '#67744a', 0.26, 0.10, 0.035, 0, 0.865, zb, 0.02, { seg: 2 });
+        pocket(-0.22, 0.60, 0.19, 0.15, '#5d6a40');
+        pocket(0.22, 0.60, 0.19, 0.15, '#5d6a40');
+        for (const s of [-1, 1]) rbox(T_, '#4a5632', 0.20, 0.05, 0.04, s * 0.22, 0.665, zb + 0.02, 0.015, { seg: 2 });
+        belt('#2f3524', 0.09, '#b9a56a');
+        buttons([0], [0.78, 0.66, 0.54, 0.42], '#3a4428', zb + 0.02, 0.04);
+        break;
+      }
+      case 'outfit_dev': {
+        sleeveBoth('long', body, { cuff: '#0a0b0e' });
+        legs({ shoe: { body: '#15171d', sole: '#2a2d35', toe: '#1d2028', collar: '#101116', laceSneaker: true } });
+        hem('#0c0e12', 0.035, 0.09, 0.97, 0.59);
+        rbox(T_, '#1a1d26', 0.44, 0.17, 0.05, 0, 0.27, zb + 0.025, 0.03);                    // 캥거루 포켓
+        rbox(T_, '#0a0b0e', 0.38, 0.035, 0.03, 0, 0.335, zb + 0.05, 0.01, { seg: 1 });
+        for (const s of [-1, 1]) rbox(T_, '#8b93a3', 0.03, 0.20, 0.03, s * 0.08, 0.80, zb + 0.02, 0.01, { rz: s * 0.06, seg: 1 }); // 후드 끈
+        hoodBack('hood-dev', '#15171d', (u, v, w) => (w < 0.25 && v > -0.40) || v > 0.50, 0.075);
+        break;
+      }
+      case 'outfit_tee': {
+        sleeveBoth('short', sleeveC, { cuff: '#d7dae4' });
+        legs({ shoe: { body: '#f2f3f7', sole: '#33415f', toe: '#ffffff', collar: '#e3e5ec', laceSneaker: true } });
+        hem('#dfe1e9', 0.035, 0.075, 0.965, 0.585);
+        collarRing('#f4f4f7', 0.905, 0.42);
+        collarRing('#d7dae4', 0.885, 0.44);
+        break;
+      }
+      case 'outfit_hood': {
+        sleeveBoth('long', sleeveC, { cuff: '#434753' });
+        legs({ shoe: { body: '#3a3f4d', sole: '#e6e7ec', toe: '#4a4f5e', collar: '#2f3340', laceSneaker: true } });
+        hem('#4a4f5c', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#6b7080', 0.44, 0.17, 0.05, 0, 0.27, zb + 0.025, 0.03);
+        rbox(T_, '#434753', 0.38, 0.035, 0.03, 0, 0.335, zb + 0.05, 0.01, { seg: 1 });
+        for (const s of [-1, 1]) rbox(T_, '#f0f1f5', 0.03, 0.20, 0.03, s * 0.08, 0.80, zb + 0.02, 0.01, { rz: s * 0.06, seg: 1 });
+        hoodBack('hood-hood', '#5a5f6e', (u, v, w) => (w < 0.30 && v > -0.45) || v > 0.52, 0.07);
+        break;
+      }
+      case 'outfit_labcoat': {
+        sleeveBoth('long', body, { cuff: '#d8dbe4' });
+        legs({ shoe: { body: '#2b3142', sole: '#e8e8ee', toe: '#363d52', collar: '#232838', laceSneaker: true } });
+        hem(body, 0.035, 0.085, 0.97, 0.59);
+        skirt(body, 0.09, 0.66, 1.12, { gap: 0.9 });
+        rbox(T_, '#b9bcc8', 0.16, 0.42, 0.035, 0, 0.66, zb - 0.004, 0.02, { seg: 2 });      // 안쪽 셔츠
+        tie('#37476b', zb + 0.008);
+        lapels(body, zb + 0.03, 0.38);
+        buttons([-0.19, 0.19], [0.58, 0.46, 0.34], '#c7cad4', zb + 0.015, 0.04);
+        pocket(-0.27, 0.30, 0.18, 0.15, '#e6e8ef');
+        pocket(0.27, 0.30, 0.18, 0.15, '#e6e8ef');
+        rbox(T_, '#2457e6', 0.025, 0.11, 0.02, -0.24, 0.36, zb + 0.04, 0.008, { seg: 1 });   // 포켓 펜
+        pocket(0.28, 0.56, 0.15, 0.12, '#e6e8ef');
+        collarV('#b9bcc8');
+        break;
+      }
+      case 'outfit_space': {
+        sleeveBoth('long', body, { cuff: '#9aa6b5' });
+        for (const g of [sleeveL, sleeveR]) for (const yy of [-0.33, -0.60])
+          rbox(g, '#9aa6b5', 0.41, 0.055, 0.45, 0, yy, 0, 0.02, { seg: 2 });
+        legs({ knee: '#dfe4ee', cuff: '#9aa6b5', shoe: { body: '#eef2f8', sole: '#5b6b82', toe: '#dfe4ee', collar: '#9aa6b5', tall: 0.16, cuff: '#3a8fd0' } });
+        hem('#dfe4ee', 0.04, 0.09, 0.975, 0.60);
+        belt('#9aa6b5', 0.12, '#57f0ff');
+        rbox(T_, '#eef2f8', 0.32, 0.20, 0.05, 0, 0.60, zb + 0.03, 0.03);                   // 가슴 컨트롤 패널
+        rbox(T_, '#c0392b', 0.075, 0.075, 0.03, -0.09, 0.63, zb + 0.062, 0.015, { emissive: 0x7a1a12, ei: 0.4, seg: 2 });
+        rbox(T_, '#2457e6', 0.075, 0.075, 0.03, 0.0, 0.63, zb + 0.062, 0.015, { emissive: 0x12307a, ei: 0.4, seg: 2 });
+        rbox(T_, '#2f8a5f', 0.11, 0.05, 0.03, 0.09, 0.635, zb + 0.062, 0.015, { emissive: 0x145a38, ei: 0.4, seg: 2 });
+        rbox(T_, '#1c2b3a', 0.22, 0.055, 0.03, 0, 0.555, zb + 0.062, 0.015, { seg: 2 });
+        for (const s of [-1, 1]) rbox(T_, '#eef2f8', 0.20, 0.12, 0.46, s * 0.42, 0.875, 0, 0.05, { rz: s * -0.10 });
+        collarRing('#9aa6b5', 0.905, 0.46);
+        collarRing('#dfe4ee', 0.875, 0.50);
+        rbox(extraGroup, '#dfe4ee', 0.62, 0.60, 0.26, 0, 0.45, -0.40, 0.07);               // 백팩
+        rbox(extraGroup, '#3a8fd0', 0.40, 0.14, 0.05, 0, 0.50, -0.545, 0.02, { emissive: 0x1a5f9a, ei: 0.5, seg: 2 });
+        break;
+      }
+      case 'outfit_stripe': {
+        sleeveBoth('short', body, { cuff: '#c9ccd8' });
+        for (const g of [sleeveL, sleeveR]) for (const yy of [-0.14, -0.22, -0.30])
+          rbox(g, '#575c69', 0.385, 0.045, 0.425, 0, yy, 0, 0.01, { seg: 1 });
+        legs({ shoe: { body: '#f2f3f7', sole: '#33415f', toe: '#ffffff', collar: '#e3e5ec', laceSneaker: true } });
+        hem('#d9dbe4', 0.035, 0.075, 0.965, 0.585);
+        collarRing('#f4f4f7', 0.905, 0.42);
+        break;
+      }
+      case 'outfit_jersey': {
+        sleeveBoth('long', sleeveC, { cuff: '#2e374d' });
+        for (const [g, s] of [[sleeveL, -1], [sleeveR, 1]])
+          rbox(g, '#ffffff', 0.03, 0.70, 0.10, s * 0.19, -0.42, 0, 0.01, { seg: 1 });
+        legs({ sideStripe: '#ffffff', shoe: { body: '#2f3a52', sole: '#ffffff', toe: '#3b4a66', collar: '#1f2a3c', laceSneaker: true } });
+        hem('#1f2a3c', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#dfe3ea', 0.035, 0.62, 0.03, 0, 0.55, zb + 0.015, 0.01, { seg: 1 });
+        collarRing('#dfe3ea', 0.905, 0.44);
+        collarRing('#5a5f6e', 0.93, 0.40);
+        break;
+      }
+      case 'outfit_vest': {
+        sleeveBoth('long', '#e3e5ec', { cuff: '#c9ccd8' });
+        legs({ shoe: { body: '#6b4a2f', sole: '#2f261e', toe: '#7a5636', collar: '#5c3f28' } });
+        hem('#b8b1a0', 0.045, 0.085, 0.97, 0.59);
+        // 니트 조끼 레이어: 뒤판 + 앞 좌우 패널(가운데 셔츠 노출) + V넥 단 + 단추
+        rbox(T_, '#c9c2b0', 0.96, 0.72, 0.035, 0, 0.44, -0.29, 0.02, { seg: 2 });
+        for (const s of [-1, 1]) rbox(T_, '#c9c2b0', 0.24, 0.70, 0.05, s * 0.33, 0.44, zb + 0.02, 0.02, { seg: 2 });
+        for (const s of [-1, 1]) rbox(T_, '#a79f8b', 0.055, 0.34, 0.045, s * 0.115, 0.73, zb + 0.03, 0.02, { rz: s * 0.42, seg: 2 });
+        buttons([0], [0.70, 0.58, 0.46, 0.34], '#8a806a', zb + 0.02, 0.04);
+        shirtCollar('#ffffff');
+        break;
+      }
+      case 'outfit_shirt': {
+        sleeveBoth('long', '#e3e5ec', { cuff: '#f4f4f7' });
+        legs({ shoe: { body: '#22242b', sole: '#101116', toe: '#2c2f38', collar: '#1b1d23' } });
+        hem('#e6e8ee', 0.035, 0.075, 0.965, 0.585);
+        shirtCollar('#ffffff');
+        rbox(T_, '#ffffff', 0.20, 0.24, 0.035, 0, 0.78, zb + 0.005, 0.02, { seg: 2 });
+        tie('#2c3d63', zb + 0.035);
+        buttons([0], [0.66, 0.54, 0.42, 0.30], '#c9ccd8', zb + 0.02, 0.04);
+        pocket(0.24, 0.60, 0.15, 0.12, '#e6e8ee');
+        break;
+      }
+      case 'outfit_tux': {
+        sleeveBoth('long', body, { cuff: '#101116' });
+        legs({ pants: '#15161c', sideStripe: '#3a3d4a', shoe: { body: '#111318', sole: '#0a0b0e', toe: '#2a2d38', collar: '#15171c' } });
+        hem('#111318', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#f7f7fa', 0.26, 0.26, 0.035, 0, 0.78, zb, 0.02, { seg: 2 });
+        lapels('#2b2e3a', zb + 0.03, 0.40, { emissive: 0x101118, ei: 0.25 });
+        for (const s of [-1, 1]) rbox(T_, '#111318', 0.15, 0.10, 0.045, s * 0.085, 0.815, zb + 0.055, 0.025, { rz: s * 0.28, seg: 2 });
+        rbox(T_, '#2457e6', 0.055, 0.06, 0.05, 0, 0.815, zb + 0.06, 0.02, { seg: 2 });
+        buttons([-0.08, 0.08], [0.62], '#2457e6', zb + 0.02, 0.045);
+        buttons([0], [0.56, 0.46], '#111318', zb + 0.02, 0.04);
+        break;
+      }
+      case 'outfit_core': {
+        sleeveBoth('long', body, { cuff: desc.glow || '#57f0ff' });
+        for (const g of [sleeveL, sleeveR])
+          rbox(g, desc.glow || '#57f0ff', 0.40, 0.05, 0.44, 0, -0.42, 0, 0.015, { seg: 2, emissive: 0x1a9ab5, ei: 0.85 });
+        legs({ knee: desc.glow || '#57f0ff', cuff: '#1a3f52', shoe: { body: '#17364a', sole: '#57f0ff', toe: '#1c3f52', collar: '#1a9ab5', glow: '#57f0ff' } });
+        hem('#1f556b', 0.035, 0.085, 0.97, 0.59);
+        belt('#1f556b', 0.10, desc.glow || '#57f0ff', 0.305, { buckle: { emissive: 0x1a9ab5, ei: 0.85 } });
+        tor(T_, desc.glow || '#57f0ff', 0.34, 0.34, 0.30, 0, 0.60, zb + 0.03, { emissive: 0x1a9ab5, ei: 0.95 }); // 가슴 코어 링
+        sph(T_, '#d8fbff', 0.14, 0.14, 0.06, 0, 0.60, zb + 0.05, { emissive: 0x57f0ff, ei: 0.95 });
+        for (const s of [-1, 1]) rbox(T_, '#1c4c63', 0.22, 0.10, 0.46, s * 0.42, 0.885, 0, 0.05, { rz: s * -0.08, emissive: 0x0d2f40, ei: 0.4 });
+        for (const s of [-1, 1]) rbox(T_, desc.glow || '#57f0ff', 0.03, 0.58, 0.10, s * 0.465, 0.50, 0, 0.012, { emissive: 0x1a9ab5, ei: 0.85, seg: 1 });
+        collarRing(desc.glow || '#57f0ff', 0.905, 0.44, { emissive: 0x1a9ab5, ei: 0.85 });
+        break;
+      }
+      case 'outfit_wizard': {
+        sleeveBoth('long', body, { cuff: '#6d4fd8' });
+        for (const g of [sleeveL, sleeveR]) rbox(g, '#5b40a8', 0.43, 0.16, 0.47, 0, -0.70, 0, 0.04, { seg: 2 });
+        legs({ shoe: { body: '#2a1d4a', sole: '#c9a227', toe: '#33235f', collar: '#4a3290' } });
+        skirt('#4a3290', 0.08, 0.64, 1.16);
+        skirt('#ffd94a', -0.50, 0.10, 1.02, { rad: 1.20, depth: 0.73 });
+        belt('#c9a227', 0.10, '#ffd94a');
+        add(T_, 'octa', '#ffd94a', 0.22, 0.22, 0.08, 0, 0.62, zb + 0.03, { emissive: 0xc9a600, ei: 0.6 });
+        collarV('#6d4fd8');
+        collarRing('#c9a227', 0.905, 0.42);
+        break;
+      }
+      case 'outfit_gamer': {
+        sleeveBoth('long', body, { cuff: '#1a9a80' });
+        for (const [g, s] of [[sleeveL, -1], [sleeveR, 1]])
+          rbox(g, '#6fe3c8', 0.03, 0.62, 0.08, s * 0.19, -0.40, 0, 0.01, { emissive: 0x1a9a80, ei: 0.85, seg: 1 });
+        legs({ sideStripe: '#6fe3c8', shoe: { body: '#15161f', sole: '#6fe3c8', toe: '#1e2030', collar: '#232433', glow: '#6fe3c8', glowE: 0x1a9a80 } });
+        hem('#1a1b29', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#2c2e45', 0.42, 0.16, 0.05, 0, 0.27, zb + 0.025, 0.03);
+        for (const s of [-1, 1]) rbox(T_, '#6fe3c8', 0.028, 0.19, 0.03, s * 0.08, 0.80, zb + 0.02, 0.01, { emissive: 0x1a9a80, ei: 0.8, seg: 1 });
+        for (const s of [-1, 1]) rbox(T_, '#6fe3c8', 0.03, 0.50, 0.09, s * 0.465, 0.48, 0, 0.01, { emissive: 0x1a9a80, ei: 0.85, seg: 1 });
+        rbox(extraGroup, '#2c2e45', 0.60, 0.18, 0.16, 0, 0.88, -0.30, 0.06);
+        hoodBack('hood-gamer', '#2c2e45', (u, v, w) => w < 0.05 && v > -0.62 && v < 0.82, 0.06);
+        collarRing('#6fe3c8', 0.905, 0.42, { emissive: 0x1a9a80, ei: 0.8 });
+        break;
+      }
+      case 'outfit_chem': {
+        sleeveBoth('long', body, { cuff: '#d8dbe4' });
+        legs({ shoe: { body: '#2b3345', sole: '#e8e8ee', toe: '#343d52', collar: '#232838', laceSneaker: true } });
+        skirt(body, 0.09, 0.62, 1.10, { gap: 1.0 });
+        hem('#e3e6ee', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#b9bcc8', 0.64, 0.66, 0.05, 0, 0.42, zb + 0.03, 0.03);                    // 앞치마
+        rbox(T_, '#575c69', 0.60, 0.03, 0.035, 0, 0.60, zb + 0.06, 0.012, { seg: 1 });      // 주머니 입구
+        for (const [x, col, em] of [[-0.10, '#c2410c', 0x7a2606], [0, '#0f8a5f', 0x0a4d35], [0.10, '#6d4fd8', 0x3d2a8a]])
+          rbox(T_, col, 0.055, 0.13, 0.04, x, 0.55, zb + 0.07, 0.015, { emissive: em, ei: 0.4, seg: 2 });
+        rbox(T_, '#575c69', 0.66, 0.05, 0.045, 0, 0.74, zb + 0.055, 0.015, { seg: 1 });    // 앞치마 허리끈
+        collarV('#b9bcc8');
+        pocket(-0.27, 0.30, 0.18, 0.15, '#d7d9e2');
+        pocket(0.27, 0.30, 0.18, 0.15, '#d7d9e2');
+        break;
+      }
+      case 'outfit_champ': {
+        sleeveBoth('long', body, { cuff: '#c9a227' });
+        legs({ shoe: { body: '#6b4a2f', sole: '#2f261e', toe: '#f6d15a', collar: '#7a5c14', tall: 0.14, cuff: '#c9a227' } });
+        hem('#c9a227', 0.035, 0.085, 0.97, 0.59);
+        belt('#7a5c14', 0.10, '#ffd94a');
+        for (const s of [-1, 1]) rbox(T_, '#f6c62e', 0.24, 0.12, 0.48, s * 0.42, 0.885, 0, 0.055, { rz: s * -0.10, emissive: 0x8a6200, ei: 0.4 });
+        add(T_, 'cyl', '#ffd94a', 0.28, 0.05, 0.28, 0, 0.62, zb + 0.035, { rx: Math.PI / 2, emissive: 0x8a6200, ei: 0.5 });
+        add(T_, 'octa', '#fff2a8', 0.16, 0.16, 0.06, 0, 0.62, zb + 0.075, { emissive: 0xc9a600, ei: 0.7 });
+        collarRing('#f6d15a', 0.905, 0.44, { emissive: 0x8a6200, ei: 0.35 });
+        break;
+      }
+      case 'outfit_school': {
+        sleeveBoth('long', '#e3e5ec', { cuff: '#2c3a63' });
+        legs({ shoe: { body: '#2a2119', sole: '#15110d', toe: '#3a2e22', collar: '#231b14' } });
+        hem('#243258', 0.035, 0.085, 0.97, 0.59);
+        rbox(T_, '#f7f7fa', 0.24, 0.26, 0.035, 0, 0.78, zb, 0.02, { seg: 2 });
+        for (const s of [-1, 1]) rbox(T_, '#2c3a63', 0.22, 0.64, 0.05, s * 0.33, 0.44, zb + 0.02, 0.025, { seg: 2 });
+        lapels('#2c3a63', zb + 0.035, 0.36);
+        for (const s of [-1, 1]) rbox(T_, '#c0392b', 0.13, 0.09, 0.045, s * 0.075, 0.815, zb + 0.06, 0.02, { rz: s * 0.3, seg: 2 });
+        rbox(T_, '#f6c62e', 0.05, 0.055, 0.05, 0, 0.815, zb + 0.065, 0.02, { seg: 2 });
+        buttons([-0.30, 0.30], [0.50, 0.38], '#f6c62e', zb + 0.05, 0.045);
+        shirtCollar('#ffffff');
+        break;
+      }
+      case 'outfit_hero': {
+        sleeveBoth('long', body, { cuff: '#f6c62e' });
+        legs({ cuff: '#f6c62e', shoe: { body: '#c0392b', sole: '#f6c62e', toe: '#a52f24', collar: '#c0392b', tall: 0.14, cuff: '#f6c62e' } });
+        hem('#f6c62e', 0.035, 0.07, 0.97, 0.59);
+        belt('#f6c62e', 0.10, '#fff2a8');
+        add(T_, 'cyl', '#1f2b4a', 0.20, 0.04, 0.20, 0, 0.62, zb + 0.02, { rx: Math.PI / 2 });
+        add(T_, 'octa', '#ffd94a', 0.26, 0.26, 0.08, 0, 0.62, zb + 0.04, { emissive: 0xc9a600, ei: 0.6 });
+        for (const s of [-1, 1]) rbox(T_, '#a52f24', 0.22, 0.10, 0.46, s * 0.42, 0.885, 0, 0.05, { rz: s * -0.08 });
+        for (const g of [sleeveL, sleeveR]) rbox(g, '#f6c62e', 0.38, 0.10, 0.42, 0, -0.78, 0, 0.03, { seg: 2 });
+        collarRing('#f6c62e', 0.905, 0.44);
+        break;
+      }
+      default: {
+        hem(body, 0.035, 0.08, 0.965, 0.585);
+        collarRing(sleeveC, 0.905, 0.42);
+      }
     }
   }
 
@@ -1145,15 +1899,21 @@ export function createRig() {
       if (old && old !== tex) old.dispose?.();
     };
 
-    // 배경(어떤 bg든 SVG 그대로 동그란 배지로)
-    svgToTexture(bgSvg(av), 256, 256).then((tex) => {
-      if (token !== buildToken) { tex?.dispose?.(); return; }
-      if (tex) { bgTexture = tex; swapMap(bgMat, tex); }
-    });
+    // 배경(2D 원형 배지)은 3D 씬에서 제거 — 텍스처도 만들지 않고 스프라이트를 숨긴다.
+    // SKIN_DESCRIPTORS.bg 데이터와 아바타 bg 값은 그대로 유지(저장값 로드·168종 매핑 호환).
+    bgSprite.visible = false;
 
-    // 몸통·팔·다리 색
+    // 얼굴형(둥근 정도 3종)에 맞는 3D 머리 지오메트리로 교체
+    const faceShape = SKIN_DESCRIPTORS.face[av.face]?.shape || 'round';
+    const fit = makeFit(faceShape);
+    const headGeo = buildHeadGeometry(fit.shape);
+    head.geometry = headGeo;
+    head.scale.set(1, 1, 1);
+    head.position.y = HEAD_CY;
+
+    // 옷 본체·소매·바지·신발·의상별 디테일 (3D 의상 레이어)
     const od = SKIN_DESCRIPTORS.outfit[av.outfit] || {};
-    applyOutfit(od);
+    applyOutfit(av.outfit, od, fit);
 
     // 얼굴 텍스처 (앞/뒤)
     const headBackTexP = svgToTexture(headSvg(av, 'back'), 256, 256, HEAD_SKIN);
@@ -1188,15 +1948,15 @@ export function createRig() {
     dynamicObjects.length = 0;
 
     const hairD = SKIN_DESCRIPTORS.hair[av.hair];
-    if (hairD && !od.hood) hairGroup.add(buildHair(hairD));
+    if (hairD && !od.hood) hairGroup.add(buildHair(hairD, fit));
     const hatD = SKIN_DESCRIPTORS.hat[av.hat];
     if (hatD && !od.hood) {
-      const h = buildHat(hatD);
+      const h = buildHat(hatD, fit);
       hatGroup.add(h);
       if (h.userData.bob) dynamicObjects.push({ parent: h.userData.bob, type: 'bob', baseY: h.userData.bob.position.y, amp: 0.08, speed: 2.2 });
     }
     const accD = SKIN_DESCRIPTORS.acc[av.acc];
-    if (accD) buildAcc(accD.geom);
+    if (accD) buildAcc(accD.geom, fit);
 
     const petD = SKIN_DESCRIPTORS.pet[av.pet];
     if (petD && petD.style !== 'none') {
@@ -1270,18 +2030,6 @@ export function createRig() {
     shadow.position.y = 0.04 - (st.swim ? 0.5 : 0);
     shadow.material.opacity = st.swim ? 0.12 : 0.28;
 
-    // 배경 배지: 카메라 반대쪽(캐릭터 뒤)에 띄운다
-    if (camera && bgMat.map) {
-      const dx = group.position.x - camera.position.x;
-      const dz = group.position.z - camera.position.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const ux = dx / len, uz = dz / len;
-      const yaw = group.rotation.y;
-      const lx = ux * Math.cos(yaw) - uz * Math.sin(yaw);
-      const lz = ux * Math.sin(yaw) + uz * Math.cos(yaw);
-      bgSprite.position.set(lx * 0.62, 1.3, lz * 0.62);
-    }
-
     // 펫 따라오기 (제자리 통통 + 살짝 궤도) — 앞·뒤 어느 각도에서도 잘 보이게 옆쪽에
     petGroup.position.set(1.15 + Math.sin(t * 0.7) * 0.18, 0.05 + Math.sin(t * 2.3) * 0.06, -0.25 + Math.cos(t * 0.6) * 0.2);
     petGroup.rotation.y = Math.sin(t * 0.8) * 0.35;
@@ -1329,6 +2077,7 @@ export function createRig() {
     getAvatar() { return { ...avatar }; },
     verifyCoverage: () => verifyCoverage(PARTS),
     get avatarDescriptor() { return avatar; },
-    groups: { hairGroup, hatGroup, accHeadGroup, accTorsoGroup, accBackGroup, handL, handR, petGroup, auraGroup, extraGroup, cloakMesh, bgSprite },
+    groups: { hairGroup, hatGroup, accHeadGroup, accTorsoGroup, accBackGroup, handL, handR, petGroup, auraGroup, extraGroup, cloakMesh, bgSprite, outfitGroup, sleeveL, sleeveR, legClothL, legClothR, garment, torso },
+    get headFit() { return makeFit(SKIN_DESCRIPTORS.face[avatar.face]?.shape || 'round'); },
   };
 }
