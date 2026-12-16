@@ -112,7 +112,7 @@ export const SKIN_DESCRIPTORS = {
     acc_headphones: { geom: 'headphones' },
     acc_goggles: { geom: 'goggles' },
     acc_atom: { geom: 'orbitAtom' },
-    acc_bandaid: { geom: 'none' },
+    acc_bandaid: { geom: 'bandaid' },
     acc_pencil: { geom: 'pencil' },
     acc_bow: { geom: 'ribbon' },
     acc_scarf: { geom: 'scarf' },
@@ -374,8 +374,13 @@ function headSurface(fit, dx, dy, dz, offset = 0) {
   };
 }
 
-// 머리 표면을 감싸는 껍질(머리카락 캡·모자 챙·후드·고글 밴드) — 머리 지오메트리에서 영역(정규화 u,v,w∈[-1,1])만 남긴다
-function headShellGeometry(shapeKey, thick, regionKey, keep, seg = 26) {
+// 머리 표면을 감싸는 껍질(머리카락 캡·모자 챙·후드·고글 밴드)
+//  예전에는 영역 밖 삼각형을 잘라내 경계가 격자 눈금대로 계단처럼 각졌다.
+//  지금은 삼각형을 모두 두고 꼭짓점마다 두께만 연속적으로 바꾸다:
+//   · 영역 판정(0/1)을 표면 위 방향(접선)으로 여러 번 샘플링해 부드러운 값으로 만든다
+//     (큐브 면·모서리에서도 값이 이어지도록 메시 이웃이 아니라 '방향'으로 샘플링한다)
+//   · 영역 안은 제 두께, 경계는 둥글게 엷어지며, 영역 밖은 머리 표면 안쪽으로 숨는다
+function headShellGeometry(shapeKey, thick, regionKey, keep, seg = 46) {
   const cacheKey = `${shapeKey}|${thick}|${regionKey}|${seg}`;
   const hit = headShellCache.get(cacheKey);
   if (hit) return hit;
@@ -383,32 +388,78 @@ function headShellGeometry(shapeKey, thick, regionKey, keep, seg = 26) {
   const s = HEAD_SHAPES[shapeKey] || HEAD_SHAPES.round;
   const bp = base.attributes.position, bn = base.attributes.normal, buv = base.attributes.uv;
   const count = bp.count;
+  const idx = base.index.array;
+  const orig = base.userData.orig;
+  const a = s.w / 2, b = s.h / 2, c = s.d / 2;
+
+  // 방향 → 큐브 좌표(부드러운 p=6 노름: 모서리에서도 샘플 위치가 튀지 않아 경계가 매끈하다)
+  const dirCube = (x, y, z) => {
+    const m = Math.pow(Math.pow(Math.abs(x), 6) + Math.pow(Math.abs(y), 6) + Math.pow(Math.abs(z), 6), 1 / 6) || 1;
+    return [x / m, y / m, z / m];
+  };
+  const RINGS = [[0.08, 1.0], [0.19, 0.72], [0.33, 0.5]];
+  const smoothstep = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
+  let field = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const u = orig.qx[i] / a, v = orig.qy[i] / b, w = orig.qz[i] / c;
+    const len = Math.hypot(u, v, w) || 1;
+    const nx = u / len, ny = v / len, nz = w / len;
+    // 접선 기저(방향 벡터 기준)
+    let t1x = -ny, t1y = nx, t1z = 0;
+    if (Math.hypot(t1x, t1y, t1z) < 1e-4) { t1x = 1; t1y = 0; t1z = 0; }
+    const l1 = Math.hypot(t1x, t1y, t1z); t1x /= l1; t1y /= l1; t1z /= l1;
+    const t2x = ny * t1z - nz * t1y, t2y = nz * t1x - nx * t1z, t2z = nx * t1y - ny * t1x;
+    let sum = 0, wsum = 0;
+    for (const [rad, wt] of RINGS) {
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2;
+        const ca = Math.cos(ang) * rad, sa = Math.sin(ang) * rad;
+        const qx = nx + t1x * ca + t2x * sa, qy = ny + t1y * ca + t2y * sa, qz = nz + t1z * ca + t2z * sa;
+        const cc = dirCube(qx, qy, qz);
+        sum += (keep(cc[0], cc[1], cc[2]) ? 1 : 0) * wt; wsum += wt;
+      }
+    }
+    sum += (keep(u, v, w) ? 1 : 0) * 2.4; wsum += 2.4;
+    field[i] = sum / wsum;
+  }
+  // 격자 이웃 평균을 몇 번 더 돌려 경계선의 계단 모서리를 둥굴게 다듬는다
+  //  (방향 샘플링만으로는 격자 눈금이 남아, 머리카락 경계가 마이크로 계단처럼 보인다)
+  {
+    const nb = new Int32Array(count * 6);
+    const deg = new Uint8Array(count);
+    const link = (i, j) => { const d = deg[i]; if (d < 6) { nb[i * 6 + d] = j; deg[i] = d + 1; } };
+    for (let t = 0; t < idx.length; t += 3) {
+      const i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2];
+      link(i0, i1); link(i0, i2); link(i1, i0); link(i1, i2); link(i2, i0); link(i2, i1);
+    }
+    let f = field;
+    for (let pass = 0; pass < 5; pass++) {
+      const next = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        let acc = f[i] * 1.4, n = 1.4;
+        for (let k = 0; k < deg[i]; k++) { acc += f[nb[i * 6 + k]]; n += 1; }
+        next[i] = acc / n;
+      }
+      f = next;
+    }
+    field = f;
+  }
+  const SINK = Math.min(0.012, Math.max(0.006, thick * 0.45));
   const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
     const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
     const nx = bn.getX(i), ny = bn.getY(i), nz = bn.getZ(i);
-    pos[i * 3] = x + nx * thick; pos[i * 3 + 1] = y + ny * thick; pos[i * 3 + 2] = z + nz * thick;
+    const f = smoothstep((field[i] - 0.36) / 0.40);
+    const th = thick * f - SINK * (1 - f);
+    pos[i * 3] = x + nx * th; pos[i * 3 + 1] = y + ny * th; pos[i * 3 + 2] = z + nz * th;
     nor[i * 3] = nx; nor[i * 3 + 1] = ny; nor[i * 3 + 2] = nz;
     uv[i * 2] = buv.getX(i); uv[i * 2 + 1] = buv.getY(i);
-  }
-  const idx = base.index.array;
-  // 영역은 '둥글리기 전 큐브 좌표'(u,v,w∈[-1,1])로 판정 → 경계가 격자 줄에 정확히 맞아 톱니 없이 매끄럽다
-  const orig = base.userData.orig;
-  const a = s.w / 2, b = s.h / 2, c = s.d / 2;
-  const kept = [];
-  const ok = (i) => keep(orig.qx[i] / a, orig.qy[i] / b, orig.qz[i] / c);
-  const okv = new Uint8Array(count);
-  for (let i = 0; i < count; i++) okv[i] = ok(i) ? 1 : 0;
-  for (let t = 0; t < idx.length; t += 3) {
-    const i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2];
-    // 세 꼭짓점이 모두 영역 안일 때만 유지 → 경계가 격자 줄/칸에 정확히 맞아 톱니가 없다
-    if (okv[i0] && okv[i1] && okv[i2]) kept.push(i0, i1, i2);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(pos, 3));
   g.setAttribute('normal', new T.BufferAttribute(nor, 3));
   g.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  g.setIndex(kept);
+  g.setIndex(new T.BufferAttribute(idx.slice(), 1));
   g.computeBoundingSphere();
   headShellCache.set(cacheKey, g);
   return g;
@@ -449,55 +500,19 @@ const HEAD_SKIN = '#f3efe8';
 const SVG_OPEN = (viewBox, w, h, extra = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${w}" height="${h}" ${extra}>`;
 
-function headSvg(av, side) {
-  const face = PARTS.face[av.face], hair = PARTS.hair[av.hair], eyes = PARTS.eyes[av.eyes];
-  const mouth = PARTS.mouth[av.mouth], hat = PARTS.hat[av.hat], acc = PARTS.acc[av.acc];
-  const hood = av.outfit === 'outfit_dev';
-  let s = SVG_OPEN('22 8 76 76', 256, 256);
-  const ears = [];
-  if (hair.ears !== false && face.ears) {
-    for (const [x, y] of face.ears) {
-      ears.push(`<ellipse cx="${x}" cy="${y}" rx="4.6" ry="6" fill="${HEAD_SKIN}" stroke="${KIT.ink}" stroke-width="2.4"/>`);
-    }
-  }
-  if (side === 'front') {
-    s += ears.join('');
-    s += `<path d="${face.d}" fill="${HEAD_SKIN}" stroke="${KIT.ink}" stroke-width="2.6"/>`;
-    s += `<path d="${face.d}" fill="none" stroke="#c9c3b8" stroke-width="1" opacity="0.5"/>`;
-    s += callPart(eyes, 'draw');
-    s += callPart(mouth, 'draw');
-    if (!hood) {
-      s += callPart(hair, 'front');
-      if (acc && acc.layer !== 'body' && av.acc !== 'acc_none') s += callPart(acc, 'draw');
-      s += callPart(hat, 'draw');
-    } else {
-      s += `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>`;
-    }
-  } else {
-    s += ears.join('');
-    s += `<path d="${face.d}" fill="${HEAD_SKIN}" stroke="${KIT.ink}" stroke-width="2.6"/>`;
-    if (!hood) {
-      s += callPart(hair, 'back');
-    } else {
-      s += `<path d="M33 79 Q18 58 28 32 Q39 8 60 8 Q81 8 92 32 Q102 58 87 79 Z" fill="#111318" stroke="#08090b" stroke-width="2"/>`;
-    }
-  }
-  return s + '</svg>';
-}
-
-function torsoSvg(av) {
-  const outfit = PARTS.outfit[av.outfit], acc = PARTS.acc[av.acc];
-  let s = SVG_OPEN('10 80 100 48', 256, 128, 'preserveAspectRatio="none"');
-  s += callPart(outfit, 'draw');
-  if (acc && acc.layer === 'body' && av.acc !== 'acc_none') s += callPart(acc, 'draw');
-  return s + '</svg>';
-}
-
-function behindSvg(av) {
-  const outfit = PARTS.outfit[av.outfit];
-  if (!outfit?.behind) return null;
-  let s = SVG_OPEN('0 52 120 76', 256, 162, 'preserveAspectRatio="none"');
-  s += callPart(outfit, 'behind');
+/* 얼굴 텍스처 — 2D 얼굴 윤곽선·귀·앞머리 그림을 없애고 눈(eyes)·입(mouth)만 굽는다.
+ * 3D 둥근 머리의 앞면 UV는 머리 정면 전체를 덮으므로, 120×120 부품 좌표계에서
+ * 얼굴 폭(35~85)에 맞춘 56×58 크롭을 쓴다 → 눈(50·70, y55)이 머리 폭의 33% 간격,
+ * 눈 높이 50%, 입 71%에 놓여 이마·볼·턱 여백이 고르다.
+ * (예전 76 크롭은 눈·입이 얼굴 가운데에 작게 몰려 보였다) */
+const FACE_VIEW = { x: 32, y: 26, w: 56, h: 58 };
+// 눈·입 미세 위치(부품 좌표 단위) — 3D 머리 앞면에서 이마·볼·턱 여백이 고르게 보이도록
+const FACE_TUNE = { eyeDy: 2, mouthDy: -3 };
+function faceSvg(av) {
+  const eyes = PARTS.eyes[av.eyes], mouth = PARTS.mouth[av.mouth];
+  let s = SVG_OPEN(`${FACE_VIEW.x} ${FACE_VIEW.y} ${FACE_VIEW.w} ${FACE_VIEW.h}`, 336, 348, 'preserveAspectRatio="none"');
+  s += `<g transform="translate(0 ${FACE_TUNE.eyeDy})">${callPart(eyes, 'draw')}</g>`;
+  s += `<g transform="translate(0 ${FACE_TUNE.mouthDy})">${callPart(mouth, 'draw')}</g>`;
   return s + '</svg>';
 }
 
@@ -603,11 +618,21 @@ function buildHair(d, fit) {
     }
     g.add(m); return m;
   };
-  // 공통 캡: 윗머리(이마선 위) + 뒤통수·옆을 머리 곡면에 밀착시켜 덮는다
+  // 머리카락 기본 영역 — ‘방향’(방위각 az·높이 el)으로 정의해 큐브 모서리에서도 경계가 이어진다.
+  //  이마선은 정면에서 가장 높고 관자놀이로 갈수록 낮아지며, 뒤로 갈수록 뒷목까지 내려온다.
+  //  cu: 가르마 좌우 오프셋(rad, +면 오른쪽으로 치우침)
+  const hairLine = (u, v, w, cu = 0) => {
+    const len = Math.hypot(u, v, w) || 1;
+    const el = v / len;
+    const az = Math.abs(Math.atan2(u, w) - cu);
+    const edge = 0.47 - 0.99 * (1 - Math.cos(Math.min(Math.PI, az))) / 2;
+    return el > edge;
+  };
   const capShort = (thick, key, col = c, opts = {}) =>
-    shell(thick, key, (u, v, w) => v > 0.42 || (w < 0.08 && v > -0.04) || (Math.abs(u) > 0.70 && w < 0.42 && v > 0.02), col, opts);
+    shell(thick, key, (u, v, w) => hairLine(u, v, w, opts.part || 0), col, opts);
+  // 이마 위 볼록한 앞머리 망울(캡 안쪽에만 얹어 경계 틈이 안 생긴다)
   const fringe = (thick, key, col = c, opts = {}) =>
-    shell(thick, key, (u, v, w) => w > 0.30 && v > 0.44, col, opts);
+    shell(thick, key, (u, v, w) => w > 0.52 && v > 0.58 - 0.16 * u * u, col, opts);
 
   switch (d.style) {
     case 'short':
@@ -802,24 +827,24 @@ function buildHat(d, fit) {
   const fz = (x, v) => headFrontZ(fit, x, v * b);
   // 동물 모자 등 머리를 덮는 돔: 이마 위~뒤통수를 머리 곡면에 밀착
   const dome = (thick = 0.036, col = c, opts = {}, key = 'dome') =>
-    shell(thick, key, (u, v, w) => v > 0.18 || (w < 0.12 && v > -0.28), col, opts);
+    shell(thick, key, (u, v, w) => v > 0.30 || (w < 0.12 && v > -0.20), col, opts);
 
   switch (d.style) {
     case 'none': break;
     case 'captain': {
-      shell(0.05, 'captain-crown', (u, v, w) => v > 0.30, c);
-      shell(0.06, 'captain-band', (u, v, w) => v > 0.26 && v <= 0.40, c2);
+      shell(0.05, 'captain-crown', (u, v, w) => v > 0.36, c);
+      shell(0.06, 'captain-band', (u, v, w) => v > 0.30 && v <= 0.46, c2);
       put(roundedBoxGeometry(fit.w * 0.98, 0.10, fit.d * 0.98, 0.05, 3), c, 1, 1, 1, 0, top + 0.045, 0);
-      const vz = fz(0, 0.16);
-      put(roundedBoxGeometry(fit.w * 0.80, 0.035, 0.34, 0.02, 2), '#111318', 1, 1, 1, 0, HC + 0.16 * b, vz + 0.14, { rx: 0.16 });
-      put(roundedBoxGeometry(0.15, 0.10, 0.05, 0.02, 2), c2, 1, 1, 1, 0, HC + 0.33 * b, fz(0, 0.33) + 0.095);
+      const vz = fz(0, 0.30);
+      put(roundedBoxGeometry(fit.w * 0.80, 0.035, 0.34, 0.02, 2), '#111318', 1, 1, 1, 0, HC + 0.30 * b, vz + 0.14, { rx: 0.16 });
+      put(roundedBoxGeometry(0.15, 0.10, 0.05, 0.02, 2), c2, 1, 1, 1, 0, HC + 0.40 * b, fz(0, 0.40) + 0.095);
       break;
     }
     case 'railcap': {
-      shell(0.04, 'railcap-crown', (u, v, w) => v > 0.30, c);
-      shell(0.05, 'railcap-band', (u, v, w) => v > 0.26 && v <= 0.38, c2);
+      shell(0.04, 'railcap-crown', (u, v, w) => v > 0.36, c);
+      shell(0.05, 'railcap-band', (u, v, w) => v > 0.30 && v <= 0.46, c2);
       put(roundedBoxGeometry(fit.w * 0.90, 0.07, fit.d * 0.90, 0.04, 2), c, 1, 1, 1, 0, top + 0.03, 0);
-      put(roundedBoxGeometry(fit.w * 0.72, 0.03, 0.30, 0.02, 2), '#15171c', 1, 1, 1, 0, HC + 0.15 * b, fz(0, 0.15) + 0.12, { rx: 0.15 });
+      put(roundedBoxGeometry(fit.w * 0.72, 0.03, 0.30, 0.02, 2), '#15171c', 1, 1, 1, 0, HC + 0.30 * b, fz(0, 0.30) + 0.12, { rx: 0.15 });
       break;
     }
     case 'widebrim': {
@@ -835,9 +860,9 @@ function buildHat(d, fit) {
       break;
     }
     case 'cap': {
-      shell(0.036, 'cap-dome', (u, v, w) => v > 0.24, c);
-      put(roundedBoxGeometry(fit.w * 0.74, 0.03, 0.32, 0.02, 2), c, 1, 1, 1, 0, HC + 0.16 * b, fz(0, 0.16) + 0.13, { rx: 0.15 });
-      put('sphere', '#ffffff', 0.13, 0.13, 0.05, 0, HC + 0.42 * b, fz(0, 0.42) + 0.06);
+      shell(0.036, 'cap-dome', (u, v, w) => v > 0.30, c);
+      put(roundedBoxGeometry(fit.w * 0.74, 0.03, 0.32, 0.02, 2), c, 1, 1, 1, 0, HC + 0.26 * b, fz(0, 0.26) + 0.13, { rx: 0.15 });
+      put('sphere', '#ffffff', 0.13, 0.13, 0.05, 0, HC + 0.46 * b, fz(0, 0.46) + 0.06);
       break;
     }
     case 'chick': {
@@ -1232,7 +1257,6 @@ export function createRig() {
   const headFrontMat = new T.MeshLambertMaterial({ color: HEAD_SKIN });
   const headBackMat = new T.MeshLambertMaterial({ color: HEAD_SKIN });
   const torsoBodyMat = new T.MeshLambertMaterial({ color: 0xffffff });
-  const torsoFrontMat = new T.MeshLambertMaterial({ color: 0xffffff });
   const garmentMat = new T.MeshLambertMaterial({ color: 0xffffff });
   const pantsMat = new T.MeshLambertMaterial({ color: 0x33415f });
   const cloakMat = new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, alphaTest: 0.05, side: T.DoubleSide });
@@ -1264,11 +1288,9 @@ export function createRig() {
   torso.position.y = 0.45;
   torsoGroup.add(torso);
 
-  // 실제로 걸친 옷 본체(두께 있는 라운드 박스): 앞면은 2D SVG 의상 텍스처, 옆·뒤·위는 옷 색
-  const garment = new T.Mesh(
-    roundedBoxGeometry(0.94, 0.90, 0.56, 0.055, 4),
-    [garmentMat, garmentMat, garmentMat, garmentMat, torsoFrontMat, garmentMat]
-  );
+  // 실제로 걸친 옷 본체(두께 있는 라운드 박스) — 앞면도 2D 그림 없이 옷 색 그대로,
+  //  앞면의 깃·단추·포켓·프릴 등은 전부 3D 파츠(outfitGroup)로만 얹는다.
+  const garment = new T.Mesh(roundedBoxGeometry(0.94, 0.90, 0.56, 0.055, 4), garmentMat);
   garment.position.y = 0.45;
   torsoGroup.add(garment);
 
@@ -1308,6 +1330,11 @@ export function createRig() {
 
   const neckMesh = new T.Mesh(new T.CylinderGeometry(0.15, 0.17, 0.22, 12), skinMat);
   neck.add(neckMesh);
+
+  // 3D 귀 (얼굴 텍스처에서 2D 귀 그림을 뺐으므로 머리 양열에 작은 입체 귀를 단다)
+  const earGeo = new T.SphereGeometry(0.5, 12, 10);
+  const earL = new T.Mesh(earGeo, skinMat), earR = new T.Mesh(earGeo, skinMat);
+  neck.add(earL); neck.add(earR);
 
   const head = new T.Mesh(buildHeadGeometry('round'), [skinMat, skinMat, skinMat, skinMat, headFrontMat, headBackMat]);
   head.position.y = HEAD_CY;
@@ -1363,6 +1390,12 @@ export function createRig() {
     };
     switch (geom) {
       case 'patch': rbx(accTorsoGroup, '#414c39', 0.2, 0.2, 0.05, 0.30, 0.44, 0.30); break;
+      case 'bandaid': {
+        const p = surf(0.46, -0.12, 1, 0.015);
+        add(accHeadGroup, roundedBoxGeometry(0.21, 0.07, 0.028, 0.022, 2), '#f8f6f1', 1, 1, 1, p.x, p.y, p.z, { rz: 0.66, ry: -0.42 });
+        add(accHeadGroup, roundedBoxGeometry(0.08, 0.055, 0.032, 0.018, 2), '#e7d8c6', 1, 1, 1, p.x, p.y, p.z + 0.004, { rz: 0.66, ry: -0.42 });
+        break;
+      }
       case 'key':
         rbx(accTorsoGroup, '#353d48', 0.24, 0.14, 0.055, 0.24, 0.56, 0.30);
         rbx(accTorsoGroup, '#b8c2cb', 0.06, 0.24, 0.05, 0.28, 0.40, 0.305);
@@ -1391,23 +1424,23 @@ export function createRig() {
         add(handR, 'box', '#6a7282', 0.04, 0.03, 0.12, 0, 0.045, 0.12);
         break;
       case 'goggles':
-        band('acc-goggles-band', 0.045, (u, v, w) => v > -0.38 && v <= 0.0, '#2a1f3d');
-        rbx(accHeadGroup, '#2a1f3d', fit.w * 0.66, 0.17, 0.09, 0, HC - 0.20 * hb, fz(0, -0.20) + 0.085);
-        rbx(accHeadGroup, '#a855f7', fit.w * 0.52, 0.11, 0.04, 0, HC - 0.20 * hb, fz(0, -0.20) + 0.135, 0.02, { emissive: 0x6a2fc0, ei: 0.7, opacity: 0.9 });
+        band('acc-goggles-band', 0.045, (u, v, w) => v > -0.30 && v <= 0.08, '#2a1f3d');
+        rbx(accHeadGroup, '#2a1f3d', fit.w * 0.66, 0.17, 0.09, 0, HC - 0.05 * hb, fz(0, -0.05) + 0.085);
+        rbx(accHeadGroup, '#a855f7', fit.w * 0.52, 0.11, 0.04, 0, HC - 0.05 * hb, fz(0, -0.05) + 0.135, 0.02, { emissive: 0x6a2fc0, ei: 0.4, opacity: 0.45, ds: true });
         break;
       case 'glasses': {
-        const gy = -0.20 * hb;
+        const gy = -0.05 * hb;
         rbx(accHeadGroup, '#15171c', fit.w * 0.60, 0.045, 0.045, 0, HC + gy + 0.04, fz(0, -0.10) + 0.05);
         for (const s of [-1, 1]) {
           const lx = s * 0.16 * sx;
-          rbx(accHeadGroup, '#9fd0ff', 0.20, 0.13, 0.035, lx, HC + gy, fz(lx, -0.22) + 0.055, 0.02, { opacity: 0.55 });
           rbx(accHeadGroup, '#15171c', 0.22, 0.16, 0.025, lx, HC + gy, fz(lx, -0.22) + 0.038, 0.03);
+          rbx(accHeadGroup, '#cfe4ff', 0.185, 0.125, 0.03, lx, HC + gy, fz(lx, -0.22) + 0.052, 0.02, { opacity: 0.28, ds: true });
           rbx(accHeadGroup, '#15171c', 0.03, 0.035, fit.d * 0.86, s * (fit.side - 0.005), HC + gy, -0.04);
         }
         break;
       }
       case 'shades': {
-        const gy = -0.22 * hb;
+        const gy = -0.06 * hb;
         for (const s of [-1, 1]) {
           const lx = s * 0.155 * sx;
           rbx(accHeadGroup, '#15171c', 0.26, 0.16, 0.055, lx, HC + gy, fz(lx, -0.22) + 0.045, 0.02, { opacity: 0.95 });
@@ -1600,6 +1633,27 @@ export function createRig() {
       buildShoe(legClothL, opts.shoe || {});
       buildShoe(legClothR, opts.shoe || {});
     };
+    // 등 뒤로 늘어지는 3D 망토(원통 캡질 조각) — 2D 챕면 그림 대신 입체로
+    const capeBack = (col, opts = {}) => {
+      const len = opts.len ?? 1.02, topR = opts.topR ?? 0.42, flare = opts.flare ?? 1.26;
+      const geo = new T.CylinderGeometry(topR, topR * flare, len, 24, 4, true, Math.PI * 0.58, Math.PI * 0.84);
+      const m = new T.Mesh(geo, mat(col, { ds: true, ...(opts.mat || {}) }));
+      m.scale.set(opts.xScale ?? 1.12, 1, opts.zScale ?? 0.66);
+      m.position.set(0, (opts.topY ?? 0.94) - len / 2, opts.z ?? -0.09);
+      extraGroup.add(m);
+      if (opts.trim) {
+        const tg = new T.CylinderGeometry(topR * flare * 1.005, topR * flare * 1.005, 0.06, 24, 1, true, Math.PI * 0.58, Math.PI * 0.84);
+        const t = new T.Mesh(tg, mat(opts.trim, { ds: true }));
+        t.scale.set(opts.xScale ?? 1.12, 1, opts.zScale ?? 0.66);
+        t.position.set(0, (opts.topY ?? 0.94) - len - 0.015, opts.z ?? -0.09);
+        extraGroup.add(t);
+      }
+      return m;
+    };
+    // 몸통 가로 줄무늬: 2D 그림 대신 원단 밴드(네 면을 감싼다)
+    const torsoStripe = (col, ys, h = 0.045) => {
+      for (const yy of ys) rbox(T_, col, 0.948, h, 0.568, 0, yy, 0, 0.012, { seg: 2 });
+    };
 
     switch (id) {
       case 'outfit_durumagi_71': {
@@ -1676,7 +1730,13 @@ export function createRig() {
         rbox(T_, '#1a1d26', 0.44, 0.17, 0.05, 0, 0.27, zb + 0.025, 0.03);                    // 캥거루 포켓
         rbox(T_, '#0a0b0e', 0.38, 0.035, 0.03, 0, 0.335, zb + 0.05, 0.01, { seg: 1 });
         for (const s of [-1, 1]) rbox(T_, '#8b93a3', 0.03, 0.20, 0.03, s * 0.08, 0.80, zb + 0.02, 0.01, { rz: s * 0.06, seg: 1 }); // 후드 끈
-        hoodBack('hood-dev', '#15171d', (u, v, w) => (w < 0.25 && v > -0.40) || v > 0.50, 0.075);
+        // 얼굴만 앞으로 열린 3D 후드: 정면 타원(az<1.0·el -0.85~0.34)만 비우고 나머지를 덮는다
+        hoodBack('hood-dev', '#15171d', (u, v, w) => {
+          const len = Math.hypot(u, v, w) || 1;
+          const az = Math.abs(Math.atan2(u, w));
+          const el = v / len;
+          return !(az < 1.02 && el < 0.34 && el > -0.86);
+        }, 0.052);
         break;
       }
       case 'outfit_tee': {
@@ -1685,6 +1745,7 @@ export function createRig() {
         hem('#dfe1e9', 0.035, 0.075, 0.965, 0.585);
         collarRing('#f4f4f7', 0.905, 0.42);
         collarRing('#d7dae4', 0.885, 0.44);
+        pocket(0.245, 0.545, 0.15, 0.13, '#dcdde5');   // 가슴 포켓(3D)
         break;
       }
       case 'outfit_hood': {
@@ -1694,7 +1755,7 @@ export function createRig() {
         rbox(T_, '#6b7080', 0.44, 0.17, 0.05, 0, 0.27, zb + 0.025, 0.03);
         rbox(T_, '#434753', 0.38, 0.035, 0.03, 0, 0.335, zb + 0.05, 0.01, { seg: 1 });
         for (const s of [-1, 1]) rbox(T_, '#f0f1f5', 0.03, 0.20, 0.03, s * 0.08, 0.80, zb + 0.02, 0.01, { rz: s * 0.06, seg: 1 });
-        hoodBack('hood-hood', '#5a5f6e', (u, v, w) => (w < 0.30 && v > -0.45) || v > 0.52, 0.07);
+        hoodBack('hood-hood', '#5a5f6e', (u, v, w) => w < -0.08 && v > -0.62, 0.07);
         break;
       }
       case 'outfit_labcoat': {
@@ -1739,6 +1800,7 @@ export function createRig() {
         legs({ shoe: { body: '#f2f3f7', sole: '#33415f', toe: '#ffffff', collar: '#e3e5ec', laceSneaker: true } });
         hem('#d9dbe4', 0.035, 0.075, 0.965, 0.585);
         collarRing('#f4f4f7', 0.905, 0.42);
+        torsoStripe('#575c69', [0.72, 0.56, 0.40, 0.24, 0.09], 0.05);
         break;
       }
       case 'outfit_jersey': {
@@ -1811,6 +1873,7 @@ export function createRig() {
         add(T_, 'octa', '#ffd94a', 0.22, 0.22, 0.08, 0, 0.62, zb + 0.03, { emissive: 0xc9a600, ei: 0.6 });
         collarV('#6d4fd8');
         collarRing('#c9a227', 0.905, 0.42);
+        capeBack('#4a3290', { len: 0.98, topY: 0.90, flare: 1.30, trim: '#c9a227', mat: { emissive: 0x1c1440, ei: 0.25 } });
         break;
       }
       case 'outfit_gamer': {
@@ -1823,7 +1886,7 @@ export function createRig() {
         for (const s of [-1, 1]) rbox(T_, '#6fe3c8', 0.028, 0.19, 0.03, s * 0.08, 0.80, zb + 0.02, 0.01, { emissive: 0x1a9a80, ei: 0.8, seg: 1 });
         for (const s of [-1, 1]) rbox(T_, '#6fe3c8', 0.03, 0.50, 0.09, s * 0.465, 0.48, 0, 0.01, { emissive: 0x1a9a80, ei: 0.85, seg: 1 });
         rbox(extraGroup, '#2c2e45', 0.60, 0.18, 0.16, 0, 0.88, -0.30, 0.06);
-        hoodBack('hood-gamer', '#2c2e45', (u, v, w) => w < 0.05 && v > -0.62 && v < 0.82, 0.06);
+        hoodBack('hood-gamer', '#2c2e45', (u, v, w) => w < -0.02 && v > -0.66 && v < 0.86, 0.06);
         collarRing('#6fe3c8', 0.905, 0.42, { emissive: 0x1a9a80, ei: 0.8 });
         break;
       }
@@ -1851,6 +1914,7 @@ export function createRig() {
         add(T_, 'cyl', '#ffd94a', 0.28, 0.05, 0.28, 0, 0.62, zb + 0.035, { rx: Math.PI / 2, emissive: 0x8a6200, ei: 0.5 });
         add(T_, 'octa', '#fff2a8', 0.16, 0.16, 0.06, 0, 0.62, zb + 0.075, { emissive: 0xc9a600, ei: 0.7 });
         collarRing('#f6d15a', 0.905, 0.44, { emissive: 0x8a6200, ei: 0.35 });
+        capeBack('#b8342b', { len: 1.08, topY: 0.92, flare: 1.34, trim: '#f6c62e', xScale: 1.18 });
         break;
       }
       case 'outfit_school': {
@@ -1911,35 +1975,33 @@ export function createRig() {
     head.scale.set(1, 1, 1);
     head.position.y = HEAD_CY;
 
+    // 3D 귀: 머리 옆면에 밀착. 머리카락이 옆머리를 덮으므로(대머리만 예외) 귀는 대머리에서만 보인다
+    const headAccStyle = SKIN_DESCRIPTORS.acc[av.acc]?.geom;
+    const hatStyle = SKIN_DESCRIPTORS.hat[av.hat]?.style;
+    const hairStyle = SKIN_DESCRIPTORS.hair[av.hair]?.style;
+    const showEars = hairStyle === 'bald'
+      && !SKIN_DESCRIPTORS.outfit[av.outfit]?.hood
+      && hatStyle !== 'astro' && headAccStyle !== 'headphones';
+    const earSide = headSideX(fit, -0.06, -0.02);
+    for (const [m, s] of [[earL, -1], [earR, 1]]) {
+      m.visible = showEars;
+      m.position.set(s * (earSide - 0.022), HEAD_CY - 0.055, -0.015);
+      m.scale.set(0.085, 0.145, 0.115);
+    }
+
     // 옷 본체·소매·바지·신발·의상별 디테일 (3D 의상 레이어)
     const od = SKIN_DESCRIPTORS.outfit[av.outfit] || {};
     applyOutfit(av.outfit, od, fit);
 
-    // 얼굴 텍스처 (앞/뒤)
-    const headBackTexP = svgToTexture(headSvg(av, 'back'), 256, 256, HEAD_SKIN);
-    const headFrontTexP = svgToTexture(headSvg(av, 'front'), 256, 256, HEAD_SKIN);
-    Promise.all([headFrontTexP, headBackTexP]).then(([ft, bt]) => {
-      if (token !== buildToken) { ft?.dispose?.(); bt?.dispose?.(); return; }
-      swapMap(headFrontMat, ft); swapMap(headBackMat, bt);
+    // 얼굴 텍스처 — 눈·입만. 뒤통수는 단색 피부(2D 그림 없음)
+    svgToTexture(faceSvg(av), 336, 348, HEAD_SKIN).then((ft) => {
+      if (token !== buildToken) { ft?.dispose?.(); return; }
+      swapMap(headFrontMat, ft);
     });
+    if (headBackMat.map) { headBackMat.map.dispose(); headBackMat.map = null; headBackMat.needsUpdate = true; }
 
-    // 몸통 텍스처
-    svgToTexture(torsoSvg(av), 256, 128, od.body || '#e8e8ee').then((tex) => {
-      if (token !== buildToken) { tex?.dispose?.(); return; }
-      swapMap(torsoFrontMat, tex);
-    });
-
-    // 망토/뒤판 (outfit.behind)
-    const behSvg = behindSvg(av);
-    if (behSvg) {
-      cloakMesh.visible = true;
-      svgToTexture(behSvg, 256, 162).then((tex) => {
-        if (token !== buildToken) { tex?.dispose?.(); return; }
-        swapMap(cloakMat, tex);
-      });
-    } else {
-      cloakMesh.visible = false;
-    }
+    // 망토·후드는 3D 지오메트리로만 만든다(2D 뒤판 평면 없음)
+    cloakMesh.visible = false;
 
     // 머리카락·모자·소품·펫·오라 (동기 지오메트리)
     clearGroup(hairGroup); clearGroup(hatGroup); clearGroup(accHeadGroup);
@@ -2065,7 +2127,7 @@ export function createRig() {
   }
 
   function dispose() {
-    for (const m of [headFrontMat, headBackMat, torsoFrontMat, cloakMat, bgMat]) {
+    for (const m of [headFrontMat, headBackMat, cloakMat, bgMat]) {
       m.map?.dispose?.();
       m.dispose?.();
     }
