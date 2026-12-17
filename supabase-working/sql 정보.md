@@ -4,3 +4,10 @@ _D: 위험 파일, _I: 중요 기능을 포함한 파일, _k 수정중인(keep) 
 또한 위 폴더 속 sql은 "먼지 한 톨도 작동하는 이상 부품이다", "일단 작동하면 먼지 한 톨도 치우지 마라" 라는 격언에 따라 작동하진 않으나 지우지 않는 파일들이 다수 포함되어 있으나 파악되지 않는다
 
 **참고** 일부 파일의 경우 파일명의 일련번호와 파일 속 주석에 있는 일련번호가 다른데, 이 경우 파일명이 올바른 번호다.
+
+## 74~77 (2026-12-17 추가)
+- `00_backup_20261217_before_silver.sql` — 실버 전환 직전 코인·은행·카지노 칩·자산 스냅샷(`gemu_backup_20261217` 스키마). 재실행 시 백업본을 다시 뜬다.
+- `74_arcade_silver_I.sql` — 1코인=1000실버 도입. 은행 원장 numeric(24,3), `gemu_silver_move`·`gemu_silver_cash`, `_gemu_bank_settle`·`_gemu_bank_snapshot` 교체. 1회만 실행.
+- `75_acx_exchange_I.sql` — ACX 증권(테스터 전용). 시드 8종 전부 `listed=false`, `_acx_stock_access` 게이트, `acx_view` 상장 종목만, `acx_tick` 미상장 종목도 시세·캔들 누적, `acx_admin`의 `listed` 토글·`candles` 조회. 1회만 실행.
+- `76_acx_cron_I.sql` — pg_cron 설치 + `acx-market-tick` 1분 크론. 재실행 안전.
+- `77_acx_external_feed_OPTIONAL_I.sql` — (선택) 외부 시세 5분 크론. Edge Function·Vault 등록 전에는 실행 금지.
