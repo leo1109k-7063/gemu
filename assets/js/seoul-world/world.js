@@ -1303,7 +1303,7 @@ export function createWorld(scene, map) {
       if (x < 2 || y < 2 || x >= size - 2 || y >= size - 2) return false;
       if (bH[y * size + x]) return false;
       const c = map.at(x, y);
-      if (c === 2 || c === 3) return false;
+      if (c === 2 || c === 3 || c === 81 || c === 82) return false;
       // 다른 랜드마크 조형물 바로 옆은 피한다 (광화문↔시청처럼 가까운 쌍)
       for (const other of map.landmarks) {
         if (other.id === lm.id) continue;
@@ -1333,7 +1333,7 @@ export function createWorld(scene, map) {
         }
         cands.push({
           tx: x, ty: y,
-          score: open * 0.35 + (c === 8 ? 0.8 : 0) - Math.abs(dx) * 0.9 - (r - 6) * 0.45,
+          score: open * 0.35 + (c === 8 ? 0.2 : 1.0) - (nearCode(x, y, 2) ? 1.6 : 0) - Math.abs(dx) * 0.9 - (r - 6) * 0.45,
         });
       }
       cands.sort((a, b) => b.score - a.score);
