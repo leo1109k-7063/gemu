@@ -402,7 +402,7 @@ BEGIN
  IF p_action='candles' THEN
   IF s.symbol IS NULL THEN RAISE EXCEPTION 'ACX_BAD_SYMBOL'; END IF;
   IF coalesce((p_data->>'period')::int,1) NOT IN (1,5,60,1440,10080) THEN RAISE EXCEPTION 'ACX_BAD_PERIOD'; END IF;
-  RETURN jsonb_build_object('ok',true,'stock',to_jsonb(s),'period',(p_data->>'period')::int,'candles',coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.bucket) FROM (SELECT * FROM public.acx_candles WHERE symbol=sym AND period=(p_data->>'period')::int ORDER BY bucket DESC LIMIT 240)c),'[]'),'counts',coalesce((SELECT jsonb_object_agg(period,cnt) FROM (SELECT period,count(*) cnt FROM public.acx_candles WHERE symbol=sym GROUP BY period)q),'{}'::jsonb));
+  RETURN jsonb_build_object('ok',true,'stock',to_jsonb(s),'period',(p_data->>'period')::int,'candles',coalesce((SELECT jsonb_agg(to_jsonb(k) ORDER BY k.bucket) FROM (SELECT * FROM public.acx_candles WHERE symbol=sym AND period=(p_data->>'period')::int ORDER BY bucket DESC LIMIT 240)k),'[]'),'counts',coalesce((SELECT jsonb_object_agg(period,cnt) FROM (SELECT period,count(*) cnt FROM public.acx_candles WHERE symbol=sym GROUP BY period)q),'{}'::jsonb));
  END IF;
  IF p_action='market' THEN
   IF p_data?'cycle' OR p_data?'open_min' OR p_data?'close_min' OR p_data?'limit_pct' OR p_data?'fee_ppm' OR p_data->>'force_mode'='closed' OR p_data->>'enabled'='false' THEN FOR r IN SELECT id FROM public.acx_orders WHERE state IN ('open','queued') LOOP PERFORM public._acx_cancel(r.id); END LOOP; END IF;
