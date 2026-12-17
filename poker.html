@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b18">
+  <title>카지노 포커 | 카지노 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261217casino1">
+  <link rel="stylesheet" href="assets/css/card-skins.css?v=20261202c">
+  <link rel="stylesheet" href="assets/css/casino.css?v=20261217casino1">
+</head>
+<body class="casino-theme">
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>♠ 카지노 포커</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="casino-center.html">← 카지노 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="rebet" type="button" hidden>다시 베팅 · 다음 판</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>5장 드로우 포커</h2>
+      <p>
+        나와 딜러가 5장씩 받습니다. 바꿀 카드를 눌러 「교체」로 표시한 뒤 승부를 누르면 최대 3장을 새로 받습니다.
+        딜러는 카드를 바꾸지 않고, 마지막에 족보가 높은 쪽이 이깁니다.
+        스트레이트 플러시 → 포카드 → 풀하우스 → 플러시 → 스트레이트 → 트리플 → 투페어 → 원페어 → 하이카드 순입니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="casino-table-wrap">
+          <p class="casino-seat-label">딜러 <span class="casino-hand-rank" id="dealer-rank">카드 5장</span></p>
+          <div class="casino-seat" id="dealer-cards" aria-label="딜러 카드"></div>
+
+          <p class="casino-seat-label" style="margin-top:16px">나 <span class="casino-hand-rank" id="player-rank">—</span></p>
+          <div class="casino-seat" id="player-cards" aria-label="내 카드"></div>
+
+          <p class="casino-result" id="result" role="status" aria-live="polite"></p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">베팅을 준비하고 있어요.</p>
+          <div class="casino-history-strip" id="history-strip" aria-label="최근 결과"></div>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <div class="cg-stats" aria-label="이번 판">
+          <p class="cg-stat">베팅<b id="stake-info">0 · 일반 플레이</b></p>
+          <p class="cg-stat">보유 칩<b id="chips">—</b></p>
+        </div>
+
+        <section class="cg-card">
+          <div class="cg-btns">
+            <button class="btn btn-primary" id="draw" type="button" disabled>카드 받기</button>
+          </div>
+          <p class="cg-note">카드를 누르면 「보관 / 교체」가 바뀝니다. 최대 3장까지 교체할 수 있어요.</p>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">족보</p>
+          <p class="cg-note">
+            스트레이트 플러시 · 포카드 · 풀하우스 · 플러시 · 스트레이트 · 트리플 · 투페어 · 원페어 · 하이카드<br>
+            같은 족보면 높은 숫자로 비교하고, 완전히 같으면 무승부로 원금을 돌려받습니다.
+          </p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/card-skins.js?v=20261202c"></script>
+  <script type="module" src="assets/js/casino/poker.js?v=20261217casino1"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // 카지노 계약 패널 — 게임 화면 위에 이번 판의 칩 계약을 보여 주고 정산 상태를 안내합니다.
-import * as C from '../casino-api.js?v=70';
+import * as C from '../casino-api.js?v=20261217casino1';
 
 const game = location.pathname.split('/').pop().replace(/\.html$/, '');
 const id = C.ticketId();
@@ -23,7 +23,7 @@ function showContract(t) {
 
 if (!id) {
   msg.textContent = '무료 플레이 · 기존 게임 보상 유지';
-  detail.textContent = '칩을 걸려면 카지노 센터에서 게임을 선택하세요.';
+  detail.textContent = '이 페이지를 열 때 게임 안 베팅 창에서 금액을 고를 수 있습니다.';
 } else {
   msg.textContent = '칩 계약을 확인하는 중…';
   detail.textContent = '이 게임에서는 기존 코인·XP 보상 대신 칩만 정산합니다.';

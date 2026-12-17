@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b18">
+  <title>바카라 | 카지노 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261217casino1">
+  <link rel="stylesheet" href="assets/css/card-skins.css?v=20261202c">
+  <link rel="stylesheet" href="assets/css/casino.css?v=20261217casino1">
+</head>
+<body class="casino-theme">
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🎴 바카라</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="casino-center.html">← 카지노 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="rebet" type="button" hidden>다시 베팅 · 다음 판</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>9에 가까운 쪽이 이깁니다</h2>
+      <p>
+        플레이어와 뱅커에게 두 장씩 카드를 나눠 주고, 9에 가까운 쪽이 이깁니다.
+        내추럴 8·9가 나오면 더 받지 않고, 아니면 실제 바카라 규칙대로 플레이어가 0~5에서 한 장 더 받고
+        뱅커는 플레이어의 세 번째 카드에 따라 받습니다. 10·J·Q·K는 0으로 셉니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="casino-table-wrap">
+          <p class="casino-seat-label">뱅커 <span class="casino-total" id="banker-total">-</span></p>
+          <div class="casino-seat" id="banker-cards" aria-label="뱅커 카드"></div>
+          <p class="casino-seat-label" style="margin-top:16px">플레이어 <span class="casino-total" id="player-total">-</span></p>
+          <div class="casino-seat" id="player-cards" aria-label="플레이어 카드"></div>
+          <p class="casino-result" id="result" role="status" aria-live="polite"></p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">베팅을 준비하고 있어요.</p>
+          <div class="casino-history-strip" id="history-strip" aria-label="최근 결과"></div>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <div class="cg-stats" aria-label="이번 판">
+          <p class="cg-stat">베팅<b id="stake-info">0 · 일반 플레이</b></p>
+          <p class="cg-stat">보유 칩<b id="chips">—</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">어디에 걸까요?</p>
+          <div class="casino-bet-row">
+            <button class="casino-bet-btn" type="button" data-side="player" aria-pressed="false">플레이어<small>이기면 2배</small></button>
+            <button class="casino-bet-btn" type="button" data-side="banker" aria-pressed="false">뱅커<small>이기면 2배</small></button>
+            <button class="casino-bet-btn" type="button" data-side="tie" aria-pressed="false">타이<small>타이면 2배</small></button>
+          </div>
+          <div class="cg-btns">
+            <button class="btn btn-primary" id="deal" type="button" disabled>딜 · 카드 받기</button>
+          </div>
+          <p class="cg-note" id="rules-note"></p>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">규칙</p>
+          <p class="cg-note">
+            0~5면 플레이어가 한 장 더 받고, 뱅커는 뱅커 합계와 플레이어 세 번째 카드로 받을지 정합니다.<br>
+            플레이어·뱅커에 걸었는데 타이가 나오면 원금을 돌려받습니다.<br>
+            한 판이 끝나면 「다시 베팅」으로 금액을 바꿔 이어서 할 수 있어요.
+          </p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/card-skins.js?v=20261202c"></script>
+  <script type="module" src="assets/js/casino/baccarat.js?v=20261217casino1"></script>
+</body>
+</html>

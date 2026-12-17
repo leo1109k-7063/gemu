@@ -1,10 +1,13 @@
 import { SUPABASE_URL,SUPABASE_ANON_KEY } from './config.js';
 import { getSession,saveSession,getBankToken,saveBankToken,loginAccount } from './game-api.js?v=20261208bank1';
-export const games={blackjack:'블랙잭 21',onecard:'원카드',solitaire:'클론다이크 솔리테어',freecell:'프리셀'};
+// 카지노 테이블은 실제 카지노에 있는 게임만 둡니다. 원카드·솔리테어·프리셀은 클래식 게임 센터로 돌아갔습니다(73 SQL 이전 티켓 호환 유지).
+export const games={blackjack:'블랙잭 21',baccarat:'바카라',poker:'카지노 포커',slots:'슬롯머신',roulette:'유럽식 룰렛'};
+export const OLD_GAMES={onecard:'원카드',solitaire:'클론다이크 솔리테어',freecell:'프리셀'};
+export const isCasinoGame=g=>Object.hasOwn(games,g);
 export const num=n=>Number(n).toLocaleString('ko-KR');
 export const requestId=()=>crypto.randomUUID();
-const errors={BANK_AUTH_REQUIRED:'계정 인증이 필요합니다. 다시 로그인하거나 비밀번호를 입력해 주세요.',CASINO_BAD_AMOUNT:'허용 범위의 정수를 입력하세요.',CASINO_BAD_RATE:'구매·판매율은 1~10000이며 판매율은 구매율 이하여야 합니다.',CASINO_BAD_ODDS:'게임별 확률 3개의 합은 100%여야 합니다.',CASINO_NO_COINS:'코인이 부족합니다.',CASINO_NO_CHIPS:'칩이 부족합니다.',CASINO_PENDING:'정산하지 않은 게임이 있습니다.',CASINO_CONFIG_CHANGED:'설정이 변경되었습니다. 새 조건을 확인한 뒤 다시 시도하세요.',CASINO_BAD_TICKET:'유효한 본인 게임 기록이 아닙니다.',CASINO_DEV_ONLY:'개발자 전용 기능입니다.',CASINO_ZERO_EXCHANGE:'판매 금액이 1코인 미만입니다. 칩 수량을 늘려 주세요.',CASINO_LIMIT:'잔액 한도에 도달했습니다.',CASINO_BAD_RESULT:'게임 결과를 확인하지 못해 정산하지 않았습니다.',CASINO_BAD_REQUEST:'같은 요청 번호로 다른 금액을 보냈습니다. 새로고침 후 다시 시도하세요.'};
-export const errorText=e=>errors[e?.message]||(/PGRST202|Could not find the function/i.test(e?.message)?'카지노 SQL 69번을 먼저 적용해 주세요.':e?.message||'처리하지 못했습니다.');
+const errors={BANK_AUTH_REQUIRED:'계정 인증이 필요합니다. 다시 로그인하거나 비밀번호를 입력해 주세요.',CASINO_BAD_AMOUNT:'허용 범위의 정수를 입력하세요.',CASINO_BAD_RATE:'구매·판매율은 1~10000이며 판매율은 구매율 이하여야 합니다.',CASINO_BAD_ODDS:'게임별 확률 3개의 합은 100%여야 합니다.',CASINO_NO_COINS:'코인이 부족합니다.',CASINO_NO_CHIPS:'칩이 부족합니다.',CASINO_PENDING:'정산하지 않은 게임이 있습니다.',CASINO_CONFIG_CHANGED:'설정이 변경되었습니다. 새 조건을 확인한 뒤 다시 시도하세요.',CASINO_BAD_TICKET:'유효한 본인 게임 기록이 아닙니다.',CASINO_DEV_ONLY:'개발자 전용 기능입니다.',CASINO_ZERO_EXCHANGE:'판매 금액이 1코인 미만입니다. 칩 수량을 늘려 주세요.',CASINO_LIMIT:'잔액 한도에 도달했습니다.',CASINO_BAD_RESULT:'게임 결과를 확인하지 못해 정산하지 않았습니다.',CASINO_BAD_REQUEST:'같은 요청 번호로 다른 금액을 보냈습니다. 새로고침 후 다시 시도하세요.',CASINO_LOGIN_REQUIRED:'칩을 걸려면 먼저 아케이드 계정으로 로그인해 주세요.'};
+export const errorText=e=>errors[e?.message]||(/PGRST202|Could not find the function/i.test(e?.message)?'카지노 SQL(69·70·73번)을 먼저 적용해 주세요.':e?.message||'처리하지 못했습니다.');
 async function call(name,body={},auth=true){
  const token=getBankToken(); if(auth&&!token)throw new Error('BANK_AUTH_REQUIRED');
  const url=`${SUPABASE_URL.replace(/\/$/,'')}/rest/v1/rpc/gemu_casino_${name}`;const opts={method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:`Bearer ${SUPABASE_ANON_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(auth?{p_token:token,...body}:body)};
@@ -25,12 +28,22 @@ let _contract=null;
 /** 이번 페이지의 칩 계약(티켓) — 게임이 딜러 패·난이도를 맞추는 데 씁니다. 한 번만 조회합니다. */
 export function contract(game){const id=ticketId();if(!id)return Promise.resolve(null);const key=id+'|'+game;if(_contract&&_contract.key===key)return _contract.promise;const promise=ticket(id,game).catch(e=>{_contract=null;throw e;});_contract={key,promise};return promise;}
 export function resetContract(){_contract=null;}
+/** 게임 안 베팅 창에서 막 시작한 계약 — 주소에 티켓 없이 페이지 안에서만 유지합니다. */
+let _active=null;
+export function setActiveTicket(t){_active=t||null;}
+export function getActiveTicket(){return _active;}
+export function currentTicketId(){return ticketId()||_active?.id||null;}
+export function adoptTicket(game,t){_active=t||null;_contract=t?{key:t.id+'|'+game,promise:Promise.resolve(t)}:null;return t;}
+export function releaseTicket(){_active=null;_contract=null;}
 export const adminGet=()=>call('admin_get');
 export const adminSet=(revision,buy,sell,odds)=>call('admin_set',{p_revision:revision,p_buy:buy,p_sell:sell,p_odds:odds});
 export const ticketId=()=>new URLSearchParams(location.search).get('casino_ticket');
 export const gameUrl=(game,id)=>`${game}.html${id?'?casino_ticket='+encodeURIComponent(id):''}`;
-export const PUSH_GAMES={blackjack:true,onecard:false,solitaire:false,freecell:false};
+/** 무승부(원금 회수)가 있는 게임 — 블랙잭·바카라·포커. 슬롯·룰렛은 승/패뿐입니다. */
+export const PUSH_GAMES={blackjack:true,baccarat:true,poker:true,slots:false,roulette:false};
 export const oddsText=a=>a?`이익 ${a[0]}% · 원금 ${a[1]}% · 손실 ${a[2]}%`:'—';
-/** 무승부가 없는 게임(원카드·솔리테어·프리셀)은 승/패 비율로 환산해 표시합니다. */
+/** 무승부가 없는 게임(슬롯·룰렛)은 승/패 비율로 환산해 표시합니다. */
 export const oddsTextFor=(game,a)=>{if(!a)return '—';if(PUSH_GAMES[game]!==false)return oddsText(a);const w=Number(a[0]),l=Number(a[2]),t=w+l;if(!t)return `승/패 50:50 환산 · 무승부 없는 게임`;return `승 ${Math.round(w/t*100)}% · 패 ${Math.round(l/t*100)}% · 무승부 없는 게임`;};
 export const resultText=t=>`${{win:'이익',push:'원금 회수',lose:'손실'}[t.outcome]||'정산'} · 반환 ${num(t.payout)}칩 (순손익 ${t.payout-t.stake>=0?'+':''}${num(t.payout-t.stake)}칩)`;
+/** 베팅 금액(칩)에 따른 정산 금액 — 승리 2배, 무승부 원금, 패배 0. */
+export const payoutFor=(stake,result)=>result==='win'?stake*2:result==='push'?stake:0;

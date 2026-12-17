@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b18">
+  <title>유럽식 룰렛 | 카지노 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261217casino1">
+  <link rel="stylesheet" href="assets/css/casino.css?v=20261217casino1">
+</head>
+<body class="casino-theme">
+  <main class="cg-shell">
+    <header class="cg-head">
+      <h1>🎯 유럽식 룰렛</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="casino-center.html">← 카지노 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-line" id="rebet" type="button">베팅 바꾸기</button>
+      </div>
+    </header>
+
+    <section class="cg-card cg-intro">
+      <h2>0부터 36까지, 유럽식 휠</h2>
+      <p>
+        유럽식 룰렛은 0이 하나뿐인 37칸 휠입니다. 빨강·검정·홀·짝·1~18·19~36·0, 또는 단일 번호에 걸 수 있어요.
+        0은 빨강·검정 어디에도 속하지 않아 짝·홀·대·소 베팅은 모두 빗나갑니다.
+      </p>
+    </section>
+
+    <div class="cg-layout">
+      <section class="cg-card cg-board-area">
+        <div class="casino-table-wrap">
+          <div class="casino-wheel-wrap">
+            <div class="casino-wheel-pointer-wrap"><span class="casino-wheel-pointer" aria-hidden="true"></span></div>
+            <div class="casino-wheel" id="wheel">
+              <div class="casino-wheel-labels" id="wheel-labels" aria-hidden="true"></div>
+            </div>
+            <p class="casino-wheel-number" id="wheel-number">—</p>
+          </div>
+          <p class="casino-result" id="result" role="status" aria-live="polite"></p>
+          <p class="cg-status" id="cg-status" role="status" aria-live="polite">베팅을 준비하고 있어요.</p>
+          <div class="casino-history-strip" id="history-strip" aria-label="최근 나온 번호"></div>
+        </div>
+      </section>
+
+      <aside class="cg-side">
+        <div class="cg-stats" aria-label="이번 판">
+          <p class="cg-stat">베팅<b id="stake-info">0 · 일반 플레이</b></p>
+          <p class="cg-stat">보유 칩<b id="chips">—</b></p>
+          <p class="cg-stat">내 선택<b id="bet-info">아직 없음</b></p>
+          <p class="cg-stat">돌린 횟수<b id="spins">0</b></p>
+        </div>
+
+        <section class="cg-card">
+          <p class="cg-label">바깥 베팅</p>
+          <div class="casino-bet-row">
+            <button class="casino-bet-btn" type="button" data-bet="red" aria-pressed="false">빨강<small>2배</small></button>
+            <button class="casino-bet-btn" type="button" data-bet="black" aria-pressed="false">검정<small>2배</small></button>
+            <button class="casino-bet-btn" type="button" data-bet="odd" aria-pressed="false">홀<small>2배</small></button>
+            <button class="casino-bet-btn" type="button" data-bet="even" aria-pressed="false">짝<small>2배</small></button>
+            <button class="casino-bet-btn" type="button" data-bet="low" aria-pressed="false">1~18<small>2배</small></button>
+            <button class="casino-bet-btn" type="button" data-bet="high" aria-pressed="false">19~36<small>2배</small></button>
+            <button class="casino-bet-btn" type="button" data-bet="zero" aria-pressed="false">0<small>2배</small></button>
+          </div>
+          <div class="cg-btns">
+            <button class="btn btn-primary" id="spin" type="button" disabled>돌리기</button>
+          </div>
+          <p class="cg-note" id="rules-note"></p>
+        </section>
+
+        <section class="cg-card">
+          <p class="cg-label">단일 번호 (적중 2배)</p>
+          <div class="casino-board-mini" id="number-board"></div>
+          <p class="cg-note">번호를 하나 고르면 그 번호가 나올 때만 이깁니다.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module" src="assets/js/casino/roulette.js?v=20261217casino1"></script>
+</body>
+</html>

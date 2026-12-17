@@ -1,8 +1,9 @@
 // 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
 import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=70';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
-import * as Bias from '../casino-bias.js?v=70';
-import * as Casino from '../casino-api.js?v=70';
+import * as Bias from '../casino-bias.js?v=20261217casino1';
+import * as Casino from '../casino-api.js?v=20261217casino1';
+import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261217casino1';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -284,7 +285,7 @@ function finishMatch(goal = false) {
     outcome: game.outcome,
     matchId: ui.matchId,
     restartLabel: '새 매치',
-    onRestart: newMatch
+    onRestart: () => (ui.contract?.ticket ? startFlow() : newMatch())
   });
 }
 
@@ -300,6 +301,34 @@ function newMatch() {
     setStatus(`새 매치를 시작해요. ${START_CHIPS}칩을 가지고 5라운드 안에 ${GOAL_CHIPS}칩을 모아 보세요.`);
   }
   mountRewardNote('reward-note', 'blackjack', 'ai_medium');
+}
+
+function adoptContract(ticket) {
+  ui.contract = { target: Bias.normalizeTarget(ticket.target), rnd: Bias.makeRng(ticket.seed ?? 1), ticket };
+  ui.contractError = '';
+  ui.needContract = false;
+  Casino.adoptTicket('blackjack', ticket);
+  showContract('blackjack', ticket);
+  newMatch();
+  setStatus(`칩 계약 · ${Casino.oddsTextFor('blackjack', ticket.odds)} · 5라운드 안에 ${GOAL_CHIPS}칩을 모으면 이익으로 정산합니다.`, 'ok');
+}
+
+/** 게임 안 베팅 창 → 0이면 일반 플레이, 1칩 이상이면 칩 계약으로 시작합니다. */
+async function startFlow() {
+  ui.needContract = true;
+  render();
+  setStatus('베팅 금액을 고르는 중…');
+  const res = await openBet({
+    game: 'blackjack',
+    title: '블랙잭 21',
+    note: '한 판(최대 5라운드)에 한 번 베팅합니다. 0을 고르면 칩 없이 일반 플레이입니다.'
+  });
+  ui.needContract = false;
+  if (res.ticket) { adoptContract(res.ticket); return; }
+  Casino.releaseTicket();
+  ui.contract = null;
+  showContract('blackjack', null);
+  newMatch();
 }
 
 async function loadContract() {
@@ -335,10 +364,18 @@ function init() {
   $('new-game').addEventListener('click', () => {
     if (ui.contractError) { loadContract(); return; }
     if (Casino.ticketId()) { toast('칩 계약은 한 판으로 끝납니다. 카지노 센터에서 새로 시작하세요.', 'err'); return; }
+    if (ui.contract?.ticket && !game.over) { toast('칩 계약은 한 판으로 끝납니다. 이번 판을 마친 뒤 「다시 베팅」으로 새로 걸 수 있어요.', 'err'); return; }
+    if (ui.contract?.ticket) { startFlow(); return; }
     newMatch();
   });
+  window.addEventListener('casino-settled', event => {
+    if (event.detail?.id) showSettle(event.detail);
+  });
   if (Casino.ticketId()) { game = createGame(); ui.needContract = true; render(); loadContract(); return; }
-  newMatch();
+  game = createGame();
+  ui.needContract = true;
+  render();
+  startFlow();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

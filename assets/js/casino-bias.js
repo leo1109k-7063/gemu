@@ -31,7 +31,7 @@ export function normalizeTarget(target) {
 }
 
 /** 무승부(원금 회수)가 실제로 나올 수 있는 게임인지 */
-export const PUSH_GAMES = { blackjack: true, onecard: false, solitaire: false, freecell: false };
+export const PUSH_GAMES = { blackjack: true, baccarat: true, poker: true, slots: false, roulette: false, onecard: false, solitaire: false, freecell: false };
 export const hasPush = game => PUSH_GAMES[game] === true;
 
 /* ---------------- 블랙잭 ---------------- */
