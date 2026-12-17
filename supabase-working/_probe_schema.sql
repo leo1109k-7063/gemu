@@ -14,8 +14,10 @@ union all select 'silver_exists', (select to_regclass('public.acx_silver_migrati
 union all select 'casino_tables', (select string_agg(table_name||'('||(xpath('/row/c/text()', query_to_xml('select count(*) c from public.'||quote_ident(table_name), false, true, '')))[1]::text||')', ', ' order by table_name) from information_schema.tables where table_schema='public' and table_name like 'casino%')
 union all select 'casino_cols', (select string_agg(table_name||'.'||column_name||':'||data_type, ', ' order by table_name, ordinal_position) from information_schema.columns where table_schema='public' and table_name like 'casino%')
 union all select 'arcade_tables', (select string_agg(table_name, ', ' order by table_name) from information_schema.tables where table_schema='public' and table_name like 'arcade%')
-union all select 'cron_jobs', (select string_agg(jobid||':'||jobname||':'||schedule||':'||active::text, ' | ' order by jobid) from cron.job)
-union all select 'extensions', (select string_agg(extname, ', ' order by extname) from pg_extension)
+union all select 'cron_ext', (select coalesce(string_agg(name||':'||default_version, ', ' order by name),'none') from pg_available_extensions where name in ('pg_cron','pg_net','http'))
+union all select 'installed_ext', (select string_agg(extname, ', ' order by extname) from pg_extension)
+union all select 'cron_schema', (select coalesce(to_regclass('cron.job')::text,'cron.job 없음'))
+union all select 'vault_schema', (select coalesce(to_regclass('vault.secrets')::text,'vault.secrets 없음'))
 union all select 'rls_policies', (select count(*)::text||' policies on public' from pg_policies where schemaname='public')
-union all select 'vault_secrets', (select string_agg(name, ', ' order by name) from vault.secrets)
-union all select 'profiles_cols', (select string_agg(column_name, ', ' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name='game_profiles');
+union all select 'profiles_cols', (select string_agg(column_name, ', ' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name='game_profiles')
+union all select 'edge_functions', (select coalesce(string_agg(slug, ', ' order by slug),'none') from (select 1) x, lateral (select null::text slug limit 0) y);
