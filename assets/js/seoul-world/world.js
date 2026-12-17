@@ -1277,18 +1277,20 @@ export function createWorld(scene, map) {
 
     // 이름판 + 안내 비콘
     const color = lm.kind === 'airport' ? 0x7fd4ff : lm.kind === 'mountain' ? 0xffd36b : lm.kind === 'park' ? 0x8df58d : 0xffc24a;
-    const beam = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 9, 6, 1, true),
+    // 이름판 높이: 조형물 높이에 맞추되 너무 높지 않게 (타워는 중턱 위)
+    const labY = Math.min(30, 12 + (LM_HEIGHT[lm.id] || 6) * 0.2);
+    const beam = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 8, 6, 1, true),
       new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false }));
-    beam.position.set(wx, 15, wz);
+    beam.position.set(wx, labY - 3.6, wz);
     decorGroup.add(beam);
     const ring = new T.Mesh(new T.TorusGeometry(1.8, 0.12, 6, 22), new T.MeshBasicMaterial({ color }));
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(wx, 19.4, wz);
+    ring.position.set(wx, labY, wz);
     decorGroup.add(ring);
-    spinners.push({ obj: ring, kind: 'pulse', baseY: 19.4, phase: Math.random() * 6 });
+    spinners.push({ obj: ring, kind: 'pulse', baseY: labY, phase: Math.random() * 6 });
 
-    const sp = textSprite(lm.name, { bg: 'rgba(16,28,52,0.92)', border: 'rgba(255,214,110,0.9)', fontPx: 64, scale: 0.017 });
-    sp.position.set(wx, 21.4, wz);
+    const sp = textSprite(lm.name, { bg: 'rgba(16,28,52,0.92)', border: 'rgba(255,214,110,0.9)', fontPx: 64, scale: 0.021 });
+    sp.position.set(wx, labY + 2, wz);
     decorGroup.add(sp);
 
     // 도착 지점: 조형물이 화면 정면(+z)에 오도록 남쪽(-z) 광장에 세운다.
