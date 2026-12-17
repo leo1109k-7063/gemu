@@ -1,17 +1,14 @@
--- 임시 진단 3: 크론/확장/카지노 지갑/권한 확인 (앞쪽 행부터 화면에 보이도록 배치)
-select 'cron_ext' as k, (select coalesce(string_agg(name||':'||default_version, ', ' order by name),'none') from pg_available_extensions where name in ('pg_cron','pg_net','http','pgcrypto')) as v
-union all select 'cron_schema', (select coalesce(to_regclass('cron.job')::text,'none'))
-union all select 'installed_ext', (select string_agg(extname, ', ' order by extname) from pg_extension)
-union all select 'vault_schema', (select coalesce(to_regclass('vault.secrets')::text,'none'))
-union all select 'casino_wallet_cols', (select string_agg(column_name||':'||data_type, ', ' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name='game_casino_wallets')
-union all select 'casino_wallets', (select count(*)::text||' rows' from public.game_casino_wallets)
-union all select 'casino_ledger', (select count(*)::text||' rows' from public.game_casino_ledger)
-union all select 'casino_tickets', (select count(*)::text||' rows' from public.game_casino_tickets)
-union all select 'avatar_owned', (select count(*)::text||' rows' from public.game_avatar_owned)
-union all select 'profiles_cols', (select string_agg(column_name, ', ' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name='game_profiles')
-union all select 'testers', (select count(*)::text||' tester rows' from public.game_tester_roles)
-union all select 'roles', (select count(*) FILTER (WHERE is_developer)::text||' dev, '||count(*) FILTER (WHERE is_teacher)::text||' teacher, '||count(*)::text||' total' from public.game_profiles)
-union all select 'functions_acx', (select coalesce(string_agg(p.proname, ', ' order by p.proname),'none') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'acx%')
-union all select 'tables_rls', (select count(*)::text||' of '||(select count(*)::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE')||' tables with RLS' from pg_tables where schemaname='public' and rowsecurity)
-union all select 'db_size', pg_size_pretty(pg_database_size(current_database()))
-union all select 'schemas', (select string_agg(nspname, ', ' order by nspname) from pg_namespace where nspname not like 'pg_%' and nspname <> 'information_schema');
+-- 백업 스냅샷 로컬 내보내기(1행 JSON). 대시보드에서 Download CSV로 저장한다.
+select jsonb_build_object(
+ 'exported_at', now(),
+ 'manifest',(select coalesce(jsonb_agg(to_jsonb(m) order by m.tbl),'[]'::jsonb) from gemu_backup_20261217._manifest m),
+ 'game_profiles',(select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]'::jsonb) from gemu_backup_20261217.game_profiles p),
+ 'game_bank_accounts',(select coalesce(jsonb_agg(to_jsonb(a) order by a.profile_id),'[]'::jsonb) from gemu_backup_20261217.game_bank_accounts a),
+ 'game_bank_ledger',(select coalesce(jsonb_agg(to_jsonb(l) order by l.id),'[]'::jsonb) from gemu_backup_20261217.game_bank_ledger l),
+ 'game_bank_loan_ledger',(select coalesce(jsonb_agg(to_jsonb(l) order by l.id),'[]'::jsonb) from gemu_backup_20261217.game_bank_loan_ledger l),
+ 'game_casino_wallets',(select coalesce(jsonb_agg(to_jsonb(w) order by w.profile_id),'[]'::jsonb) from gemu_backup_20261217.game_casino_wallets w),
+ 'game_casino_ledger',(select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) from gemu_backup_20261217.game_casino_ledger x),
+ 'game_casino_tickets',(select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) from gemu_backup_20261217.game_casino_tickets x),
+ 'coin_transactions',(select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) from gemu_backup_20261217.coin_transactions x),
+ 'game_avatar_owned',(select coalesce(jsonb_agg(to_jsonb(x) order by x.profile_id,x.item_id),'[]'::jsonb) from gemu_backup_20261217.game_avatar_owned x)
+) as backup_json;
