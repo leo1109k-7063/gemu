@@ -18,7 +18,7 @@ export function worldToTile(wx, wz) {
   return [Math.floor(wx / TILE + HALF), Math.floor(wz / TILE + HALF)];
 }
 
-export async function loadSeoulMap(url = '../assets/data/seoul-map.json?v=20261216seoul1') {
+export async function loadSeoulMap(url = '../assets/data/seoul-map.json?v=20261217seoul16') {
   const res = await fetch(url, { cache: 'force-cache' });
   if (!res.ok) throw new Error(`서울 맵 데이터를 불러오지 못했습니다 (${res.status})`);
   const data = await res.json();

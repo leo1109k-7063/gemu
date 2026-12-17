@@ -1,6 +1,6 @@
 // 로블록스 스타일 3인칭 궤도 카메라 + WASD/터치 조작 + 중력·충돌·수영
 import * as T from '../landing/vendor/three.module.min.js';
-import { TILE, HALF, tileToWorld, worldToTile } from './mapdata.js?v=20261216seoul1';
+import { TILE, HALF, tileToWorld, worldToTile } from './mapdata.js?v=20261217seoul16';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const lerpAngle = (a, b, t) => {
@@ -286,7 +286,16 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   function travelToLandmark(id) {
     const lm = map.landmarkById(id);
     if (!lm) return false;
-    travelToTile(lm.x, lm.y);
+    // 랜드마크 구조물 밖 도착 지점이 있으면 그 타일로 (건물 속에 스폰되지 않게)
+    const sp = world?.spawnTile?.(id);
+    if (sp) travelToTile(sp.tx, sp.ty);
+    else travelToTile(lm.x, lm.y);
+    // 도착하면 카메라가 랜드마크 조형물을 바라보게 방향을 맞춘다
+    const entry = world?.landmarkPositions?.find?.((l) => l.id === id);
+    if (entry) {
+      const dx = entry.wx - player.x, dz = entry.wz - player.z;
+      if (Math.hypot(dx, dz) > 0.5) cam.yaw = Math.atan2(-dx, -dz);
+    }
     return true;
   }
 

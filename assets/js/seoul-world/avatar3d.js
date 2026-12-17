@@ -978,261 +978,790 @@ function buildHat(d, fit) {
   return g;
 }
 
+/* ---------- 소품·펫·오라 공용 지오메트리 ---------- */
+const GEO2 = {
+  capsule: new T.CapsuleGeometry(0.5, 0.6, 4, 10),
+  capsuleSm: new T.CapsuleGeometry(0.5, 0.25, 3, 8),
+  ring: new T.TorusGeometry(0.5, 0.08, 6, 18),
+  disc: new T.CircleGeometry(0.5, 20),
+  sphereLo: new T.SphereGeometry(0.5, 10, 8),
+  cylinder6: new T.CylinderGeometry(0.5, 0.5, 1, 6),
+  cylinder24: new T.CylinderGeometry(0.5, 0.5, 1, 24),
+  cone4: new T.ConeGeometry(0.5, 1, 4),
+};
+
+function latheGeo(points, seg = 18) {
+  return new T.LatheGeometry(points.map((p) => new T.Vector2(p[0], p[1])), seg);
+}
+
+function starGeo(points = 5, outer = 0.5, inner = 0.22, depth = 0.22) {
+  const sh = new T.Shape();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 ? inner : outer;
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if (i === 0) sh.moveTo(x, y); else sh.lineTo(x, y);
+  }
+  sh.closePath();
+  const g = new T.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1, curveSegments: 3 });
+  g.translate(0, 0, -depth / 2);
+  g.computeVertexNormals();
+  return g;
+}
+
+/* =====================================================================
+ * 4-1. 펫 — 귀·꼬리·눈·날개·발·악세사리가 달린 입체 펫 + 부유 애니메이션
+ * ===================================================================== */
 function buildPet(style, registerDyn) {
+  if (style === 'none') return null;
   const g = new T.Group();
-  const add = (geo, col, sx, sy, sz, x, y, z, o) => { const m = piece(geo, col, sx, sy, sz, x, y, z, o); g.add(m); return m; };
+  // add(geo, color, sx, sy, sz, x, y, z, opts)
+  const add = (geo, col, sx, sy, sz, x, y, z, o = {}) => {
+    const m = piece(geo, col, sx, sy, sz, x, y, z, o);
+    g.add(m);
+    return m;
+  };
+  const eyes = (cx, cy, cz, gap, size, col = '#20242a', glow = null) => {
+    const L = add('sphere', col, size, size * 1.1, size * 0.7, cx - gap, cy, cz, glow ? { emissive: glow, ei: 0.9 } : {});
+    const R = add('sphere', col, size, size * 1.1, size * 0.7, cx + gap, cy, cz, glow ? { emissive: glow, ei: 0.9 } : {});
+    if (!glow) {
+      add('sphere', '#ffffff', size * 0.34, size * 0.34, size * 0.3, cx - gap + size * 0.24, cy + size * 0.32, cz + size * 0.26, { basic: true });
+      add('sphere', '#ffffff', size * 0.34, size * 0.34, size * 0.3, cx + gap + size * 0.24, cy + size * 0.32, cz + size * 0.26, { basic: true });
+    }
+    return [L, R];
+  };
+  const legs = (y, xs, zs, col, size = 0.11) => {
+    for (const x of xs) for (const z of zs) add('capsule', col, size, size * 1.5, size, x, y, z);
+  };
+  const tail = (col, x, y, z, len, curve = 0.5, thick = 0.1) => {
+    const t = add('capsule', col, thick, len, thick, x, y, z, { rx: curve });
+    return t;
+  };
+
   switch (style) {
-    case 'none': return null;
-    case 'hamster':
-      add('sphere', '#dca96d', 0.6, 0.52, 0.56, 0, 0.38, 0);
-      add('sphere', '#fff0cf', 0.36, 0.26, 0.3, 0, 0.34, 0.2);
-      add('sphere', '#c58e56', 0.16, 0.16, 0.16, -0.2, 0.64, -0.02);
-      add('sphere', '#c58e56', 0.16, 0.16, 0.16, 0.2, 0.64, -0.02);
-      add('sphere', '#202529', 0.07, 0.07, 0.05, -0.12, 0.46, 0.27);
-      add('sphere', '#202529', 0.07, 0.07, 0.05, 0.12, 0.46, 0.27);
-      add('sphere', '#f0a3a3', 0.06, 0.05, 0.05, 0, 0.4, 0.3);
-      break;
-    case 'lizard':
-      add('sphere', '#62cdb0', 0.32, 0.24, 0.68, 0, 0.24, 0);
-      add('sphere', '#62cdb0', 0.32, 0.28, 0.3, 0, 0.34, 0.42);
-      add('cone', '#62cdb0', 0.28, 0.9, 0.28, 0, 0.2, -0.68, { rx: -1.35 });
-      [[-0.16, 0.12, 0.26], [0.16, 0.12, 0.26], [-0.16, 0.12, -0.26], [0.16, 0.12, -0.26]].forEach(([x, y, z]) =>
-        add('box', '#4fb89d', 0.08, 0.14, 0.16, x, y, z));
-      add('sphere', '#202529', 0.07, 0.07, 0.05, -0.12, 0.42, 0.54);
-      add('sphere', '#202529', 0.07, 0.07, 0.05, 0.12, 0.42, 0.54);
-      add('box', '#f5db8b', 0.18, 0.05, 0.16, 0, 0.25, 0.42);
-      break;
-    case 'bug':
-      add('sphere', '#2a2130', 0.52, 0.36, 0.62, 0, 0.44, 0);
-      add('sphere', '#8d3a5e', 0.4, 0.24, 0.46, 0, 0.55, -0.06);
-      add('sphere', '#ff4d6d', 0.1, 0.1, 0.06, -0.14, 0.5, 0.28, { emissive: 0xff2244, ei: 0.9 });
-      add('sphere', '#ff4d6d', 0.1, 0.1, 0.06, 0.14, 0.5, 0.28, { emissive: 0xff2244, ei: 0.9 });
-      for (const s of [-1, 1]) {
-        add('box', '#2a2130', 0.05, 0.05, 0.36, s * 0.28, 0.3, 0.14, { ry: s * 0.4 });
-        add('box', '#2a2130', 0.05, 0.05, 0.36, s * 0.28, 0.3, -0.14, { ry: -s * 0.4 });
-        add('cyl', '#2a2130', 0.03, 0.3, 0.03, s * 0.1, 0.68, 0.2, { rz: s * 0.35 });
-      }
-      break;
-    case 'devpet':
-      add('sphere', '#171922', 0.5, 0.5, 0.5, 0, 0.46, 0);
-      add('cone', '#3a3f52', 0.12, 0.22, 0.12, -0.17, 0.76, 0);
-      add('cone', '#3a3f52', 0.12, 0.22, 0.12, 0.17, 0.76, 0);
-      add('sphere', '#ff3355', 0.09, 0.07, 0.05, -0.11, 0.5, 0.23, { emissive: 0xff1133, ei: 1 });
-      add('sphere', '#ff3355', 0.09, 0.07, 0.05, 0.11, 0.5, 0.23, { emissive: 0xff1133, ei: 1 });
-      break;
-    case 'drone': {
-      add('box', '#5a6472', 0.34, 0.14, 0.34, 0, 0.5, 0);
-      add('box', '#2b303a', 0.14, 0.1, 0.14, 0, 0.4, 0);
-      const rotors = [];
-      for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]]) {
-        add('box', '#39404c', 0.16, 0.05, 0.16, x * 0.6, 0.52, z * 0.6);
-        const r = add('cyl', '#9fd0ff', 0.34, 0.03, 0.34, x, 0.58, z, { opacity: 0.75 });
-        rotors.push(r);
-      }
-      registerDyn({ obj: g, type: 'drone', rotors });
+    case 'hamster': {
+      const body = add('sphere', '#dca96d', 0.62, 0.54, 0.58, 0, 0.4, 0);
+      add('sphere', '#fff1d2', 0.4, 0.3, 0.34, 0, 0.33, 0.2);                          // 배
+      const head = add('sphere', '#e3b075', 0.5, 0.44, 0.46, 0, 0.62, 0.1);
+      for (const s of [-1, 1]) add('sphere', '#c98f56', 0.17, 0.17, 0.09, s * 0.19, 0.83, 0.04);   // 귀
+      for (const s of [-1, 1]) add('sphere', '#f0bfa0', 0.09, 0.09, 0.05, s * 0.19, 0.83, 0.09);   // 귀 안쪽
+      add('sphere', '#d19a63', 0.3, 0.24, 0.2, 0, 0.53, 0.28);                          // 볼주머니
+      eyes(0, 0.66, 0.31, 0.11, 0.075);
+      add('sphere', '#e88a96', 0.07, 0.05, 0.05, 0, 0.58, 0.34);                        // 코
+      add('sphere', '#ffd2c2', 0.05, 0.04, 0.04, 0, 0.55, 0.36);
+      legs(0.13, [-0.17, 0.17], [0.16, -0.1], '#c98f56', 0.09);
+      tail('#c98f56', 0, 0.34, -0.28, 0.1, 0.9, 0.06);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.28 + Math.sin(t * 2.2) * 0.035;
+          body.scale.set(0.62, 0.54 + Math.sin(t * 2.2) * 0.01, 0.58);
+          head.rotation.z = Math.sin(t * 1.4) * 0.09;
+        },
+      });
       break;
     }
-    case 'slime':
-      add('sphere', '#6fe3c8', 0.62, 0.46, 0.62, 0, 0.28, 0, { opacity: 0.85, emissive: 0x1a8f75, ei: 0.35 });
-      add('sphere', '#202529', 0.08, 0.08, 0.05, -0.14, 0.36, 0.28);
-      add('sphere', '#202529', 0.08, 0.08, 0.05, 0.14, 0.36, 0.28);
-      registerDyn({ obj: g, type: 'bounce' });
+    case 'lizard': {
+      add('sphere', '#63cfa8', 0.34, 0.26, 0.58, 0, 0.26, -0.02);
+      add('sphere', '#63cfa8', 0.3, 0.26, 0.3, 0, 0.32, 0.34);
+      add('cone', '#63cfa8', 0.16, 0.22, 0, 0.3, 0.5, { rx: -0.2 });        // 주둥이
+      // 등 가시
+      for (let i = 0; i < 4; i++) add('cone', '#3fa985', 0.1, 0.16, 0.09, 0, 0.46 - i * 0.02, 0.12 - i * 0.16, { rx: -0.3 });
+      // 꼬리 (말린 형태)
+      let tx = 0, tz = -0.34;
+      for (let i = 0; i < 5; i++) {
+        const k = i / 4;
+        add('capsule', '#5cc4a0', 0.13 - k * 0.07, 0.2, 0.13 - k * 0.07, Math.sin(k * 2.2) * 0.16, 0.3 + k * 0.04, tz - k * 0.2, { rx: 1.0 + k * 0.4 });
+      }
+      legs(0.15, [-0.2, 0.2], [0.2, -0.16], '#4fb593', 0.08);
+      eyes(0, 0.36, 0.45, 0.11, 0.07);
+      add('box', '#f6e08f', 0.22, 0.05, 0.18, 0, 0.24, 0.36);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.2 + Math.sin(t * 1.8) * 0.025;
+          g.rotation.y = Math.sin(t * 0.7) * 0.5;
+        },
+      });
       break;
+    }
+    case 'bug': {
+      const shell = add('sphere', '#2b2132', 0.54, 0.36, 0.66, 0, 0.42, -0.04);
+      add('sphere', '#a8335f', 0.44, 0.26, 0.5, 0, 0.6, -0.08);            // 딱지날개
+      add('box', '#15111a', 0.04, 0.02, 0.46, 0, 0.72, -0.08);             // 날개 틈
+      const head = add('sphere', '#20182a', 0.26, 0.22, 0.22, 0, 0.42, 0.3);
+      eyes(0, 0.46, 0.38, 0.1, 0.075, '#ff4d6d', 0xff2244);
+      for (const s of [-1, 1]) {
+        add('cyl', '#20182a', 0.03, 0.34, 0.03, s * 0.08, 0.62, 0.34, { rx: -0.7, rz: s * 0.25 });   // 더듬이
+        add('sphere', '#ff8fa8', 0.05, 0.05, 0.05, s * 0.14, 0.78, 0.44);
+      }
+      const legBits = [];
+      for (const s of [-1, 1]) {
+        for (const z of [0.16, 0.0, -0.16]) {
+          const l = add('box', '#20182a', 0.05, 0.05, 0.4, s * 0.3, 0.3, z, { ry: s * 0.35, rz: s * 0.2 });
+          legBits.push(l);
+        }
+      }
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.34 + Math.sin(t * 3) * 0.02;
+          shell.rotation.x = Math.sin(t * 2) * 0.05;
+        },
+      });
+      break;
+    }
+    case 'devpet': {
+      add('sphere', '#171a24', 0.5, 0.5, 0.5, 0, 0.44, 0);
+      add('sphere', '#232838', 0.42, 0.3, 0.42, 0, 0.66, 0.02);
+      for (const s of [-1, 1]) {
+        add('cone', '#3a4154', 0.13, 0.24, 0.12, s * 0.18, 0.82, 0, { rz: s * -0.2 });
+        add('sphere', '#5a6280', 0.05, 0.05, 0.05, s * 0.19, 0.9, 0);
+      }
+      eyes(0, 0.5, 0.24, 0.11, 0.07, '#ff3355', 0xff1133);
+      add('box', '#2b3242', 0.2, 0.05, 0.06, 0, 0.4, 0.25);                // 입
+      for (let i = 0; i < 3; i++) add('box', '#ff3355', 0.04, 0.04, 0.04, -0.06 + i * 0.06, 0.4, 0.28, { emissive: 0xff1133, ei: 0.9 });
+      tail('#232838', 0, 0.36, -0.26, 0.16, 1.1, 0.06);
+      legs(0.1, [-0.16, 0.16], [0.12, -0.1], '#232838', 0.08);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.34 + Math.sin(t * 2.6) * 0.04;
+          g.rotation.y = Math.sin(t * 0.9) * 0.3;
+        },
+      });
+      break;
+    }
+    case 'drone': {
+      const body = add('box', '#4d5665', 0.36, 0.16, 0.36, 0, 0.5, 0);
+      add('box', '#2b3140', 0.2, 0.1, 0.2, 0, 0.4, 0);
+      add('sphere', '#8fe6ff', 0.1, 0.07, 0.1, 0, 0.36, 0.16, { emissive: 0x2a8fd0, ei: 0.9 });
+      const rotors = [];
+      for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]]) {
+        add('box', '#39404c', 0.3, 0.04, 0.06, x * 0.55, 0.5, z * 0.55, { ry: Math.atan2(z, x) });
+        add('cyl', '#2b3140', 0.06, 0.06, 0.08, x, 0.53, z);
+        add('disc', '#9fd0ff', 0.34, 0.34, 0.34, x, 0.57, z, { rx: Math.PI / 2, opacity: 0.35, basic: true, ds: true });
+        const r = add('box', '#cfeaff', 0.3, 0.012, 0.05, x, 0.575, z, { basic: true });
+        rotors.push(r);
+        add('sphere', '#ff5a4a', 0.04, 0.04, 0.04, x * 1.35, 0.46, z * 1.35, { emissive: 0xff2211, ei: 0.9 });
+      }
+      // 착륙 스키드
+      for (const s of [-1, 1]) add('box', '#39404c', 0.05, 0.16, 0.34, s * 0.14, 0.34, 0);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.62 + Math.sin(t * 3.1) * 0.05;
+          body.rotation.z = Math.sin(t * 1.2) * 0.06;
+          for (const r of rotors) r.rotation.y += dt * 26;
+        },
+      });
+      break;
+    }
+    case 'slime': {
+      const blob = add('sphere', '#6fe3c8', 0.66, 0.5, 0.66, 0, 0.3, 0, { opacity: 0.86, emissive: 0x1a8f75, ei: 0.3 });
+      add('sphere', '#b6fbe9', 0.3, 0.2, 0.3, -0.1, 0.42, 0.14, { opacity: 0.5 });
+      eyes(0, 0.38, 0.3, 0.14, 0.09);
+      add('sphere', '#1d8f79', 0.1, 0.05, 0.05, 0, 0.27, 0.33);
+      for (let i = 0; i < 3; i++) add('sphere', '#8ff0d8', 0.05, 0.05, 0.05, -0.3 + i * 0.3, 0.5 + i * 0.03, -0.1 + i * 0.1, { opacity: 0.7 });
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          const sq = 1 + Math.sin(t * 5) * 0.12;
+          blob.scale.set(0.66 / sq, 0.5 * sq, 0.66 / sq);
+          g.position.y = 0.06 + Math.abs(Math.sin(t * 5)) * 0.06;
+        },
+      });
+      break;
+    }
     case 'star': {
-      const star = add('octa', '#ffd94a', 0.46, 0.62, 0.3, 0, 0.5, 0, { emissive: 0xc99a00, ei: 0.8 });
-      add('sphere', '#15171c', 0.06, 0.06, 0.05, -0.09, 0.52, 0.16);
-      add('sphere', '#15171c', 0.06, 0.06, 0.05, 0.09, 0.52, 0.16);
-      registerDyn({ obj: star, type: 'spin', speed: 1.6 });
+      const star = new T.Mesh(starGeo(5, 0.5, 0.22, 0.24), mat('#ffd94a', { emissive: 0xc99a00, ei: 0.7 }));
+      star.position.set(0, 0.56, 0);
+      star.scale.setScalar(0.92);
+      g.add(star);
+      eyes(0, 0.58, 0.14, 0.1, 0.065);
+      add('sphere', '#ffe9a0', 0.05, 0.05, 0.05, 0, 0.5, 0.16);
+      const sparkles = [];
+      for (let i = 0; i < 4; i++) {
+        const s = add('octa', '#fff6c8', 0.09, 0.09, 0.09, 0, 0.6, 0, { emissive: 0xfff0a0, ei: 0.9, basic: true });
+        sparkles.push(s);
+      }
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          star.rotation.y += dt * 1.1;
+          g.position.y = 0.14 + Math.sin(t * 2) * 0.05;
+          sparkles.forEach((s, i) => {
+            const a = t * 1.6 + i * Math.PI / 2;
+            s.position.set(Math.cos(a) * 0.42, 0.56 + Math.sin(a * 2 + i) * 0.22, Math.sin(a) * 0.42);
+            s.rotation.y += dt * 3;
+          });
+        },
+      });
       break;
     }
     case 'atom': {
-      add('sphere', '#6fe3c8', 0.2, 0.2, 0.2, 0, 0.5, 0, { emissive: 0x1a8f75, ei: 0.9 });
-      const rings = [];
+      const nucleus = add('sphere', '#6fe3c8', 0.18, 0.18, 0.18, 0, 0.52, 0, { emissive: 0x1a8f75, ei: 0.9 });
+      const rings = [], electrons = [];
       for (let i = 0; i < 3; i++) {
-        const r = add('torus', '#6ea8ff', 0.8, 0.8, 0.8, 0, 0.5, 0, { rx: i * 1.05, rz: i * 0.7, emissive: 0x2a5fd6, ei: 0.6 });
+        const r = add('torus', ['#6ea8ff', '#ffd94a', '#b79cff'][i], 0.66, 0.66, 0.5, 0, 0.52, 0,
+          { rx: i * 1.05, rz: i * 0.7, emissive: [0x2a5fd6, 0x8a6200, 0x4a2fa0][i], ei: 0.7, basic: true });
         rings.push(r);
+        for (let k = 0; k < 2; k++) {
+          const e = add('sphere', '#ffffff', 0.07, 0.07, 0.07, 0, 0.52, 0, { emissive: 0xcfe8ff, ei: 0.9, basic: true });
+          electrons.push({ m: e, ring: i, phase: k * Math.PI });
+        }
       }
-      registerDyn({ obj: g, type: 'atom', rings });
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.12 + Math.sin(t * 1.8) * 0.05;
+          rings.forEach((r, i) => { r.rotation.y += dt * (0.9 + i * 0.4); });
+          electrons.forEach((e) => {
+            const a = t * 2 + e.phase + e.ring;
+            const tilt = e.ring * 1.05;
+            e.m.position.set(Math.cos(a) * 0.33, 0.52 + Math.sin(a) * Math.sin(tilt) * 0.2, Math.sin(a) * 0.33);
+          });
+        },
+      });
       break;
     }
-    case 'dragon':
-      add('sphere', '#3f9a55', 0.34, 0.32, 0.72, 0, 0.42, 0);
-      add('sphere', '#3f9a55', 0.3, 0.28, 0.3, 0, 0.55, 0.4);
-      add('cone', '#3f9a55', 0.26, 0.8, 0.26, 0, 0.34, -0.64, { rx: -1.4 });
-      add('cone', '#5fc579', 0.55, 0.5, 0.1, -0.4, 0.6, -0.05, { rz: 0.9, ry: 0.3 });
-      add('cone', '#5fc579', 0.55, 0.5, 0.1, 0.4, 0.6, -0.05, { rz: -0.9, ry: -0.3 });
-      add('cone', '#ffd94a', 0.1, 0.2, 0.1, -0.12, 0.74, 0.38);
-      add('cone', '#ffd94a', 0.1, 0.2, 0.1, 0.12, 0.74, 0.38);
-      add('sphere', '#15171c', 0.07, 0.07, 0.05, -0.1, 0.58, 0.54);
-      add('sphere', '#15171c', 0.07, 0.07, 0.05, 0.1, 0.58, 0.54);
-      registerDyn({ obj: g, type: 'hover', amp: 0.08, speed: 2.4 });
+    case 'dragon': {
+      add('sphere', '#3f9a55', 0.36, 0.32, 0.66, 0, 0.42, -0.02);
+      add('sphere', '#4bb063', 0.3, 0.28, 0.3, 0, 0.56, 0.36);
+      add('sphere', '#7fd08f', 0.2, 0.14, 0.22, 0, 0.5, 0.52);                 // 주둥이
+      for (const s of [-1, 1]) {
+        add('cone', '#f2d98a', 0.06, 0.2, 0.06, s * 0.13, 0.76, 0.3, { rx: -0.4, rz: s * 0.3 });   // 뿔
+        // 날개 (몸통에 붙은 막 형태)
+        add('cone', '#2f7a46', 0.2, 0.34, 0.08, s * 0.22, 0.6, -0.02, { rz: s * 0.45, ry: s * -0.2 });
+        add('cone', '#5fc579', 0.17, 0.28, 0.07, s * 0.26, 0.52, -0.16, { rz: s * 0.55, ry: s * 0.25 });
+        add('box', '#3f9a55', 0.16, 0.1, 0.14, s * 0.2, 0.5, -0.06, { rz: s * 0.4 });
+        add('capsule', '#3f9a55', 0.1, 0.18, 0.1, s * 0.2, 0.16, 0.16);        // 앞발
+        add('capsule', '#3f9a55', 0.11, 0.2, 0.11, s * 0.2, 0.15, -0.2);       // 뒷발
+      }
+      eyes(0, 0.62, 0.5, 0.1, 0.06, '#20242a');
+      // 등판 · 꼬리
+      for (let i = 0; i < 4; i++) add('cone', '#7fd08f', 0.06, 0.12, 0.05, 0, 0.58 - i * 0.02, 0.1 - i * 0.14, { rx: -0.2 });
+      let tz = -0.34;
+      for (let i = 0; i < 4; i++) {
+        const k = i / 3;
+        add('capsule', '#3f9a55', 0.14 - k * 0.08, 0.2, 0.14 - k * 0.08, Math.sin(k * 2.4) * 0.14, 0.3 + k * 0.06, tz - k * 0.18, { rx: 1.1 + k * 0.3 });
+        add('cone', '#5fc579', 0.05, 0.1, 0.04, Math.sin(k * 2.4) * 0.14, 0.38 + k * 0.06, tz - k * 0.18);
+      }
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.2 + Math.sin(t * 2.4) * 0.05;
+          g.rotation.y = Math.sin(t * 0.8) * 0.35;
+        },
+      });
       break;
+    }
     case 'ufo': {
-      add('cyl', '#8b95a8', 0.9, 0.14, 0.9, 0, 0.42, 0);
-      add('sphere', '#9fe3ff', 0.42, 0.34, 0.42, 0, 0.54, 0, { opacity: 0.72, emissive: 0x3a8fc9, ei: 0.5 });
-      add('torus', '#8df58d', 0.82, 0.82, 0.3, 0, 0.36, 0, { rx: Math.PI / 2, emissive: 0x2fbf6f, ei: 0.9 });
-      registerDyn({ obj: g, type: 'spin', speed: 0.9 });
+      // 접시 몸체 (라테) + 유리 돔 + 회전 링 + 빔
+      const hull = new T.Mesh(latheGeo([[0.0, 0.06], [0.34, 0.02], [0.46, 0.1], [0.3, 0.2], [0.0, 0.22]], 20), mat('#93a0b5', { flat: false }));
+      hull.position.y = 0.4;
+      g.add(hull);
+      add('sphere', '#9fe3ff', 0.24, 0.2, 0.24, 0, 0.56, 0, { opacity: 0.7, emissive: 0x3a8fc9, ei: 0.5 });
+      add('sphere', '#7fd46e', 0.1, 0.1, 0.1, 0, 0.5, 0.02, { emissive: 0x2fa02f, ei: 0.8 });
+      const ring = add('torus', '#8df58d', 0.44, 0.44, 0.2, 0, 0.44, 0, { rx: Math.PI / 2, emissive: 0x2fbf6f, ei: 0.9, basic: true });
+      const lights = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const l = add('sphere', ['#ff6b6b', '#ffd94a', '#6bffa8'][i % 3], 0.06, 0.06, 0.06, Math.cos(a) * 0.42, 0.42, Math.sin(a) * 0.42, { emissive: 0xff8a3d, ei: 0.9, basic: true });
+        lights.push(l);
+      }
+      const beam = add('cone', '#9ff0ff', 0.34, 0.5, 0.34, 0, 0.16, 0, { opacity: 0.28, basic: true, ds: true });
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          g.position.y = 0.5 + Math.sin(t * 1.6) * 0.06;
+          ring.rotation.z += dt * 1.2;
+          lights.forEach((l, i) => { l.material = mat(i % 2 ? '#fff3b0' : '#8dffb0', { emissive: 0xffe08a, ei: 0.9, basic: true }); });
+          beam.scale.set(1 + Math.sin(t * 4) * 0.08, 1, 1 + Math.sin(t * 4) * 0.08);
+        },
+      });
       break;
     }
   }
   return g;
 }
 
+/* =====================================================================
+ * 4-2. 오라 — 몸을 감싸는 3D 회전 링 · 상승 파티클 · 에너지 웨이브
+ *   (밝은 하늘 배경에서도 보이도록 가산 혼합 대신 일반 혼합 + 진한 색을 쓴다)
+ * ===================================================================== */
 function buildAura(style, registerDyn) {
   if (style === 'none') return null;
   const g = new T.Group();
-  const N = 72;
-  const pos = new Float32Array(N * 3);
-  const col = new Float32Array(N * 3);
-  const data = [];
-  const palette = {
-    money_rain: ['#7ddc8f', '#c8f0a0', '#4bb56a', '#e8f7c0'],
-    vibration: ['#dfe8f5', '#9fb4cc', '#ffffff'],
-    glitch: ['#ff4d6d', '#38f0c8', '#6ea8ff', '#ffffff'],
-    dev: ['#ff3355', '#ffbe3d', '#9b1f33', '#ff7a8a'],
-    thunder: ['#fff8a8', '#ffe23d', '#9fd0ff', '#ffffff'],
-    fire: ['#ff7a1a', '#ffd24a', '#e03a12', '#ffae2e'],
-    music: ['#6fe3c8', '#6ea8ff', '#b79cff', '#ffffff'],
-    starlight: ['#fff2a8', '#ffe07d', '#ffffff', '#bfe0ff'],
-    rainbow: ['#ff4d4d', '#ff9a3d', '#ffe23d', '#57d96b', '#4da8ff', '#5a5aff', '#b76bff'],
-  }[style] || ['#ffffff'];
-  const tmpC = new T.Color();
-  for (let i = 0; i < N; i++) {
-    data.push({
-      a: Math.random() * Math.PI * 2, r: 0.7 + Math.random() * 1.4,
-      y: Math.random() * 2.6, vy: 0.5 + Math.random(), sp: 0.4 + Math.random() * 1.2,
-      seed: Math.random() * 100, phase: Math.random() * Math.PI * 2,
-    });
-    tmpC.set(palette[Math.floor(Math.random() * palette.length)]);
-    col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new T.BufferAttribute(col, 3));
-  const dot = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 32;
-    const x = c.getContext('2d');
-    const gr = x.createRadialGradient(16, 16, 1, 16, 16, 16);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
-    return new T.CanvasTexture(c);
-  })();
-  const pmat = new T.PointsMaterial({
-    size: style === 'money_rain' ? 0.42 : style === 'rainbow' ? 0.3 : 0.32,
-    map: dot, vertexColors: true, transparent: true, opacity: 0.95,
-    depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true,
-  });
-  if (style === 'money_rain' || style === 'fire' || style === 'dev') pmat.blending = T.NormalBlending;
-  const points = new T.Points(geo, pmat);
-  points.frustumCulled = false;
-  g.add(points);
+  g.position.y = 0.0;
+  const BODY_Y = 1.05;              // 오라 중심(허리~가슴)
 
-  const extra = [];
-  if (style === 'orbit') {
-    for (let i = 0; i < 3; i++) {
-      const ring = piece('torus', ['#6fe3c8', '#ffd94a', '#b79cff'][i], 1.9, 1.9, 0.5, 0, 1.3, 0, { rx: i * 1.05, rz: i * 0.75, emissive: [0x1a8f75, 0xc9a600, 0x6d4fd8][i], ei: 0.8, basic: true });
-      g.add(ring); extra.push(ring);
+  const ringMesh = (r, tube, color, o = {}) => {
+    const m = new T.Mesh(new T.TorusGeometry(r, tube, 8, o.ring || 30, o.arc || Math.PI * 2),
+      mat(color, { basic: true, opacity: o.opacity ?? 0.9, ds: true, emissive: o.emissive || 0x000000, ei: o.ei ?? 0.6 }));
+    m.material.transparent = true;
+    if (o.rx) m.rotation.x = o.rx;
+    if (o.rz) m.rotation.z = o.rz;
+    if (o.ry) m.rotation.y = o.ry;
+    g.add(m);
+    return m;
+  };
+  const moteBurst = (count, colors, size, o = {}) => {
+    const geo = new T.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const tmp = new T.Color();
+    const data = [];
+    for (let i = 0; i < count; i++) {
+      data.push({
+        a: Math.random() * Math.PI * 2, r: 0.45 + Math.random() * 0.75,
+        y: Math.random() * 2.2, sp: 0.3 + Math.random() * 1.0,
+        seed: Math.random() * 10,
+      });
+      tmp.set(colors[Math.floor(Math.random() * colors.length)]);
+      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
     }
-  }
-  if (style === 'music') {
-    for (let i = 0; i < 3; i++) {
-      const ring = piece('torus', '#6fe3c8', 1.0, 1.0, 0.3, 0, 1.2, 0, { rx: Math.PI / 2, emissive: 0x1a8f75, ei: 0.7, basic: true });
-      ring.material = mat('#6fe3c8', { basic: true, opacity: 0.8 });
-      ring.material.transparent = true;
-      g.add(ring); extra.push(ring);
-    }
-  }
-  registerDyn({
-    obj: g, type: 'aura', style, points, geo, pos, data, N, extra,
-    update(dt, t) {
-      const d = data;
-      if (style === 'money_rain') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.y -= dt * (1.6 + p.sp);
-          if (p.y < 0) { p.y = 5.5 + Math.random() * 2; p.a = Math.random() * 6.28; p.r = 0.8 + Math.random() * 2.2; }
-          pos[i * 3] = Math.cos(p.a) * p.r; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = Math.sin(p.a) * p.r;
-        }
-      } else if (style === 'vibration') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.a += dt * 0.8;
-          pos[i * 3] = Math.cos(p.a * 1.0 + i) * p.r * 0.85 + Math.sin(t * 40 + p.seed) * 0.06;
-          pos[i * 3 + 1] = 0.5 + (i % 8) * 0.28 + Math.cos(t * 35 + p.seed) * 0.05;
-          pos[i * 3 + 2] = Math.sin(p.a * 1.0 + i) * p.r * 0.85 + Math.cos(t * 44 + p.seed) * 0.06;
-        }
-      } else if (style === 'glitch') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          const step = Math.floor(t * 9 + p.seed);
-          const n1 = Math.sin(step * 12.9898 + i * 78.233) * 43758.5453; const fx = n1 - Math.floor(n1);
-          const n2 = Math.sin(step * 39.346 + i * 11.135) * 24634.6345; const fy = n2 - Math.floor(n2);
-          const n3 = Math.sin(step * 73.156 + i * 52.235) * 54321.1234; const fz = n3 - Math.floor(n3);
-          pos[i * 3] = (fx - 0.5) * 2.4; pos[i * 3 + 1] = 0.3 + fy * 2.2; pos[i * 3 + 2] = (fz - 0.5) * 2.4;
-        }
-      } else if (style === 'dev') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.a += dt * 1.4 * p.sp; p.y += dt * 1.1;
-          if (p.y > 2.8) p.y = 0.1;
-          pos[i * 3] = Math.cos(p.a) * (0.8 + p.r * 0.3); pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = Math.sin(p.a) * (0.8 + p.r * 0.3);
-        }
-      } else if (style === 'thunder') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          const flick = Math.sin(t * 21 + p.seed * 7) > 0.15;
-          const a = p.a + Math.floor(t * 4 + p.seed) * 0.7;
-          pos[i * 3] = Math.cos(a) * p.r * (flick ? 1 : 0.5);
-          pos[i * 3 + 1] = 0.4 + ((i * 7) % 20) * 0.11 + (flick ? 0.15 : 0);
-          pos[i * 3 + 2] = Math.sin(a) * p.r * (flick ? 1 : 0.5);
-        }
-      } else if (style === 'fire') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.y += dt * (1.5 + p.sp * 1.6); p.a += dt * 0.9;
-          if (p.y > 2.7) p.y = 0.05;
-          const rr = p.r * 0.35 * (1 - p.y / 3.4);
-          pos[i * 3] = Math.cos(p.a) * rr; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = Math.sin(p.a) * rr;
-        }
-      } else if (style === 'music') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.y += dt * (0.5 + p.sp * 0.45); p.a += dt * 0.5;
-          if (p.y > 2.8) p.y = 0.05;
-          const rr = 0.55 + Math.sin(p.y * 3 + t * 1.5 + p.seed) * 0.35;
-          pos[i * 3] = Math.cos(p.a) * rr; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = Math.sin(p.a) * rr;
-        }
-        extra.forEach((ring, i) => {
-          const k = ((t * 0.45 + i / 3) % 1);
-          ring.scale.setScalar(0.6 + k * 2.6);
-          if (ring.material) ring.material.opacity = 0.55 * (1 - k);
-          ring.position.y = 0.6 + k * 1.4;
-        });
-      } else if (style === 'starlight') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.a += dt * 0.8 * p.sp;
-          pos[i * 3] = Math.cos(p.a) * p.r; pos[i * 3 + 1] = 0.5 + ((i * 13) % 22) * 0.085 + Math.sin(t * 2 + p.seed) * 0.08;
-          pos[i * 3 + 2] = Math.sin(p.a) * p.r;
-        }
-      } else if (style === 'rainbow') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.a += dt * 0.6;
-          const ringR = 1.25 + Math.sin(p.a + t * 0.8 + p.seed) * 0.1;
-          pos[i * 3] = Math.cos(p.a) * ringR; pos[i * 3 + 1] = 1.3 + Math.sin(p.a + p.seed) * 0.3 + (i % 5) * 0.1; pos[i * 3 + 2] = Math.sin(p.a) * ringR;
-        }
-      } else if (style === 'orbit') {
-        for (let i = 0; i < N; i++) {
-          const p = d[i];
-          p.a += dt * 1.2;
-          pos[i * 3] = Math.cos(p.a) * p.r * 0.9; pos[i * 3 + 1] = 1.2 + Math.sin(p.a * 2 + p.seed) * 0.4; pos[i * 3 + 2] = Math.sin(p.a) * p.r * 0.9;
-        }
-        extra.forEach((ring, i) => { ring.rotation.y += dt * (0.6 + i * 0.3); });
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    const dot = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 32;
+      const x = c.getContext('2d');
+      const gr = x.createRadialGradient(16, 16, 1, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.4, 'rgba(255,255,255,0.85)');
+      gr.addColorStop(0.75, 'rgba(255,255,255,0.25)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+      return new T.CanvasTexture(c);
+    })();
+    const pm = new T.PointsMaterial({
+      size, map: dot, vertexColors: true, transparent: true, opacity: 0.95,
+      depthWrite: false, blending: o.blending ?? T.NormalBlending, sizeAttenuation: true,
+    });
+    const pts = new T.Points(geo, pm);
+    pts.frustumCulled = false;
+    g.add(pts);
+    return { pts, geo, pos, data, count };
+  };
+  const orb = (r, color, o = {}) => {
+    const m = piece('sphere', color, r, r, r, 0, 0, 0, { emissive: o.emissive || 0x000000, ei: o.ei ?? 0.7, basic: true });
+    m.material = mat(color, { basic: true, ds: true, opacity: o.opacity });
+    if (o.opacity !== undefined) m.material.transparent = true;
+    g.add(m);
+    return m;
+  };
+
+  switch (style) {
+    case 'fire': {
+      const burst = moteBurst(70, ['#ff7a1a', '#ffd24a', '#e03a12', '#ffae2e'], 0.46);
+      ringMesh(0.72, 0.07, '#ff9a3d', { rx: Math.PI / 2, opacity: 0.9 });
+      const tongues = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const c = piece('cone', ['#ff8a1a', '#ffc247', '#ff5a12'][i % 3], 0.2, 0.6, 0.2, Math.cos(a) * 0.55, 0.3, Math.sin(a) * 0.55,
+          { emissive: 0xff6a00, ei: 0.8, basic: false });
+        g.add(c);
+        tongues.push({ m: c, a });
       }
-      geo.attributes.position.needsUpdate = true;
-    },
-  });
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.y += dt * (1.1 + p.sp * 1.3);
+            p.a += dt * 0.9;
+            if (p.y > 2.6) { p.y = 0.05; p.a = Math.random() * 6.28; p.r = 0.2 + Math.random() * 0.5; }
+            const rr = p.r * (1 - p.y / 3.4);
+            burst.pos[i * 3] = Math.cos(p.a) * rr;
+            burst.pos[i * 3 + 1] = p.y;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * rr;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+          tongues.forEach((o, i) => {
+            const k = 0.8 + Math.sin(t * 6 + i) * 0.28;
+            o.m.scale.set(0.2 * k, 0.5 + Math.sin(t * 5 + i) * 0.16, 0.2 * k);
+            o.m.position.y = 0.3 + Math.sin(t * 5 + i) * 0.06;
+          });
+        },
+      });
+      break;
+    }
+    case 'thunder': {
+      ringMesh(0.95, 0.05, '#f2e86a', { rx: Math.PI / 2, opacity: 0.75, ry: 0.2 });
+      ringMesh(0.8, 0.04, '#7fb6e8', { rx: Math.PI / 2, opacity: 0.6 });
+      const bolts = [];
+      for (let b = 0; b < 6; b++) {
+        const seg = new T.Group();
+        let px = 0, pz = 0;
+        const dir = (Math.random() > 0.5 ? 1 : -1);
+        for (let i = 0; i < 6; i++) {
+          const m = piece('box', i % 2 ? '#ffe23d' : '#ffffff', 0.09, 0.34, 0.09, px, i * 0.32, pz,
+            { emissive: 0xfff08a, ei: 0.9, basic: true, rz: dir * (i % 2 ? 0.35 : -0.35) });
+          seg.add(m);
+          px += dir * (i % 2 ? 0.18 : -0.06) + (Math.random() - 0.5) * 0.1;
+          pz += (Math.random() - 0.5) * 0.14;
+        }
+        g.add(seg);
+        bolts.push({ g: seg, phase: Math.random() * 6 });
+      }
+      const burst = moteBurst(44, ['#fff8a8', '#ffe23d', '#9fd0ff', '#ffffff'], 0.4);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          bolts.forEach((b, i) => {
+            b.g.visible = Math.sin(t * 9 + b.phase) > -0.35;
+            b.g.rotation.y = t * 0.9 + i * 1.4;
+            b.g.position.set(Math.cos(t * 1.1 + i * 1.7) * 0.6, 0.3 + Math.abs(Math.sin(t * 2 + i)) * 0.4, Math.sin(t * 1.1 + i * 1.7) * 0.6);
+            const k = 0.9 + Math.sin(t * 13 + i) * 0.12;
+            b.g.scale.set(k, k, k);
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            const flick = Math.sin(t * 18 + p.seed * 5) > 0.15;
+            p.a += dt * 1.2;
+            burst.pos[i * 3] = Math.cos(p.a + i) * p.r * (flick ? 1 : 0.72);
+            burst.pos[i * 3 + 1] = 0.4 + (i % 9) * 0.24 + (flick ? 0.1 : 0);
+            burst.pos[i * 3 + 2] = Math.sin(p.a + i) * p.r * (flick ? 1 : 0.72);
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'starlight': {
+      ringMesh(0.85, 0.045, '#ffe07d', { rx: 1.2, opacity: 0.8 });
+      ringMesh(1.0, 0.04, '#9fd0ff', { rx: 0.7, rz: 0.5, opacity: 0.7 });
+      const stars = [];
+      for (let i = 0; i < 8; i++) {
+        const m = new T.Mesh(starGeo(5, 0.5, 0.2, 0.2), mat('#fff6c8', { emissive: 0xffe07d, ei: 0.85, basic: true }));
+        m.scale.setScalar(0.16 + Math.random() * 0.1);
+        g.add(m);
+        stars.push({ m, a: Math.random() * 6.28, r: 0.55 + Math.random() * 0.35, sp: 0.3 + Math.random() * 0.6, y: 0.7 + Math.random() * 1.5 });
+      }
+      const burst = moteBurst(50, ['#fff2a8', '#ffe07d', '#ffffff', '#bfe0ff'], 0.36);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          stars.forEach((s, i) => {
+            s.a += dt * s.sp;
+            s.m.position.set(Math.cos(s.a) * s.r, s.y + Math.sin(t * 1.6 + i) * 0.12, Math.sin(s.a) * s.r);
+            s.m.rotation.y += dt * 2;
+            s.m.rotation.z = Math.sin(t * 1.4 + i) * 0.3;
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.a += dt * 0.7 * p.sp;
+            burst.pos[i * 3] = Math.cos(p.a) * p.r;
+            burst.pos[i * 3 + 1] = 0.5 + ((i * 13) % 22) * 0.085 + Math.sin(t * 2 + p.seed) * 0.08;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * p.r;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'rainbow': {
+      const cols = ['#ff4d4d', '#ff9a3d', '#ffe23d', '#57d96b', '#4da8ff', '#5a5aff', '#b76bff'];
+      const arcs = cols.map((c, i) => {
+        const m = new T.Mesh(new T.TorusGeometry(1.25 + i * 0.085, 0.05, 8, 44, Math.PI), mat(c, { basic: true, ds: true }));
+        m.material.transparent = true;
+        m.position.y = 0.55;
+        g.add(m);
+        return m;
+      });
+      const burst = moteBurst(40, cols, 0.36);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          arcs.forEach((a, i) => {
+            a.rotation.y = t * 0.4 + i * 0.02;
+            a.rotation.z = Math.sin(t * 0.6) * 0.1;
+            a.position.y = 0.55 + Math.sin(t * 2 + i * 0.15) * 0.04;
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.a += dt * 0.5;
+            const rr = 1.2 + Math.sin(p.a + t * 0.8 + p.seed) * 0.1;
+            burst.pos[i * 3] = Math.cos(p.a) * rr;
+            burst.pos[i * 3 + 1] = 1.0 + Math.sin(p.a + p.seed) * 0.3 + (i % 5) * 0.09;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * rr;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'orbit': {
+      const cols = ['#3fd6b4', '#e8c23a', '#a486ff'];
+      const rings = [];
+      for (let i = 0; i < 3; i++) {
+        const r = ringMesh(1.0 - i * 0.14, 0.05, cols[i], { rx: i * 1.0, rz: i * 0.6, opacity: 0.9, emissive: 0x2a6f8a, ei: 0.4 });
+        r.position.y = BODY_Y;
+        rings.push(r);
+      }
+      const core = orb(0.12, '#ffffff', { emissive: 0x8ff0ff, ei: 0.9 });
+      core.position.y = BODY_Y;
+      const orbs = [];
+      for (let i = 0; i < 6; i++) {
+        const o = orb(0.08, cols[i % 3], { emissive: 0x3a5fd8, ei: 0.8 });
+        orbs.push({ m: o, a: (i / 6) * Math.PI * 2, r: 0.95 - (i % 3) * 0.12, y: BODY_Y + (i % 3 - 1) * 0.22, sp: 0.6 + (i % 3) * 0.2 });
+      }
+      const burst = moteBurst(36, cols, 0.32, { blending: T.AdditiveBlending });
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          rings.forEach((r, i) => { r.rotation.y += dt * (0.5 + i * 0.35); r.rotation.x += dt * 0.1 * (i % 2 ? -1 : 1); });
+          orbs.forEach((o) => {
+            o.a += dt * o.sp;
+            o.m.position.set(Math.cos(o.a) * o.r, o.y + Math.sin(o.a * 2) * 0.07, Math.sin(o.a) * o.r);
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.a += dt * 0.8;
+            burst.pos[i * 3] = Math.cos(p.a) * p.r;
+            burst.pos[i * 3 + 1] = 0.5 + ((i * 7) % 18) * 0.1;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * p.r;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'music': {
+      const rings = [];
+      for (let i = 0; i < 3; i++) {
+        const r = new T.Mesh(new T.TorusGeometry(0.5, 0.035, 6, 32), mat('#2fb8a0', { basic: true, opacity: 0.8, ds: true }));
+        r.material.transparent = true;
+        r.rotation.x = Math.PI / 2;
+        g.add(r);
+        rings.push({ m: r, phase: i / 3 });
+      }
+      const notes = [];
+      const noteCols = ['#2fb8a0', '#3a7fd8', '#8a6bd8'];
+      for (let i = 0; i < 6; i++) {
+        const n = new T.Group();
+        const head = piece('sphere', noteCols[i % 3], 0.22, 0.16, 0.12, 0, 0, 0, { emissive: 0x1a6f60, ei: 0.5 });
+        head.rotation.z = -0.45;
+        n.add(head);
+        n.add(piece('box', '#20242a', 0.035, 0.42, 0.035, 0.12, 0.22, 0));
+        n.add(piece('box', '#20242a', 0.14, 0.16, 0.035, 0.19, 0.4, 0, { rz: 0.6 }));
+        g.add(n);
+        notes.push({ g: n, a: Math.random() * 6.28, y: Math.random(), sp: 0.4 + Math.random() * 0.4, r: 0.55 + Math.random() * 0.3 });
+      }
+      const burst = moteBurst(34, ['#2fb8a0', '#3a7fd8', '#8a6bd8', '#ffffff'], 0.3);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          rings.forEach((o) => {
+            const k = (t * 0.45 + o.phase) % 1;
+            o.m.scale.setScalar(0.6 + k * 2.6);
+            o.m.material.opacity = 0.7 * (1 - k);
+            o.m.position.y = 0.4 + k * 1.7;
+          });
+          notes.forEach((o, i) => {
+            o.y += dt * (0.4 + o.sp * 0.3);
+            if (o.y > 1.15) { o.y = 0; o.a = Math.random() * 6.28; o.r = 0.5 + Math.random() * 0.3; }
+            o.a += dt * 0.8;
+            o.g.position.set(Math.cos(o.a) * o.r, 0.45 + o.y * 1.9, Math.sin(o.a) * o.r);
+            o.g.rotation.y += dt * 1.4;
+            o.g.rotation.z = Math.sin(t * 1.5 + i) * 0.22;
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.a += dt * 0.5;
+            burst.pos[i * 3] = Math.cos(p.a) * p.r * 0.85;
+            burst.pos[i * 3 + 1] = 0.35 + ((i * 11) % 16) * 0.105;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * p.r * 0.85;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'money_rain': {
+      const coins = [];
+      const coinGeo = new T.CylinderGeometry(0.13, 0.13, 0.03, 16);
+      for (let i = 0; i < 26; i++) {
+        const c = new T.Mesh(coinGeo, mat(i % 3 ? '#e8b93a' : '#ffdf8a', { emissive: 0x9a6f00, ei: 0.5 }));
+        c.geometry = coinGeo;
+        g.add(c);
+        coins.push({ m: c, a: Math.random() * 6.28, r: 0.45 + Math.random() * 0.8, y: Math.random() * 3, sp: 0.6 + Math.random() * 1.0, tilt: Math.random() * 3 });
+      }
+      const bills = [];
+      for (let i = 0; i < 10; i++) {
+        const b = piece('box', i % 2 ? '#3fae5a' : '#8fd88a', 0.22, 0.008, 0.13, 0, 0, 0, { ds: true });
+        g.add(b);
+        bills.push({ m: b, a: Math.random() * 6.28, r: 0.55 + Math.random() * 0.7, y: Math.random() * 3, sp: 0.4 + Math.random() * 0.7 });
+      }
+      const burst = moteBurst(28, ['#7ddc8f', '#c8f0a0', '#4bb56a', '#e8f7c0'], 0.3);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          coins.forEach((c, i) => {
+            c.y -= dt * (0.9 + c.sp);
+            if (c.y < 0) { c.y = 3.2 + Math.random() * 1.2; c.a = Math.random() * 6.28; c.r = 0.4 + Math.random() * 0.8; }
+            c.m.position.set(Math.cos(c.a) * c.r, c.y, Math.sin(c.a) * c.r);
+            c.m.rotation.x = c.tilt + t * 3;
+            c.m.rotation.z = t * 1.4 + i;
+          });
+          bills.forEach((b) => {
+            b.y -= dt * (0.6 + b.sp);
+            if (b.y < 0) { b.y = 3.4 + Math.random(); b.a = Math.random() * 6.28; }
+            b.m.position.set(Math.cos(b.a) * b.r, b.y, Math.sin(b.a) * b.r);
+            b.m.rotation.set(t * 1.6 + b.a, t * 1.1, b.a);
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.y -= dt * (0.8 + p.sp * 0.6);
+            if (p.y < 0) { p.y = 2.6; p.a = Math.random() * 6.28; }
+            burst.pos[i * 3] = Math.cos(p.a) * p.r * 0.85;
+            burst.pos[i * 3 + 1] = p.y;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * p.r * 0.85;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'vibration': {
+      const rings = [];
+      for (let i = 0; i < 4; i++) {
+        const r = ringMesh(0.55 + i * 0.2, 0.028 + i * 0.006, i % 2 ? '#eef4fb' : '#8fa6bd', { rx: Math.PI / 2, opacity: 0.75 - i * 0.1 });
+        r.position.y = 0.1;
+        rings.push({ m: r, phase: i * 0.7 });
+      }
+      const shards = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const s = piece('box', i % 3 ? '#e9f2ff' : '#7f96ad', 0.03, 0.3, 0.03, Math.cos(a) * 0.55, 0.4 + (i % 5) * 0.35, Math.sin(a) * 0.55, { basic: true, ds: true });
+        g.add(s);
+        shards.push({ m: s, a, y: 0.4 + (i % 5) * 0.35, r: 0.5 + (i % 3) * 0.1 });
+      }
+      const burst = moteBurst(34, ['#ffffff', '#c9d8ea', '#6f8ba8'], 0.3);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          rings.forEach((o) => {
+            const k = 1 + Math.sin(t * 18 + o.phase) * 0.05;
+            o.m.scale.set(k, k, 1);
+          });
+          shards.forEach((o, i) => {
+            o.m.position.set(Math.cos(o.a) * o.r + Math.sin(t * 40 + i) * 0.03, o.y + Math.cos(t * 33 + i) * 0.04, Math.sin(o.a) * o.r);
+            o.m.material = mat(i % 3 ? '#eef6ff' : '#7f96ad', { basic: true, ds: true, opacity: 0.5 + Math.abs(Math.sin(t * 12 + i)) * 0.5 });
+            o.m.material.transparent = true;
+          });
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.a += dt * 0.9;
+            burst.pos[i * 3] = Math.cos(p.a + i) * p.r * 0.95 + Math.sin(t * 44 + p.seed) * 0.04;
+            burst.pos[i * 3 + 1] = 0.35 + (i % 8) * 0.25;
+            burst.pos[i * 3 + 2] = Math.sin(p.a + i) * p.r * 0.95 + Math.cos(t * 38 + p.seed) * 0.04;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'glitch': {
+      const cols = ['#ff3d63', '#22d6b0', '#4d8cff', '#ffffff'];
+      const panels = [];
+      for (let i = 0; i < 16; i++) {
+        const p = piece('box', cols[i % 4], 0.22, 0.05, 0.03, 0, 0, 0, { basic: true, ds: true });
+        g.add(p);
+        panels.push({ m: p, y: 0.25 + Math.random() * 1.9, seed: Math.random() * 10 });
+      }
+      const shell = piece('box', '#22d6b0', 0.62, 0.9, 0.5, 0, BODY_Y, 0, { basic: true, opacity: 0.14, ds: true });
+      shell.material.transparent = true;
+      g.add(shell);
+      const burst = moteBurst(38, cols, 0.3);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          panels.forEach((o, i) => {
+            const step = Math.floor(t * 8 + o.seed);
+            const n1 = Math.sin(step * 12.9898 + i * 78.233) * 43758.5453;
+            const fx = n1 - Math.floor(n1);
+            const n2 = Math.sin(step * 39.346 + i * 11.135) * 24634.6345;
+            const fy = n2 - Math.floor(n2);
+            o.m.position.set((fx - 0.5) * 0.9, o.y + (fy - 0.5) * 0.12, (i % 2 ? 1 : -1) * (0.3 + fx * 0.22));
+            o.m.material = mat(cols[(i + step) % 4], { basic: true, ds: true, opacity: fx > 0.15 ? 0.95 : 0.2 });
+            o.m.material.transparent = true;
+            o.m.scale.x = 0.16 + fy * 0.3;
+          });
+          shell.scale.y = 1 + Math.sin(t * 12) * 0.04;
+          shell.material.opacity = 0.1 + Math.abs(Math.sin(t * 6)) * 0.1;
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            const step = Math.floor(t * 9 + p.seed);
+            const n1 = Math.sin(step * 12.9898 + i * 78.233) * 43758.5453;
+            const fx = n1 - Math.floor(n1);
+            const n2 = Math.sin(step * 39.346 + i * 11.135) * 24634.6345;
+            const fy = n2 - Math.floor(n2);
+            burst.pos[i * 3] = (fx - 0.5) * 1.5;
+            burst.pos[i * 3 + 1] = 0.2 + fy * 2.1;
+            burst.pos[i * 3 + 2] = (Math.sin(step * 73.156 + i * 52.235) - Math.floor(Math.sin(step * 73.156 + i * 52.235)) - 0.5) * 1.5;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    case 'dev': {
+      const cols = ['#e8394f', '#e8a83a', '#8c2233', '#f26b7a'];
+      const bars = [];
+      for (let i = 0; i < 22; i++) {
+        const b = piece('box', cols[i % 4], 0.035, 0.26 + Math.random() * 0.3, 0.035, 0, 0, 0, { basic: true });
+        g.add(b);
+        bars.push({ m: b, a: (i / 22) * Math.PI * 2, y: Math.random() * 2.4, r: 0.5 + (i % 4) * 0.12, sp: 0.5 + Math.random() * 0.8 });
+      }
+      ringMesh(0.62, 0.04, '#e8394f', { rx: Math.PI / 2, opacity: 0.85 });
+      const panel = piece('box', '#1a1016', 0.5, 0.3, 0.02, 0.55, 1.5, 0.1, { basic: true, ds: true });
+      g.add(panel);
+      const cursor = piece('box', '#e8a83a', 0.04, 0.14, 0.024, 0.45, 1.46, 0.12, { basic: true, ds: true });
+      g.add(cursor);
+      const burst = moteBurst(32, cols, 0.3);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          bars.forEach((o, i) => {
+            o.y += dt * o.sp;
+            if (o.y > 2.5) { o.y = 0; o.r = 0.45 + Math.random() * 0.3; }
+            o.m.position.set(Math.cos(o.a + t * 0.3) * o.r, o.y, Math.sin(o.a + t * 0.3) * o.r);
+            o.m.scale.y = 0.24 + Math.abs(Math.sin(t * 3 + i)) * 0.34;
+          });
+          cursor.position.x = 0.4 + Math.abs(Math.sin(t * 3)) * 0.22;
+          panel.visible = Math.sin(t * 2) > -0.5;
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.y += dt * (0.6 + p.sp * 0.5);
+            if (p.y > 2.4) p.y = 0.05;
+            burst.pos[i * 3] = Math.cos(p.a + t * 0.5) * p.r;
+            burst.pos[i * 3 + 1] = p.y;
+            burst.pos[i * 3 + 2] = Math.sin(p.a + t * 0.5) * p.r;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+      break;
+    }
+    default: {
+      ringMesh(0.7, 0.04, '#ffffff', { rx: Math.PI / 2, opacity: 0.7 });
+      const burst = moteBurst(24, ['#ffffff'], 0.3);
+      registerDyn({
+        obj: g, type: 'custom',
+        update(dt, t) {
+          for (let i = 0; i < burst.count; i++) {
+            const p = burst.data[i];
+            p.a += dt * 0.7;
+            burst.pos[i * 3] = Math.cos(p.a) * p.r;
+            burst.pos[i * 3 + 1] = 0.4 + Math.sin(t * 2 + p.seed) * 0.1 + (i % 8) * 0.2;
+            burst.pos[i * 3 + 2] = Math.sin(p.a) * p.r;
+          }
+          burst.geo.attributes.position.needsUpdate = true;
+        },
+      });
+    }
+  }
   return g;
 }
 
@@ -1377,151 +1906,387 @@ export function createRig() {
       const m = piece(geo, color, sx, sy, sz, x, y, z, opts); parent.add(m); return m;
     };
     const rbx = (parent, color, w, h, d, x, y, z, r = 0.03, opts = {}) =>
-      add(parent, roundedBoxGeometry(w, h, d, r, 2), color, 1, 1, 1, x, y, z, opts);
+      add(parent, roundedBoxGeometry(w, h, d, r, opts.seg ?? 2), color, 1, 1, 1, x, y, z, opts);
+    const mesh = (parent, geo, color, x, y, z, opts = {}) => {
+      const m = new T.Mesh(geo, mat(color, opts));
+      m.position.set(x, y, z);
+      if (opts.rx) m.rotation.x = opts.rx;
+      if (opts.ry) m.rotation.y = opts.ry;
+      if (opts.rz) m.rotation.z = opts.rz;
+      parent.add(m);
+      return m;
+    };
     const HC = HEAD_CY, hb = fit ? fit.h / 2 : 0.4, sx = fit ? fit.sx : 1;
-    const fz = (x, v) => fit ? headFrontZ(fit, x, v * hb) : 0.43;
-    const surf = (dx, dy, dz, off = 0.04) => fit ? headSurface(fit, dx, dy, dz, off) : { x: 0, y: HC, z: 0.43, nx: 0, ny: 0, nz: 1 };
+    const fz = (x, v) => (fit ? headFrontZ(fit, x, v * hb) : 0.43);
+    const surf = (dx, dy, dz, off = 0.04) => (fit ? headSurface(fit, dx, dy, dz, off) : { x: 0, y: HC, z: 0.43, nx: 0, ny: 0, nz: 1 });
     const band = (key, thick, keep, color, opts = {}) => {
       if (!fit) return;
       const geo = headShellGeometry(fit.shape, thick, key, keep);
       const m = new T.Mesh(geo, mat(color, { ds: true, ...opts }));
       m.position.y = HC;
       accHeadGroup.add(m);
+      return m;
     };
+    const ring = (parent, r, tube, color, x, y, z, o = {}) => {
+      const m = new T.Mesh(new T.TorusGeometry(r, tube, o.seg || 8, o.ring || 22, o.arc || Math.PI * 2), mat(color, { emissive: o.emissive || 0x000000, ei: o.ei ?? 0.5, opacity: o.opacity, basic: o.basic }));
+      if (o.opacity !== undefined) m.material.transparent = true;
+      m.position.set(x, y, z);
+      if (o.rx) m.rotation.x = o.rx;
+      if (o.ry) m.rotation.y = o.ry;
+      if (o.rz) m.rotation.z = o.rz;
+      parent.add(m);
+      return m;
+    };
+    // 손에 드는 소품은 손목에서 조금 앞으로 들고, 살짝 세워 크게 보이게 한다
+    const handItem = (parent, scale = 1.3, rx = -0.28, ry = 0, dy = 0.06, dz = 0.06) => {
+      const g0 = new T.Group();
+      g0.position.set(0, dy, dz);
+      g0.rotation.set(rx, ry, 0);
+      g0.scale.setScalar(scale);
+      parent.add(g0);
+      return g0;
+    };
+    const lathe = (parent, pts, color, x, y, z, seg = 18, opts = {}) => {
+      const m = new T.Mesh(latheGeo(pts, seg), mat(color, opts));
+      m.position.set(x, y, z);
+      if (opts.rx) m.rotation.x = opts.rx;
+      if (opts.rz) m.rotation.z = opts.rz;
+      parent.add(m);
+      return m;
+    };
+
     switch (geom) {
-      case 'patch': rbx(accTorsoGroup, '#414c39', 0.2, 0.2, 0.05, 0.30, 0.44, 0.30); break;
-      case 'bandaid': {
-        const p = surf(0.46, -0.12, 1, 0.015);
-        add(accHeadGroup, roundedBoxGeometry(0.21, 0.07, 0.028, 0.022, 2), '#f8f6f1', 1, 1, 1, p.x, p.y, p.z, { rz: 0.66, ry: -0.42 });
-        add(accHeadGroup, roundedBoxGeometry(0.08, 0.055, 0.032, 0.018, 2), '#e7d8c6', 1, 1, 1, p.x, p.y, p.z + 0.004, { rz: 0.66, ry: -0.42 });
-        break;
-      }
-      case 'key':
-        rbx(accTorsoGroup, '#353d48', 0.24, 0.14, 0.055, 0.24, 0.56, 0.30);
-        rbx(accTorsoGroup, '#b8c2cb', 0.06, 0.24, 0.05, 0.28, 0.40, 0.305);
-        rbx(accTorsoGroup, '#b8c2cb', 0.12, 0.05, 0.05, 0.31, 0.33, 0.305);
-        break;
-      case 'epaulet':
-        rbx(accTorsoGroup, '#eac363', 0.30, 0.06, 0.28, -0.41, 0.905, 0, 0.025, { emissive: 0x7a5c00, ei: 0.5 });
-        rbx(accTorsoGroup, '#eac363', 0.30, 0.06, 0.28, 0.41, 0.905, 0, 0.025, { emissive: 0x7a5c00, ei: 0.5 });
-        break;
-      case 'gun':
-        add(handR, 'box', '#42464b', 0.11, 0.13, 0.82, 0, -0.04, 0.3);
-        add(handR, 'box', '#727b64', 0.14, 0.22, 0.3, 0, -0.02, -0.06);
-        add(handR, 'box', '#34383c', 0.09, 0.2, 0.12, 0, -0.22, -0.04);
-        break;
-      case 'bow': {
-        add(handR, bowGeo, '#8a5a34', 0.7, 0.7, 0.7, 0, -0.02, 0.12, { ry: Math.PI / 2, rz: 0.4, rx: 0.2 });
-        add(handR, 'box', '#e8e2cf', 0.02, 0.68, 0.02, 0, 0.02, 0.12, { rx: 0.2 });
-        break;
-      }
-      case 'tablet':
-        add(handL, 'box', '#282b32', 0.4, 0.04, 0.56, 0, 0.02, 0.16);
-        add(handL, 'box', '#9fd8ff', 0.34, 0.02, 0.48, 0, 0.045, 0.16, { emissive: 0x2a7fd0, ei: 0.9 });
-        break;
-      case 'mouse':
-        add(handR, 'box', '#2a2d35', 0.18, 0.12, 0.26, 0, -0.02, 0.12);
-        add(handR, 'box', '#6a7282', 0.04, 0.03, 0.12, 0, 0.045, 0.12);
-        break;
-      case 'goggles':
-        band('acc-goggles-band', 0.045, (u, v, w) => v > -0.30 && v <= 0.08, '#2a1f3d');
-        rbx(accHeadGroup, '#2a1f3d', fit.w * 0.66, 0.17, 0.09, 0, HC - 0.05 * hb, fz(0, -0.05) + 0.085);
-        rbx(accHeadGroup, '#a855f7', fit.w * 0.52, 0.11, 0.04, 0, HC - 0.05 * hb, fz(0, -0.05) + 0.135, 0.02, { emissive: 0x6a2fc0, ei: 0.4, opacity: 0.45, ds: true });
-        break;
-      case 'glasses': {
-        const gy = -0.05 * hb;
-        rbx(accHeadGroup, '#15171c', fit.w * 0.60, 0.045, 0.045, 0, HC + gy + 0.04, fz(0, -0.10) + 0.05);
-        for (const s of [-1, 1]) {
-          const lx = s * 0.16 * sx;
-          rbx(accHeadGroup, '#15171c', 0.22, 0.16, 0.025, lx, HC + gy, fz(lx, -0.22) + 0.038, 0.03);
-          rbx(accHeadGroup, '#cfe4ff', 0.185, 0.125, 0.03, lx, HC + gy, fz(lx, -0.22) + 0.052, 0.02, { opacity: 0.28, ds: true });
-          rbx(accHeadGroup, '#15171c', 0.03, 0.035, fit.d * 0.86, s * (fit.side - 0.005), HC + gy, -0.04);
-        }
-        break;
-      }
-      case 'shades': {
-        const gy = -0.06 * hb;
-        for (const s of [-1, 1]) {
-          const lx = s * 0.155 * sx;
-          rbx(accHeadGroup, '#15171c', 0.26, 0.16, 0.055, lx, HC + gy, fz(lx, -0.22) + 0.045, 0.02, { opacity: 0.95 });
-          rbx(accHeadGroup, s < 0 ? '#38f0c8' : '#ffd94a', 0.22, 0.10, 0.035, lx, HC + gy, fz(lx, -0.22) + 0.08, 0.01,
-            { emissive: s < 0 ? 0x1a9a80 : 0x9a7a00, ei: 0.6 });
-        }
-        rbx(accHeadGroup, '#15171c', 0.10, 0.045, 0.05, 0, HC + gy + 0.01, fz(0, -0.22) + 0.05);
-        break;
-      }
-      case 'headphones': {
-        add(accHeadGroup, new T.TorusGeometry(0.5, 0.085, 8, 30, Math.PI), '#2c303a', fit.w + 0.12, fit.h + 0.10, 1, 0, HC + 0.02, 0);
-        for (const s of [-1, 1]) {
-          add(accHeadGroup, 'cyl', '#3c4250', 0.20, 0.16, 0.24, s * (fit.side + 0.065), HC + 0.02, 0, { rz: Math.PI / 2 });
-          add(accHeadGroup, 'cyl', '#22262e', 0.13, 0.05, 0.16, s * (fit.side + 0.015), HC + 0.02, 0, { rz: Math.PI / 2 });
-        }
-        break;
-      }
-      case 'pencil':
-        add(accHeadGroup, 'cyl', '#f2c94c', 0.06, 0.62, 0.06, fit.side + 0.03, HC + 0.20, -0.02, { rx: 0.5, rz: 0.2 });
-        add(accHeadGroup, 'cone', '#e8b4a0', 0.07, 0.12, 0.07, fit.side + 0.03, HC + 0.46, 0.12, { rx: 0.5, rz: 0.2 });
-        break;
-      case 'orbitAtom':
+      /* ---------- 어깨 견장·가슴 패치·목걸이 열쇠 ---------- */
+      case 'patch': {   // 부사관 계급장 (가슴)
+        const p = rbx(accTorsoGroup, '#2f3a2c', 0.24, 0.22, 0.04, 0.3, 0.5, 0.31, 0.03);
+        rbx(accTorsoGroup, '#c9a227', 0.22, 0.18, 0.03, 0.3, 0.5, 0.325, 0.02);
+        rbx(accTorsoGroup, '#2f3a2c', 0.18, 0.14, 0.02, 0.3, 0.5, 0.34, 0.02);
         for (let i = 0; i < 3; i++) {
-          const ring = add(accTorsoGroup, 'torus', ['#6fe3c8', '#6ea8ff', '#ffd94a'][i], 1.04, 1.04, 0.52, 0, 0.48, 0,
-            { rx: i * 1.05, rz: i * 0.7, emissive: [0x1a8f75, 0x2a5fd6, 0x8a6200][i], ei: 0.8, basic: true });
-          dynamicObjects.push({ parent: ring, type: 'spin', speed: 1.2 + i * 0.4, axis: 'y' });
+          rbx(accTorsoGroup, '#e8c86a', 0.14, 0.026, 0.02, 0.3, 0.455 + i * 0.045, 0.352, 0.008);
         }
-        add(accTorsoGroup, 'sphere', '#ffd94a', 0.16, 0.16, 0.16, 0, 0.48, 0, { emissive: 0xc9a600, ei: 0.9 });
+        add(accTorsoGroup, 'octa', '#ffd94a', 0.05, 0.05, 0.02, 0.3, 0.565, 0.352, { emissive: 0x8a6200, ei: 0.6 });
         break;
-      case 'holo': {
+      }
+      case 'epaulet': {  // 기장 어깨 견장
+        for (const sgn of [-1, 1]) {
+          rbx(accTorsoGroup, '#1b1f28', 0.34, 0.055, 0.3, sgn * 0.42, 0.905, 0.02, 0.03);
+          rbx(accTorsoGroup, '#d8b148', 0.31, 0.03, 0.27, sgn * 0.42, 0.935, 0.02, 0.02, { emissive: 0x6b4d10, ei: 0.5 });
+          for (let i = 0; i < 4; i++) rbx(accTorsoGroup, '#1b1f28', 0.26, 0.012, 0.022, sgn * 0.42, 0.945, -0.09 + i * 0.06, 0.005);
+          add(accTorsoGroup, 'sphere', '#f2d265', 0.05, 0.035, 0.05, sgn * 0.42, 0.955, 0.145, { emissive: 0x8a6200, ei: 0.6 });
+        }
+        break;
+      }
+      case 'key': {      // 마스콘 키 (목걸이)
+        // 목걸이 줄
+        for (let i = 0; i < 4; i++) ring(accTorsoGroup, 0.035, 0.009, '#d8d2c2', 0.18 - i * 0.012, 0.86 - i * 0.045, 0.3 + i * 0.004, { rx: Math.PI / 2, ry: 0.3 });
+        // 키 머리 (고리 + 원판)
+        ring(accTorsoGroup, 0.06, 0.016, '#b9bfc7', 0.14, 0.66, 0.31, { rx: Math.PI / 2 });
+        add(accTorsoGroup, 'cyl24', '#8f959d', 0.06, 0.02, 0.06, 0.14, 0.655, 0.31, { rx: Math.PI / 2 });
+        // 키 몸통 + 이빨
+        rbx(accTorsoGroup, '#9aa3ad', 0.05, 0.2, 0.04, 0.14, 0.55, 0.31, 0.012);
+        rbx(accTorsoGroup, '#9aa3ad', 0.1, 0.035, 0.04, 0.175, 0.47, 0.31, 0.01);
+        rbx(accTorsoGroup, '#9aa3ad', 0.06, 0.035, 0.04, 0.155, 0.505, 0.31, 0.01);
+        ring(accTorsoGroup, 0.045, 0.012, '#c9a227', 0.14, 0.69, 0.31, { rx: Math.PI / 2 });
+        break;
+      }
+      /* ---------- 손에 드는 물건 ---------- */
+      case 'gun': {      // M40 소총
+        const g0 = handItem(handR, 1.2, -0.9, -0.35, 0.12, 0.08);
+        rbx(g0, '#4a3a2a', 0.11, 0.14, 0.5, 0, -0.02, -0.12, 0.02);              // 개머리판
+        rbx(g0, '#3a3f45', 0.1, 0.12, 0.62, 0, 0.0, 0.26, 0.015);                // 약실
+        add(g0, 'cyl24', '#2b2f35', 0.028, 0.72, 0.028, 0, 0.045, 0.72, { rx: Math.PI / 2 });
+        add(g0, 'cyl24', '#22262b', 0.036, 0.1, 0.036, 0, 0.045, 1.06, { rx: Math.PI / 2 });
+        add(g0, 'box', '#3a3f45', 0.05, 0.16, 0.12, 0, -0.09, 0.2);                // 탄창
+        add(g0, 'box', '#2b2f35', 0.04, 0.07, 0.08, 0, -0.14, 0.02, { rx: 0.3 });  // 권총손잡이
+        add(g0, 'cyl24', '#1f2328', 0.032, 0.3, 0.032, 0, 0.12, 0.3, { rx: Math.PI / 2 });  // 조준경
+        for (const z of [0.18, 0.42]) add(g0, 'cyl24', '#4a5058', 0.045, 0.04, 0.045, 0, 0.12, z, { rx: Math.PI / 2 });
+        add(g0, 'box', '#6b6f66', 0.02, 0.02, 0.4, 0, 0.1, 0.1);                  // 총열 덮개
+        add(g0, 'box', '#3a3f45', 0.06, 0.05, 0.1, 0, 0.09, -0.02);                // 노리쇠
+        break;
+      }
+      case 'bow': {      // 국궁
+        const g0 = handItem(handR, 1.3, -0.12, 0.2, 0.1, 0.08);
+        const limb = new T.TorusGeometry(0.5, 0.022, 6, 20, Math.PI * 0.62);
+        mesh(g0, limb, '#7a4a25', 0, -0.02, 0.06, { ry: Math.PI / 2, rz: -1.1, rx: 0.2 });
+        mesh(g0, limb, '#7a4a25', 0, 0.34, 0.06, { ry: Math.PI / 2, rz: 1.1, rx: 0.2 });
+        rbx(g0, '#3b2a1c', 0.07, 0.12, 0.07, 0, 0.16, 0.06, 0.02);                // 손잡이
+        add(g0, 'box', '#efe7d2', 0.008, 0.86, 0.008, 0, 0.16, 0.02);             // 시위
+        add(g0, 'cyl24', '#c9b184', 0.012, 0.7, 0.012, 0, 0.16, 0.1, { rx: Math.PI / 2 });  // 화살대
+        add(g0, 'cone', '#8d949c', 0.03, 0.1, 0, 0.16, 0.46, { rx: -Math.PI / 2 });          // 촉
+        for (const sgn of [-1, 1]) add(g0, 'box', '#e8e2cf', 0.02, 0.01, 0.09, sgn * 0.02, 0.16, -0.2, { rz: sgn * 0.3 });
+        break;
+      }
+      case 'tablet': {   // 알파 태블릿
+        const g0 = handItem(handL, 1.5, 1.5, 0.18, 0.2, 0.1);
+        rbx(g0, '#23262e', 0.42, 0.05, 0.58, 0, 0.02, 0.18, 0.02);
+        rbx(g0, '#1a1d23', 0.46, 0.03, 0.62, 0, -0.02, 0.18, 0.03);
+        const scr = rbx(g0, '#8fd8ff', 0.36, 0.02, 0.52, 0, 0.055, 0.18, 0.01, { emissive: 0x2a7fd0, ei: 0.9 });
+        for (let i = 0; i < 4; i++) rbx(g0, '#ffffff', 0.24 - i * 0.03, 0.005, 0.03, -0.04, 0.068, 0.02 + i * 0.09, 0.002, { emissive: 0x9fdcff, ei: 0.7 });
+        add(g0, 'sphere', '#5a6470', 0.02, 0.012, 0.02, 0, 0.062, -0.06);
+        add(g0, 'cyl24', '#c9a227', 0.012, 0.2, 0.012, 0.15, 0.03, 0.42, { rx: Math.PI / 2 });  // 펜
+        break;
+      }
+      case 'mouse': {    // 개발자 마우스
+        const g0 = handItem(handR, 2.1, -0.75, -0.3, 0.1, 0.08);
+        rbx(g0, '#23262e', 0.2, 0.11, 0.28, 0, 0.0, 0.12, 0.05);
+        add(g0, 'sphere', '#2b303a', 0.16, 0.06, 0.2, 0, 0.055, 0.1);
+        rbx(g0, '#3a4150', 0.09, 0.03, 0.14, -0.05, 0.075, 0.16, 0.02);
+        rbx(g0, '#3a4150', 0.09, 0.03, 0.14, 0.05, 0.075, 0.16, 0.02);
+        add(g0, 'cyl24', '#6fe3c8', 0.03, 0.04, 0.03, 0, 0.085, 0.08, { rx: Math.PI / 2, emissive: 0x1a9a80, ei: 0.8 });
+        add(g0, 'box', '#2b303a', 0.02, 0.02, 0.3, 0, 0.03, -0.14, { rx: 0.2 });   // 케이블
+        break;
+      }
+      case 'beaker': {   // 비커
+        const g0 = handItem(handR, 1.4, -0.15, -0.2, 0.1, 0.08);
+        lathe(g0, [[0.0, 0.0], [0.13, 0.0], [0.15, 0.02], [0.15, 0.34], [0.13, 0.36]], '#dff6ff', 0, -0.14, 0.12, 18, { opacity: 0.45 });
+        lathe(g0, [[0.0, 0.0], [0.125, 0.0], [0.13, 0.02], [0.13, 0.18], [0.0, 0.18]], '#4fc9e8', 0, -0.13, 0.12, 18, { opacity: 0.85, emissive: 0x1a7f9a, ei: 0.4 });
+        ring(g0, 0.15, 0.012, '#cfeaff', 0, 0.22, 0.12, { rx: Math.PI / 2, opacity: 0.7 });
+        for (let i = 0; i < 3; i++) add(g0, 'box', '#ffffff', 0.05, 0.008, 0.004, 0.11, 0.02 + i * 0.06, 0.26, { opacity: 0.8 });
+        for (let i = 0; i < 3; i++) add(g0, 'sphere', '#dff6ff', 0.02, 0.02, 0.02, -0.04 + i * 0.04, 0.0 + i * 0.03, 0.12, { opacity: 0.7, basic: true });
+        break;
+      }
+      case 'magnifier': {  // 확대경
+        const g0 = handItem(handR, 1.55, -0.35, -0.55, 0.1, 0.08);
+        ring(g0, 0.15, 0.026, '#c9a227', 0, 0.06, 0.16, { ry: Math.PI / 2, emissive: 0x6b4d10, ei: 0.4 });
+        add(g0, 'circle', '#bfe4f6', 0.26, 0.26, 0.26, 0, 0.06, 0.16, { ry: Math.PI / 2, opacity: 0.35, ds: true });
+        add(g0, 'cyl24', '#6b4a2f', 0.035, 0.34, 0.035, 0, -0.2, 0.16, { rz: 0.5 });
+        add(g0, 'cyl24', '#c9a227', 0.045, 0.04, 0.045, 0, -0.055, 0.16, { rz: 0.5 });
+        break;
+      }
+      case 'flask': {   // 삼각 플라스크
+        const g0 = handItem(handR, 1.45, -0.15, -0.2, 0.1, 0.08);
+        lathe(g0, [[0.0, 0.0], [0.17, 0.0], [0.02, 0.3]], '#c9f2ff', 0, -0.12, 0.12, 16, { opacity: 0.5 });
+        lathe(g0, [[0.0, 0.0], [0.11, 0.0], [0.03, 0.16]], '#6fe3c8', 0, -0.1, 0.12, 16, { opacity: 0.85, emissive: 0x1a9a80, ei: 0.4 });
+        add(g0, 'cyl24', '#dff6ff', 0.045, 0.1, 0.045, 0, 0.21, 0.12, { opacity: 0.6 });
+        add(g0, 'cyl24', '#c9b184', 0.05, 0.05, 0.05, 0, 0.27, 0.12);
+        break;
+      }
+      case 'telescope': {  // 망원경
+        const g0 = handItem(handR, 1.3, -1.05, -0.2, 0.1, 0.08);
+        add(g0, 'cyl24', '#c9ccd2', 0.05, 0.34, 0.05, 0, 0.02, 0.2, { rx: Math.PI / 2 });
+        add(g0, 'cyl24', '#e8ebf0', 0.06, 0.2, 0.06, 0, 0.02, 0.44, { rx: Math.PI / 2 });
+        add(g0, 'cyl24', '#d4af53', 0.065, 0.05, 0.065, 0, 0.02, 0.54, { rx: Math.PI / 2 });
+        ring(g0, 0.065, 0.012, '#8d949c', 0, 0.02, 0.06, { rx: Math.PI / 2 });
+        add(g0, 'cyl24', '#2b303a', 0.035, 0.08, 0.035, 0, 0.02, 0.02, { rx: Math.PI / 2 });
+        add(g0, 'box', '#3a3f45', 0.02, 0.12, 0.02, 0, -0.08, 0.2);
+        break;
+      }
+      case 'tesla': {    // 테슬라 코일
+        const g0 = handItem(handR, 1.4, -0.2, -0.3, 0.08, 0.08);
+        add(g0, 'cyl24', '#3a3f45', 0.04, 0.2, 0.04, 0, 0.0, 0.12, { rx: Math.PI / 2 });
+        for (let i = 0; i < 5; i++) ring(g0, 0.055 - i * 0.004, 0.011, '#c9a227', 0, 0.02, 0.12 + i * 0.06, { rx: Math.PI / 2 });
+        add(g0, 'cyl24', '#8d949c', 0.02, 0.16, 0.02, 0, 0.02, 0.42, { rx: Math.PI / 2 });
+        const tip = add(g0, 'sphere', '#ffe23d', 0.085, 0.085, 0.085, 0, 0.02, 0.52, { emissive: 0xd6b000, ei: 0.95 });
+        dynamicObjects.push({ parent: tip, type: 'pulse', base: 0.05, amp: 0.02, speed: 9 });
+        add(g0, 'box', '#8fe6ff', 0.01, 0.06, 0.01, 0.05, 0.1, 0.5, { rz: 0.5, basic: true, emissive: 0x6fd8ff, ei: 0.9 });
+        break;
+      }
+      case 'crystal': {  // 마법 수정
+        const g0 = handItem(handR, 1.4, -0.2, -0.3, 0.12, 0.08);
+        const cr = add(g0, 'octa', '#b79cff', 0.2, 0.3, 0.2, 0, 0.06, 0.2, { emissive: 0x5a3fd0, ei: 0.8 });
+        add(g0, 'octa', '#e0d6ff', 0.08, 0.12, 0.08, 0, 0.06, 0.2, { emissive: 0x9a86ff, ei: 0.9 });
+        dynamicObjects.push({ parent: cr, type: 'spin', speed: 1.6, axis: 'y' });
+        const shards = [];
+        for (let i = 0; i < 3; i++) {
+          const sh = add(g0, 'octa', '#d9ccff', 0.05, 0.08, 0.05, 0, 0.06, 0.2, { emissive: 0x7a5fd8, ei: 0.9, basic: true });
+          shards.push(sh);
+        }
+        dynamicObjects.push({
+          parent: g0, type: 'custom',
+          update(dt, t) {
+            shards.forEach((sh, i) => {
+              const a = t * 2 + i * 2.1;
+              sh.position.set(Math.cos(a) * 0.2, 0.06 + Math.sin(a * 1.5) * 0.08, 0.2 + Math.sin(a) * 0.2);
+              sh.rotation.y += dt * 3;
+            });
+          },
+        });
+        break;
+      }
+      case 'wings': {    // 천사 날개
+        for (const sgn of [-1, 1]) {
+          const root = new T.Group();
+          root.position.set(sgn * 0.19, 0.56, -0.27);
+          root.rotation.z = sgn * 0.16;
+          root.scale.setScalar(1.12);
+          accTorsoGroup.add(root);
+          rbx(root, '#e8eefc', 0.1, 0.34, 0.1, 0, 0.06, 0, 0.04);                   // 날개 뿌리
+          for (let row = 0; row < 3; row++) {
+            const len = 0.62 - row * 0.1;
+            const feathers = 4;
+            for (let k = 0; k < feathers; k++) {
+              const t = k / (feathers - 1);
+              const fl = len * (0.7 + t * 0.4);
+              const m = new T.Mesh(GEO2.capsule, mat(row % 2 ? '#ffffff' : '#e2ebff', { emissive: 0x9fc4ff, ei: 0.22 }));
+              m.scale.set(0.11 - row * 0.012, fl, 0.055);
+              m.position.set(sgn * (0.1 + t * 0.34 + row * 0.06), 0.16 + row * 0.14 - t * thr(t) * 0.22, -0.02 + row * 0.05);
+              m.rotation.z = sgn * (0.5 + t * 0.55);
+              m.rotation.x = -0.15;
+              root.add(m);
+            }
+          }
+          for (let k = 0; k < 3; k++) {
+            const m = new T.Mesh(GEO2.capsule, mat('#cfe0ff', { emissive: 0x7fb0ff, ei: 0.2 }));
+            m.scale.set(0.09, 0.5 - k * 0.08, 0.05);
+            m.position.set(sgn * (0.34 + k * 0.12), 0.02 - k * 0.1, 0.02);
+            m.rotation.z = sgn * (1.1 + k * 0.3);
+            root.add(m);
+          }
+        }
+        function thr(t) { return t * t; }
+        break;
+      }
+      case 'holo': {     // 홀로그램 바이저
         const hx = -0.34 * sx;
-        rbx(accHeadGroup, '#6ea8ff', 0.34, 0.22, 0.04, hx, HC - 0.08 * hb, fz(hx, -0.08) + 0.10, 0.015, { opacity: 0.5, emissive: 0x2a6fd6, ei: 0.7 });
-        const ring = add(accHeadGroup, 'torus', '#6fe3c8', 0.42, 0.26, 0.25, hx, HC - 0.08 * hb, fz(hx, -0.08) + 0.115, { emissive: 0x1a9a80, ei: 0.8, basic: true });
-        dynamicObjects.push({ parent: ring, type: 'spin', speed: 2.0, axis: 'z' });
+        const hy = HC - 0.02 * hb;
+        const hz = fz(hx, -0.02) + 0.05;
+        rbx(accHeadGroup, '#2b303a', 0.07, 0.12, 0.12, fit.side * 0.92, hy + 0.02, -0.02, 0.02);   // 관자놀이 암
+        add(accHeadGroup, 'cyl24', '#3a4150', 0.03, 0.26, 0.03, fit.side * 0.9, hy + 0.04, hz - 0.02, { rx: Math.PI / 2, rz: 0.3 });
+        rbx(accHeadGroup, '#2b303a', 0.1, 0.09, 0.09, hx - 0.05, hy, hz, 0.02);          // 이미터
+        add(accHeadGroup, 'sphere', '#6fe3c8', 0.025, 0.025, 0.025, hx - 0.03, hy, hz + 0.05, { emissive: 0x1a9a80, ei: 1 });
+        const panel = rbx(accHeadGroup, '#6ea8ff', 0.3, 0.2, 0.008, hx + 0.12, hy + 0.03, hz + 0.16, 0.01,
+          { opacity: 0.42, emissive: 0x2a6fd6, ei: 0.8, ds: true });
+        const ringM = ring(accHeadGroup, 0.1, 0.012, '#6fe3c8', hx + 0.12, hy + 0.03, hz + 0.18, { emissive: 0x1a9a80, ei: 0.9, basic: true, opacity: 0.9 });
+        dynamicObjects.push({ parent: ringM, type: 'spin', speed: 2.0, axis: 'z' });
+        const lines = [];
+        for (let i = 0; i < 4; i++) lines.push(rbx(accHeadGroup, '#dff6ff', 0.2 - i * 0.03, 0.006, 0.004, hx + 0.1, hy + 0.09 - i * 0.04, hz + 0.175, 0.002, { emissive: 0x9fdcff, ei: 0.9, ds: true }));
+        dynamicObjects.push({
+          parent: accHeadGroup, type: 'custom',
+          update(dt, t) {
+            panel.position.y = hy + 0.03 + Math.sin(t * 2) * 0.01;
+            ringM.rotation.y += dt * 0.8;
+            lines.forEach((l, i) => { l.material = mat('#dff6ff', { emissive: 0x9fdcff, ei: 0.5 + Math.abs(Math.sin(t * 3 + i)) * 0.5, ds: true }); });
+          },
+        });
         break;
       }
-      case 'ribbon': {
-        const p = surf(-0.55, 0.85, 0.30, 0.03);
-        rbx(accHeadGroup, '#e88aa8', 0.28, 0.16, 0.08, p.x, p.y, p.z + 0.03);
-        add(accHeadGroup, 'sphere', '#d4557c', 0.1, 0.1, 0.1, p.x, p.y, p.z + 0.08);
+      /* ---------- 머리에 쓰는 안경류 ---------- */
+      case 'goggles': {  // 테스터 고글
+        band('acc-goggles-band', 0.045, (u, v, w) => v > -0.32 && v <= 0.1, '#2a1f3d');
+        const gy = HC - 0.03 * hb;
+        rbx(accHeadGroup, '#241a33', fit.w * 0.72, 0.2, 0.1, 0, gy, fz(0, -0.03) + 0.09, 0.04);
+        for (const sgn of [-1, 1]) {
+          const lx = sgn * 0.19 * sx;
+          const lz = fz(lx, -0.06) + 0.115;
+          ring(accHeadGroup, 0.1, 0.018, '#3b2b52', lx, gy, lz, { emissive: 0x1a1030, ei: 0.3 });
+          add(accHeadGroup, 'circle', '#a855f7', 0.2, 0.2, 0.2, lx, gy, lz + 0.005, { opacity: 0.5, ds: true, emissive: 0x6a2fc0, ei: 0.5 });
+          rbx(accHeadGroup, '#4a3468', 0.05, 0.12, 0.05, sgn * (fit.side + 0.01), gy, -0.02, 0.015);   // 옆 버클
+        }
+        rbx(accHeadGroup, '#241a33', 0.1, 0.05, 0.06, 0, gy, fz(0, -0.03) + 0.11, 0.02);
         break;
       }
-      case 'scarf':
-        rbx(accTorsoGroup, '#8c4a5e', 0.74, 0.16, 0.62, 0, 0.89, 0, 0.05);
-        rbx(accTorsoGroup, '#8c4a5e', 0.16, 0.40, 0.08, 0.24, 0.64, 0.30);
-        break;
-      case 'beaker':
-        add(handR, 'cyl', '#dff6ff', 0.18, 0.36, 0.18, 0, -0.06, 0.1, { opacity: 0.55 });
-        add(handR, 'cyl', '#4fc9e8', 0.13, 0.16, 0.13, 0, -0.14, 0.1, { opacity: 0.85, emissive: 0x1a7f9a, ei: 0.4 });
-        break;
-      case 'magnifier':
-        add(handR, 'torus', '#c9b184', 0.42, 0.42, 0.4, 0, 0.02, 0.14, { ry: Math.PI / 2 });
-        add(handR, 'cyl', '#5c4630', 0.05, 0.3, 0.05, 0, -0.22, 0.02, { rx: 0.6 });
-        break;
-      case 'tesla': {
-        add(handR, 'cyl', '#6a7282', 0.06, 0.58, 0.06, 0, 0.02, 0.2, { rx: Math.PI / 2 });
-        const tip = add(handR, 'sphere', '#ffe23d', 0.16, 0.16, 0.16, 0, 0.02, 0.5, { emissive: 0xd6b000, ei: 0.95 });
-        dynamicObjects.push({ parent: tip, type: 'pulse', base: 0.14, amp: 0.05, speed: 9 });
+      case 'glasses': {  // 둥근 안경
+        const gy = -0.04 * hb;
+        for (const sgn of [-1, 1]) {
+          const lx = sgn * 0.16 * sx;
+          const lz = fz(lx, -0.2) + 0.05;
+          ring(accHeadGroup, 0.095, 0.014, '#1b1e24', lx, HC + gy, lz, { seg: 6, ring: 20 });
+          add(accHeadGroup, 'circle', '#cfe4ff', 0.19, 0.19, 0.19, lx, HC + gy, lz + 0.002, { opacity: 0.26, ds: true });
+          rbx(accHeadGroup, '#1b1e24', 0.035, 0.03, fit.d * 0.9, sgn * (fit.side - 0.01), HC + gy, -0.03, 0.012);
+          rbx(accHeadGroup, '#1b1e24', 0.03, 0.03, 0.05, sgn * 0.03, HC + gy - 0.03, fz(0.03, -0.2) + 0.03, 0.01);  // 코받침
+        }
+        rbx(accHeadGroup, '#1b1e24', 0.075, 0.016, 0.02, 0, HC + gy + 0.03, fz(0, -0.2) + 0.05, 0.006);
         break;
       }
-      case 'wings':
-        for (const s of [-1, 1]) {
-          for (let i = 0; i < 3; i++) {
-            add(accBackGroup, 'box', '#f4f7fc', 0.65 - i * 0.08, 0.16, 0.06,
-              s * (0.42 + i * 0.12), 0.25 - i * 0.16, -0.04 - i * 0.03, { rz: s * (0.45 + i * 0.22), ry: s * -0.15, emissive: 0xbfd8ff, ei: 0.3 });
+      case 'shades': {   // 사이버 선글라스
+        const gy = -0.05 * hb;
+        rbx(accHeadGroup, '#12141a', fit.w * 0.74, 0.19, 0.06, 0, HC + gy, fz(0, -0.05) + 0.065, 0.05);
+        const frontZ = fz(0, -0.05) + 0.1;
+        for (const sgn of [-1, 1]) {
+          const lx = sgn * 0.17 * sx;
+          const lz = frontZ;
+          rbx(accHeadGroup, sgn < 0 ? '#38f0c8' : '#ffd94a', 0.24, 0.12, 0.02, lx, HC + gy, lz, 0.02,
+            { emissive: sgn < 0 ? 0x1a9a80 : 0x9a7a00, ei: 0.65, opacity: 0.92 });
+          rbx(accHeadGroup, '#0d0f14', 0.02, 0.02, 0.02, lx - 0.08, HC + gy + 0.05, lz + 0.02, 0.005);   // 반사 점
+          rbx(accHeadGroup, '#12141a', 0.04, 0.035, fit.d * 0.85, sgn * (fit.side - 0.005), HC + gy, -0.02, 0.015);
+        }
+        rbx(accHeadGroup, '#12141a', 0.09, 0.05, 0.05, 0, HC + gy + 0.01, fz(0, -0.18) + 0.075, 0.02);
+        break;
+      }
+      case 'headphones': { // 헤드폰 (밴드·쿠션·이어컵·마이크)
+        const bandGeo = new T.TorusGeometry(0.5, 0.07, 8, 30, Math.PI);
+        const b = mesh(accHeadGroup, bandGeo, '#2c303a', 0, HC + 0.02, 0);
+        b.scale.set(fit.w + 0.14, fit.h + 0.12, 1);
+        for (const sgn of [-1, 1]) {
+          const cx = sgn * (fit.side + 0.075);
+          add(accHeadGroup, 'cyl24', '#3c4250', 0.175, 0.55, 0.2, cx, HC + 0.02, 0, { rz: Math.PI / 2 });
+          ring(accHeadGroup, 0.16, 0.045, '#1e222a', cx - sgn * 0.04, HC + 0.02, 0, { ry: Math.PI / 2, ring: 20 });   // 쿠션
+          ring(accHeadGroup, 0.1, 0.02, '#6fe3c8', cx + sgn * 0.09, HC + 0.02, 0, { ry: Math.PI / 2, emissive: 0x1a9a80, ei: 0.8, basic: true });
+          rbx(accHeadGroup, '#565f70', 0.05, 0.06, 0.05, cx, HC + 0.2, 0.02, 0.01);
+        }
+        // 마이크 붐 (왼쪽 이어컵 → 입 앞)
+        const cupX = -(fit.side + 0.075);
+        add(accHeadGroup, 'cyl24', '#2c303a', 0.016, 0.3, 0.016, cupX + 0.02, HC - 0.09, 0.09, { rx: 0.75, rz: 0.25 });
+        add(accHeadGroup, 'cyl24', '#2c303a', 0.014, 0.22, 0.014, cupX + 0.06, HC - 0.19, 0.22, { rx: 1.25, rz: 0.1 });
+        add(accHeadGroup, 'sphere', '#3c4250', 0.038, 0.038, 0.038, cupX + 0.1, HC - 0.24, 0.3);
+        break;
+      }
+      case 'bandaid': {  // 얼굴 반창고
+        const p = surf(0.46, -0.12, 1, 0.015);
+        add(accHeadGroup, roundedBoxGeometry(0.22, 0.075, 0.03, 0.024, 2), '#f8f6f1', 1, 1, 1, p.x, p.y, p.z, { rz: 0.62, ry: -0.38 });
+        add(accHeadGroup, roundedBoxGeometry(0.085, 0.058, 0.034, 0.02, 2), '#eadcc9', 1, 1, 1, p.x, p.y, p.z + 0.004, { rz: 0.62, ry: -0.38 });
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j < 2; j++) {
+            add(accHeadGroup, 'box', '#d8cbb6', 0.008, 0.008, 0.006, p.x - 0.06 + j * 0.12 + i * 0.01, p.y + 0.004 + j * 0.012, p.z + 0.014, { rz: 0.62 });
           }
         }
         break;
-      case 'flask':
-        add(handR, 'cone', '#c9f2ff', 0.26, 0.36, 0.26, 0, -0.1, 0.12, { opacity: 0.7 });
-        add(handR, 'cyl', '#dff6ff', 0.08, 0.16, 0.08, 0, 0.13, 0.12, { opacity: 0.7 });
-        break;
-      case 'telescope':
-        add(handR, 'cyl', '#b8c2cb', 0.1, 0.72, 0.1, 0, 0.04, 0.28, { rx: Math.PI / 2 });
-        add(handR, 'cyl', '#d4af53', 0.13, 0.08, 0.13, 0, 0.04, 0.5, { rx: Math.PI / 2 });
-        break;
-      case 'crystal': {
-        const cr = add(handR, 'octa', '#b79cff', 0.24, 0.3, 0.24, 0, 0.02, 0.2, { emissive: 0x5a3fd0, ei: 0.85 });
-        dynamicObjects.push({ parent: cr, type: 'spin', speed: 1.8, axis: 'y' });
+      }
+      case 'pencil': {   // 귀 뒤에 꽂은 연필
+        const px = fit.side - 0.02, py = HC - 0.06, pz = -0.1;
+        const rx0 = 0.15, rz0 = 0.34;
+        add(accHeadGroup, 'cyl', '#f2c94c', 0.042, 0.6, 0.042, px, py, pz, { rx: rx0, rz: rz0 });
+        add(accHeadGroup, 'cyl', '#c9c2b0', 0.05, 0.055, 0.05, px + 0.1, py + 0.26, pz - 0.04, { rx: rx0, rz: rz0 });
+        add(accHeadGroup, 'cyl', '#e88aa8', 0.046, 0.05, 0.046, px + 0.11, py + 0.3, pz - 0.05, { rx: rx0, rz: rz0 });
+        add(accHeadGroup, 'cone', '#e8b4a0', 0.045, 0.1, px - 0.11, py - 0.33, pz + 0.05, 8, { rx: rx0, rz: rz0 });
+        add(accHeadGroup, 'cone', '#3a3f45', 0.018, 0.03, px - 0.13, py - 0.38, pz + 0.06, 6, { rx: rx0, rz: rz0 });
         break;
       }
+      case 'ribbon': {   // 옆머리 나비 리본
+        const p = surf(-0.62, 0.72, 0.2, 0.03);
+        const bow = new T.Group();
+        bow.position.set(p.x, p.y + 0.03, p.z);
+        bow.rotation.set(0.15, -0.55, 0.2);
+        bow.scale.setScalar(1.5);
+        accHeadGroup.add(bow);
+        for (const sgn of [-1, 1]) {
+          // 리본 고리 (납작한 구를 비틀어 나비날개 모양)
+          const wing = add(bow, 'sphere', '#ff7fa6', 0.19, 0.12, 0.07, sgn * 0.13, 0.03, 0, { rz: sgn * 0.36, ds: true });
+          add(bow, 'sphere', '#ffd0de', 0.09, 0.06, 0.04, sgn * 0.13, 0.03, 0.045, { rz: sgn * 0.36, ds: true });
+          add(bow, 'box', '#ffe3ec', 0.14, 0.018, 0.018, sgn * 0.13, 0.075, 0.03, { rz: sgn * 0.36 });
+          // 리본 꼬리
+          add(bow, 'box', '#ff7fa6', 0.06, 0.2, 0.02, sgn * 0.05, -0.15, 0.01, { rz: sgn * 0.28, ds: true });
+        }
+        add(bow, 'sphere', '#d4406e', 0.055, 0.055, 0.05, 0, 0, 0.03);
+        break;
+      }
+      case 'scarf': {    // 목도리
+        ring(accTorsoGroup, 0.34, 0.075, '#8c4a5e', 0, 0.9, 0, { rx: Math.PI / 2, ring: 20 });
+        ring(accTorsoGroup, 0.33, 0.06, '#a35c70', 0, 0.86, 0, { rx: Math.PI / 2, ring: 20 });
+        rbx(accTorsoGroup, '#8c4a5e', 0.16, 0.46, 0.09, 0.22, 0.68, 0.31, 0.03, { rz: 0.06 });
+        for (let i = 0; i < 4; i++) rbx(accTorsoGroup, '#e0b8c4', 0.02, 0.07, 0.02, 0.16 + i * 0.04, 0.45, 0.31, 0.005);
+        rbx(accTorsoGroup, '#8c4a5e', 0.13, 0.3, 0.08, 0.3, 0.5, 0.29, 0.03, { rz: -0.12 });
+        break;
+      }
+      /* ---------- 몸 주위를 도는 소품 ---------- */
+      case 'orbitAtom':
+        for (let i = 0; i < 3; i++) {
+          const r = add(accTorsoGroup, 'torus', ['#6fe3c8', '#6ea8ff', '#ffd94a'][i], 1.06, 1.06, 0.55, 0, 0.48, 0,
+            { rx: i * 1.05, rz: i * 0.7, emissive: [0x1a8f75, 0x2a5fd6, 0x8a6200][i], ei: 0.75, basic: true });
+          dynamicObjects.push({ parent: r, type: 'spin', speed: 1.1 + i * 0.4, axis: 'y' });
+        }
+        add(accTorsoGroup, 'sphere', '#ffd94a', 0.13, 0.13, 0.13, 0, 0.48, 0, { emissive: 0xc9a600, ei: 0.9 });
+        for (let i = 0; i < 3; i++) {
+          const e = add(accTorsoGroup, 'sphere', '#ffffff', 0.045, 0.045, 0.045, 0, 0.48, 0, { emissive: 0xcfe8ff, ei: 1, basic: true });
+          dynamicObjects.push({
+            parent: accTorsoGroup, type: 'custom',
+            update(dt, t) {
+              const a = t * 1.8 + i * 2.1;
+              e.position.set(Math.cos(a) * 0.55, 0.48 + Math.sin(a * 2 + i) * 0.18, Math.sin(a) * 0.55);
+            },
+          });
+        }
+        break;
     }
   }
 
@@ -2100,6 +2865,7 @@ export function createRig() {
     for (const d of dynamicObjects) {
       if (!d) continue;
       if (d.type === 'aura') { d.update(dt, t); continue; }
+      if (d.type === 'custom') { d.update(dt, t); continue; }
       if (d.type === 'drone') {
         for (const r of d.rotors || []) r.rotation.y += dt * 24;
         d.obj.position.y = Math.sin(t * 3) * 0.06;

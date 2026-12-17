@@ -2,12 +2,12 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import { PARTS, SLOTS, DEFAULTS } from '../avatar-parts.js?v=71fix2';
 import { normalize } from '../avatar.js?v=71fix2';
-import { loadSeoulMap } from './mapdata.js?v=20261216seoul1';
-import { createWorld } from './world.js?v=20261216seoul1';
-import { createControls } from './controls.js?v=20261216seoul1';
-import { createRig, verifyCoverage, getDescriptor, SKIN_DESCRIPTORS } from './avatar3d.js?v=20261217seoul3';
-import { loadPlayerAvatar } from './session.js?v=20261216seoul1';
-import { initUI } from './ui.js?v=20261217seoul3';
+import { loadSeoulMap } from './mapdata.js?v=20261217seoul16';
+import { createWorld } from './world.js?v=20261217seoul16';
+import { createControls } from './controls.js?v=20261217seoul16';
+import { createRig, verifyCoverage, getDescriptor, SKIN_DESCRIPTORS } from './avatar3d.js?v=20261217seoul16';
+import { loadPlayerAvatar } from './session.js?v=20261217seoul16';
+import { initUI } from './ui.js?v=20261217seoul16';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
