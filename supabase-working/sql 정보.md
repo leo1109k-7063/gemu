@@ -10,4 +10,5 @@ _D: 위험 파일, _I: 중요 기능을 포함한 파일, _k 수정중인(keep) 
 - `74_arcade_silver_I.sql` — 1코인=1000실버 도입. 은행 원장 numeric(24,3), `gemu_silver_move`·`gemu_silver_cash`, `_gemu_bank_settle`·`_gemu_bank_snapshot` 교체. 1회만 실행.
 - `75_acx_exchange_I.sql` — ACX 증권(테스터 전용). 시드 8종 전부 `listed=false`, `_acx_stock_access` 게이트, `acx_view` 상장 종목만, `acx_tick` 미상장 종목도 시세·캔들 누적, `acx_admin`의 `listed` 토글·`candles` 조회. 1회만 실행.
 - `76_acx_cron_I.sql` — pg_cron 설치 + `acx-market-tick` 1분 크론. 재실행 안전.
-- `77_acx_external_feed_OPTIONAL_I.sql` — (선택) 외부 시세 5분 크론. Edge Function·Vault 등록 전에는 실행 금지.
+- `77_acx_external_feed_OPTIONAL_I.sql` — (선택) 외부 시세 5분 크론. Edge Function·Vault 등록 전에는 실행 금지. 2026-12-18 운영 적용(acx-feed 배포·Vault 등록 후).
+- `78_acx_admin_candles_fix_I.sql` — 2026-12-18 운영 적용. `acx_admin('candles')`의 `to_jsonb(c)` 별칭 충돌(종가 컬럼 c에 가려짐) 수정 → 개발자 차트 캔들 표시 복구. 재실행 안전.

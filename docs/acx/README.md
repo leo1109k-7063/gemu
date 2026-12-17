@@ -12,6 +12,18 @@
 3. `75_acx_exchange_I.sql` — ACX 시장. 시드 8종 전부 `listed=false`, 테스터/개발자 게이트, 미상장 종목도 매분 시세·캔들 누적, `acx_admin`의 `listed` 토글·`candles` 조회.
 4. `76_acx_cron_I.sql` — pg_cron 설치 + `acx-market-tick` 1분 크론.
 5. `77_acx_external_feed_OPTIONAL_I.sql` — (선택) 네이버 금융 `acx-feed` 5분 크론. **Edge Function 배포와 Vault 비밀 등록 전에는 실행하지 않습니다.** 배포하지 않아도 3번만으로 시세·캔들은 쌓입니다.
+6. `78_acx_admin_candles_fix_I.sql` — `acx_admin('candles')`가 종가 숫자만 돌려주던 별칭 충돌 수정(개발자 차트 미표시 원인). 75번 적용된 DB에 실행하며, 새 DB는 수정된 75를 쓰면 된다(78은 재실행해도 안전).
+
+## 외부 시세 연동 (2026-12-18 적용)
+
+- Edge Function `acx-feed` (slug `acx-feed`, `verify_jwt=false`, 버전 1): 소스는 `supabase/functions/acx-feed/index.ts`.
+  - 환경변수 `ACX_FEED_PROVIDER=naver`, `ACX_FEED_SECRET=<랜덤 48자>` (값 비공개).
+  - URL `https://idzbckhztsdnzablelaf.supabase.co/functions/v1/acx-feed` — POST + `x-acx-feed-secret` 헤더가 맞아야 200, 없으면 401, GET은 405.
+  - 조회 종목: `HSEX`(005930) · `SKTC`(000660) · `ADLT`(AAPL) — `acx_stocks.ext_code`가 있는 3종.
+- Vault: `acx_feed_url`(함수 URL), `acx_feed_secret`(같은 `ACX_FEED_SECRET`).
+- 크론: `acx-external-feed`(`*/5 * * * *`, jobid 2) — 5분마다 pg_net으로 함수를 부릅니다. 중단은 `SELECT cron.unschedule('acx-external-feed');`.
+- 배포·점검 스크립트: `work/gemu-acx-feed-prod/deploy.py`, `verify.py`.
+- 상태 확인: `acx_external_log`(관측 시각·가격·출처), `acx_stocks`의 `ext_price`·`ext_time`·`ext_target`·`ext_mult_eff`·`ext_dev_pct`, `acx_ext_reversion_log`(5분마다 76 회귀), `net._http_response`(함수 응답).
 
 ## 권한
 
