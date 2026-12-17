@@ -119,14 +119,17 @@ export function createWorld(scene, map) {
     return { x0, y0, x1, y1, vertical };
   })();
 
-  // 랜드마크 광장 (반경 5타일)
+  // 랜드마크 광장 (반경 5타일) / 도착 시야 확보를 위한 나무 제외 구역 (반경 7타일)
   const landmarkTiles = new Map();
+  const noTreeTiles = new Set();
   for (const lm of map.landmarks) {
-    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+    for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
       const x = lm.x + dx, y = lm.y + dy;
       if (x < 0 || y < 0 || x >= size || y >= size) continue;
-      if (dx * dx + dy * dy > 25) continue;
-      landmarkTiles.set(y * size + x, lm);
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 49) continue;
+      noTreeTiles.add(y * size + x);
+      if (d2 <= 25) landmarkTiles.set(y * size + x, lm);
     }
   }
 
@@ -478,6 +481,7 @@ export function createWorld(scene, map) {
           p *= grove < 0.34 ? 0.18 : grove > 0.72 ? 1.7 : 1.0;
           if (nearRoad) p = Math.max(p, 0.06);
           if (lm) p = 0;
+          if (noTreeTiles.has(idx)) p = 0;   // 랜드마크 도착 시야는 비워 둔다
           if (hash2(tx, ty, 81) < p) {
             const jx = (hash2(tx, ty, 82) - 0.5) * 2.9, jz = (hash2(tx, ty, 83) - 0.5) * 2.9;
             const th = 0.9 + hash2(tx, ty, 84) * 0.9;
