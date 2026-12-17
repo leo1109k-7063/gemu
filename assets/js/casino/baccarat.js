@@ -161,7 +161,7 @@ async function deal() {
       }
       render();
     } else {
-      setStatus(`${detail} · 일반 플레이(칩 정산 없음)`);
+      setStatus('일반 플레이 · 칩 정산 없음. 「다시 베팅」으로 칩을 걸 수 있어요.');
     }
   }, 520);
 }

@@ -188,8 +188,17 @@ export function openBet({ game, title, note = '' }) {
       resolve(result);
     }
 
+    async function loadOdds() {
+      if (odds) return;
+      try {
+        const cfg = await C.config();
+        odds = cfg?.odds?.[game] || null;
+        oddsLine.textContent = odds ? C.oddsTextFor(game, odds) : '';
+      } catch { /* 확률을 못 읽어도 게임은 진행합니다. */ }
+    }
+
     async function loadWallet() {
-      if (!loggedIn) { oddsLine.textContent = odds ? C.oddsTextFor(game, odds) : ''; sync(); return; }
+      if (!loggedIn) { await loadOdds(); sync(); return; }
       try {
         const s = await C.state();
         chips = Number(s.chips) || 0;
@@ -202,9 +211,7 @@ export function openBet({ game, title, note = '' }) {
       } catch (e) {
         if (e.message === 'BANK_AUTH_REQUIRED') { chipVal.textContent = '인증 필요'; say('칩 지갑을 보려면 아래 비밀번호 인증이 필요합니다.', 'err'); }
         else say(C.errorText(e), 'err');
-        if (!odds) {
-          try { const cfg = await C.config(); odds = cfg?.odds?.[game] || null; oddsLine.textContent = odds ? C.oddsTextFor(game, odds) : ''; } catch {}
-        }
+        await loadOdds();
       }
       sync();
     }

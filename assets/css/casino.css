@@ -39,8 +39,8 @@ body.casino-theme{--ink:#f7ead0;--accent:#e3bd6a;--casino-muted:#c6c9bc;backgrou
 .casino-seat-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#e2d1a4;font-weight:800;font-size:.92rem;margin:0 0 8px;letter-spacing:.04em}
 .casino-total{font-size:1.15rem;font-weight:900;color:#f7ead0;font-variant-numeric:tabular-nums}
 .casino-bet-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.casino-bet-btn{min-height:56px;border-radius:14px;border:1px solid #9a8451;background:#14251d;color:#f5e2b3;font:inherit;font-weight:800;padding:8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.25}
-.casino-bet-btn small{font-weight:600;font-size:.72rem;color:#c6c9bc}
+.casino-bet-btn{min-height:56px;border-radius:14px;border:1px solid #9a8451;background:#14251d;color:#f5e2b3;font:inherit;font-weight:800;font-size:.92rem;letter-spacing:-.02em;padding:6px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.2;white-space:nowrap}
+.casino-bet-btn small{font-weight:600;font-size:.66rem;color:#c6c9bc;letter-spacing:0}
 .casino-bet-btn[aria-pressed=true]{background:#e3bd6a;border-color:#f3d48e;color:#152219}
 .casino-bet-btn[aria-pressed=true] small{color:#2c3a22}
 .casino-bet-btn:disabled{opacity:.45;cursor:not-allowed}
