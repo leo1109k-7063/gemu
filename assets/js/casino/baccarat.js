@@ -3,7 +3,7 @@
 import * as C from '../casino-api.js?v=20261217casino1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
 import { makeShoe, baccaratTotal, cardEl } from './cards.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261217casino1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221casino1';
 
 const GAME = 'baccarat';
 const $ = id => document.getElementById(id);

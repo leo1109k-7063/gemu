@@ -13,3 +13,6 @@ _D: 위험 파일, _I: 중요 기능을 포함한 파일, _k 수정중인(keep) 
 - `77_acx_external_feed_OPTIONAL_I.sql` — (선택) 외부 시세 5분 크론. Edge Function·Vault 등록 전에는 실행 금지. 2026-12-18 운영 적용(acx-feed 배포·Vault 등록 후).
 - `78_acx_admin_candles_fix_I.sql` — 2026-12-18 운영 적용. `acx_admin('candles')`의 `to_jsonb(c)` 별칭 충돌(종가 컬럼 c에 가려짐) 수정 → 개발자 차트 캔들 표시 복구. 재실행 안전.
 - `79_acx_trade_mode_I.sql` — 2026-12-20 운영 적용. ACX 거래 방식 분리: `acx_market.trade_mode`(`market` 시장거래식·`basic` 기본거래식, 기본 `market`), `acx_admin('market')`에서 선택 저장, `acx_order`가 기본거래식일 때 현재가 즉시 전량 체결(`_acx_basic_order`). 재실행 안전.
+
+## 80 (2026-12-21 추가)
+- `80_casino_max_bet_1500_I.sql` — 은우 요청 "카지노 센터 최대 1500칩까지 걸 수 있게". `game_casino_tickets`의 `stake` CHECK(1~100)를 1~1,500으로 넓히고 `gemu_casino_start`의 `p_stake` 검증을 `BETWEEN 1 AND 1500`으로 교체(나머지 로직·권한·환전 상한은 73번 그대로). 재실행 안전.
