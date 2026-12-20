@@ -38,17 +38,17 @@ BEGIN
  INSERT INTO acx_mode_test VALUES(5,jsonb_build_object('step','trades','rows',(SELECT jsonb_agg(jsonb_build_object('id',t.id,'price',t.price,'qty',t.qty,'buy_fee',t.buy_fee,'sell_fee',t.sell_fee,'buyer',t.buyer,'seller',t.seller) ORDER BY t.id DESC) FROM (SELECT * FROM public.acx_trades WHERE symbol='DOOR' ORDER BY id DESC LIMIT 3) t)));
  BEGIN
   PERFORM public._acx_basic_order(v_actor,'DOOR','buy',999999,gen_random_uuid());
- EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(6,jsonb_build_object('step','buy_bad_qty',SQLERRM)); END;
+ EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(6,jsonb_build_object('step','buy_bad_qty','err',SQLERRM)); END;
  BEGIN
   PERFORM public._acx_basic_order(v_actor,'DOOR','buy',10000,gen_random_uuid());
- EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(7,jsonb_build_object('step','buy_over_funds',SQLERRM)); END;
+ EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(7,jsonb_build_object('step','buy_over_funds','err',SQLERRM)); END;
  BEGIN
   PERFORM public._acx_basic_order(v_actor,'DOOR','sell',100000,gen_random_uuid());
- EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(8,jsonb_build_object('step','sell_over_shares',SQLERRM)); END;
+ EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(8,jsonb_build_object('step','sell_over_shares','err',SQLERRM)); END;
  BEGIN
   UPDATE public.acx_market SET trade_mode='basic' WHERE id=1;
   PERFORM public._acx_basic_order(v_actor,'HSEX','buy',1,gen_random_uuid());
- EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(9,jsonb_build_object('step','unlisted_stock',SQLERRM)); END;
+ EXCEPTION WHEN raise_exception THEN INSERT INTO acx_mode_test VALUES(9,jsonb_build_object('step','unlisted_stock','err',SQLERRM)); END;
  UPDATE public.acx_market SET trade_mode='market', force_mode='auto' WHERE id=1;
  UPDATE public.acx_stocks SET listed=false WHERE symbol='DOOR';
 END $$;
