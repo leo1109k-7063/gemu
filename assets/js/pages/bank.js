@@ -1,6 +1,6 @@
 import { getSession, saveSession, getBankToken, saveBankToken, loginAccount, getBankState, bankMove, formatCoins } from '../game-api.js?v=20261208bank1';
 import { directory, loanMove, ratePercent } from '../bank-v2-api.js?v=2';
-import { coinToSilver, silverToCoin, money, coinMoney, silverMove, testerStatus } from '../acx-api.js?v=20261217acx';
+import { coinToSilver, silverToCoin, money, coinMoney, silverMove, testerStatus } from '../acx-api.js?v=20261220acx1';
 const $ = id => document.getElementById(id);
 const dialog = $('transaction');
 let state = null, mode = 'deposit', recipient = null, busy = false, searching = false, searchEpoch = 0, pending = null, refreshing = false;

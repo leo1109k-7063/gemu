@@ -22,4 +22,7 @@ union all select 'view_listed_only', (select coalesce((pg_get_functiondef('publi
 union all select 'tick_unlisted', (select coalesce((pg_get_functiondef('public.acx_tick()'::regprocedure) like '%WHERE NOT listed%')::text,'없음'))
 union all select 'admin_candles', (select coalesce((pg_get_functiondef('public.acx_admin(text,text,jsonb)'::regprocedure) like '%p_action=''candles''%')::text,'없음'))
 union all select 'testers', (select string_agg(p.nickname,', ' order by p.nickname) from public.game_tester_roles t join public.game_profiles p on p.id=t.profile_id)
-union all select 'developers', (select string_agg(nickname,', ' order by nickname) from public.game_profiles where is_developer);
+union all select 'developers', (select string_agg(nickname,', ' order by nickname) from public.game_profiles where is_developer)
+union all select 'acx_trade_mode', (select coalesce((select trade_mode from public.acx_market where id=1),'미적용'))
+union all select 'basic_fn', (select coalesce(to_regprocedure('public._acx_basic_order(uuid,text,text,bigint,uuid)')::text,'미적용'))
+union all select 'admin_trade_mode', (select coalesce((pg_get_functiondef('public.acx_admin(text,text,jsonb)'::regprocedure) like '%trade_mode%')::text,'없음'));

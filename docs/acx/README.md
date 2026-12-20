@@ -14,6 +14,13 @@
 5. `77_acx_external_feed_OPTIONAL_I.sql` — (선택) 네이버 금융 `acx-feed` 5분 크론. **Edge Function 배포와 Vault 비밀 등록 전에는 실행하지 않습니다.** 배포하지 않아도 3번만으로 시세·캔들은 쌓입니다.
 6. `78_acx_admin_candles_fix_I.sql` — `acx_admin('candles')`가 종가 숫자만 돌려주던 별칭 충돌 수정(개발자 차트 미표시 원인). 75번 적용된 DB에 실행하며, 새 DB는 수정된 75를 쓰면 된다(78은 재실행해도 안전).
 
+## 거래 방식 분리 — 시장거래식·기본거래식 (2026-12-20, 79번)
+
+- `79_acx_trade_mode_I.sql` — `acx_market.trade_mode`(`market` 시장거래식 / `basic` 기본거래식, 기본값 `market`) 추가. `acx_admin('market', {trade_mode})`로 변경(값 검증, 바꾸면 미체결 주문 취소), `acx_admin('read')`·`acx_view`의 `market` 객체에 `trade_mode` 포함. 재실행 안전.
+- 시장거래식(`market`): 기존 `_acx_place` + `_acx_match` 경로(지정가/시장가, 호가창, 휴장 시 예약) 그대로.
+- 기본거래식(`basic`): `acx_order`가 `_acx_basic_order`로 분기해 현재가(`acx_stocks.price`)에 요청 수량(1~10,000주)을 즉시 전량 체결. 지정가로 들어와도 현재가 기준으로 처리하고 호가창 잔량·부분체결이 없다. 상대방은 시장조성자(물량·자금이 모자라면 발행사). 시장 활성화·종목 거래정지·서킷브레이커·`_acx_open()` 체크와 수수료 캐리·`acx_orders` `filled`·`acx_trades` 기록은 그대로 유지한다. 휴장·중단 중에는 `ACX_CLOSED`.
+- 화면: 개발자 탭(`developer/acx.html`)에만 현재 거래 방식 배지·시장 현황 항목·시장 운영 선택칸이 보인다. 증권 화면(`stock.html`)은 거래 방식 이름을 표시하지 않고, 기본거래식일 때 호가창·시장가/지정가 탭·희망 가격·부분체결 안내를 숨기고 매수/매도·수량·현재가 기준 예상 금액만 보여 준다.
+
 ## 외부 시세 연동 (2026-12-18 적용)
 
 - Edge Function `acx-feed` (slug `acx-feed`, `verify_jwt=false`, 버전 1): 소스는 `supabase/functions/acx-feed/index.ts`.
