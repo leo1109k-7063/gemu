@@ -173,7 +173,7 @@ export function openBet({ game, title, note = '' }) {
       const needsAuth = stake > 0;
       authForm.hidden = !(needsAuth && loggedIn && !getBankToken());
       startBtn.disabled = busy || (!Number.isInteger(stake) || stake < 0 || stake > MAX_STAKE);
-      startBtn.textContent = stake === 0 ? '일반 플레이 시작' : `${C.num(stake)}칩 걸고 시작`;
+      startBtn.textContent = !Number.isInteger(stake) ? '게임 시작' : stake === 0 ? '일반 플레이 시작' : `${C.num(stake)}칩 걸고 시작`;
       if (!Number.isInteger(stake)) { say('0~1500 사이 정수를 입력하세요.', 'err'); return; }
       if (pending && stake > 0) { say(C.errorText({ message: 'CASINO_PENDING' }) + ' 카지노 센터에서 정산을 끝낸 뒤 새로 베팅할 수 있습니다.', 'err'); startBtn.disabled = true; return; }
       if (stake > 0 && !loggedIn) { say('칩을 걸려면 홈에서 아케이드 계정으로 로그인해 주세요. 지금은 0(일반 플레이)으로 바로 즐길 수 있습니다.', 'err'); return; }

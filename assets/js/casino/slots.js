@@ -2,7 +2,7 @@
 // 설정 확률(target)에 맞춰 릴 결과를 만든 뒤, 실제 결과를 서버에 정산합니다.
 import * as C from '../casino-api.js?v=20261217casino1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221casino1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221casino2';
 
 const GAME = 'slots';
 const $ = id => document.getElementById(id);
