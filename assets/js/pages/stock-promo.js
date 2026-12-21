@@ -43,7 +43,7 @@ function init() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closePromo(false); });
   if (penaltyNoticeBusy()) {
     modal.hidden = true;
-    document.addEventListener('gemu-penalty-check-done', () => tryShowPromo(), { once: true });
+    window.addEventListener('gemu-penalty-check-done', () => tryShowPromo(), { once: true });
     return;
   }
   tryShowPromo();
