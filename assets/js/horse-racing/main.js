@@ -1,5 +1,6 @@
-// 🏇 테스터 전용 경마 시뮬레이터 — 화면/캔버스/권한 게이트
-import { testCenter } from '../test-center-api.js?v=65';
+// 🏇 경마 시뮬레이터 — 화면/캔버스/트랙 스크롤/카지노 칩 연동
+import * as C from '../casino-api.js?v=20261221horse2';
+import { getSession, saveSession, getBankToken, saveBankToken } from '../game-api.js?v=20261208bank1';
 import {
   HORSES, HORSE_BY_ID, JOCKEYS, JOCKEY_BY_ID, COATS, MANE_COLORS, SILK_PATTERNS, gradeOf, GRADES,
 } from './horses.js?v=20261221horse1';
@@ -22,14 +23,16 @@ const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 const fmtOdds = (o) => (Number.isFinite(Number(o)) ? Number(o).toFixed(2) : '—');
 const fmtPct = (r) => `${((Number(r) || 0) * 100).toFixed(1)}%`;
 
-const GATE_ERRORS = {
-  TESTER_ONLY: 'Tester 또는 Developer 권한이 있는 계정만 이용할 수 있습니다.',
-  TESTER_DEV_ONLY: 'Developer 권한이 필요합니다.',
-};
+// 카지노 칩 베팅 상수 — 마권 1장당 1~1,500칩, 정산 1장당 최대 50배 상한(SQL 82번과 동일)
+const CASINO_MAX_STAKE = 1500;
+const CASINO_MAX_ODDS = 50;
 
 const S = {
-  authed: false,
   data: null,
+  mode: 'practice',
+  practiceLedger: { funds: 0, tickets: [], seq: 0 },
+  casinoLedger: { kind: 'casino', chips: null, tickets: [], seq: 0, auth: 'unknown', busy: false, error: '' },
+  camera: null,
   setup: null,
   market: null,
   odds: null,
@@ -59,18 +62,8 @@ const S = {
   fallBursts: {},
 };
 
-// ─────────────────────────── 권한 게이트 & 부팅 ───────────────────────────
+// ─────────────────────────── 부팅 (테스터 권한 게이트 없음 — 누구나 무료 연습으로 바로 플레이) ───────────────────────────
 async function boot() {
-  try {
-    await testCenter('list');
-  } catch (err) {
-    const code = String(err?.message || err);
-    $('gateText').textContent = GATE_ERRORS[code] || code || '권한 확인에 실패했습니다.';
-    $('gateText').classList.add('error');
-    return;
-  }
-  S.authed = true;
-  $('gateCard').hidden = true;
   $('app').hidden = false;
   S.data = loadData();
   $('statusLine').textContent = '프리시즌 경주 50회를 시뮬레이션해 50마리의 지난 성적을 준비하는 중…';
@@ -97,14 +90,21 @@ async function boot() {
 
 function restoreOrCreateRace() {
   const open = S.data.openRace;
+  S.mode = 'practice';
   if (open && open.setup && open.market) {
     S.setup = open.setup;
     S.market = open.market;
-    S.ledger = {
+    S.practiceLedger = {
       funds: S.data.funds,
       tickets: Array.isArray(open.tickets) ? open.tickets : [],
       seq: open.seq || S.data.ticketsSeq || 0,
     };
+    S.casinoLedger = {
+      kind: 'casino', chips: null,
+      tickets: Array.isArray(open.casinoTickets) ? open.casinoTickets : [],
+      seq: open.casinoSeq || 0, auth: 'unknown', busy: false, error: '',
+    };
+    S.ledger = S.practiceLedger;
     S.odds = computeOdds(S.market);
     S.race = null; S.running = false; S.finished = false; S.result = null; S.settlement = null;
     S.betType = 'win'; S.picks = []; S.stake = 1000; S.commentary = [];
@@ -122,20 +122,31 @@ function refreshGateMap() {
 
 function persistOpenRace() {
   if (!S.market || !S.setup || S.finished) return;
-  S.data.funds = S.ledger.funds;
-  S.data.ticketsSeq = S.ledger.seq;
-  S.data.openRace = { setup: S.setup, market: S.market, tickets: S.ledger.tickets, seq: S.ledger.seq };
+  S.data.funds = S.practiceLedger.funds;
+  S.data.ticketsSeq = S.practiceLedger.seq;
+  S.data.openRace = {
+    setup: S.setup, market: S.market,
+    tickets: S.practiceLedger.tickets, seq: S.practiceLedger.seq,
+    casinoTickets: S.casinoLedger.tickets, casinoSeq: S.casinoLedger.seq,
+  };
   saveData(S.data);
 }
 
 function createNewRace(silent = false) {
   if (S.running) return;
   if (!silent && S.ledger.tickets.length) {
-    if (!confirm('구매한 마권을 모두 취소·환불하고 새 경주를 편성할까요?')) return;
-    cancelAllTickets(S.ledger, S.market);
-    S.data.funds = S.ledger.funds;
+    if (isCasino()) {
+      if (!confirm('정산하지 않은 카지노 칩 마권이 있습니다. 구매한 칩은 취소·환불되지 않습니다. 새 경주를 편성할까요?')) return;
+      S.casinoLedger.tickets = [];
+    } else {
+      if (!confirm('구매한 마권을 모두 취소·환불하고 새 경주를 편성할까요?')) return;
+      cancelAllTickets(S.practiceLedger, S.market);
+      S.data.funds = S.practiceLedger.funds;
+    }
   }
-  S.ledger = { funds: S.data.funds, tickets: [], seq: S.data.ticketsSeq || 0 };
+  S.practiceLedger = { funds: S.data.funds, tickets: [], seq: S.data.ticketsSeq || 0 };
+  S.casinoLedger.tickets = []; S.casinoLedger.seq = 0;
+  S.ledger = isCasino() ? S.casinoLedger : S.practiceLedger;
   S.race = null; S.running = false; S.finished = false; S.result = null; S.settlement = null;
   S.betType = 'win'; S.picks = []; S.stake = 1000; S.commentary = []; S.eventCursor = 0;
   S.particles = []; S.dustAcc = {}; S.fallBursts = {};
@@ -145,7 +156,7 @@ function createNewRace(silent = false) {
   S.market = buildBettingMarket(S.setup, S.data.records, rng, { mcRuns: 50, dt: 0.12, plDraws: 2500 });
   S.odds = computeOdds(S.market);
   refreshGateMap();
-  S.data.openRace = { setup: S.setup, market: S.market, tickets: [], seq: S.ledger.seq };
+  S.data.openRace = { setup: S.setup, market: S.market, tickets: [], seq: S.practiceLedger.seq, casinoTickets: [], casinoSeq: 0 };
   saveData(S.data);
   resizeCanvas();
   renderAll();
@@ -154,6 +165,7 @@ function createNewRace(silent = false) {
 // ─────────────────────────── 마권 동작 ───────────────────────────
 function buyTicket() {
   if (!S.market || S.running || S.finished) return;
+  if (isCasino()) { buyCasinoTicket(); return; }
   try {
     const def = BET_BY_KEY[S.betType];
     if (S.picks.length !== def.picks) throw new Error(`${def.label}은(는) ${def.picks}두를 선택해야 합니다.`);
@@ -169,8 +181,174 @@ function buyTicket() {
   }
 }
 
+
+// ─────────────────────────── 재화 모드: 무료 연습 ↔ 카지노 칩 베팅 ───────────────────────────
+const isCasino = () => S.mode === 'casino';
+const unit = () => (isCasino() ? '칩' : '실버');
+function activeBalance() {
+  return isCasino() ? (Number(S.casinoLedger.chips) || 0) : S.practiceLedger.funds;
+}
+function refreshCasinoAuth() {
+  const p = getSession();
+  const tok = getBankToken();
+  if (!p?.id) S.casinoLedger.auth = 'need-login';
+  else if (!tok) S.casinoLedger.auth = 'need-auth';
+  else S.casinoLedger.auth = 'ready';
+  return S.casinoLedger.auth;
+}
+async function refreshCasinoWallet(showStatus = false) {
+  refreshCasinoAuth();
+  if (S.casinoLedger.auth !== 'ready') { renderAll(); return; }
+  try {
+    const st = await C.state();
+    S.casinoLedger.chips = Number(st.chips) || 0;
+    S.casinoLedger.error = '';
+    const p = getSession();
+    if (p) saveSession({ ...p, chips: S.casinoLedger.chips, coins: st.coins ?? p.coins });
+    if (showStatus) setStatus(`카지노 지갑을 불러왔습니다 — 보유 ${fmt(S.casinoLedger.chips)}칩`);
+  } catch (e) {
+    S.casinoLedger.error = C.errorText(e);
+    if (e?.message === 'BANK_AUTH_REQUIRED') { saveBankToken(null, null); S.casinoLedger.auth = 'need-auth'; }
+  }
+  renderAll();
+}
+async function unlockCasino(password) {
+  const p = getSession();
+  if (!p?.id) throw new Error('CASINO_LOGIN_REQUIRED');
+  await C.unlock(password);
+  S.casinoLedger.auth = 'ready';
+  await refreshCasinoWallet(false);
+}
+function setMode(mode) {
+  if (mode !== 'practice' && mode !== 'casino') return;
+  if (mode === S.mode) return;
+  if (S.running) { setStatus('경주 진행 중에는 재화 모드를 바꿀 수 없습니다.', true); return; }
+  if (!S.finished && S.ledger.tickets.length) {
+    setStatus('보유한 마권을 정산한 뒤 재화 모드를 바꿀 수 있어요.', true);
+    return;
+  }
+  S.mode = mode;
+  S.ledger = isCasino() ? S.casinoLedger : S.practiceLedger;
+  if (isCasino()) {
+    refreshCasinoAuth();
+    refreshCasinoWallet(true);
+  } else {
+    setStatus('무료 연습 모드 — 모의 실버로 마권을 구매합니다.');
+  }
+  if (S.finished) { createNewRace(true); return; }
+  renderAll();
+}
+async function buyCasinoTicket() {
+  if (S.casinoLedger.busy) return;
+  try {
+    refreshCasinoAuth();
+    const def = BET_BY_KEY[S.betType];
+    if (S.picks.length !== def.picks) throw new Error(`${def.label}은(는) ${def.picks}두를 선택해야 합니다.`);
+    const amount = Math.floor(Number(S.stake));
+    if (!Number.isInteger(amount) || amount < 1 || amount > CASINO_MAX_STAKE) {
+      throw new Error(`카지노 칩 베팅은 1~${fmt(CASINO_MAX_STAKE)}칩 사이 정수로 입력하세요.`);
+    }
+    if (S.casinoLedger.auth === 'need-login') throw new Error('CASINO_LOGIN_REQUIRED');
+    if (S.casinoLedger.auth !== 'ready') throw new Error('BANK_AUTH_REQUIRED');
+    if (S.casinoLedger.chips == null) await refreshCasinoWallet(false);
+    if (S.casinoLedger.auth !== 'ready') throw new Error('BANK_AUTH_REQUIRED');
+    if (amount > activeBalance()) throw new Error('CASINO_NO_CHIPS');
+    S.casinoLedger.busy = true;
+    S.casinoLedger.error = '';
+    renderAll();
+    const requestId = C.requestId();
+    const r = await C.horseBet(amount, requestId);
+    S.casinoLedger.chips = Number(r.chips) || 0;
+    const p = getSession();
+    if (p) saveSession({ ...p, chips: S.casinoLedger.chips });
+    const normalized = normalizePicks(S.betType, S.picks);
+    const key = comboKey(S.betType, normalized);
+    S.market.pools[S.betType].entries[key] += amount;
+    S.odds = computeOdds(S.market);
+    const ticket = {
+      id: ++S.casinoLedger.seq, betType: S.betType, picks: normalized, key, amount,
+      oddsAtPurchase: Number((S.odds[S.betType][key] || 0).toFixed(2)),
+      requestId, serverSettled: false, serverError: '',
+    };
+    S.casinoLedger.tickets.push(ticket);
+    persistOpenRace();
+    S.picks = [];
+    setStatus(`마권 구매 완료 — ${ticketText(ticket)} · ${fmt(ticket.amount)}칩 (구매 당시 배당 ${fmtOdds(ticket.oddsAtPurchase)}배 · 보유 ${fmt(S.casinoLedger.chips)}칩)`);
+  } catch (e) {
+    S.casinoLedger.error = C.errorText(e);
+    setStatus(C.errorText(e), true);
+  } finally {
+    S.casinoLedger.busy = false;
+    renderAll();
+  }
+}
+function syncCasinoTicket(t, patch) {
+  const orig = S.casinoLedger.tickets.find((x) => x.requestId === t.requestId);
+  if (orig) Object.assign(orig, patch);
+}
+function capCasinoSettlement(settlement) {
+  let totalPayout = 0;
+  for (const t of settlement.tickets) {
+    const cap = t.amount * CASINO_MAX_ODDS;
+    if (t.payout > cap) { t.payout = cap; t.capped = true; syncCasinoTicket(t, { capped: true }); }
+    t.profit = t.payout - t.amount;
+    totalPayout += t.payout;
+  }
+  settlement.totalPayout = totalPayout;
+  settlement.net = settlement.totalPayout - settlement.totalStake;
+}
+let _casinoSettleRunning = false;
+async function settleCasinoOnServer(settlement) {
+  if (!settlement || _casinoSettleRunning) return;
+  refreshCasinoAuth();
+  if (S.casinoLedger.auth !== 'ready') {
+    for (const t of settlement.tickets) { if (!t.serverSettled) { t.serverError = 'BANK_AUTH_REQUIRED'; syncCasinoTicket(t, { serverError: 'BANK_AUTH_REQUIRED' }); } }
+    setStatus('카지노 칩 정산에는 계정 인증이 필요합니다. 카지노 칩 패널에서 비밀번호로 인증한 뒤 [정산 재시도]를 눌러 주세요.', true);
+    renderAll();
+    return;
+  }
+  _casinoSettleRunning = true;
+  S.casinoLedger.busy = true;
+  renderAll();
+  let credited = 0, failed = 0, done = 0;
+  for (const t of settlement.tickets) {
+    if (!t.requestId || t.serverSettled) continue;
+    try {
+      const r = await C.horseSettle(t.requestId, t.payout);
+      t.serverSettled = true; t.serverError = '';
+      syncCasinoTicket(t, { serverSettled: true, serverError: '' });
+      done++;
+      if (r && Number.isFinite(Number(r.payout))) credited += Number(r.payout);
+      if (r && Number.isFinite(Number(r.chips))) {
+        S.casinoLedger.chips = Number(r.chips);
+        const p = getSession();
+        if (p) saveSession({ ...p, chips: S.casinoLedger.chips });
+      }
+    } catch (e) {
+      if (e?.message === 'BANK_AUTH_REQUIRED') {
+        saveBankToken(null, null);
+        S.casinoLedger.auth = 'need-auth';
+      }
+      t.serverError = e?.message || '오류';
+      syncCasinoTicket(t, { serverError: t.serverError });
+      failed++;
+    }
+  }
+  _casinoSettleRunning = false;
+  S.casinoLedger.busy = false;
+  if (failed) {
+    const firstErr = settlement.tickets.find((t) => t.serverError && !t.serverSettled)?.serverError;
+    setStatus(`카지노 칩 정산 일부 실패(${failed}건) — ${C.errorText({ message: firstErr })} [정산 재시도]를 눌러 주세요.`, true);
+  } else if (done) {
+    setStatus(credited > 0
+      ? `카지노 칩 정산 완료 — ${fmt(credited)}칩 입금 (보유 ${fmt(S.casinoLedger.chips)}칩)`
+      : `카지노 칩 정산 완료 — 적중 마권 없음 (보유 ${fmt(S.casinoLedger.chips)}칩)`);
+  }
+  renderAll();
+}
+
 function cancelTicketById(id) {
-  if (S.running || S.finished) return;
+  if (S.running || S.finished || isCasino()) return;
   try {
     const t = cancelTicket(S.ledger, S.market, id);
     S.odds = computeOdds(S.market);
@@ -183,7 +361,7 @@ function cancelTicketById(id) {
 }
 
 function editTicket(id) {
-  if (S.running || S.finished) return;
+  if (S.running || S.finished || isCasino()) return;
   const t = S.ledger.tickets.find((x) => x.id === id);
   if (!t) return;
   const copy = { betType: t.betType, picks: t.picks.slice(), amount: t.amount };
@@ -333,12 +511,18 @@ function finishRace() {
   S.result = S.race.result;
   const settlement = settleTickets(S.market, S.ledger.tickets, S.result);
   S.settlement = settlement;
-  S.ledger.funds += settlement.totalPayout;
-  S.data.funds = S.ledger.funds;
+  if (isCasino()) {
+    capCasinoSettlement(settlement);
+    settleCasinoOnServer(settlement);
+  } else {
+    S.practiceLedger.funds += settlement.totalPayout;
+    S.data.funds = S.practiceLedger.funds;
+  }
   applyResultToRecords(S.data.records, S.result, S.setup.raceIndex);
 
   const hist = {
     date: Date.now(),
+    mode: S.mode,
     raceIndex: S.setup.raceIndex,
     raceId: S.setup.id,
     typeLabel: S.setup.typeLabel,
@@ -370,7 +554,9 @@ function finishRace() {
   S.data.raceCounter = S.setup.raceIndex + 1;
   S.data.openRace = null;
   saveData(S.data);
-  setStatus(`경주 종료 — 우승 ${S.result.order[0]?.gate}번 ${S.result.order[0]?.name}. 정산 완료.`);
+  setStatus(isCasino()
+    ? `경주 종료 — 우승 ${S.result.order[0]?.gate}번 ${S.result.order[0]?.name}. 카지노 칩 정산 중…`
+    : `경주 종료 — 우승 ${S.result.order[0]?.gate}번 ${S.result.order[0]?.name}. 정산 완료.`);
   renderAll();
   setTimeout(() => {
     const rp = $('resultPanel');
@@ -404,10 +590,74 @@ function renderAll() {
 }
 
 function renderHeader() {
-  $('funds').textContent = fmt(S.ledger.funds);
+  const fundsEl = $('funds');
+  if (fundsEl) fundsEl.textContent = fmt(S.practiceLedger.funds);
   const refill = $('refillBtn');
-  refill.disabled = S.ledger.funds >= MIN_STAKE;
-  refill.textContent = S.ledger.funds >= MIN_STAKE ? '파산 시 무료 리필' : `파산 리필 +${fmt(INITIAL_FUNDS)}`;
+  if (refill) {
+    refill.disabled = S.practiceLedger.funds >= MIN_STAKE;
+    refill.textContent = S.practiceLedger.funds >= MIN_STAKE ? '파산 시 무료 리필' : `파산 리필 +${fmt(INITIAL_FUNDS)}`;
+  }
+  for (const b of document.querySelectorAll('[data-mode]')) {
+    if (b.classList.contains('mode-btn')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode));
+  }
+  const wp = $('walletPractice'); if (wp) wp.hidden = isCasino();
+  const wc = $('walletCasino'); if (wc) wc.hidden = !isCasino();
+  const chipsEl = $('chips');
+  if (chipsEl) {
+    const auth = refreshCasinoAuth();
+    chipsEl.textContent = S.casinoLedger.chips == null ? (auth === 'ready' ? '…' : '—') : fmt(S.casinoLedger.chips);
+  }
+  renderCasinoPanel();
+}
+
+function renderCasinoPanel() {
+  const box = $('casinoPanel');
+  if (!box) return;
+  if (!isCasino()) { box.hidden = true; box.dataset.key = ''; box.innerHTML = ''; return; }
+  box.hidden = false;
+  refreshCasinoAuth();
+  const L = S.casinoLedger;
+  const p = getSession();
+  const key = [L.auth, L.chips, L.busy, L.error, p?.nickname || '', L.tickets.length].join('|');
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (L.auth === 'need-login') {
+    box.innerHTML = `<h3>🎰 카지노 칩 베팅</h3>
+      <p>실제 카지노 칩으로 마권을 구매·정산하려면 먼저 아케이드 계정으로 로그인해 주세요. 로그인 전에도 <b>무료 연습</b> 모드에서는 모의 실버로 바로 즐길 수 있습니다.</p>
+      <div class="casino-gate-actions"><a class="btn btn-primary" href="index.html">홈에서 로그인</a><button type="button" class="btn" data-mode="practice">무료 연습으로 플레이</button></div>`;
+    return;
+  }
+  if (L.auth === 'need-auth') {
+    box.innerHTML = `<h3>🎰 카지노 칩 베팅 <small>${esc(p?.nickname || '')} 계정</small></h3>
+      <p>보유 칩을 불러오고 마권을 구매하려면 계정 비밀번호로 한 번 인증하세요.</p>
+      <form id="casinoUnlockForm" class="casino-unlock">
+        <label for="casinoPassword">계정 비밀번호<input id="casinoPassword" type="password" autocomplete="current-password" maxlength="8" required></label>
+        <button type="submit" class="btn btn-primary" ${L.busy ? 'disabled' : ''}>인증하기</button>
+      </form>
+      ${L.error ? `<p class="status-line error">${esc(L.error)}</p>` : ''}`;
+    const form = $('casinoUnlockForm');
+    if (form) form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (L.busy) return;
+      const val = $('casinoPassword')?.value || '';
+      L.busy = true; L.error = '';
+      renderAll();
+      try {
+        await unlockCasino(val);
+        setStatus('카지노 지갑 인증 완료 — 보유 칩으로 마권을 구매할 수 있습니다.');
+      } catch (err) {
+        L.error = C.errorText(err);
+      } finally {
+        L.busy = false;
+        renderAll();
+      }
+    });
+    return;
+  }
+  box.innerHTML = `<h3>🎰 카지노 칩 베팅 <small>${esc(p?.nickname || '')} 계정 · 인증됨</small></h3>
+    <p>보유 칩 <b>${L.chips == null ? '…' : fmt(L.chips)}</b>칩 · 마권 1장당 1~${fmt(CASINO_MAX_STAKE)}칩 · 구매 즉시 차감, 경주 종료 후 적중금 자동 입금(최대 ${CASINO_MAX_ODDS}배 상한)</p>
+    <p class="mini">카지노 칩 마권은 구매 후 취소·수정·환불되지 않습니다. 경주 도중 페이지를 떠나면 그 경주 마권은 정산되지 않습니다. 칩은 카지노 센터에서 코인으로 구매할 수 있습니다.</p>
+    ${L.error ? `<p class="status-line error">${esc(L.error)}</p>` : ''}`;
 }
 
 function renderTabs() {
@@ -668,7 +918,16 @@ function renderBetPanel() {
       </button>`;
   }).join('');
 
-  const maxStake = Math.max(0, Math.floor(S.ledger.funds / STAKE_STEP) * STAKE_STEP);
+  const casino = isCasino();
+  const maxStake = casino
+    ? Math.max(0, Math.min(CASINO_MAX_STAKE, Number(S.casinoLedger.chips) || 0))
+    : Math.max(0, Math.floor(S.practiceLedger.funds / STAKE_STEP) * STAKE_STEP);
+  const quickVals = casino ? [10, 50, 100, 500] : [1000, 5000, 10000];
+  const quickHtml = quickVals.map((v) => (
+    `<button type="button" class="quick-btn" data-stake="${v}" ${locked ? 'disabled' : ''}>${fmt(v)}</button>`
+  )).join('') + `<button type="button" class="quick-btn" data-stake="${maxStake}" ${locked ? 'disabled' : ''}>최대</button>`;
+  const minStake = casino ? 1 : MIN_STAKE;
+  const stakeStep = casino ? 1 : STAKE_STEP;
   const comboEntries = Object.entries(S.odds[S.betType] || {})
     .sort((a, b) => a[1] - b[1])
     .slice(0, 7);
@@ -689,18 +948,15 @@ function renderBetPanel() {
     </div>
     <div class="pick-grid">${pickButtons}</div>
     <div class="stake-row">
-      <label for="stakeInput">구매 금액 (실버)</label>
-      <input id="stakeInput" type="number" min="${MIN_STAKE}" step="${STAKE_STEP}" inputmode="numeric" value="${Number(S.stake) || ''}" ${locked ? 'disabled' : ''}>
-      <div class="quick-stakes">
-        <button type="button" class="quick-btn" data-stake="1000" ${locked ? 'disabled' : ''}>1,000</button>
-        <button type="button" class="quick-btn" data-stake="5000" ${locked ? 'disabled' : ''}>5,000</button>
-        <button type="button" class="quick-btn" data-stake="10000" ${locked ? 'disabled' : ''}>10,000</button>
-        <button type="button" class="quick-btn" data-stake="${maxStake}" ${locked ? 'disabled' : ''}>최대</button>
-      </div>
+      <label for="stakeInput">구매 금액 (${unit()})</label>
+      <input id="stakeInput" type="number" min="${minStake}" max="${casino ? CASINO_MAX_STAKE : ''}" step="${stakeStep}" inputmode="numeric" value="${Number(S.stake) || ''}" ${locked ? 'disabled' : ''}>
+      <div class="quick-stakes">${quickHtml}</div>
     </div>
     <div id="betPreview" class="bet-preview"></div>
     <button type="button" id="buyBtn" class="btn btn-primary buy-btn"></button>
-    <div class="pool-note">${esc(def.label)} 풀 <b>${fmt(pool.total)}</b> 실버 · ${keyCount}개 조합 · 환급률 <b>${Math.round(PAYOUT_RATE[S.betType] * 100)}%</b> · 최소 ${MIN_STAKE} 실버 / ${STAKE_STEP} 단위</div>
+    <div class="pool-note">${casino
+      ? `${esc(def.label)} 모의 풀 <b>${fmt(pool.total)}</b> · ${keyCount}개 조합 · 환급률 <b>${Math.round(PAYOUT_RATE[S.betType] * 100)}%</b> · 최소 1칩 / 1칩 단위 · 마권 1장 최대 ${fmt(CASINO_MAX_STAKE)}칩`
+      : `${esc(def.label)} 풀 <b>${fmt(pool.total)}</b> 실버 · ${keyCount}개 조합 · 환급률 <b>${Math.round(PAYOUT_RATE[S.betType] * 100)}%</b> · 최소 ${MIN_STAKE} 실버 / ${STAKE_STEP} 단위`}</div>
     <div class="combo-box">
       <div class="combo-title">${S.betType === 'win' || S.betType === 'place' ? '인기 배당 순' : '인기 조합 (배당 낮은 순)'}</div>
       <div class="combo-list">${combosHtml}</div>
@@ -724,7 +980,12 @@ function renderBetPanel() {
   const stakeInput = $('stakeInput');
   if (stakeInput) {
     stakeInput.addEventListener('input', () => { S.stake = Number(stakeInput.value) || 0; updateBetPreview(); });
-    stakeInput.addEventListener('change', () => { S.stake = Math.floor((Number(stakeInput.value) || 0) / STAKE_STEP) * STAKE_STEP; stakeInput.value = S.stake || ''; updateBetPreview(); });
+    stakeInput.addEventListener('change', () => {
+      const raw = Number(stakeInput.value) || 0;
+      S.stake = casino ? Math.floor(raw) : Math.floor(raw / STAKE_STEP) * STAKE_STEP;
+      stakeInput.value = S.stake || '';
+      updateBetPreview();
+    });
   }
   $('buyBtn').addEventListener('click', buyTicket);
   updateBetPreview();
@@ -736,66 +997,94 @@ function updateBetPreview() {
   if (!el || !buy || !S.market) return;
   const def = BET_BY_KEY[S.betType];
   const locked = S.running || S.finished;
-  const amount = Math.floor(Number(S.stake) / STAKE_STEP) * STAKE_STEP;
+  const casino = isCasino();
+  const rawAmount = Number(S.stake);
+  const amount = casino ? Math.floor(rawAmount) : Math.floor(rawAmount / STAKE_STEP) * STAKE_STEP;
   const picksValid = S.picks.length === def.picks && new Set(S.picks).size === S.picks.length;
   let key = null, odds = null, potential = 0;
   if (picksValid) {
     key = comboKey(S.betType, S.picks);
     odds = S.odds?.[S.betType]?.[key];
-    potential = odds && amount > 0 ? Math.floor(amount * odds) : 0;
+    if (odds && amount > 0) {
+      potential = Math.floor(amount * odds);
+      if (casino) potential = Math.min(potential, amount * CASINO_MAX_ODDS);
+    }
+  }
+  let extra = '';
+  let hint = '';
+  if (casino) {
+    const auth = refreshCasinoAuth();
+    if (auth === 'need-login') hint = '카지노 칩 베팅은 홈에서 아케이드 계정으로 로그인한 뒤 이용할 수 있습니다.';
+    else if (auth === 'need-auth') hint = '위 카지노 칩 패널에서 계정 비밀번호로 인증하면 베팅할 수 있습니다.';
   }
   if (picksValid && odds) {
-    el.innerHTML = `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 환급 <b>${fmt(potential)} 실버</b> <span class="mini">(풀 변동에 따라 바뀜)</span>`;
+    el.innerHTML = `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 환급 <b>${fmt(potential)} ${unit()}</b> <span class="mini">(${casino ? `최대 ${CASINO_MAX_ODDS}배 상한 적용 · ` : ''}풀 변동에 따라 바뀜)</span>`;
   } else {
     el.innerHTML = `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 환급이 표시됩니다.</span>`;
   }
+  if (hint) extra += `<div class="mini">${esc(hint)}</div>`;
   if (locked) {
     buy.disabled = true;
     buy.textContent = S.running ? '경주 진행 중 · 구매 마감' : '경주 종료 · 새 경주를 편성하세요';
+  } else if (casino) {
+    const bal = Number(S.casinoLedger.chips) || 0;
+    const validAmt = Number.isInteger(rawAmount) && rawAmount >= 1 && rawAmount <= CASINO_MAX_STAKE;
+    if (!validAmt && rawAmount !== 0) extra += `<div class="mini neg">1~${fmt(CASINO_MAX_STAKE)}칩 사이 정수를 입력하세요.</div>`;
+    if (validAmt && rawAmount > bal) extra += `<div class="mini neg">보유 칩이 ${fmt(rawAmount - bal)}칩 부족합니다. 칩은 카지노 센터에서 코인으로 구매할 수 있어요.</div>`;
+    if (extra) el.innerHTML += extra;
+    const disabled = !picksValid || !validAmt || rawAmount > bal || S.casinoLedger.auth !== 'ready' || S.casinoLedger.busy || S.casinoLedger.chips == null;
+    buy.disabled = disabled;
+    buy.textContent = S.casinoLedger.busy ? '칩 차감 처리 중…' : (validAmt ? `마권 구매 · ${fmt(rawAmount)} 칩` : '금액을 입력하세요');
+    return;
   } else {
-    const disabled = !picksValid || amount < MIN_STAKE || amount > S.ledger.funds || amount % STAKE_STEP !== 0;
+    const disabled = !picksValid || amount < MIN_STAKE || amount > S.practiceLedger.funds || amount % STAKE_STEP !== 0;
     buy.disabled = disabled;
     buy.textContent = `마권 구매 · ${fmt(amount)} 실버`;
   }
+  if (extra) el.innerHTML += extra;
 }
 
 function renderTicketPanel() {
   if (!S.market) { $('ticketPanel').innerHTML = ''; return; }
   const locked = S.running || S.finished;
+  const casino = isCasino();
   const tickets = S.ledger.tickets;
   let totalStake = 0, totalPotential = 0;
   const rows = tickets.map((t) => {
     totalStake += t.amount;
     const curOdds = S.odds?.[t.betType]?.[t.key] ?? 0;
-    const potential = Math.floor(t.amount * curOdds);
+    let potential = Math.floor(t.amount * curOdds);
+    if (casino) potential = Math.min(potential, t.amount * CASINO_MAX_ODDS);
     totalPotential += potential;
     const def = BET_BY_KEY[t.betType];
+    const actions = casino
+      ? `<span class="ticket-chip-state ${t.serverError && !t.serverSettled ? 'failed' : ''}">${t.serverSettled ? '칩 정산 완료' : t.serverError ? '칩 정산 실패' : (S.finished ? '칩 정산 처리 중…' : '경주 후 자동 정산')}</span>`
+      : `<span class="ticket-actions"><button type="button" class="tiny-btn" data-edit-ticket="${t.id}" ${locked ? 'disabled' : ''}>수정</button><button type="button" class="tiny-btn danger" data-cancel-ticket="${t.id}" ${locked ? 'disabled' : ''}>취소</button></span>`;
     return `
       <div class="ticket-item" data-ticket-id="${t.id}">
         <div class="ticket-top">
           <span class="ticket-type">${esc(def?.label || t.betType)}</span>
           <span class="ticket-picks">${esc(t.picks.map(horseLabel).join(t.betType === 'exacta' ? ' → ' : ' + '))}</span>
-          <b class="ticket-amount">${fmt(t.amount)} 실버</b>
+          <b class="ticket-amount">${fmt(t.amount)} ${unit()}</b>
         </div>
         <div class="ticket-meta">
           <span>구매 배당 ${fmtOdds(t.oddsAtPurchase)}배</span>
           <span>현재 배당 <b>${fmtOdds(curOdds)}배</b></span>
-          <span>예상 환급 <b>${fmt(potential)} 실버</b></span>
-          <span class="ticket-actions">
-            <button type="button" class="tiny-btn" data-edit-ticket="${t.id}" ${locked ? 'disabled' : ''}>수정</button>
-            <button type="button" class="tiny-btn danger" data-cancel-ticket="${t.id}" ${locked ? 'disabled' : ''}>취소</button>
-          </span>
+          <span>예상 환급 <b>${fmt(potential)} ${unit()}</b></span>
+          ${actions}
         </div>
       </div>`;
   }).join('');
   $('ticketPanel').innerHTML = `
-    <h3>🧾 보유 마권 <small>${tickets.length}건</small></h3>
+    <h3>🧾 보유 마권 <small>${tickets.length}건${casino ? ' · 카지노 칩' : ''}</small></h3>
     <div class="ticket-list">${rows || '<p class="no-record">아직 구매한 마권이 없습니다. 마권 없이 관전만 할 수도 있습니다.</p>'}</div>
     <div class="ticket-summary">
-      <span>총 투자 <b>${fmt(totalStake)}</b> 실버</span>
-      <span>예상 환급 합계 <b>${fmt(totalPotential)}</b> 실버</span>
+      <span>총 투자 <b>${fmt(totalStake)}</b> ${unit()}</span>
+      <span>예상 환급 합계 <b>${fmt(totalPotential)}</b> ${unit()}</span>
     </div>
-    <p class="mini">경주 시작 전에는 취소·수정이 가능하며, 마권을 사면 풀과 배당이 즉시 변동합니다. 경주 중·종료 후에는 취소할 수 없습니다.</p>
+    <p class="mini">${casino
+      ? '카지노 칩 마권은 구매 즉시 칩이 차감되며 취소·수정·환불되지 않습니다. 경주 종료 후 적중 마권의 당첨금이 자동 입금됩니다(마권 1장당 1~1,500칩 · 최대 50배 상한).'
+      : '경주 시작 전에는 취소·수정이 가능하며, 마권을 사면 풀과 배당이 즉시 변동합니다. 경주 중·종료 후에는 취소할 수 없습니다.'}</p>
   `;
   for (const b of $('ticketPanel').querySelectorAll('[data-cancel-ticket]')) b.addEventListener('click', () => cancelTicketById(Number(b.dataset.cancelTicket)));
   for (const b of $('ticketPanel').querySelectorAll('[data-edit-ticket]')) b.addEventListener('click', () => editTicket(Number(b.dataset.editTicket)));
@@ -861,12 +1150,23 @@ function renderResultPanel() {
         <td>${esc(ticketText(x))}</td>
         <td>${fmt(x.amount)}</td>
         <td>${fmtOdds(x.finalOdds)}배</td>
-        <td><b>${esc(x.statusText)}</b></td>
+        <td><b>${esc(x.statusText)}</b>${x.capped ? ' <small class="mini">(' + CASINO_MAX_ODDS + '배 상한)</small>' : ''}</td>
         <td>${fmt(x.payout)}</td>
         <td class="${x.profit > 0 ? 'pos' : x.profit < 0 ? 'neg' : ''}">${x.profit > 0 ? '+' : ''}${fmt(x.profit)}</td>
       </tr>`;
   }).join('');
   const netCls = t.net > 0 ? 'pos' : t.net < 0 ? 'neg' : '';
+  let casinoSettleHtml = '';
+  if (isCasino()) {
+    const total = t.tickets.length;
+    const done = t.tickets.filter((x) => x.serverSettled).length;
+    const failedT = t.tickets.filter((x) => x.serverError && !x.serverSettled);
+    const pending = total - done - failedT.length;
+    casinoSettleHtml = `<div class="casino-settle-note ${failedT.length ? 'error' : ''}">
+      🎰 카지노 칩 정산: <b>${done}/${total}</b> 완료${failedT.length ? ` · 실패 ${failedT.length}건 (${esc(C.errorText({ message: failedT[0].serverError }))})` : ''}${pending ? ' · 정산 처리 중…' : ''}
+      ${failedT.length ? '<button type="button" class="btn small" id="retryCasinoSettle">정산 재시도</button>' : ''}
+    </div>`;
+  }
   panel.innerHTML = `
     <div class="panel-title-row">
       <h3>🏆 경주 결과 · 제${S.setup.raceIndex}경주 <small>${esc(S.setup.gradeLabel)} · ${S.setup.distance}m · ${esc(S.setup.weightRule)} · ${S.setup.fieldSize}두</small></h3>
@@ -884,13 +1184,16 @@ function renderResultPanel() {
       <div class="settle-summary">
         <span>총 투자 <b>${fmt(t.totalStake)}</b></span>
         <span>총 환급 <b>${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
-        <span>손익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> 실버</span>
-        <span>보유 자금 <b>${fmt(S.ledger.funds)}</b> 실버</span>
+        <span>손익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> ${unit()}</span>
+        <span>${isCasino() ? '보유 칩' : '보유 자금'} <b>${fmt(isCasino() ? (Number(S.casinoLedger.chips) || 0) : S.practiceLedger.funds)}</b> ${unit()}</span>
       </div>
     </div>
+    ${casinoSettleHtml}
     <div class="result-actions"><button type="button" class="btn btn-primary" id="resultNewRaceBtn">🔄 다음 경주 편성</button></div>
   `;
   $('resultNewRaceBtn').addEventListener('click', () => createNewRace(false));
+  const retryBtn = $('retryCasinoSettle');
+  if (retryBtn) retryBtn.addEventListener('click', () => settleCasinoOnServer(S.settlement));
 }
 
 function renderBookPanel() {
@@ -944,9 +1247,10 @@ function renderHistoryPanel() {
   }
   const items = hist.map((r) => {
     const date = new Date(r.date).toLocaleString('ko-KR');
+    const hu = r.mode === 'casino' ? '칩' : '실버';
     const top = (r.top3 || []).map((o) => `<li><span class="gate-badge tiny">${o.gate}</span> <b>${esc(o.name)}</b> <small>${o.timeText || ''} ${o.marginLabel ? '· ' + esc(o.marginLabel) : ''}</small></li>`).join('');
     const tickets = (r.tickets || []).map((t) => (
-      `<li class="${t.refunded ? 'refund' : t.won ? 'won' : 'lost'}">${esc(t.text)} · ${fmt(t.amount)} 실버 · ${esc(t.statusText)}${t.payout ? ' · 환급 ' + fmt(t.payout) : ''}</li>`
+      `<li class="${t.refunded ? 'refund' : t.won ? 'won' : 'lost'}">${esc(t.text)} · ${fmt(t.amount)} ${hu} · ${esc(t.statusText)}${t.payout ? ' · 환급 ' + fmt(t.payout) : ''}</li>`
     )).join('');
     return `
       <article class="history-item">
@@ -959,7 +1263,7 @@ function renderHistoryPanel() {
         </div>
         <ol class="history-top">${top}</ol>
         ${(r.dnf && r.dnf.length) ? `<div class="history-dnf">낙마 DNF: ${r.dnf.map((d) => d.gate + '번 ' + esc(d.name)).join(', ')}</div>` : ''}
-        ${tickets ? `<ul class="history-tickets">${tickets}</ul><div class="history-net">손익 <b class="${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${r.net > 0 ? '+' : ''}${fmt(r.net)}</b> 실버</div>` : '<div class="mini">마권 구매 없음 (관전)</div>'}
+        ${tickets ? `<ul class="history-tickets">${tickets}</ul><div class="history-net">손익 <b class="${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${r.net > 0 ? '+' : ''}${fmt(r.net)}</b> ${hu}</div>` : '<div class="mini">마권 구매 없음 (관전)</div>'}
       </article>`;
   }).join('');
   $('historyPanel').innerHTML = `<div class="panel-title-row"><h3>📜 경주 기록</h3><span class="mini">최근 ${hist.length}경주 · localStorage 저장</span></div><div class="history-list">${items}</div>`;
@@ -1059,7 +1363,7 @@ function resizeCanvas() {
   const canvas = $('trackCanvas');
   if (!wrap || !canvas) return;
   const N = S.setup?.fieldSize || 8;
-  const cssH = Math.round(clamp(130 + N * 30, 320, 620));
+  const cssH = Math.round(clamp(150 + N * 30, 400, 640));
   wrap.style.height = `${cssH}px`;
   const cssW = Math.max(280, wrap.clientWidth || 720);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1107,18 +1411,18 @@ function spawnDust(r, going, count = 1) {
     const splash = going !== '양호';
     const isClod = going === '불량';
     const kind = isClod ? (rnd() < 0.55 ? 'clod' : 'dust') : (going === '다습' ? (rnd() < 0.35 ? 'splash' : 'dust') : 'dust');
-    const life = kind === 'splash' ? 0.28 + rnd() * 0.32 : 0.36 + rnd() * 0.52;
-    const rgb = kind === 'splash' ? '186,228,255' : kind === 'clod' ? '54,34,20' : (going === '양호' ? '205,170,124' : '142,108,78');
+    const life = kind === 'splash' ? 0.34 + rnd() * 0.42 : 0.44 + rnd() * 0.62;
+    const rgb = kind === 'splash' ? '186,228,255' : kind === 'clod' ? '54,34,20' : (going === '양호' ? '235,205,160' : '142,108,78');
     S.particles.push({
-      d: (r.dist || 0) - 0.25 - rnd() * 0.55,
+      d: (r.dist || 0) - 0.4 - rnd() * 0.7,
       gate: r.gate,
       dy: 2.5 + rnd() * 4.5,
-      vd: -(0.2 + rnd() * 0.8),
-      vdy: -(kind === 'splash' ? 12 + rnd() * 26 : 4 + rnd() * 14),
+      vd: -(1.4 + rnd() * 3.6),
+      vdy: -(kind === 'splash' ? 14 + rnd() * 30 : 5 + rnd() * 16),
       grav: kind === 'splash' ? 70 : isClod ? 28 : -3,
-      size: kind === 'clod' ? 1.8 + rnd() * 2.4 : kind === 'splash' ? 1.0 + rnd() * 1.6 : 1.4 + rnd() * 2.4,
+      size: kind === 'clod' ? 1.8 + rnd() * 2.6 : kind === 'splash' ? 1.0 + rnd() * 1.8 : 1.5 + rnd() * 2.8,
       life, maxLife: life, kind, rgb,
-      alpha: kind === 'splash' ? 0.82 : isClod ? 0.72 : 0.52,
+      alpha: kind === 'splash' ? 0.86 : isClod ? 0.72 : 0.55,
     });
   }
 }
@@ -1132,7 +1436,7 @@ function spawnFallBurst(r) {
       d: (r.dnfAt || 0) + (rnd() - 0.5) * 2.2,
       gate: r.gate,
       dy: (rnd() - 0.5) * 12,
-      vd: (rnd() - 0.5) * 2.4,
+      vd: -(0.6 + rnd() * 3.0),
       vdy: -(10 + rnd() * 48),
       grav: 130,
       size: 1.8 + rnd() * 3.4,
@@ -1151,7 +1455,7 @@ function updateParticles(dt) {
     if (r.dnf || r.finished) continue;
     const vel = r.vel || 0;
     if (vel < 4) continue;
-    const baseRate = going === '불량' ? 16 : going === '다습' ? 13 : 10;
+    const baseRate = going === '불량' ? 20 : going === '다습' ? 16 : 13;
     const spurt = activeEffect(r, 'spurt');
     const rate = baseRate * (vel / 16) * (spurt ? 1.45 : 1);
     S.dustAcc[r.gate] = (S.dustAcc[r.gate] || 0) + rate * dt;
@@ -1239,12 +1543,12 @@ function drawRunner(ctx, x, y, s, horse, r) {
     ctx.save();
     const gx = x + shakeX, gy = y - 8 * s;
     const grad = ctx.createRadialGradient(gx, gy, 1, gx, gy, 30 * s);
-    grad.addColorStop(0, 'rgba(255,236,150,.55)');
-    grad.addColorStop(0.55, 'rgba(255,196,90,.22)');
-    grad.addColorStop(1, 'rgba(255,196,90,0)');
+    grad.addColorStop(0, 'rgba(255,186,64,.62)');
+    grad.addColorStop(0.55, 'rgba(255,140,44,.26)');
+    grad.addColorStop(1, 'rgba(255,140,44,0)');
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.ellipse(gx, gy, 31 * s, 18 * s, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.65)';
+    ctx.strokeStyle = 'rgba(255,255,255,.9)';
     ctx.lineWidth = Math.max(1, 1.3 * s);
     for (let i = 0; i < 3; i++) {
       const ly = gy - 8 * s + i * 7 * s;
@@ -1262,7 +1566,7 @@ function drawRunner(ctx, x, y, s, horse, r) {
   ctx.scale(sx, sy);
 
   // 그림자
-  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.fillStyle = 'rgba(56,32,10,.22)';
   ctx.beginPath(); ctx.ellipse(0, 10.5, 14.5, 3.0, 0, 0, Math.PI * 2); ctx.fill();
 
   // 4개 다리 — 프레임별 갤럽 사이클 (속도 비례)
@@ -1469,6 +1773,157 @@ function drawFallenJockey(ctx, xJ, y, s, horse, r, age) {
   ctx.restore();
 }
 
+// ─────────────────────────── 캔버스 트랙: 카메라 추적 + 배경 스크롤 ───────────────────────────
+const TRACK_VISIBLE_M = { desk: 62, mobile: 54 };
+const TRACK_ANCHOR = 0.73; // 선두(코스팅 포함)가 화면 오른쪽 73% 지점
+function hash01(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return x - Math.floor(x);
+}
+function mod(a, m) { return ((a % m) + m) % m; }
+function displayDistOf(r, D, t) {
+  if (r.dnf) {
+    const age = Math.max(0, t - (r.dnfTime ?? t));
+    const coast = Math.min(6.5, ((r.fallVel || 9) / 2.3) * (1 - Math.exp(-age * 1.4)));
+    return (r.dnfAt || 0) + coast;
+  }
+  if (r.finished && S.race) return D + Math.min(34, Math.max(0, t - (r.finishTime || 0)) * 4.5);
+  return r.dist || 0;
+}
+
+function drawFence(ctx, W, yTop, yBase, camDist, visibleM, mapX) {
+  const step = 6;
+  const d0 = Math.floor((camDist - 4) / step) * step;
+  ctx.save();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+  for (const ry of [yBase - 9, yBase - 4]) {
+    ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(W, ry); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(11,18,32,.16)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, yBase); ctx.lineTo(W, yBase); ctx.stroke();
+  for (let d = d0; d < camDist + visibleM + 4; d += step) {
+    const x = mapX(d);
+    if (x < -8 || x > W + 8) continue;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - 1.6, yTop, 3.2, yBase - yTop);
+    ctx.fillStyle = 'rgba(11,18,32,.14)';
+    ctx.fillRect(x + 1.6, yTop, 1, yBase - yTop);
+  }
+  ctx.restore();
+}
+
+function stateSign(ctx, x, y, label) {
+  ctx.save();
+  const w = Math.max(52, label.length * 9 + 18), h = 20;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x, y + h - 2); ctx.lineTo(x, y + h + 12); ctx.stroke();
+  roundRect(ctx, x - w / 2, y, w, h, 8);
+  ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.fill();
+  ctx.strokeStyle = '#2457E6'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = '#0B1220';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y + h / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawStartGate(ctx, xLine, mapX, trackTop, trackBottom, laneCenter, laneH, N) {
+  const gx0 = mapX(-3.2), gx1 = xLine;
+  if (gx1 < -90 || gx0 > S.canvasW + 40) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(xLine, trackTop); ctx.lineTo(xLine, trackBottom); ctx.stroke();
+  for (let g = 1; g <= N; g++) {
+    const cy = laneCenter(g);
+    const hBox = laneH * 0.86;
+    roundRect(ctx, gx0, cy - hBox / 2, Math.max(8, gx1 - gx0), hBox, 5);
+    ctx.fillStyle = 'rgba(36,87,230,.16)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.96)'; ctx.lineWidth = 2; ctx.stroke();
+    if (gx1 - gx0 > 18) {
+      ctx.fillStyle = '#2457E6';
+      ctx.font = `bold ${Math.max(8, Math.min(11, laneH * 0.42))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(g), (gx0 + gx1) / 2, cy);
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(gx0 - 2, trackTop - 8, 4, 8);
+  ctx.fillRect(gx1 - 2, trackTop - 8, 4, 8);
+  const bw = Math.max(58, gx1 - gx0 + 20);
+  roundRect(ctx, gx0 - 4, trackTop - 28, bw, 20, 9);
+  ctx.fillStyle = '#2457E6'; ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('출발선', gx0 - 4 + bw / 2, trackTop - 17.5);
+  ctx.restore();
+}
+
+function drawFinish(ctx, x, trackTop, trackBottom, laneH) {
+  if (x < -50 || x > S.canvasW + 50) return;
+  ctx.save();
+  const cell = Math.max(6, Math.round(laneH / 2.6));
+  for (let y = trackTop, row = 0; y < trackBottom; y += cell, row++) {
+    for (let c = 0; c < 2; c++) {
+      ctx.fillStyle = (row + c) % 2 === 0 ? '#ffffff' : '#0B1220';
+      ctx.fillRect(x - cell + c * cell, y, cell, Math.min(cell, trackBottom - y));
+    }
+  }
+  // 골 포스트(위·아래 기둥)
+  ctx.fillStyle = '#2457E6';
+  ctx.fillRect(x - 2.5, trackTop - 32, 5, 32);
+  ctx.fillStyle = 'rgba(255,255,255,.96)';
+  ctx.fillRect(x - 2, trackBottom - 6, 4, 12);
+  // FINISH 배너 — 펜스 바로 위(상단 HUD에 가리지 않게)
+  const bw = 112, bh = 26;
+  roundRect(ctx, x - bw / 2, trackTop - 30, bw, bh, 10);
+  ctx.fillStyle = '#0B1220'; ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#2457E6';
+    ctx.fillRect(x - bw / 2 + 8 + i * 6, trackTop - 25, 6, 6);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🏁 FINISH', x + 8, trackTop - 11);
+  ctx.restore();
+}
+
+// 흙바닥 텍스처 타일(한 번 만들어 drawImage로 스크롤 — 모바일에서도 가볍다)
+function getDirtTile(trackH, pxPerM) {
+  const n = 4;
+  const tileW = Math.max(240, Math.ceil(pxPerM * 12 * n)); // 48m 주기
+  const key = `${trackH}|${tileW}`;
+  if (S.dirtTile && S.dirtTile.key === key) return S.dirtTile;
+  const c = document.createElement('canvas');
+  c.width = tileW; c.height = trackH;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, trackH);
+  grad.addColorStop(0, '#edcb97'); grad.addColorStop(0.5, '#dcb277'); grad.addColorStop(1, '#c9975b');
+  g.fillStyle = grad; g.fillRect(0, 0, tileW, trackH);
+  const band = tileW / n;
+  for (let k = 0; k < n; k++) {
+    g.fillStyle = k % 2 === 0 ? 'rgba(255,255,255,.08)' : 'rgba(120,74,36,.05)';
+    g.fillRect(k * band, 0, band, trackH);
+  }
+  g.fillStyle = 'rgba(90,54,22,.06)';
+  for (let y = 6; y < trackH; y += 9) g.fillRect(0, y, tileW, 1.5);
+  const span = pxPerM * 2.6;
+  const cols = Math.ceil(tileW / span);
+  const rows = Math.max(8, Math.round(trackH / 15));
+  const rowH = trackH / rows;
+  for (let ri = 0; ri < rows; ri++) {
+    for (let ci = 0; ci < cols; ci++) {
+      const seed = ci * 37.3 + ri * 91.7;
+      const x = ci * span + hash01(seed) * span;
+      const y = ri * rowH + hash01(seed + 13.1) * rowH;
+      const size = 0.8 + hash01(seed + 5.7) * 1.6;
+      g.fillStyle = hash01(seed + 7.9) > 0.5 ? 'rgba(255,255,255,.38)' : 'rgba(110,68,30,.26)';
+      g.fillRect(x, y, size, size);
+    }
+  }
+  S.dirtTile = { key, canvas: c, w: tileW };
+  return S.dirtTile;
+}
+
 function drawTrack() {
   const ctx = S.ctx;
   if (!ctx || !S.setup) return;
@@ -1476,113 +1931,153 @@ function drawTrack() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  // 하늘
-  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.42);
-  sky.addColorStop(0, '#081829');
-  sky.addColorStop(1, '#1b4266');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#0a1727'; ctx.fillRect(0, H * 0.075, W, H * 0.105);
-  ctx.fillStyle = 'rgba(255,220,120,.55)';
-  for (let x = 6; x < W; x += 24) ctx.fillRect(x, H * 0.09, 9, 3);
-
-  const trackTop = Math.round(H * 0.205);
-  const trackBottom = H - 10;
-
-  ctx.fillStyle = '#144a2d'; ctx.fillRect(0, trackTop - 12, W, 12);
-  ctx.fillStyle = '#e8eef7'; ctx.fillRect(0, trackTop - 3, W, 3);
-
-  const dirt = ctx.createLinearGradient(0, trackTop, 0, trackBottom);
-  dirt.addColorStop(0, '#a17144'); dirt.addColorStop(0.5, '#8d5e36'); dirt.addColorStop(1, '#704628');
-  ctx.fillStyle = dirt; ctx.fillRect(0, trackTop, W, trackBottom - trackTop);
-  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
-  for (let y = trackTop + 9; y < trackBottom; y += 13) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  ctx.fillStyle = '#0f3a23'; ctx.fillRect(0, trackBottom, W, H - trackBottom);
-  ctx.fillStyle = '#e8eef7'; ctx.fillRect(0, trackBottom - 2, W, 2);
-
+  const D = S.setup.distance;
   const N = S.setup.fieldSize;
-  const laneH = (trackBottom - trackTop - 8) / N;
-  const laneCenter = (gate) => trackTop + 4 + (gate - 0.5) * laneH;
-  ctx.strokeStyle = 'rgba(255,255,255,.13)'; ctx.setLineDash([6, 7]); ctx.lineWidth = 1;
-  for (let i = 1; i < N; i++) {
-    const y = trackTop + 4 + i * laneH;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  ctx.setLineDash([]);
+  const raceT = S.race?.t ?? 0;
+
+  const skyH = Math.round(H * 0.24);
+  const trackTop = Math.max(118, Math.round(H * 0.29));
+  const trackBottom = H - 44; // 아래 44px는 자막 바가 올라가는 잔디 띠(레인을 가리지 않음)
+  const laneH = (trackBottom - trackTop - 6) / N;
+  const laneCenter = (gate) => trackTop + 3 + (gate - 0.5) * laneH;
 
   const preview = S.setup.runners.map((r) => {
     const h = HORSE_BY_ID[r.horseId];
     return { ...r, horse: h, name: h.name, dist: 0, dnf: false, dnfAt: null, finished: false, finishTime: null, vel: 0 };
   });
   const runnersRaw = S.race ? S.race.runners : preview;
-  const D = S.setup.distance;
-  const leaderDist = Math.max(0, ...runnersRaw.filter((r) => !r.dnf).map((r) => r.dist || 0));
-  const visibleMeters = 150;
-  const camDist = Math.max(0, leaderDist - visibleMeters * 0.66);
-  const x0 = 42, x1 = W - 16;
+
+  // 카메라: 선두(완주 후 코스팅 포함)가 화면 오른쪽 73% 지점에 오도록 추적. 바닥·울타리·표지판은 카메라 거리에 연동되어 왼쪽으로 흐른다.
+  const visibleMeters = W < 560 ? TRACK_VISIBLE_M.mobile : TRACK_VISIBLE_M.desk;
+  const x0 = 22, x1 = W - 12;
   const pxPerM = (x1 - x0) / visibleMeters;
+  const leaderDisplay = Math.max(0, ...runnersRaw.filter((r) => !r.dnf).map((r) => displayDistOf(r, D, raceT)));
+  const camDist = leaderDisplay - visibleMeters * TRACK_ANCHOR;
   const mapX = (d) => x0 + (d - camDist) * pxPerM;
+  S.camera = { camDist, pxPerM, visibleMeters, anchor: TRACK_ANCHOR, leaderDisplay, x0, x1, W, trackTop, trackBottom };
+  const inView = (x, margin = 70) => x > -margin && x < W + margin;
 
-  // 출발선 / 게이트
-  const sx = mapX(0);
-  if (sx > -30 && sx < W + 30) {
-    ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(sx, trackTop); ctx.lineTo(sx, trackBottom); ctx.stroke();
+  // ── 하늘 (밝은 낮 경마장) ──
+  const sky = ctx.createLinearGradient(0, 0, 0, trackTop);
+  sky.addColorStop(0, '#b9daff'); sky.addColorStop(0.55, '#dceeff'); sky.addColorStop(1, '#f3f9ff');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, trackTop);
+  const sun = ctx.createRadialGradient(W * 0.86, skyH * 0.3, 2, W * 0.86, skyH * 0.3, Math.max(44, W * 0.09));
+  sun.addColorStop(0, 'rgba(255,240,180,.95)'); sun.addColorStop(0.4, 'rgba(255,226,140,.45)'); sun.addColorStop(1, 'rgba(255,226,140,0)');
+  ctx.fillStyle = sun; ctx.fillRect(W * 0.7, 0, W * 0.3, trackTop);
+  // 구름(시차 0.08)
+  const cloudShift = camDist * pxPerM * 0.08;
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  for (let k = 0; k < 6; k++) {
+    const span = W + 220;
+    const cx = mod(k * 173 + 60 - cloudShift, span) - 110;
+    const cy = 14 + (k % 3) * 17 + (k % 2) * 6;
+    const r = 20 + (k % 3) * 7;
+    ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.7, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + r * 0.5, cy - r * 0.3, r * 0.9, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
   }
-  if (!S.race) {
-    for (const r of preview) {
-      const y = laneCenter(r.gate);
-      ctx.fillStyle = 'rgba(0,0,0,.30)';
-      ctx.fillRect(sx - 10, y - laneH * 0.42, 26, laneH * 0.84);
-      ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1;
-      ctx.strokeRect(sx - 10, y - laneH * 0.42, 26, laneH * 0.84);
+  // 먼 언덕·관중석 실루엣(시차 0.22)
+  const hillShift = camDist * pxPerM * 0.22;
+  ctx.fillStyle = '#b7d3f2';
+  for (let k = 0; k < 12; k++) {
+    const span = W + 260;
+    const hx = mod(k * 97 + 30 - hillShift, span) - 130;
+    const hw = 88 + (k % 3) * 26;
+    const hh = 20 + (k % 4) * 7;
+    ctx.beginPath(); ctx.ellipse(hx, trackTop - 14, hw, hh, 0, Math.PI, Math.PI * 2); ctx.fill();
+  }
+  for (let k = 0; k < 8; k++) {
+    const span = W + 320;
+    const gx = mod(k * 151 + 90 - hillShift * 1.1, span) - 160;
+    ctx.fillStyle = '#a9c8ea';
+    ctx.fillRect(gx, trackTop - 31, 74, 17);
+    ctx.beginPath(); ctx.moveTo(gx - 4, trackTop - 31); ctx.lineTo(gx + 37, trackTop - 41); ctx.lineTo(gx + 78, trackTop - 31); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.6)';
+    for (let c = 0; c < 5; c++) ctx.fillRect(gx + 8 + c * 13, trackTop - 27, 7, 10);
+  }
+
+  // ── 안쪽 잔디(상단) — 잔디 결이 스크롤 ──
+  ctx.fillStyle = '#7fce8d'; ctx.fillRect(0, trackTop - 14, W, 14);
+  const turfStep = 9;
+  const turfStart = Math.floor((camDist - 4) / turfStep) * turfStep;
+  for (let d = turfStart; d < camDist + visibleMeters + 8; d += turfStep) {
+    const idx = Math.round(d / turfStep);
+    ctx.fillStyle = idx % 2 === 0 ? 'rgba(255,255,255,.15)' : 'rgba(20,90,50,.10)';
+    const sx = mapX(d), ex = mapX(d + turfStep);
+    ctx.fillRect(sx, trackTop - 14, ex - sx, 14);
+  }
+  drawFence(ctx, W, trackTop - 14, trackTop, camDist, visibleMeters, mapX);
+
+  // ── 경주로 흙바닥: 텍스처 타일을 카메라 거리에 연동해 스크롤 ──
+  const trackH = trackBottom - trackTop;
+  const tile = getDirtTile(trackH, pxPerM);
+  let tileX = mod(x0 - camDist * pxPerM, tile.w) - tile.w;
+  for (; tileX < W; tileX += tile.w) ctx.drawImage(tile.canvas, Math.round(tileX), trackTop);
+  // 근접 자갈(전경 시차 1.25배) — 속도감 강조
+  const fgShift = camDist * pxPerM * 0.25;
+  for (let k = 0; k < 26; k++) {
+    const fx = mod(k * 83.7 + hash01(k * 3.3) * 40 + fgShift, W + 120) - 60;
+    const fy = trackBottom - 4 - hash01(k * 7.1) * 16;
+    ctx.fillStyle = k % 3 === 0 ? 'rgba(255,255,255,.5)' : 'rgba(110,68,30,.32)';
+    const fs = 1.4 + hash01(k * 5.9) * 1.8;
+    ctx.fillRect(fx, fy, fs * 1.4, fs);
+  }
+
+  // ── 레인 구분선(월드 좌표 점선 → 스크롤) ──
+  ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = 2; ctx.lineCap = 'butt';
+  const dashStep = 5;
+  const dDash = Math.floor((camDist - 4) / dashStep) * dashStep;
+  for (let i = 1; i < N; i++) {
+    const y = trackTop + 3 + i * laneH;
+    ctx.beginPath();
+    for (let d = dDash; d < camDist + visibleMeters + 4; d += dashStep) {
+      const sx = mapX(d), ex = mapX(d + 2.6);
+      if (ex < -4 || sx > W + 4) continue;
+      ctx.moveTo(sx, y); ctx.lineTo(ex, y);
     }
+    ctx.stroke();
   }
 
-  // 결승선
-  const fx = mapX(D);
-  if (fx > -24 && fx < W + 24) {
-    const cell = 8;
-    for (let y = trackTop, row = 0; y < trackBottom; y += cell, row++) {
-      for (let c = 0; c < 2; c++) {
-        ctx.fillStyle = (row + c) % 2 === 0 ? '#f8fafc' : '#111827';
-        ctx.fillRect(fx + c * cell, y, cell, Math.min(cell, trackBottom - y));
+  // ── 거리 표지판(200m 간격) · 출발 게이트 · 결승 골 포스트 ──
+  for (let d = 0; d <= D; d += 200) {
+    const x = mapX(d);
+    if (inView(x, 80)) {
+      if (d === 0) drawStartGate(ctx, x, mapX, trackTop, trackBottom, laneCenter, laneH, N);
+      else if (d === D) drawFinish(ctx, x, trackTop, trackBottom, laneH);
+      else {
+        ctx.strokeStyle = 'rgba(255,255,255,.58)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, trackTop); ctx.lineTo(x, trackBottom); ctx.stroke();
+        stateSign(ctx, x, trackTop - 28, (D - d) <= 600 ? `남은 ${D - d}m` : `${d}m`);
       }
     }
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('FINISH', fx + cell, trackTop - 6);
   }
 
-  // 흙먼지/물보라 파티클
+  // 하단 잔디 + 펜스
+  ctx.fillStyle = '#69c07b'; ctx.fillRect(0, trackBottom, W, H - trackBottom);
+  drawFence(ctx, W, trackBottom, trackBottom + 12, camDist, visibleMeters, mapX);
+
+  // 흙먼지/물보라 파티클 (월드 좌표 기준 → 카메라 스크롤 속도가 더해져 뒤로 흩날림)
   if (S.race) drawParticles(ctx, laneCenter, mapX, W);
 
   // 말·기수
   const sorted = runnersRaw.slice().sort((a, b) => a.gate - b.gate);
   for (const r of sorted) {
     const horse = r.horse || HORSE_BY_ID[r.horseId];
-    const age = r.dnf ? Math.max(0, (S.race?.t ?? 0) - (r.dnfTime ?? 0)) : 0;
-    const coast = r.dnf ? Math.min(6.5, ((r.fallVel || 9) / 2.3) * (1 - Math.exp(-age * 1.4))) : 0;
-    let displayDist;
-    if (r.dnf) displayDist = (r.dnfAt || 0) + coast;
-    else if (r.finished && S.race) displayDist = D + Math.min(34, Math.max(0, (S.race.t - (r.finishTime || 0)) * 4.5));
-    else displayDist = r.dist || 0;
-    const x = mapX(displayDist);
-    if (x < -50 || x > W + 50) continue;
+    const x = mapX(displayDistOf(r, D, raceT));
+    if (!inView(x, 60)) continue;
     const y = laneCenter(r.gate);
     const s = Math.max(0.82, Math.min(1.6, laneH / 21));
     drawRunner(ctx, x, y, s, horse, r);
   }
 
-  // 낙마한 기수 (트랙에 떨어져 구르고 남는다)
+  // 낙마한 기수 — 트랙 바닥 좌표에 고정되어 카메라가 앞으로 가면 왼쪽으로 밀려나 사라진다
   if (S.race) {
     for (const r of sorted) {
       if (!r.dnf) continue;
-      const age = Math.max(0, S.race.t - (r.dnfTime ?? 0));
+      const age = Math.max(0, raceT - (r.dnfTime ?? 0));
       const coast = Math.min(6.5, ((r.fallVel || 9) / 2.3) * (1 - Math.exp(-age * 1.4)));
       const jDist = (r.dnfAt || 0) + coast * 0.35 + Math.min(3.2, ((r.fallVel || 9) * 0.24) * (1 - Math.exp(-age * 1.9)));
       const xj = mapX(jDist);
-      if (xj < -50 || xj > W + 50) continue;
+      if (!inView(xj, 50)) continue;
       const y = laneCenter(r.gate);
       const s = Math.max(0.82, Math.min(1.6, laneH / 21));
       drawFallenJockey(ctx, xj, y, s, r.horse, r, age);
@@ -1608,6 +2103,7 @@ function updateTrackHud(force = false) {
   let rankingHtml = '';
   let leftHtml = '';
   let leaderNow = null;
+  const hudCount = S.canvasW < 560 ? 4 : 6;
   if (S.race) {
     const ranked = rankLive();
     const leaderDist = Math.max(0, ...S.race.runners.filter((r) => !r.dnf).map((r) => r.dist || 0));
@@ -1617,11 +2113,12 @@ function updateTrackHud(force = false) {
       <div class="hud-big">${Math.max(0, Math.ceil(S.setup.distance - leaderDist))}<span>m</span></div>
       <div class="hud-sub">남은 거리 · ⏱ ${formatTime(S.race.t)}</div>
       <div class="hud-sub">${leader ? `선두 ${leader.gate}번 ${esc(leader.name)}` : '출발 대기'}</div>`;
-    rankingHtml = ranked.slice(0, 6).map((r, i) => {
+    const shown = ranked.slice(0, hudCount);
+    rankingHtml = `<div class="rank-list">${shown.map((r, i) => {
       const h = HORSE_BY_ID[r.horseId];
       let gapText;
       if (r.dnf) gapText = '낙마 DNF';
-      else if (r.finished) gapText = `${r.finishRank || (i + 1)}착 ${formatTime(r.finishTime)}`;
+      else if (r.finished) gapText = `${r.finishRank || (i + 1)}착`;
       else if (i === 0) gapText = '선두';
       else gapText = `+${Math.max(0, leaderDist - r.dist).toFixed(1)}m`;
       return `<div class="rank-row ${r.dnf ? 'dnf' : ''}">
@@ -1631,13 +2128,13 @@ function updateTrackHud(force = false) {
         <span class="rank-name">${esc(r.name)}</span>
         <span class="rank-gap">${gapText}</span>
       </div>`;
-    }).join('');
+    }).join('')}</div>`;
   } else {
     leftHtml = `
       <div class="hud-big">${S.setup.distance}<span>m</span></div>
       <div class="hud-sub">${S.setup.fieldSize}두 출주 · 주로 ${esc(S.setup.going)}</div>
       <div class="hud-sub">게이트 추첨 완료 · 출발 대기</div>`;
-    rankingHtml = S.setup.runners.slice().sort((a, b) => a.gate - b.gate).slice(0, 6).map((r, i) => {
+    rankingHtml = `<div class="rank-list">${S.setup.runners.slice().sort((a, b) => a.gate - b.gate).slice(0, hudCount).map((r) => {
       const h = HORSE_BY_ID[r.horseId];
       return `<div class="rank-row waiting">
         <span class="rank-no">${r.gate}</span>
@@ -1645,12 +2142,12 @@ function updateTrackHud(force = false) {
         <span class="rank-name">${esc(h.name)}</span>
         <span class="rank-gap">${r.weight}kg</span>
       </div>`;
-    }).join('');
+    }).join('')}</div>`;
   }
   const caption = S.commentary[0]?.text || (S.finished ? '경주가 종료되었습니다.' : (S.running && leaderNow ? `${leaderNow.gate}번 ${leaderNow.name} 선두로 달리는 중…` : '출발을 기다리고 있습니다…'));
   overlay.innerHTML = `
     <div class="track-hud-left">${leftHtml}</div>
-    <div class="rank-board"><div class="rank-title">실시간 순위 ${S.setup.fieldSize > 6 ? '<small>상위 6두</small>' : ''}</div>${rankingHtml}</div>
+    <div class="rank-board"><div class="rank-title">실시간 순위 ${S.setup.fieldSize > hudCount ? `<small>상위 ${hudCount}두</small>` : ''}</div>${rankingHtml}</div>
     <div class="live-caption" id="liveCaption">${esc(caption)}</div>
   `;
 }
@@ -1661,13 +2158,17 @@ function bindGlobalEvents() {
     if (S.activeTab === 'race') { resizeCanvas(); drawTrack(); }
   });
   $('refillBtn').addEventListener('click', () => {
-    if (S.ledger.funds >= MIN_STAKE) return;
-    S.ledger.funds += INITIAL_FUNDS;
-    S.data.funds = S.ledger.funds;
+    if (S.practiceLedger.funds >= MIN_STAKE) return;
+    S.practiceLedger.funds += INITIAL_FUNDS;
+    S.data.funds = S.practiceLedger.funds;
     persistOpenRace();
     saveData(S.data);
-    setStatus(`무료 리필 +${fmt(INITIAL_FUNDS)} 실버 지급 — 보유 ${fmt(S.ledger.funds)} 실버`);
+    setStatus(`무료 리필 +${fmt(INITIAL_FUNDS)} 실버 지급 — 보유 ${fmt(S.practiceLedger.funds)} 실버`);
     renderAll();
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target?.closest?.('[data-mode]');
+    if (b) setMode(b.dataset.mode);
   });
   $('modalClose').addEventListener('click', closeModal);
   $('horseModal').addEventListener('click', (e) => {
@@ -1683,7 +2184,8 @@ function exposeDebug() {
     getState: () => ({
       horseCount: HORSES.length,
       startedCount: HORSES.filter((h) => (S.data.records[h.id]?.starts || 0) > 0).length,
-      funds: S.ledger.funds,
+      funds: S.practiceLedger.funds,
+      balance: activeBalance(),
       raceCounter: S.data.raceCounter,
       setup: S.setup,
       odds: S.odds,
@@ -1701,11 +2203,22 @@ function exposeDebug() {
       commentary: S.commentary,
       modalHorseId: S.modalHorseId,
       speed: S.speed,
+      mode: S.mode,
+      chips: S.casinoLedger.chips,
+      casinoAuth: S.casinoLedger.auth,
+      casinoTickets: S.casinoLedger.tickets,
+      practiceFunds: S.practiceLedger.funds,
+      camera: S.camera,
     }),
+    setMode,
+    refreshCasinoWallet,
+    camera: () => S.camera,
     getCompact: () => ({
       horseCount: HORSES.length,
       startedCount: HORSES.filter((h) => (S.data.records[h.id]?.starts || 0) > 0).length,
-      funds: S.ledger.funds,
+      funds: S.practiceLedger.funds,
+      balance: activeBalance(),
+      mode: S.mode,
       raceCounter: S.data.raceCounter,
       fieldSize: S.setup?.fieldSize,
       gradeLabel: S.setup?.gradeLabel,
@@ -1754,7 +2267,7 @@ function exposeDebug() {
       canvas: { w: S.canvasW, h: S.canvasH, scale: S.canvasScale },
       runners: S.race ? S.race.runners.map((r) => ({
         gate: r.gate, name: r.name, gaitPhase: r.gaitPhase, dnf: r.dnf,
-        dnfTime: r.dnfTime, fallVel: r.fallVel,
+        dnfTime: r.dnfTime, dnfAt: r.dnfAt, dist: r.dist, finished: r.finished, finishTime: r.finishTime, fallVel: r.fallVel,
         effects: (r.effects || []).map((e) => e.type), eventTypes: r.eventTypes,
         coat: r.horse.coat, mane: r.horse.mane, blaze: r.horse.blaze, socks: r.horse.socks, build: r.horse.build?.label,
       })) : [],
@@ -1765,6 +2278,7 @@ function exposeDebug() {
 
 boot().catch((err) => {
   console.error('[horse-racing] boot failed', err);
-  $('gateText').textContent = '시작 실패: ' + (err?.message || err);
-  $('gateText').classList.add('error');
+  const g = $('gateText');
+  if (g) { g.textContent = '시작 실패: ' + (err?.message || err); g.classList.add('error'); }
+  else setStatus('시작 실패: ' + (err?.message || err), true);
 });

@@ -1,5 +1,5 @@
 import {getSession,getBankToken,saveBankToken} from '../game-api.js?v=20261208bank1';
-import * as C from '../casino-api.js?v=20261217casino1';
+import * as C from '../casino-api.js?v=20261221horse2';
 const $=id=>document.getElementById(id);let cfg=null,wallet=null,busy=false;
 // 실제 카지노에 있는 테이블만 둡니다. 각 카드에는 「플레이」 하나뿐이고, 베팅은 게임 안 창에서 정합니다.
 const descriptions={
@@ -10,6 +10,8 @@ const descriptions={
  roulette:['🎯','0~36 유럽식 휠 · 색·홀짝·대소·단일 번호']
 };
 for(const [g,name] of Object.entries(C.games)){const el=document.createElement('article');el.className='casino-table-card';el.innerHTML=`<span class="casino-suit">${descriptions[g]?.[0]||'♠'}</span><h3>${name}</h3><p>${descriptions[g]?.[1]||''}</p><p id="odds-${g}" class="casino-odds">확률 불러오는 중</p><div class="casino-actions"><a class="btn btn-primary" href="${C.gameUrl(g)}">플레이</a></div>`;$('tables').append(el);}
+// 🏇 경마 시뮬레이터 — 카지노 칩 베팅 연동 테이블(확률 설정 대상 5종과 별도 카드)
+{const el=document.createElement('article');el.className='casino-table-card';el.innerHTML='<span class="casino-suit">🏇</span><h3>경마</h3><p>역대 명마 50두 · 5승식 파리뮤추얼 배당 · 무료 연습 &amp; 칩 베팅</p><p class="casino-odds">실제 경마장 편성 규칙 · 실시간 중계 · 마권 1장 최대 1,500칩(정산 최대 50배)</p><div class="casino-actions"><a class="btn btn-primary" href="horse-racing.html">플레이</a></div>';$('tables').append(el);}
 function quote(){if(!cfg)return;for(const k of ['buy','sell']){const n=Number($(k+'-amount').value);const cost=(k==='buy'?Math.ceil:Math.floor)(n*cfg[k+'_rate']/100);$(k+'-quote').textContent=Number.isInteger(n)&&n>=1&&n<=100000?`${C.num(n)}칩 ${k==='buy'?'구매 비용':'판매 수령액'}: ${C.num(cost)}코인`:'1~1,000,000칩을 입력하세요.';}}
 const gameName=g=>C.games[g]||C.OLD_GAMES[g]||g;
 function render(){for(const g of Object.keys(C.games))$('odds-'+g).textContent=C.oddsTextFor(g,cfg?.odds?.[g]);for(const k of ['buy','sell'])$(k+'-rate').textContent=cfg?`100칩 = ${C.num(cfg[k+'_rate'])}코인 (${k==='buy'?'올림':'내림'})`:'교환율 —';quote();$('coins').textContent=wallet?C.num(wallet.coins):'—';$('chips').textContent=wallet?C.num(wallet.chips):'—';$('pending').hidden=!wallet?.pending;if(wallet?.pending){const t=wallet.pending;$('pending-text').textContent=`${gameName(t.game)} · ${t.stake}칩 · ${C.oddsTextFor(t.game,t.odds)}`;$('resume').href=C.gameUrl(t.game,t.id);}

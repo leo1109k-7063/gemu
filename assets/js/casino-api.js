@@ -11,7 +11,7 @@ export const errorText=e=>errors[e?.message]||(/PGRST202|Could not find the func
 async function call(name,body={},auth=true){
  const token=getBankToken(); if(auth&&!token)throw new Error('BANK_AUTH_REQUIRED');
  const url=`${SUPABASE_URL.replace(/\/$/,'')}/rest/v1/rpc/gemu_casino_${name}`;const opts={method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:`Bearer ${SUPABASE_ANON_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(auth?{p_token:token,...body}:body)};
- let r;try{r=await fetch(url,opts);}catch(e){if(!['exchange','start','settle'].includes(name))throw e;try{r=await fetch(url,opts);}catch{throw new Error('연결이 끊겼습니다. 중복 거래 방지를 위해 지갑을 새로고침하고 기록을 확인하세요.');}}
+ let r;try{r=await fetch(url,opts);}catch(e){if(!['exchange','start','settle','horse_bet','horse_settle'].includes(name))throw e;try{r=await fetch(url,opts);}catch{throw new Error('연결이 끊겼습니다. 중복 거래 방지를 위해 지갑을 새로고침하고 기록을 확인하세요.');}}
  const data=await r.json().catch(()=>null);if(!r.ok||!data||data.ok===false)throw new Error(data?.message||`HTTP ${r.status}`);
  if(auth&&token===getBankToken()&&Number.isInteger(data.coins)){const p=getSession();if(p){saveSession({...p,coins:data.coins});window.dispatchEvent(new CustomEvent('gemu-xp-updated',{detail:data}));}}
  return data;
@@ -35,6 +35,9 @@ export function getActiveTicket(){return _active;}
 export function currentTicketId(){return ticketId()||_active?.id||null;}
 export function adoptTicket(game,t){_active=t||null;_contract=t?{key:t.id+'|'+game,promise:Promise.resolve(t)}:null;return t;}
 export function releaseTicket(){_active=null;_contract=null;}
+// 🏇 경마 마권 칩 베팅(82번 SQL) — 구매 시점 차감(멱등), 경주 종료 후 정산 지급(멱등, 마권 1장당 최대 50배 상한)
+export const horseBet=(stake,id)=>call('horse_bet',{p_stake:stake,p_request_id:id});
+export const horseSettle=(id,payout)=>call('horse_settle',{p_request_id:id,p_payout:payout});
 export const adminGet=()=>call('admin_get');
 export const adminSet=(revision,buy,sell,odds)=>call('admin_set',{p_revision:revision,p_buy:buy,p_sell:sell,p_odds:odds});
 export const ticketId=()=>new URLSearchParams(location.search).get('casino_ticket');

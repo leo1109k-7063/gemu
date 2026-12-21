@@ -1,14 +1,24 @@
-# 🏇 테스터 경마 시뮬레이터
+# 🏇 경마 시뮬레이터 (카지노 센터 정식 게임)
 
-테스터·개발자 전용 실험실(`tester/horse-racing.html`)에서만 동작하는 실제 경마장 시스템 기반 경마 시뮬레이터입니다. 운영 은행/코인 DB와 분리되어 있으며 테스트 자금은 브라우저 `localStorage`(`gemu-horse-racing-v1`)에만 저장됩니다.
+`horse-racing.html` — 카지노 센터(`casino-center.html`)의 `🏇 경마` 테이블 카드에서 진입하는 정식 경마 시뮬레이터입니다. 실제 경마장 시스템(등급·레이팅·거리·주로·부담중량·게이트 추첨) 기반 편성과 파리뮤추얼 5승식 배당, 프레임 단위 주행·이벤트 연출을 담았습니다.
+
+- **권한 게이트 없음**: 루트 `horse-racing.html`은 로그인 없이 누구나 무료 연습으로 바로 플레이할 수 있습니다. (기존 테스터 실험실 경로 `tester/horse-racing.html`은 루트로 자동 이동)
+- **재화 모드 2가지** (화면 상단에서 전환)
+  - `무료 연습`: 모의 100,000 실버(localStorage `gemu-horse-racing-v1`, 파산 시 무료 리필). 마권 100실버 단위, 경주 시작 전 취소·수정 가능.
+  - `카지노 칩 베팅`: 아케이드 카지노 지갑의 실제 칩으로 마권 구매·정산(`82_casino_horse_racing_I.sql`). 로그인 + 계정 비밀번호 인증 필요. 마권 1장당 1~1,500칩, 구매 즉시 차감(취소·환불 불가), 경주 종료 후 적중 마권 자동 입금, 1장 정산 상한 = 구매 칩 × 50.
+- **트랙 스크롤 연출**: 카메라는 선두(완주 후 코스팅 포함)를 화면 오른쪽 73% 지점에 고정 추적(`camDist`)하고, 흙바닥 텍스처·잔디 결·펜스 기둥/가로바·레인 점선·200m 거리 표지판(`남은 Nm` 포함)·출발 게이트·결승 체커 라인과 FINISH 골 포스트가 거리에 연동되어 오른쪽에서 왼쪽으로 흐릅니다. 낙마한 말·기수는 트랙 바닥 좌표에 고정되어 카메라가 전진하면 왼쪽으로 밀려나 사라지고, 흙먼지/물보라 파티클도 월드 좌표 기준이라 뒤로 더 빠르게 흩날립니다.
+- **밝은 아케이드 라이트 테마**: `design.css`·`site.css`·`game-new.css` 토큰(`#EDF1F7` 배경, `#0B1220` 잉크, `#2457E6` 포인트 블루, 반투명 화이트 유리 카드) 기반. 트랙 안 HUD(남은 거리·실시간 순위 전광판·중계 자막 바)도 밝은 유리판 스타일.
 
 ## 구성
+- `horse-racing.html` — 정식 경마 페이지(라이트 테마, 재화 모드 전환, 카지노 칩 패널)
+- `tester/horse-racing.html` — 루트 `../horse-racing.html`로 자동 이동하는 안내 페이지
 - `assets/js/horse-racing/horses.js` — 역대 실제 경주마 50두(한국 15·세계 35), 기수 14명, 등급/거리/주로/모색·갈기·이마 무늬·흰 양말·체격 비율·승복 패턴 데이터
 - `assets/js/horse-racing/engine.js` — 경주 편성(등급·레이팅 조건, 거리·주로 적성, 쿨다운, 핸디캡/별정 부담중량, 게이트 추첨, 출주 선발 사유)과 프레임 단위 경주 시뮬레이션, 프리시즌 50경주, 전적 요약
 - `assets/js/horse-racing/betting.js` — 파리뮤추얼 풀(단승·연승·복승·쌍승·삼복승), 몬테카를로 50회 + 과거 성적/레이팅 기반 시장 형성, 실시간 배당 계산, 마권 구매·취소·정산
-- `assets/js/horse-racing/storage.js` — 테스트 자금(초기 100,000 실버)·프리시즌·경주 기록 저장, 파산 시 무료 리필
-- `assets/js/horse-racing/main.js` — 권한 게이트(`testCenter`), 베팅 UI, 2D Canvas 트랙(외형·갤럽 모션·흙먼지/물보라·낙마 연출·오라/충돌 흔들림), 출주표·도감·상세·기록
-- `assets/css/horse-racing.css` — 데스크톱/모바일 반응형 스타일
+- `assets/js/horse-racing/storage.js` — 무료 연습 자금(초기 100,000 실버)·프리시즌·경주 기록 저장, 파산 시 무료 리필
+- `assets/js/horse-racing/main.js` — 부팅, 재화 모드 전환·카지노 칩 베팅(`casino-api.js` `horseBet`/`horseSettle`), 베팅 UI, 2D Canvas 트랙(카메라 추적·배경 스크롤·갤럽 모션·흙먼지/물보라·낙마 연출·오라/충돌 흔들림), 출주표·도감·상세·기록
+- `assets/css/horse-racing.css` — 밝은 아케이드 라이트 테마, 데스크톱/모바일 반응형
+- `supabase-working/82_casino_horse_racing_I.sql` — `gemu_casino_horse_bet`(1~1,500칩 차감·멱등) / `gemu_casino_horse_settle`(정산 지급·멱등·최대 50배 상한·`CASINO_LIMIT`)
 - `tests/horse-racing-verify.mjs` — 50두 데이터, 500회 편성·시뮬레이션, 파리뮤추얼·정산 수학 검증
 
 ## 경주 편성 규칙
@@ -25,7 +35,8 @@
 - 연승 적중 기준: 8두 이상 1~3착, 7두 1~2착
 - 연승 배당은 연승 풀을 적중 두수(2 또는 3)로 나눈 뒤 해당 마의 풀 비중으로 계산하며 최소 1.0배를 보장
 - 시장 형성: 실제 엔진 50회 몬테카를로 + 과거 성적 + 레이팅 사전확률(0.58/0.27/0.15)에 관객 잡음을 더해 풀을 배분
-- 마권 구매 시 해당 승식 풀에 즉시 반영되어 모든 조합의 예상 배당이 실시간 변동, 경주 시작 전 취소·수정 가능
+- 마권 구매 시 해당 승식 풀에 즉시 반영되어 모든 조합의 예상 배당이 실시간 변동, (무료 연습은) 경주 시작 전 취소·수정 가능
+- 카지노 칩 베팅 정산: `math.max(amount, floor(amount × 확정 배당))`을 1장당 `구매 칩 × 50`으로 상한, 클라이언트가 `gemu_casino_horse_settle(p_request_id, p_payout)` 호출 → 서버도 같은 상한으로 `LEAST(p_payout, stake×50)` 지급
 
 ## 레이스 이벤트
 늦발, 로켓 스타트, 흥분/오버페이스, 주로 미끄러짐, 진로 방해/마체 접촉, 라스트 스퍼트/외곽 폭발, 기수 낙마(DNF·실격)
@@ -36,4 +47,4 @@
 ```bash
 node tests/horse-racing-verify.mjs /workspace/work/horse-racing-verify.json
 ```
-Playwright UI 검증 스크립트: `/workspace/work/horse_racing_ui_test.py` (`local` 또는 `live` 인자)
+Playwright UI 검증 스크립트(로컬/라이브): `/workspace/work/horse_racing_v2_ui_test.py`, `/workspace/work/horse_racing_v2_center_test.py`
