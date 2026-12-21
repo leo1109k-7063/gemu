@@ -1,6 +1,6 @@
 import { getSession, saveSession, getBankToken, saveBankToken, loginAccount, getBankState, bankMove, formatCoins } from '../game-api.js?v=20261208bank1';
 import { directory, loanMove, ratePercent } from '../bank-v2-api.js?v=2';
-import { coinToSilver, silverToCoin, money, coinMoney, silverMove, testerStatus } from '../acx-api.js?v=20261220acx1';
+import { coinToSilver, silverToCoin, money, coinMoney, silverMove } from '../acx-api.js?v=20261221acx_launch';
 const $ = id => document.getElementById(id);
 const dialog = $('transaction');
 let state = null, mode = 'deposit', recipient = null, busy = false, searching = false, searchEpoch = 0, pending = null, refreshing = false;
@@ -71,6 +71,6 @@ $('move-form').addEventListener('submit',async e=>{e.preventDefault();if(busy||s
   busy=true;const controls=[...$('move-form').querySelectorAll('button,input')];controls.forEach(c=>c.disabled=true);message($('move-status'),'처리 중…');
   try{const result=await silverMove(mode,amount,pending.id,recipient);display(result);pending=null;dialog.close();message($('global-status'),`${types[mode][0]}을 완료했어요.`);}catch(err){if(errors[err.message])pending=null;if(!authError(err))showError($('move-status'),err);}finally{busy=false;controls.forEach(c=>c.disabled=false);}});
 window.addEventListener('pageshow',e=>{if(e.persisted&&getBankToken())refresh();});
-async function stockCard(){const c=document.getElementById('stock-card');if(!c)return;try{const r=await testerStatus();c.hidden=!(r.allowed===true||r.is_developer===true);}catch{c.hidden=true;}}
+function stockCard(){const c=document.getElementById('stock-card');if(c)c.hidden=false;}
 stockCard();
 const profile=getSession();if(!profile?.id||profile.authVersion!==2){$('loading').hidden=true;$('guest').hidden=false;}else if(!getBankToken()){$('loading').hidden=true;$('unlock').hidden=false;}else refresh();

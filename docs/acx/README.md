@@ -32,11 +32,12 @@
 - 배포·점검 스크립트: `work/gemu-acx-feed-prod/deploy.py`, `verify.py`.
 - 상태 확인: `acx_external_log`(관측 시각·가격·출처), `acx_stocks`의 `ext_price`·`ext_time`·`ext_target`·`ext_mult_eff`·`ext_dev_pct`, `acx_ext_reversion_log`(5분마다 76 회귀), `net._http_response`(함수 응답).
 
-## 권한
+## 권한 (2026-12-21 83번 — 전체 회원 공개)
 
-- `acx_view`·`acx_order`·`acx_cancel`·`acx_watch_set`·`acx_activity_ping`: `game_tester_roles`에 있거나 `game_profiles.is_developer`인 계정만. 그 외는 `ACX_TESTER_ONLY`.
-- `acx_admin`: 개발자만(`ACX_DEV_ONLY`).
-- 일반 회원 화면: 홈·은행 메뉴에 증권 카드가 뜨지 않고(`#stock-card` hidden), `stock.html`은 권한 확인 실패 시 안내 문구만 보여 줍니다.
+- `83_acx_public_launch_I.sql` 적용 후: `acx_view`·`acx_order`·`acx_cancel`·`acx_watch_set`·`acx_activity_ping`은 은행 토큰으로 인증된 모든 게임 계정이 이용합니다(`_acx_stock_access`는 계정 존재만 확인). `ACX_TESTER_ONLY`는 더 이상 발생하지 않습니다.
+- `acx_admin`: 개발자만(`ACX_DEV_ONLY`) — 변경 없음.
+- 일반 회원 화면: 홈 메뉴 그리드·은행의 `#stock-card`에 주식 시장 바로가기가 항상 보이고, `stock.html`은 로그인·은행 인증 후 바로 거래 화면으로 들어갑니다. 홈(`index.html`)에는 개시 홍보 팝업이 뜨며 `하루 안 보기`(24시간 숨김)·`닫기`(저장 없음) 두 버튼이 있습니다.
+- 상장 종목: 운영 DB에 이미 상장된 종목이 있으면 그대로 유지하고, 하나도 없을 때에만 83번이 시드 8종을 상장합니다.
 
 ## 미상장 종목 동작
 

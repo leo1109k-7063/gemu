@@ -21,9 +21,9 @@
       <div class="cash-row"><span>보유 현금</span><strong><span id="cash">—</span></strong></div>
     </section>
     <section class="surface" id="stock-card" hidden aria-labelledby="stock-card-title">
-      <div class="section-head"><div><p class="eyebrow">ACX · 테스터 전용</p><h2 id="stock-card-title">아케이드 증권 (테스트)</h2></div><span class="interest-icon" aria-hidden="true">📈</span></div>
-      <p class="muted">테스터·개발자 계정만 이용할 수 있습니다. 개발자 센터에서 상장한 종목만 거래할 수 있고, 상장하지 않은 종목의 차트도 개발자 센터에서 볼 수 있습니다.</p>
-      <a class="primary link-button" href="stock.html">증권으로 이동 ›</a>
+      <div class="section-head"><div><p class="eyebrow">ACX · 정식 오픈</p><h2 id="stock-card-title">아케이드 증권</h2></div><span class="interest-icon" aria-hidden="true">📈</span></div>
+      <p class="muted">가상 코인·실버로 거래하는 주식시장입니다. 보유 실버로 매수·매도하고 실시간 차트로 시세를 확인하세요.</p>
+      <a class="primary link-button" href="stock.html">주식 시장으로 이동 ›</a>
     </section>
     <section class="interest surface"><div class="interest-icon" aria-hidden="true">%</div><div><p class="eyebrow">매일 쌓이는 이자</p><h2 id="deposit-rate">하루 —</h2><p class="muted">하루가 지나면 이자가 쌓여요.<br>한국 시간 자정 기준 · 소수점 이자는 이월</p><p id="interest-estimate" class="interest-estimate"></p><p id="next-rate" class="muted" hidden></p></div></section>
     <section class="surface loan" aria-labelledby="loan-title">
@@ -38,5 +38,5 @@
   </div>
 </main>
 <dialog id="transaction" aria-labelledby="transaction-title"><form id="move-form"><div class="dialog-head"><h2 id="transaction-title">입금</h2><button type="button" id="close-dialog" class="icon-button" aria-label="닫기">×</button></div><p id="transaction-desc" class="muted"></p><div id="recipient-section" hidden><label for="recipient-query">받는 사람 닉네임</label><div class="search-row"><input id="recipient-query" maxlength="16" placeholder="닉네임 검색" autocomplete="off"><button id="search" type="button" class="secondary">검색</button></div><div class="directory-head"><span id="directory-label">전체 계정</span><button id="show-all" class="text-button" type="button">전체 보기</button></div><div id="search-results" role="group" aria-label="송금 가능한 계정 목록" tabindex="0"></div><button id="load-more" type="button" class="secondary more-button" hidden>더 보기</button><p id="directory-status" class="muted" role="status"></p><p id="selected-recipient" class="selected" hidden></p></div><label for="amount">금액 (코인, 0.001 = 1실버)</label><div class="amount-row"><input id="amount" type="text" inputmode="decimal" maxlength="14" placeholder="0" required autocomplete="off"><button id="max-amount" type="button" class="secondary">전액</button></div><p id="available" class="muted"></p><p id="move-status" role="status" aria-live="polite" class="status" hidden></p><button class="primary" id="submit-move" type="submit">확인</button></form></dialog>
-<script type="module" src="assets/js/pages/bank.js?v=20261217silver"></script>
+<script type="module" src="assets/js/pages/bank.js?v=20261221acx_launch"></script>
 </body></html>

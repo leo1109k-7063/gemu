@@ -19,3 +19,9 @@ _D: 위험 파일, _I: 중요 기능을 포함한 파일, _k 수정중인(keep) 
 
 ## 81 (2026-12-21 추가)
 - `81_christmas_card_skins_I.sql` — 은우 요청 "크리스마스 시즌 카드 디자인 3가지 추가". `game_card_skin_catalog`에 크리스마스 카드 스킨 3종(`xmas_santa` 산타 벨벳 12코인·`xmas_snow` 화이트 스노우 12코인·`xmas_ginger` 진저 쿠키 15코인, `sort` 6~8)을 `INSERT ... ON CONFLICT (id) DO UPDATE`로 등록(교사가 바꾼 `price`는 보존). 선행 50번. 재실행 안전.
+
+## 82 (2026-12-21 추가)
+- `82_casino_horse_racing_I.sql` — 은우 요청 "경마 시뮬레이터 … 카지노 센터에 배포". 카지노 경마 칩 베팅용 RPC 2개 추가: `gemu_casino_horse_bet(p_token,p_stake 1~1500,p_request_id)`(지갑 차감 + `game_casino_ledger` `kind='stake'`, 같은 `p_request_id`는 중복 차감 없이 멱등, 다른 요청과 금액 불일치는 `CASINO_BAD_REQUEST`·칩 부족은 `CASINO_NO_CHIPS`)과 `gemu_casino_horse_settle(p_token,p_request_id,p_payout)`(해당 구매의 정산 지급 + `kind='settle'`, 멱등, 잔액 10억 `CASINO_LIMIT` 체크, 1장 정산 상한 = 구매 칩 × 50). pending 티켓을 만들지 않아 여러 승식·복수 마권이 동시에 동작. 기존 함수·표는 변경 없음. 선행 69·73·80번. 재실행 안전.
+
+## 83 (2026-12-21 추가)
+- `83_acx_public_launch_I.sql` — 은우 요청 "주식도 전체 배포". ACX 주식시장 테스터 전용 게이트 해제: `_acx_stock_access(uuid)`에서 `game_tester_roles`·`is_developer` 조건을 제거해 은행 토큰으로 인증된 모든 게임 계정이 `acx_view`·`acx_order`·`acx_cancel`·`acx_watch_set`·`acx_activity_ping`을 쓸 수 있게 한다(ACX_TESTER_ONLY 제거). `acx_admin`·`_acx_admin_check`는 개발자 전용(ACX_DEV_ONLY) 유지. sanity: 상장 종목이 하나도 없을 때만 시드 8종을 `listed=true`로 열고 `index_divisor`를 맞춘다 — 이미 상장 종목이 있으면 상장 상태·`trade_mode`는 유지. 재실행 안전.
