@@ -16,3 +16,6 @@ _D: 위험 파일, _I: 중요 기능을 포함한 파일, _k 수정중인(keep) 
 
 ## 80 (2026-12-21 추가)
 - `80_casino_max_bet_1500_I.sql` — 은우 요청 "카지노 센터 최대 1500칩까지 걸 수 있게". `game_casino_tickets`의 `stake` CHECK(1~100)를 1~1,500으로 넓히고 `gemu_casino_start`의 `p_stake` 검증을 `BETWEEN 1 AND 1500`으로 교체(나머지 로직·권한·환전 상한은 73번 그대로). 재실행 안전.
+
+## 81 (2026-12-21 추가)
+- `81_christmas_card_skins_I.sql` — 은우 요청 "크리스마스 시즌 카드 디자인 3가지 추가". `game_card_skin_catalog`에 크리스마스 카드 스킨 3종(`xmas_santa` 산타 벨벳 12코인·`xmas_snow` 화이트 스노우 12코인·`xmas_ginger` 진저 쿠키 15코인, `sort` 6~8)을 `INSERT ... ON CONFLICT (id) DO UPDATE`로 등록(교사가 바꾼 `price`는 보존). 선행 50번. 재실행 안전.

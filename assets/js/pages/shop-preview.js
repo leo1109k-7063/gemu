@@ -1,6 +1,6 @@
 import { AIRCRAFT } from '../landing/data.js';
 import { planeSVG } from '../landing/menu.js';
-import { CARD_SKINS } from '../card-skins-data.js';
+import { CARD_SKINS } from '../card-skins-data.js?v=20261221xmas1';
 import { chessSkins } from './shop-preview-chess.js';
 const $=id=>document.getElementById(id);
 let tab='aircraft', paused=matchMedia('(prefers-reduced-motion: reduce)').matches, generation=0, entries=[], raf=0, engine=null, last=0;

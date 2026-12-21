@@ -1,5 +1,5 @@
 /* =========================================================
-   포커 카드 스킨 (5종 + 기본)
+   포커 카드 스킨 (8종 + 기본)
    ---------------------------------------------------------
    · 카드게임 4종(솔리테어 · 프리셀 · 원카드 · 블랙잭)과 상점에서 함께 씁니다.
    · 스킨은 <html> 또는 미리보기 감싸개에 pcskin-<id> 클래스를 붙여 적용합니다.
@@ -309,6 +309,251 @@
   box-shadow: inset 0 0 12px rgba(255, 255, 255, .9), 0 3px 10px rgba(120, 120, 190, .35);
 }
 
+/* =========================================================
+   6) 산타 벨벳 — 딥 레드·에메랄드 테이블 + 금박 홀리 테두리
+   ========================================================= */
+.pcskin-xmas_santa .cg-table,
+.pcskin-xmas_santa .oc-table,
+.pcskin-xmas_santa .bj-table {
+  background:
+    radial-gradient(circle at 50% -10%, rgba(243, 208, 122, .28), transparent 55%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .03) 0 2px, transparent 2px 12px),
+    linear-gradient(160deg, #8e1b24 0%, #5e1019 48%, #0d3a29 100%);
+  border-color: #d4af37;
+  box-shadow: inset 0 0 0 2px rgba(212, 175, 55, .3), inset 0 0 24px rgba(0, 0, 0, .35);
+}
+.pcskin-xmas_santa .cg-pile-slot {
+  border-color: #d4af37;
+  color: #f3d98c;
+  background: rgba(255, 245, 225, .08);
+}
+.pcskin-xmas_santa .cg-card-face {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, .9), transparent 58%),
+    linear-gradient(155deg, #fffdf4 0%, #fdf2dc 55%, #f7e3bd 100%);
+  border: 2px solid #b8912f;
+  border-radius: 9px;
+  color: #20242c;
+  font-family: "Georgia", "Times New Roman", 'Noto Serif KR', serif;
+  box-shadow:
+    inset 0 0 0 3px #fffdf4,
+    inset 0 0 0 4px #d4af37,
+    0 3px 9px rgba(40, 6, 10, .4);
+}
+.pcskin-xmas_santa .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(184, 145, 47, .6);
+  border-radius: 4px;
+  pointer-events: none;
+}
+/* 홀리 열매와 잎 장식 (오른쪽 아래) */
+.pcskin-xmas_santa .cg-card-face:not(.back)::before {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 13px;
+  height: 13px;
+  background:
+    radial-gradient(circle at 34% 32%, #d62828 0 2.2px, transparent 2.6px),
+    radial-gradient(circle at 68% 28%, #c1121f 0 2.2px, transparent 2.6px),
+    radial-gradient(circle at 52% 62%, #e63946 0 2px, transparent 2.4px),
+    radial-gradient(ellipse 5px 2.4px at 22% 22%, #1d7a46 96%, transparent 100%),
+    radial-gradient(ellipse 5px 2.4px at 82% 24%, #145c34 96%, transparent 100%),
+    radial-gradient(ellipse 5.4px 2.6px at 50% 88%, #228b50 96%, transparent 100%);
+  pointer-events: none;
+}
+.pcskin-xmas_santa .cg-card-face.red { color: #b5121b; }
+.pcskin-xmas_santa .cg-card-face.black { color: #143b2a; }
+.pcskin-xmas_santa .cg-card-face .cg-card-center { opacity: .4; }
+.pcskin-xmas_santa .cg-card-back {
+  background:
+    linear-gradient(180deg, transparent 0 39%, #17090c 39% 61%, transparent 61%),
+    repeating-linear-gradient(45deg, rgba(243, 208, 122, .34) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(-45deg, rgba(243, 208, 122, .34) 0 1px, transparent 1px 9px),
+    radial-gradient(circle at 50% 50%, rgba(243, 208, 122, .22), transparent 34%),
+    linear-gradient(155deg, #a11b26, #7a0f1a 55%, #160a0d);
+  border: 2px solid #d4af37;
+  box-shadow: inset 0 0 0 3px #6d0d16, inset 0 0 0 4px rgba(212, 175, 55, .65), 0 3px 9px rgba(30, 4, 8, .45);
+}
+/* 산타 벨트 금 박클 버클 */
+.pcskin-xmas_santa .cg-card-back::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30%;
+  height: 20%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #f0cc63;
+  border-radius: 3px;
+  background: #17090c;
+  box-shadow: inset 0 0 0 1px #7a0f1a, 0 0 0 1px rgba(0, 0, 0, .5);
+  pointer-events: none;
+}
+.pcskin-xmas_santa.pcs-prev,
+.pcskin-xmas_santa .pcs-prev {
+  background: linear-gradient(160deg, #fdeceb, #f7d7d6 55%, #d8ebe0);
+  border-color: #e3b7b3;
+}
+
+/* =========================================================
+   7) 화이트 스노우 — 겨울 밤 아이스 블루 테이블 + 서리 눈꽃
+   ========================================================= */
+.pcskin-xmas_snow .cg-table,
+.pcskin-xmas_snow .oc-table,
+.pcskin-xmas_snow .bj-table {
+  background:
+    radial-gradient(circle at 88% 8%, rgba(190, 232, 255, .32), transparent 52%),
+    radial-gradient(circle at 12px 12px, rgba(255, 255, 255, .16) 0 1.4px, transparent 2px) 0 0 / 34px 34px,
+    radial-gradient(circle at 28px 24px, rgba(190, 232, 255, .2) 0 1.2px, transparent 1.8px) 0 0 / 34px 34px,
+    linear-gradient(160deg, #17375a 0%, #0c2340 55%, #061428 100%);
+  border-color: #8fc7ef;
+  box-shadow: inset 0 0 0 2px rgba(160, 215, 255, .18), inset 0 0 26px rgba(0, 8, 24, .45);
+}
+.pcskin-xmas_snow .cg-pile-slot {
+  border-color: #8fc7ef;
+  color: #cfeaff;
+  background: rgba(255, 255, 255, .07);
+}
+.pcskin-xmas_snow .cg-card-face {
+  background:
+    radial-gradient(circle at 20% 10%, #ffffff, transparent 60%),
+    linear-gradient(155deg, #ffffff 0%, #effaff 50%, #d6efff 100%);
+  border: 2px solid #86c8f2;
+  border-radius: 11px;
+  color: #16395c;
+  box-shadow:
+    inset 0 0 0 3px #ffffff,
+    inset 0 0 0 4px rgba(126, 196, 240, .55),
+    0 3px 10px rgba(10, 45, 90, .4);
+}
+.pcskin-xmas_snow .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(116, 188, 235, .55);
+  border-radius: 5px;
+  pointer-events: none;
+}
+/* 작은 눈꽃 결정 (오른쪽 아래) */
+.pcskin-xmas_snow .cg-card-face:not(.back)::before {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background:
+    linear-gradient(0deg, transparent 44%, rgba(96, 174, 226, .78) 44% 56%, transparent 56%),
+    linear-gradient(90deg, transparent 44%, rgba(96, 174, 226, .78) 44% 56%, transparent 56%),
+    linear-gradient(45deg, transparent 44%, rgba(96, 174, 226, .78) 44% 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, rgba(96, 174, 226, .78) 44% 56%, transparent 56%),
+    radial-gradient(circle, #ffffff 0 26%, transparent 32%);
+  pointer-events: none;
+}
+.pcskin-xmas_snow .cg-card-face.red { color: #c81e4a; }
+.pcskin-xmas_snow .cg-card-face.black { color: #16395c; }
+.pcskin-xmas_snow .cg-card-face .cg-card-center { opacity: .42; }
+.pcskin-xmas_snow .cg-card-back {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .9) 0 10%, rgba(170, 225, 255, .35) 11%, transparent 28%),
+    radial-gradient(circle at 6px 6px, rgba(255, 255, 255, .5) 0 1.1px, transparent 1.7px) 0 0 / 16px 16px,
+    repeating-linear-gradient(60deg, rgba(200, 238, 255, .18) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(-60deg, rgba(200, 238, 255, .18) 0 1px, transparent 1px 11px),
+    linear-gradient(155deg, #2370a8 0%, #114477 55%, #082546 100%);
+  border: 2px solid #bfe6ff;
+  box-shadow: inset 0 0 0 3px #0e3a66, inset 0 0 0 4px rgba(191, 230, 255, .6), 0 3px 10px rgba(4, 28, 56, .5);
+}
+/* 가운데 큰 눈송이 결정 */
+.pcskin-xmas_snow .cg-card-back::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42%;
+  height: 42%;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(0deg, transparent 45%, rgba(235, 249, 255, .92) 45% 55%, transparent 55%),
+    linear-gradient(90deg, transparent 45%, rgba(235, 249, 255, .92) 45% 55%, transparent 55%),
+    linear-gradient(45deg, transparent 45%, rgba(235, 249, 255, .92) 45% 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, rgba(235, 249, 255, .92) 45% 55%, transparent 55%),
+    radial-gradient(circle, rgba(255, 255, 255, .95) 0 16%, transparent 22%);
+  pointer-events: none;
+}
+.pcskin-xmas_snow.pcs-prev,
+.pcskin-xmas_snow .pcs-prev {
+  background: linear-gradient(160deg, #f0f9ff, #d9efff 60%, #c5e4fa);
+  border-color: #b9dcf5;
+}
+
+/* =========================================================
+   8) 진저 쿠키 — 따뜻한 코코아·오븐 테이블 + 캔디케인 테두리
+   ========================================================= */
+.pcskin-xmas_ginger .cg-table,
+.pcskin-xmas_ginger .oc-table,
+.pcskin-xmas_ginger .bj-table {
+  background:
+    radial-gradient(circle at 82% 10%, rgba(255, 214, 153, .38), transparent 55%),
+    radial-gradient(circle at 14px 14px, rgba(255, 236, 205, .1) 0 1.6px, transparent 2.2px) 0 0 / 26px 26px,
+    linear-gradient(160deg, #7a4a2a 0%, #5a3219 48%, #341b0e 100%);
+  border-color: #d9a05b;
+  box-shadow: inset 0 0 0 2px rgba(255, 220, 170, .18), inset 0 0 24px rgba(20, 6, 0, .45);
+}
+.pcskin-xmas_ginger .cg-pile-slot {
+  border-color: #e0b47c;
+  color: #f8dfbd;
+  background: rgba(255, 240, 220, .1);
+}
+.pcskin-xmas_ginger .cg-card-face {
+  background:
+    radial-gradient(circle at 20% 12%, #fffdf7, transparent 62%),
+    linear-gradient(155deg, #fffaf0 0%, #ffefd6 52%, #ffe0b8 100%);
+  border: 2px solid #d9534f;
+  border-radius: 12px;
+  color: #3b2416;
+  box-shadow:
+    inset 0 0 0 2px #fffaf0,
+    0 3px 10px rgba(50, 22, 4, .38);
+}
+/* 캔디케인 줄무늬 액자 테두리 */
+.pcskin-xmas_ginger .cg-card-face:not(.back)::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: repeating-linear-gradient(-45deg, #e63946 0 3px, #fffaf0 3px 6px);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.pcskin-xmas_ginger .cg-card-face.red { color: #c0392b; }
+.pcskin-xmas_ginger .cg-card-face.black { color: #5b3a21; }
+.pcskin-xmas_ginger .cg-card-face .cg-card-center { opacity: .4; }
+.pcskin-xmas_ginger .cg-card-back {
+  background:
+    radial-gradient(circle at 50% 44%, #c0392b 0 5%, transparent 6%),
+    radial-gradient(circle at 50% 56%, #1d7a46 0 5%, transparent 6%),
+    radial-gradient(circle at 50% 50%, #fff6e6 0 13%, #f3d9b5 13% 15%, transparent 16%),
+    repeating-linear-gradient(-45deg, rgba(255, 246, 230, .24) 0 4px, transparent 4px 12px),
+    repeating-linear-gradient(45deg, rgba(90, 40, 10, .25) 0 1px, transparent 1px 10px),
+    linear-gradient(155deg, #a85a2a 0%, #7c3f1c 55%, #4a230e 100%);
+  border: 2px solid #e8b98a;
+  box-shadow: inset 0 0 0 3px #6e3716, inset 0 0 0 4px rgba(255, 230, 200, .55), 0 3px 10px rgba(30, 12, 0, .45);
+}
+.pcskin-xmas_ginger.pcs-prev,
+.pcskin-xmas_ginger .pcs-prev {
+  background: linear-gradient(160deg, #fff6e8, #ffe9cc 60%, #f8d9b0);
+  border-color: #f0d3ab;
+}
+
 /* ---------- 원카드(색 카드)에도 같은 테마를 입힙니다 ---------- */
 .pcskin-royal .oc-card { border-color: #c8a94b; border-radius: 8px; box-shadow: 0 4px 11px rgba(120, 90, 20, .3); }
 .pcskin-sakura .oc-card { border-color: #f3a9c4; border-radius: 14px; box-shadow: 0 4px 11px rgba(214, 120, 155, .28); }
@@ -349,4 +594,32 @@
     repeating-linear-gradient(45deg, #16305e 0 4px, #1d3f79 4px 8px),
     repeating-linear-gradient(-45deg, rgba(226, 199, 130, .32) 0 2px, transparent 2px 10px);
   border-color: #c8a94b;
+}
+.pcskin-xmas_santa .oc-card { border-color: #d4af37; border-radius: 8px; box-shadow: 0 4px 11px rgba(60, 8, 12, .45); }
+.pcskin-xmas_santa .oc-card-back {
+  background:
+    linear-gradient(180deg, transparent 0 38%, #17090c 38% 62%, transparent 62%),
+    repeating-linear-gradient(45deg, rgba(243, 208, 122, .36) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, rgba(243, 208, 122, .36) 0 1px, transparent 1px 8px),
+    linear-gradient(155deg, #a11b26, #7a0f1a 55%, #160a0d);
+  border-color: #d4af37;
+}
+.pcskin-xmas_snow .oc-card { border-color: #86c8f2; border-radius: 12px; box-shadow: 0 4px 12px rgba(10, 50, 100, .4); }
+.pcskin-xmas_snow .oc-card-back {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .85) 0 12%, transparent 30%),
+    radial-gradient(circle at 5px 5px, rgba(255, 255, 255, .55) 0 1px, transparent 1.6px) 0 0 / 12px 12px,
+    repeating-linear-gradient(60deg, rgba(200, 238, 255, .2) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(-60deg, rgba(200, 238, 255, .2) 0 1px, transparent 1px 9px),
+    linear-gradient(155deg, #2370a8, #114477 55%, #082546);
+  border-color: #bfe6ff;
+}
+.pcskin-xmas_ginger .oc-card { border-color: #e8b98a; border-radius: 12px; box-shadow: 0 4px 11px rgba(40, 18, 2, .42); }
+.pcskin-xmas_ginger .oc-card-back {
+  background:
+    radial-gradient(circle at 50% 44%, #c0392b 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 58%, #1d7a46 0 9%, transparent 10%),
+    repeating-linear-gradient(-45deg, rgba(255, 246, 230, .24) 0 4px, transparent 4px 11px),
+    linear-gradient(155deg, #a85a2a, #6e3716);
+  border-color: #e8b98a;
 }

@@ -8,7 +8,7 @@
    ========================================================= */
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
-/** 기본 스킨 + 판매 스킨 5종 (id 는 서버 카탈로그 id 와 같아야 합니다) */
+/** 기본 스킨 + 판매 스킨 8종 (id 는 서버 카탈로그 id 와 같아야 합니다) */
 export const CARD_SKINS = [
   {
     id: 'classic',
@@ -45,6 +45,24 @@ export const CARD_SKINS = [
     id: 'holo',
     name: '홀로그램',
     desc: '무지개 포일이 흐르는 카드와 은은한 무지갯빛 뒷면',
+    price: 15
+  },
+  {
+    id: 'xmas_santa',
+    name: '산타 벨벳',
+    desc: '딥 레드·에메랄드 테이블, 금박 홀리 테두리와 산타 벨트 뒷면',
+    price: 12
+  },
+  {
+    id: 'xmas_snow',
+    name: '화이트 스노우',
+    desc: '겨울 밤 아이스 블루 테이블, 서리 눈꽃 테두리와 눈송이 결정 뒷면',
+    price: 12
+  },
+  {
+    id: 'xmas_ginger',
+    name: '진저 쿠키',
+    desc: '따뜻한 코코아·오븐 테이블, 캔디케인 테두리와 진저브레드 뒷면',
     price: 15
   }
 ];

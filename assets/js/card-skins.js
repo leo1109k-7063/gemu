@@ -13,7 +13,7 @@ import {
   fetchCardSkins,
   previewHTML,
   fallbackOwned
-} from './card-skins-data.js';
+} from './card-skins-data.js?v=20261221xmas1';
 
 /* 페이지 공통 알림 (classic-rewards.js 를 불러오지 않아 캐시된 예전 파일과 섞이지 않습니다) */
 function toast(message) {
