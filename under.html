@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>지하세계</title>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover"><title>지하세계</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090d16;color:#f4edda;font-family:monospace;touch-action:none}
 #app{width:100%;height:100%;display:flex;flex-direction:column;padding:5px;gap:5px}
@@ -19,7 +19,10 @@ h2{margin:4px 0 12px;color:#ffd66b}input,button{font:inherit;color:#f4edda;backg
 #tools button{font-size:10px;padding:6px}
 @media (orientation:landscape){header{height:22px;font-size:17px}#app{padding:3px;gap:3px}#hud{min-height:25px}#bottom{min-height:94px}.stick{width:86px;height:86px}.knob{width:36px;height:36px}#attack{width:76px;height:76px}}
 @media (max-height:430px){header{height:19px;font-size:16px}#bottom{min-height:78px}.stick{width:72px;height:72px}.knob{width:30px;height:30px}#attack{width:65px;height:65px}#hud{font-size:10px;padding:3px}}
-</style></head><body><main id="app">
+</style>
+  <link rel="stylesheet" href="assets/css/responsive.css?v=20261221resp1">
+  <script src="assets/js/device-profile.js?v=20261221resp1"></script>
+</head><body><main id="app">
 <header>지하세계</header>
 <section id="auth">
 <h2 id="authTitle">로그인</h2><div id="loginForm"><input id="loginId" placeholder="계정 이름"><input id="loginPw" type="password" placeholder="비밀번호"><button id="loginBtn" style="width:100%">로그인</button><button id="showSignup" style="width:100%">회원가입</button></div>
