@@ -1,7 +1,7 @@
 // 유럽식 룰렛(0~36) — 휠이 실제 순서로 돌고, 빨강·검정·홀·짝·대·소·0·단일 번호에 겁니다.
-import * as C from '../casino-api.js?v=20261217casino1';
+import * as C from '../casino-api.js?v=20261221penalty1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221casino2';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221penalty1';
 
 const GAME = 'roulette';
 const $ = id => document.getElementById(id);

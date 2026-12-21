@@ -1,13 +1,13 @@
-import { getSession, saveSession, getBankToken, saveBankToken, loginAccount, getBankState, bankMove, formatCoins } from '../game-api.js?v=20261208bank1';
+import { getSession, saveSession, getBankToken, saveBankToken, loginAccount, getBankState, bankMove, formatCoins } from '../game-api.js?v=20261221penalty1';
 import { directory, loanMove, ratePercent } from '../bank-v2-api.js?v=2';
-import { coinToSilver, silverToCoin, money, coinMoney, silverMove } from '../acx-api.js?v=20261221acx_launch';
+import { coinToSilver, silverToCoin, money, coinMoney, silverMove } from '../acx-api.js?v=20261221penalty1';
 const $ = id => document.getElementById(id);
 const dialog = $('transaction');
 let state = null, mode = 'deposit', recipient = null, busy = false, searching = false, searchEpoch = 0, pending = null, refreshing = false;
-const types = {stock_reserve:['주식 주문','','↗'],stock_refund:['주문 잔액 반환','','↙'],stock_sale:['주식 매도','','↙'],stock_dividend:['배당금','','%'],stock_liquidation:['상장폐지 정산','','↙'], deposit:['입금','현금을 통장에 넣어요.','↓'], withdraw:['출금','통장 잔고를 현금으로 꺼내요.','↑'], send:['송금','내 통장에서 다른 사람의 통장으로 보내요.','↗'], receive:['받은 송금','','↙'], interest:['예금 이자','','%'], loan:['대출','빌린 코인은 보유 현금으로 지급돼요. 매일 대출 이자가 발생해요.','↗'], repay:['상환','보유 현금으로 대출 원리금을 갚아요.','↓'], loan_interest:['대출 이자','','%'] };
+const types = {penalty:['페널티 환수','교사 페널티로 환수된 금액이에요.','−'],stock_reserve:['주식 주문','','↗'],stock_refund:['주문 잔액 반환','','↙'],stock_sale:['주식 매도','','↙'],stock_dividend:['배당금','','%'],stock_liquidation:['상장폐지 정산','','↙'], deposit:['입금','현금을 통장에 넣어요.','↓'], withdraw:['출금','통장 잔고를 현금으로 꺼내요.','↑'], send:['송금','내 통장에서 다른 사람의 통장으로 보내요.','↗'], receive:['받은 송금','','↙'], interest:['예금 이자','','%'], loan:['대출','빌린 코인은 보유 현금으로 지급돼요. 매일 대출 이자가 발생해요.','↗'], repay:['상환','보유 현금으로 대출 원리금을 갚아요.','↓'], loan_interest:['대출 이자','','%'] };
 const errors = {BANK_AUTH_REQUIRED:'은행 인증이 만료되었어요. 다시 인증해 주세요.',BANK_NO_CASH:'보유 현금이 부족해요.',BANK_NO_BALANCE:'통장 잔고가 부족해요.',BANK_BAD_AMOUNT:'0.001코인(1실버) 이상, 소수점 셋째 자리까지 입력해 주세요.',BANK_BAD_RECIPIENT:'받는 사람을 다시 검색하고 선택해 주세요.',BANK_BAD_QUERY:'닉네임을 1~16자로 입력해 주세요.',BANK_CASH_LIMIT:'현금 보유 한도를 넘을 수 없어요.',BANK_LOAN_LIMIT:'대출 가능 한도를 초과했어요.',BANK_REPAY_LIMIT:'갚아야 할 금액을 초과했어요.',BANK_REQUEST_MISMATCH:'이미 처리된 거래와 내용이 달라요.'};
 function message(el, text='', error=false){el.textContent=text;el.hidden=!text;el.classList.toggle('error',error);}
-function showError(el,e){message(el,errors[e.message] || e.message || '처리하지 못했어요.',true);}
+function showError(el,e){const m=e?.message||'';if(m.startsWith('ACCOUNT_FROZEN')){const r=m.replace(/^ACCOUNT_FROZEN:?\s*/,'').trim();return message(el,`계좌가 정지된 계정이에요. 사유: ${r||'부적절한 코인·XP 획득'} — 입금·출금·송금·대출이 제한됩니다.`,true);}message(el,errors[m] || m || '처리하지 못했어요.',true);}
 function authError(e){if(e.message==='BANK_AUTH_REQUIRED'){saveBankToken(null,null); if(dialog.open) dialog.close(); $('dashboard').hidden=true; $('unlock').hidden=false; return true;}return false;}
 function display(s){
   if(!s.rates) throw new Error('은행 v2 SQL(54번)을 먼저 적용해 주세요.');

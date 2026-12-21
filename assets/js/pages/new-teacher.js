@@ -10,7 +10,12 @@ import {
   teacherSetAccountRole,
   teacherFlagNickname,
   teacherCreateDeleteChallenge,
-  teacherDeleteAccount
+  teacherDeleteAccount,
+  teacherReclaimCoins,
+  teacherReclaimXp,
+  teacherSetAccountFreeze,
+  teacherSetCasinoBan,
+  teacherGetLogs
 } from '../game-api.js';
 import { initShopPrices } from './teacher-shop-prices.js?v=20261204t1';
 
@@ -19,6 +24,263 @@ const $ = id => document.getElementById(id);
 let teacherCode = '';
 let selectedGrantAccount = null;
 let selectedXpAccount = null;
+
+/* ---------- 페널티 · 기록 조회 (84번 SQL) ---------- */
+let allAccounts = [];
+let selectedPenaltyNickname = '';
+let logKind = 'coin';
+let logOffset = 0;
+let logLimit = 50;
+let logTotal = 0;
+let logBusy = false;
+let penaltyBusy = false;
+
+const PENALTY_ACTION_LABEL = {
+  coin_reclaim: '코인 환수',
+  xp_reclaim: 'XP 환수',
+  account_freeze: '계좌 정지',
+  account_unfreeze: '계좌 정지 해제',
+  casino_ban: '카지노 배팅 금지',
+  casino_unban: '카지노 금지 해제'
+};
+
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString('ko-KR');
+}
+
+function fmtTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+}
+
+function fmtSilver(silver) {
+  const n = Math.max(0, Math.trunc(Number(silver || 0)));
+  const c = Math.floor(n / 1000);
+  const s = n % 1000;
+  if (c && s) return `${fmtNum(c)}코인 ${fmtNum(s)}실버`;
+  if (c) return `${fmtNum(c)}코인`;
+  return `${fmtNum(s)}실버`;
+}
+
+function findAccount(nickname) {
+  return allAccounts.find(a => a.nickname === nickname) || null;
+}
+
+function refreshPenaltyUserSelect() {
+  const select = $('penaltyUserSelect');
+  if (!select) return;
+  if (selectedPenaltyNickname && !findAccount(selectedPenaltyNickname)) {
+    selectedPenaltyNickname = '';
+  }
+  select.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = '사용자를 선택하세요';
+  select.append(placeholder);
+  allAccounts.forEach(account => {
+    const option = document.createElement('option');
+    option.value = account.nickname;
+    const flags = [
+      account.account_frozen ? '계좌 정지' : '',
+      account.casino_banned ? '카지노 금지' : ''
+    ].filter(Boolean).join(' · ');
+    option.textContent = `${account.nickname} (순번 ${String(account.account_number || 0).padStart(3, '0')})${flags ? ' — ' + flags : ''}`;
+    select.append(option);
+  });
+  select.value = selectedPenaltyNickname;
+}
+
+function renderPenaltyTarget() {
+  const info = $('penaltyTargetInfo');
+  if (!info) return;
+  info.replaceChildren();
+  const account = findAccount(selectedPenaltyNickname);
+  if (!account) {
+    info.textContent = '사용자를 선택하면 현재 상태가 표시됩니다.';
+    return;
+  }
+  const lines = [
+    `대상: ${account.nickname} (계정 순번 ${String(account.account_number || 0).padStart(3, '0')})`,
+    `🪙 현금 ${fmtNum(account.coins)}코인${Number(account.silver || 0) ? ` + ${fmtNum(account.silver)}실버` : ''} · 🏦 은행 예금 ${Number(account.bank_balance || 0).toLocaleString('ko-KR', { maximumFractionDigits: 3 })}코인`,
+    `⭐ XP ${fmtNum(account.xp)} · Lv.${fmtNum(account.level || 1)}`,
+    account.account_frozen
+      ? `🚫 계좌 정지됨 — 사유: ${account.account_frozen_reason || '—'} (${fmtTime(account.account_frozen_at)})`
+      : '✅ 계좌 정상 (은행 · 주식 이용 가능)',
+    account.casino_banned
+      ? `🎰 카지노 배팅 금지됨 — 사유: ${account.casino_banned_reason || '—'} (${fmtTime(account.casino_banned_at)})`
+      : '✅ 카지노 이용 가능'
+  ];
+  lines.forEach(line => {
+    const div = document.createElement('div');
+    div.textContent = line;
+    info.append(div);
+  });
+}
+
+function selectPenaltyUser(nickname, syncLogFilter = true) {
+  selectedPenaltyNickname = nickname || '';
+  const select = $('penaltyUserSelect');
+  if (select) select.value = selectedPenaltyNickname;
+  if (syncLogFilter && $('logFilter')) {
+    $('logFilter').value = selectedPenaltyNickname;
+  }
+  renderPenaltyTarget();
+  if (teacherCode) {
+    logOffset = 0;
+    loadLogs();
+  }
+}
+
+function requirePenaltyTarget() {
+  const account = findAccount(selectedPenaltyNickname);
+  if (!account) {
+    show('penaltyStatus', '먼저 대상 사용자를 선택해 주세요.', true);
+    return null;
+  }
+  return account;
+}
+
+function requirePenaltyReason() {
+  const reason = ($('penaltyReason').value || '').trim();
+  if (!reason) {
+    show('penaltyStatus', '페널티 사유를 입력해 주세요.', true);
+    $('penaltyReason').focus();
+    return null;
+  }
+  if (reason.length > 200) {
+    show('penaltyStatus', '사유는 200자 이내로 입력해 주세요.', true);
+    return null;
+  }
+  return reason;
+}
+
+function parsePenaltyAmount(id, label) {
+  const text = String($(id).value || '').trim();
+  const amount = Number(text);
+  if (!text || !Number.isInteger(amount) || amount < 1 || amount > 100000) {
+    show('penaltyStatus', `${label}는 1~100000 사이 정수로 입력해 주세요.`, true);
+    $(id).focus();
+    return null;
+  }
+  return amount;
+}
+
+async function afterPenaltyChange() {
+  await loadAccounts();
+  renderPenaltyTarget();
+  logOffset = 0;
+  await loadLogs();
+}
+
+function setPenaltyStatus(text, error = false) {
+  show('penaltyStatus', text, error);
+}
+
+async function runPenalty(task) {
+  if (penaltyBusy) return;
+  penaltyBusy = true;
+  document.querySelectorAll('#penaltyCard button').forEach(b => b.disabled = true);
+  setPenaltyStatus('처리 중…');
+  try {
+    await task();
+  } catch (error) {
+    setPenaltyStatus(error.message || '처리에 실패했어요.', true);
+  } finally {
+    penaltyBusy = false;
+    document.querySelectorAll('#penaltyCard button').forEach(b => b.disabled = false);
+  }
+}
+
+function renderLogRow(entry) {
+  const row = document.createElement('div');
+  row.className = 'log-row';
+  const main = document.createElement('div');
+  main.className = 'log-main';
+  const title = document.createElement('strong');
+  const meta = document.createElement('small');
+  const value = document.createElement('div');
+  value.className = 'log-value';
+
+  if (logKind === 'coin') {
+    title.textContent = `${entry.nickname} · ${entry.reason || '코인 기록'}`;
+    meta.textContent = fmtTime(entry.created_at);
+    const amount = Number(entry.amount || 0);
+    value.textContent = `${amount > 0 ? '+' : ''}${fmtNum(amount)}코인`;
+    value.classList.add(amount > 0 ? 'log-positive' : 'log-negative');
+  } else if (logKind === 'xp') {
+    title.textContent = `${entry.nickname} · ${entry.reason || 'XP 기록'}`;
+    meta.textContent = fmtTime(entry.created_at);
+    const amount = Number(entry.amount || 0);
+    value.textContent = `${amount > 0 ? '+' : ''}${fmtNum(amount)} XP`;
+    value.classList.add(amount > 0 ? 'log-positive' : 'log-negative');
+  } else if (logKind === 'transfer') {
+    title.textContent = `${entry.from_nickname} → ${entry.to_nickname}`;
+    meta.textContent = `${fmtTime(entry.created_at)}${entry.memo ? ' · 메모: ' + entry.memo : ''}`;
+    value.textContent = fmtSilver(entry.amount_silver);
+  } else if (logKind === 'penalty') {
+    title.textContent = `${entry.nickname} · ${PENALTY_ACTION_LABEL[entry.action] || entry.action}`;
+    const detail = entry.detail || {};
+    let extra = '';
+    if (entry.action === 'coin_reclaim' && detail.clamped) {
+      extra = ` · 요청 ${fmtSilver(detail.requested_silver)} 중 보유분 전액 환수`;
+    } else if (entry.action === 'xp_reclaim' && detail.clamped) {
+      extra = ` · 요청 ${fmtNum(detail.requested_xp)} XP 중 보유분 전액 환수`;
+    } else if (entry.action === 'account_freeze' && Number(detail.cancelled_open_orders || 0) > 0) {
+      extra = ` · 미체결 주문 ${detail.cancelled_open_orders}건 취소`;
+    }
+    meta.textContent = `${fmtTime(entry.created_at)} · 사유: ${entry.reason}${extra}`;
+    if (entry.action === 'coin_reclaim') value.textContent = fmtSilver(entry.amount_silver);
+    else if (entry.action === 'xp_reclaim') value.textContent = `${fmtNum(entry.amount_xp)} XP`;
+    else value.textContent = PENALTY_ACTION_LABEL[entry.action] || '—';
+    value.classList.add('log-negative');
+  }
+
+  main.append(title, meta);
+  row.append(main, value);
+  return row;
+}
+
+async function loadLogs() {
+  if (!teacherCode || logBusy) return;
+  logBusy = true;
+  const filter = ($('logFilter')?.value || '').trim();
+  show('logStatus', '기록을 불러오는 중…');
+  $('logPrev').disabled = true;
+  $('logNext').disabled = true;
+  try {
+    const result = await teacherGetLogs(teacherCode, logKind, filter, logLimit, logOffset);
+    const entries = result.entries || [];
+    logTotal = Number(result.total || 0);
+    const list = $('logList');
+    list.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'small-note';
+      empty.textContent = '조건에 맞는 기록이 없습니다.';
+      list.append(empty);
+    } else {
+      entries.forEach(entry => list.append(renderLogRow(entry)));
+    }
+    const start = logTotal ? logOffset + 1 : 0;
+    const end = Math.min(logOffset + entries.length, logTotal);
+    $('logRange').textContent = logTotal ? `총 ${fmtNum(logTotal)}건 중 ${fmtNum(start)}~${fmtNum(end)}` : '총 0건';
+    $('logPrev').disabled = logOffset <= 0;
+    $('logNext').disabled = !result.has_more;
+    show('logStatus', logTotal ? `기록 ${fmtNum(logTotal)}건을 찾았어요.` : '기록이 없습니다.');
+  } catch (error) {
+    $('logList').replaceChildren();
+    $('logRange').textContent = '';
+    show('logStatus', error.message || '기록을 불러오지 못했어요.', true);
+  } finally {
+    logBusy = false;
+  }
+}
 
 function show(id, text, error = false) {
   $(id).textContent = text;
@@ -31,6 +293,9 @@ async function loadAccounts() {
   try {
     const result = await teacherGetAccounts(teacherCode);
     const accounts = result.accounts || [];
+    allAccounts = accounts;
+    refreshPenaltyUserSelect();
+    renderPenaltyTarget();
 
     $('accountCount').textContent = `(${accounts.length})`;
 
@@ -65,6 +330,20 @@ async function loadAccounts() {
         const role = document.createElement('small');
         role.textContent = '교사';
         info.append(role);
+      }
+
+      if (account.account_frozen) {
+        const badge = document.createElement('span');
+        badge.className = 'status-badge frozen';
+        badge.textContent = '계좌 정지됨';
+        info.append(badge);
+      }
+
+      if (account.casino_banned) {
+        const badge = document.createElement('span');
+        badge.className = 'status-badge casino';
+        badge.textContent = '카지노 금지됨';
+        info.append(badge);
       }
 
       const small = document.createElement('small');
@@ -193,8 +472,19 @@ async function loadAccounts() {
         }
       };
 
-      // 순서: 코인 지급 → XP 지급 → 부적절한 이름 처리 → 계정 삭제
-      actions.append(grant, grantXp, flag, del);
+      // 페널티 · 기록 조회 버튼 (84번 SQL)
+      const penaltyButton = document.createElement('button');
+
+      penaltyButton.type = 'button';
+      penaltyButton.className = 'btn btn-line';
+      penaltyButton.textContent = '페널티·기록';
+      penaltyButton.onclick = () => {
+        selectPenaltyUser(account.nickname, true);
+        $('penaltyCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+
+      // 순서: 코인 지급 → XP 지급 → 페널티·기록 → 부적절한 이름 처리 → 계정 삭제
+      actions.append(grant, grantXp, penaltyButton, flag, del);
       row.append(info, actions);
       list.append(row);
     });
@@ -446,6 +736,8 @@ $('gateform').addEventListener('submit', async event => {
     }
 
     await loadAccounts();
+    logOffset = 0;
+    loadLogs();
 
     // 상점 가격 관리 (50번 SQL 이 없으면 안내 문구만 보입니다)
     initShopPrices(code);
@@ -618,4 +910,173 @@ $('assignTeacher').addEventListener('click', async () => {
   } catch (error) {
     show('roleStatus', error.message, true);
   }
+});
+
+/* ---------- 페널티 · 기록 조회 이벤트 (84번 SQL) ---------- */
+$('penaltyUserSelect').addEventListener('change', event => {
+  selectPenaltyUser(event.target.value, true);
+});
+
+$('penaltyReasonPreset').addEventListener('change', event => {
+  const value = event.target.value;
+  if (value === '__custom__') {
+    $('penaltyReason').value = '';
+    $('penaltyReason').focus();
+  } else {
+    $('penaltyReason').value = value;
+  }
+});
+
+$('penaltyReason').addEventListener('input', () => {
+  const value = $('penaltyReason').value.trim();
+  const preset = $('penaltyReasonPreset');
+  const match = [...preset.options].find(o => o.value !== '__custom__' && o.value === value);
+  preset.value = match ? match.value : '__custom__';
+});
+
+$('penaltyReclaimCoins').addEventListener('click', () => {
+  const account = requirePenaltyTarget();
+  if (!account) return;
+  const reason = requirePenaltyReason();
+  if (!reason) return;
+  const amount = parsePenaltyAmount('penaltyCoinAmount', '환수할 코인 수');
+  if (!amount) return;
+  if (!confirm(
+    `${account.nickname} 계정에서 ${fmtNum(amount)}코인을 환수할까요?\n\n사유: ${reason}\n\n현금 지갑(코인·실버)을 먼저 차감하고, 모자라면 은행 예금에서 차감합니다. 보유분보다 많으면 보유분 전액만 환수합니다.`
+  )) return;
+  runPenalty(async () => {
+    const result = await teacherReclaimCoins(teacherCode, account.nickname, amount, reason);
+    const message = `${result.nickname} 계정에서 ${fmtSilver(result.reclaimed_silver)}을 환수했어요.` +
+      (result.clamped ? ` (요청 ${fmtSilver(result.requested_silver)} 중 보유분 전액)` : '');
+    $('penaltyCoinAmount').value = '';
+    await afterPenaltyChange();
+    setPenaltyStatus(message);
+    alert(message + `\n현금: ${fmtNum(result.coins)}코인${Number(result.silver) ? ' ' + fmtNum(result.silver) + '실버' : ''} · 은행 예금: ${Number(result.bank_balance || 0).toLocaleString('ko-KR', { maximumFractionDigits: 3 })}코인`);
+  });
+});
+
+$('penaltyReclaimXp').addEventListener('click', () => {
+  const account = requirePenaltyTarget();
+  if (!account) return;
+  const reason = requirePenaltyReason();
+  if (!reason) return;
+  const amount = parsePenaltyAmount('penaltyXpAmount', '환수할 XP');
+  if (!amount) return;
+  if (!confirm(
+    `${account.nickname} 계정에서 ${fmtNum(amount)} XP를 환수할까요?\n\n사유: ${reason}\n\n보유 XP보다 많으면 보유 XP 전액만 환수합니다.`
+  )) return;
+  runPenalty(async () => {
+    const result = await teacherReclaimXp(teacherCode, account.nickname, amount, reason);
+    const message = `${result.nickname} 계정에서 ${fmtNum(result.reclaimed_xp)} XP를 환수했어요.` +
+      (result.clamped ? ` (요청 ${fmtNum(result.requested_xp)} XP 중 보유분 전액)` : '');
+    $('penaltyXpAmount').value = '';
+    await afterPenaltyChange();
+    setPenaltyStatus(message);
+    alert(message + `\n현재 XP: ${fmtNum(result.xp)} · Lv.${fmtNum(result.level || 1)}`);
+  });
+});
+
+$('penaltyFreeze').addEventListener('click', () => {
+  const account = requirePenaltyTarget();
+  if (!account) return;
+  const reason = requirePenaltyReason();
+  if (!reason) return;
+  if (!confirm(
+    `${account.nickname} 계정을 정지할까요?\n\n사유: ${reason}\n\n정지 중에는 은행 입금·출금·송금·대출·상환과 ACX 주식 매수·매도가 차단되며, 미체결 주문은 취소됩니다.`
+  )) return;
+  runPenalty(async () => {
+    const result = await teacherSetAccountFreeze(teacherCode, account.nickname, true, reason);
+    const cancelled = Number(result.cancelled_orders || 0);
+    const message = `${result.nickname} 계정을 정지했어요.` + (cancelled ? ` (미체결 주문 ${cancelled}건 취소)` : '');
+    await afterPenaltyChange();
+    setPenaltyStatus(message);
+    alert(message);
+  });
+});
+
+$('penaltyUnfreeze').addEventListener('click', () => {
+  const account = requirePenaltyTarget();
+  if (!account) return;
+  const reason = requirePenaltyReason();
+  if (!reason) return;
+  if (!confirm(`${account.nickname} 계정의 정지를 해제할까요?\n\n사유: ${reason}`)) return;
+  runPenalty(async () => {
+    const result = await teacherSetAccountFreeze(teacherCode, account.nickname, false, reason);
+    const message = `${result.nickname} 계정의 정지를 해제했어요.`;
+    await afterPenaltyChange();
+    setPenaltyStatus(message);
+    alert(message);
+  });
+});
+
+$('penaltyCasinoBan').addEventListener('click', () => {
+  const account = requirePenaltyTarget();
+  if (!account) return;
+  const reason = requirePenaltyReason();
+  if (!reason) return;
+  if (!confirm(
+    `${account.nickname} 계정의 카지노 베팅을 금지할까요?\n\n사유: ${reason}\n\n카지노 칩 구매·게임 베팅·경마 마권 베팅이 차단됩니다.`
+  )) return;
+  runPenalty(async () => {
+    const result = await teacherSetCasinoBan(teacherCode, account.nickname, true, reason);
+    const message = `${result.nickname} 계정의 카지노 베팅을 금지했어요.`;
+    await afterPenaltyChange();
+    setPenaltyStatus(message);
+    alert(message);
+  });
+});
+
+$('penaltyCasinoUnban').addEventListener('click', () => {
+  const account = requirePenaltyTarget();
+  if (!account) return;
+  const reason = requirePenaltyReason();
+  if (!reason) return;
+  if (!confirm(`${account.nickname} 계정의 카지노 베팅 금지를 해제할까요?\n\n사유: ${reason}`)) return;
+  runPenalty(async () => {
+    const result = await teacherSetCasinoBan(teacherCode, account.nickname, false, reason);
+    const message = `${result.nickname} 계정의 카지노 베팅 금지를 해제했어요.`;
+    await afterPenaltyChange();
+    setPenaltyStatus(message);
+    alert(message);
+  });
+});
+
+document.querySelectorAll('.log-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    logKind = tab.dataset.logKind || 'coin';
+    document.querySelectorAll('.log-tab').forEach(t => {
+      const active = t === tab;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    logOffset = 0;
+    loadLogs();
+  });
+});
+
+$('logSearch').addEventListener('click', () => {
+  logOffset = 0;
+  loadLogs();
+});
+
+$('logFilter').addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    logOffset = 0;
+    loadLogs();
+  }
+});
+
+$('logRefresh').addEventListener('click', () => loadLogs());
+
+$('logPrev').addEventListener('click', () => {
+  if (logBusy) return;
+  logOffset = Math.max(0, logOffset - logLimit);
+  loadLogs();
+});
+
+$('logNext').addEventListener('click', () => {
+  if (logBusy) return;
+  logOffset = logOffset + logLimit;
+  loadLogs();
 });

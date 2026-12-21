@@ -1,6 +1,7 @@
 // 홈 화면 ACX 주식 시장 정식 오픈 홍보 팝업 (네이버 지도식 중앙 모달).
 //  - [닫기]: 저장하지 않고 닫음 → 홈 화면에 올 때마다 다시 뜸.
 //  - [하루 안 보기]: 24시간 뒤 만료 타임스탬프를 localStorage에 저장 → 24시간 동안은 뜨지 않음.
+//  - 84번 페널티 안내 팝업(penalty-notice.js)이 먼저 열리면 그 팝업을 닫은 뒤에 표시합니다.
 const HIDE_KEY = 'gemu-stock-promo-hide-until';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const $ = id => document.getElementById(id);
@@ -13,6 +14,11 @@ function otherModalOpen() {
   return !!document.querySelector('dialog[open], .coin-dialog-backdrop:not([hidden])');
 }
 
+function penaltyNoticeBusy() {
+  const state = document.documentElement.dataset.penaltyNotice;
+  return state === 'checking' || state === 'open';
+}
+
 function closePromo(hideForDay) {
   const modal = $('stock-promo');
   if (!modal) return;
@@ -22,14 +28,25 @@ function closePromo(hideForDay) {
   modal.hidden = true;
 }
 
+function tryShowPromo() {
+  const modal = $('stock-promo');
+  if (!modal || !modal.hidden) return;
+  if (penaltyNoticeBusy() || hideUntil() > Date.now() || otherModalOpen()) { modal.hidden = true; return; }
+  modal.hidden = false;
+}
+
 function init() {
   const modal = $('stock-promo');
   if (!modal) return;
-  if (hideUntil() > Date.now() || otherModalOpen()) { modal.hidden = true; return; }
   $('stock-promo-hide')?.addEventListener('click', () => closePromo(true));
   $('stock-promo-close')?.addEventListener('click', () => closePromo(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closePromo(false); });
-  modal.hidden = false;
+  if (penaltyNoticeBusy()) {
+    modal.hidden = true;
+    document.addEventListener('gemu-penalty-check-done', () => tryShowPromo(), { once: true });
+    return;
+  }
+  tryShowPromo();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

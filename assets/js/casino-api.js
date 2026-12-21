@@ -7,7 +7,7 @@ export const isCasinoGame=g=>Object.hasOwn(games,g);
 export const num=n=>Number(n).toLocaleString('ko-KR');
 export const requestId=()=>crypto.randomUUID();
 const errors={BANK_AUTH_REQUIRED:'계정 인증이 필요합니다. 다시 로그인하거나 비밀번호를 입력해 주세요.',CASINO_BAD_AMOUNT:'허용 범위의 정수를 입력하세요.',CASINO_BAD_RATE:'구매·판매율은 1~10000이며 판매율은 구매율 이하여야 합니다.',CASINO_BAD_ODDS:'게임별 확률 3개의 합은 100%여야 합니다.',CASINO_NO_COINS:'코인이 부족합니다.',CASINO_NO_CHIPS:'칩이 부족합니다.',CASINO_PENDING:'정산하지 않은 게임이 있습니다.',CASINO_CONFIG_CHANGED:'설정이 변경되었습니다. 새 조건을 확인한 뒤 다시 시도하세요.',CASINO_BAD_TICKET:'유효한 본인 게임 기록이 아닙니다.',CASINO_DEV_ONLY:'개발자 전용 기능입니다.',CASINO_ZERO_EXCHANGE:'판매 금액이 1코인 미만입니다. 칩 수량을 늘려 주세요.',CASINO_LIMIT:'잔액 한도에 도달했습니다.',CASINO_BAD_RESULT:'게임 결과를 확인하지 못해 정산하지 않았습니다.',CASINO_BAD_REQUEST:'같은 요청 번호로 다른 금액을 보냈습니다. 새로고침 후 다시 시도하세요.',CASINO_LOGIN_REQUIRED:'칩을 걸려면 먼저 아케이드 계정으로 로그인해 주세요.'};
-export const errorText=e=>errors[e?.message]||(/PGRST202|Could not find the function/i.test(e?.message)?'카지노 SQL(69·70·73번)을 먼저 적용해 주세요.':e?.message||'처리하지 못했습니다.');
+export const errorText=e=>{const m=e?.message||'';if(m.startsWith('CASINO_BANNED')){const r=m.replace(/^CASINO_BANNED:?\s*/,'').trim();return `카지노 배팅이 금지된 계정이에요. 사유: ${r||'부적절한 코인·XP 획득'} — 칩 구매·베팅이 제한됩니다.`;}return errors[m]||(/PGRST202|Could not find the function/i.test(m)?'카지노 SQL(69·70·73번)을 먼저 적용해 주세요.':m||'처리하지 못했습니다.');};
 async function call(name,body={},auth=true){
  const token=getBankToken(); if(auth&&!token)throw new Error('BANK_AUTH_REQUIRED');
  const url=`${SUPABASE_URL.replace(/\/$/,'')}/rest/v1/rpc/gemu_casino_${name}`;const opts={method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:`Bearer ${SUPABASE_ANON_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(auth?{p_token:token,...body}:body)};

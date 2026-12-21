@@ -181,6 +181,7 @@ async function authenticate(kind) {
     );
 
     await render();
+    window.dispatchEvent(new CustomEvent('gemu-session-ready'));
   } catch (error) {
     message(
       error.message || '처리 중 문제가 생겼어요.',

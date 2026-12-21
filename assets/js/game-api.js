@@ -158,6 +158,52 @@ export const teacherGrantCoins = (
     p_reason: reason
   });
 
+/* 교사: 페널티 · 기록 조회 (84번 SQL) */
+export const teacherReclaimCoins = (code, nickname, amount, reason) =>
+  rpc('teacher_reclaim_coins', {
+    p_code: code,
+    p_nickname: nickname,
+    p_amount: amount,
+    p_reason: reason
+  });
+
+export const teacherReclaimXp = (code, nickname, amount, reason) =>
+  rpc('teacher_reclaim_xp', {
+    p_code: code,
+    p_nickname: nickname,
+    p_amount: amount,
+    p_reason: reason
+  });
+
+export const teacherSetAccountFreeze = (code, nickname, frozen, reason) =>
+  rpc('teacher_set_account_freeze', {
+    p_code: code,
+    p_nickname: nickname,
+    p_frozen: frozen,
+    p_reason: reason
+  });
+
+export const teacherSetCasinoBan = (code, nickname, banned, reason) =>
+  rpc('teacher_set_casino_ban', {
+    p_code: code,
+    p_nickname: nickname,
+    p_banned: banned,
+    p_reason: reason
+  });
+
+export const teacherGetLogs = (code, kind, nickname = '', limit = 50, offset = 0) =>
+  rpc('teacher_get_logs', {
+    p_code: code,
+    p_kind: kind,
+    p_nickname: nickname || null,
+    p_limit: limit,
+    p_offset: offset
+  });
+
+/* 본인 페널티 상태 · 최근 환수 이력 (홈 안내 팝업, 84번 SQL) */
+export const getMyPenaltyStatus = () =>
+  rpc('gemu_my_penalty_status', { p_token: getBankToken() });
+
 /* 교사: XP 지급 (52번 SQL) */
 export const teacherGrantXp = (
   code,

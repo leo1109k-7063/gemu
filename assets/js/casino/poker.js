@@ -1,9 +1,9 @@
 // 카지노 포커 — 5장을 받아 원하는 카드를 바꾼 뒤(최대 3장) 딜러 패와 족보를 비교합니다.
 // 딜러는 카드를 바꾸지 않고, 족보가 높은 쪽이 이깁니다. 같은 족보·같은 숫자면 무승부(원금).
-import * as C from '../casino-api.js?v=20261217casino1';
+import * as C from '../casino-api.js?v=20261221penalty1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
 import { makeShoe, cardEl, pokerHand, compareHands, HAND_NAMES } from './cards.js?v=20261217casino1';
-import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261221casino2';
+import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261221penalty1';
 
 const GAME = 'poker';
 const $ = id => document.getElementById(id);
