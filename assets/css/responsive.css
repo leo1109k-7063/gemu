@@ -197,8 +197,8 @@ dialog {
 .release-actions .btn, .groups-actions .btn, .admin-top .btn { min-height: 44px; }
 
 /* ---------- 3. 대화면(PC 모니터) 활용 ---------- */
-@media (min-width: 1200px) {
-  .new-wrap { max-width: 1440px; padding-left: 28px; padding-right: 28px; }
+@media (min-width: 1200px), (min-aspect-ratio: 16/9) and (min-width: 1024px) {
+  .new-wrap { max-width: 1440px; padding-left: clamp(18px, 1.8vw, 32px); padding-right: clamp(18px, 1.8vw, 32px); }
   .main-wrap { max-width: 1320px; }
   .class-wrap { max-width: 1480px; }
   .admin-wrap { max-width: 1400px; }
@@ -695,4 +695,260 @@ html:has(#deck) #deck { max-width: none; }
 .casino-head .btn { min-width: 140px; }
 @media (max-width: 385px) {
   .game-controls > button, .game-controls > .btn { min-height: 56px; }
+}
+
+/* =========================================================
+   14. 비율 우선 레이어 (aspect-ratio first · 2026-12-21 개정)
+   ---------------------------------------------------------
+   절대 px 브레이크포인트는 "무한소수 비율 기기"와 최소 폭·극저높이
+   하한 보호에만 쓰고, 기본 판단은 화면 비율(data-ratio-class,
+   data-ratio)과 상대 단위(clamp, vw, vh, vmin, dvh)로 한다.
+   같은 비율이면 화면 크기가 달라도 같은 규칙이 적용된다.
+   예) 16:9 → 1280×720 · 1366×768 · 1920×1080 · 2560×1440 모두 동일
+       9:19.5~21 초세로 → 360×780 · 360×840 · 402×874 · 440×956 모두 동일
+   ========================================================= */
+:root {
+  --rs-ratio-pad: clamp(10px, 3.2vmin, 28px);
+  --rs-ratio-gap: clamp(8px, 1.8vmin, 14px);
+  --rs-ratio-font: clamp(13px, 3.6vmin, 16px);
+}
+
+/* (A) 초세로형 세로 폰 — 9:19.5 · 9:21 · 6:13 (Z Flip7 · S26 · iPhone 18 Pro/Max) */
+html[data-ratio-class="tall"] .new-wrap,
+html[data-ratio-class="tall"] .main-wrap,
+html[data-ratio-class="tall"] .class-wrap,
+html[data-ratio-class="tall"] .me-wrap,
+html[data-ratio-class="tall"] .rank-wrap,
+html[data-ratio-class="tall"] .groups-wrap,
+html[data-ratio-class="tall"] .admin-wrap,
+html[data-ratio-class="tall"] .casino-wrap,
+html[data-ratio-class="tall"] .cg-shell,
+html[data-ratio-class="tall"] .retro-wrap,
+html[data-ratio-class="tall"] .bank-main,
+html[data-ratio-class="tall"] .arcade-rank {
+  padding-left: clamp(12px, 3.4vw, 20px);
+  padding-right: clamp(12px, 3.4vw, 20px);
+  padding-bottom: clamp(36px, 6vh, 56px);
+}
+html[data-ratio-class="tall"] .new-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2.6vw, 12px);
+}
+html[data-ratio-class="tall"] .new-card { padding: clamp(14px, 4.2vw, 20px); border-radius: clamp(16px, 4.6vw, 20px); }
+html[data-ratio-class="tall"] .new-card h2 { font-size: clamp(1.05rem, 4.8vw, 1.25rem); }
+html[data-ratio-class="tall"] .new-grid > .game-link { padding: clamp(12px, 3.8vw, 18px); }
+html[data-ratio-class="tall"] .new-grid > .game-link h2,
+html[data-ratio-class="tall"] .new-grid > .game-link h3 { font-size: clamp(0.98rem, 4.4vw, 1.12rem); line-height: 1.35; }
+html[data-ratio-class="tall"] .new-grid > .game-link p { font-size: clamp(0.8rem, 3.4vw, 0.9rem); line-height: 1.5; }
+html[data-ratio-class="tall"] .new-grid > .game-link > .classic-card-action,
+html[data-ratio-class="tall"] .new-grid > .game-link > .sim-action { min-height: 54px; font-size: clamp(0.8rem, 3.4vw, 0.9rem); }
+html[data-ratio-class="tall"] .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html[data-ratio-class="tall"] .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 2.4vw, 12px); }
+html[data-ratio-class="tall"] .shop-item { padding: 10px 6px 8px; }
+html[data-ratio-class="tall"] .shop-top { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 8px; }
+html[data-ratio-class="tall"] .shop-top .shop-actions { justify-content: center; }
+html[data-ratio-class="tall"] .shop-main-tabs { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
+html[data-ratio-class="tall"] .game-shop-tabs { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+html[data-ratio-class="tall"] .shop-tabs { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
+html[data-ratio-class="tall"] .casino-hero { flex-direction: column; align-items: flex-start; }
+html[data-ratio-class="tall"] .casino-emblem { align-self: center; font-size: clamp(2.8rem, 14vw, 3.8rem); }
+html[data-ratio-class="tall"] .casino-head .casino-brand { flex: 1 1 100%; order: -1; text-align: center; }
+html[data-ratio-class="tall"] .casino-head .btn { flex: 1 1 0; min-width: 0; }
+html[data-ratio-class="tall"] .casino-theme input, html[data-ratio-class="tall"] .casino-theme select { max-width: none; }
+html[data-ratio-class="tall"] .casino-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-ratio-class="tall"] .cg-head-actions { width: 100%; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-ratio-class="tall"] .cg-head h1 { font-size: clamp(1.2rem, 5.6vw, 1.5rem); }
+html[data-ratio-class="tall"] .cg-side { grid-template-columns: minmax(0, 1fr); }
+html[data-ratio-class="tall"] .cg-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-ratio-class="tall"] .cg-btns-row .btn { flex: 1 1 calc(50% - 4px); }
+html[data-ratio-class="tall"] .game-controls > button, html[data-ratio-class="tall"] .game-controls > .btn { flex: 1 1 calc(50% - 4px); min-height: 56px; }
+html[data-ratio-class="tall"] .bank-main .actions { gap: clamp(6px, 2vw, 10px); }
+html[data-ratio-class="tall"] .bank-main .actions .primary, html[data-ratio-class="tall"] .bank-main .actions .secondary { min-height: 46px; padding: 10px 6px; font-size: clamp(13px, 3.6vw, 15px); }
+html[data-ratio-class="tall"] .arcade-rank .rank-row { gap: 8px; padding: 10px 6px; }
+html[data-ratio-class="tall"] .class-top { flex-wrap: wrap; gap: 8px; }
+html[data-ratio-class="tall"] .class-title { font-size: clamp(22px, 6.4vw, 28px); }
+html[data-ratio-class="tall"] .retro-wrap { padding: 14px clamp(12px, 3.4vw, 18px) 36px; }
+html[data-ratio-class="tall"] .retro-head { flex-wrap: wrap; }
+html[data-ratio-class="tall"] .pcs-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+html[data-ratio-class="tall"] .pcs-dialog-card { width: 100%; }
+
+/* (B) 광폭 가로(19.5:9 · 21:9) — S26·Flip7·iPhone 18 가로: 높이 px 없이 비율만으로 압축 */
+html[data-ratio-class="ultrawide"] .new-wrap,
+html[data-ratio-class="ultrawide"] .main-wrap,
+html[data-ratio-class="ultrawide"] .class-wrap,
+html[data-ratio-class="ultrawide"] .me-wrap,
+html[data-ratio-class="ultrawide"] .rank-wrap,
+html[data-ratio-class="ultrawide"] .groups-wrap,
+html[data-ratio-class="ultrawide"] .admin-wrap,
+html[data-ratio-class="ultrawide"] .casino-wrap,
+html[data-ratio-class="ultrawide"] .cg-shell,
+html[data-ratio-class="ultrawide"] .retro-wrap,
+html[data-ratio-class="ultrawide"] .bank-main,
+html[data-ratio-class="ultrawide"] .arcade-rank {
+  padding-top: clamp(8px, 2.2vh, 14px);
+  padding-bottom: clamp(18px, 5vh, 28px);
+  padding-left: clamp(12px, 2.2vw, 28px);
+  padding-right: clamp(12px, 2.2vw, 28px);
+}
+html[data-ratio-class="ultrawide"] .new-head { margin-bottom: 10px; }
+html[data-ratio-class="ultrawide"] .new-head h1 { font-size: clamp(1.1rem, 5.2vh, 1.5rem); }
+html[data-ratio-class="ultrawide"] .new-head .btn { min-height: clamp(34px, 9.6vh, 42px); padding: 0 clamp(8px, 2.4vw, 14px); font-size: clamp(12px, 3.2vh, 13.5px); }
+html[data-ratio-class="ultrawide"] .new-card { padding: clamp(11px, 3.6vh, 16px); margin: 8px 0; border-radius: clamp(13px, 4vh, 18px); }
+html[data-ratio-class="ultrawide"] .new-card h2 { font-size: clamp(0.98rem, 4.2vh, 1.15rem); margin: 2px 0 6px; }
+html[data-ratio-class="ultrawide"] .new-head,
+html[data-ratio-class="ultrawide"] .cg-head,
+html[data-ratio-class="ultrawide"] .casino-head { flex-wrap: nowrap; align-items: center; }
+html[data-ratio-class="ultrawide"] .cg-head { margin-bottom: 8px; gap: 8px; }
+html[data-ratio-class="ultrawide"] .cg-head h1 { font-size: clamp(1.05rem, 5vh, 1.3rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html[data-ratio-class="ultrawide"] .cg-head-actions { width: auto; grid-auto-flow: column; grid-template-columns: none; gap: clamp(4px, 1vw, 8px); }
+html[data-ratio-class="ultrawide"] .cg-head-actions .btn { min-height: clamp(34px, 10vh, 40px); padding: 4px clamp(7px, 1.6vw, 12px); font-size: clamp(11px, 3.1vh, 13px); }
+html[data-ratio-class="ultrawide"] .cg-card { padding: clamp(10px, 3vh, 14px); margin-bottom: 8px; border-radius: clamp(13px, 4vh, 16px); }
+html[data-ratio-class="ultrawide"] .cg-intro p { font-size: clamp(0.78rem, 2.9vh, 0.9rem); line-height: 1.5; }
+html[data-ratio-class="ultrawide"] .casino-hero { padding: clamp(10px, 3vh, 16px) clamp(12px, 2.4vw, 18px); margin-bottom: 10px; }
+html[data-ratio-class="ultrawide"] .casino-hero h1 { font-size: clamp(1.3rem, 7vh, 2rem); margin: 2px 0 4px; }
+html[data-ratio-class="ultrawide"] .casino-emblem { font-size: clamp(2.2rem, 14vh, 3.6rem); }
+html[data-ratio-class="ultrawide"] .casino-panel, html[data-ratio-class="ultrawide"] .casino-table-card { padding: clamp(10px, 3.2vh, 14px); }
+html[data-ratio-class="ultrawide"] .casino-head { margin-bottom: 8px; }
+html[data-ratio-class="ultrawide"] .acx .header { padding-top: 6px; padding-bottom: 6px; }
+html[data-ratio-class="ultrawide"] .acx main { padding-top: 10px; gap: 10px; }
+html[data-ratio-class="ultrawide"] .acx .card { padding: clamp(10px, 3.4vh, 16px); gap: 10px; }
+html[data-ratio-class="ultrawide"] .acx .chart { height: clamp(140px, 46vh, 190px); }
+html[data-ratio-class="ultrawide"] .acx .footer-nav { padding-top: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+html[data-ratio-class="ultrawide"] .bank-header { height: clamp(44px, 14vh, 56px); }
+html[data-ratio-class="ultrawide"] .bank-main .intro { margin-bottom: clamp(8px, 3vh, 14px); }
+html[data-ratio-class="ultrawide"] .bank-main .surface { padding: clamp(12px, 4vh, 18px); margin-bottom: 10px; }
+html[data-ratio-class="ultrawide"] .bank-main .actions .primary, html[data-ratio-class="ultrawide"] .bank-main .actions .secondary { min-height: clamp(38px, 11vh, 46px); padding: 8px; }
+html[data-ratio-class="ultrawide"] .retro-wrap { padding-top: 10px; }
+html[data-ratio-class="ultrawide"] .retro-head { padding: 4px 0 10px; }
+html[data-ratio-class="ultrawide"] .retro-hero { margin-top: 12px; padding: clamp(12px, 4.4vh, 20px) 18px; }
+html[data-ratio-class="ultrawide"] .retro-hero h1 { margin: 8px 0 6px; }
+html[data-ratio-class="ultrawide"] .arcade-rank { gap: 14px; }
+html[data-ratio-class="ultrawide"] .me-wrap { gap: 14px; }
+html[data-ratio-class="ultrawide"] .me-avatar { width: clamp(104px, 32vh, 140px); height: clamp(104px, 32vh, 140px); }
+html[data-ratio-class="ultrawide"] .class-wrap { gap: 12px; }
+html[data-ratio-class="ultrawide"] .class-title { font-size: clamp(20px, 6.4vh, 26px); }
+html[data-ratio-class="ultrawide"] .groups-wrap { gap: 12px; }
+html[data-ratio-class="ultrawide"] .omok-shell, html[data-ratio-class="ultrawide"] .cg-shell { padding-top: clamp(8px, 2.4vh, 14px); }
+
+/* (C) 준정방형(1:1 · 10:7) — 한 줄이 너무 길어지지 않게 비율 기준으로 폭 제한 */
+html[data-ratio-class="square"] .new-wrap,
+html[data-ratio-class="square"] .main-wrap,
+html[data-ratio-class="square"] .casino-wrap,
+html[data-ratio-class="square"] .cg-shell,
+html[data-ratio-class="square"] .retro-wrap,
+html[data-ratio-class="square"] .bank-main,
+html[data-ratio-class="square"] .rank-wrap,
+html[data-ratio-class="square"] .me-wrap {
+  max-width: min(980px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* (D) 16:9 · 16:10 가로(모니터·노트북·태블릿 가로) — 비율이 같으면 크기와 무관하게 넓게 사용 */
+@media (min-aspect-ratio: 16/10) and (min-width: 900px) {
+  .new-wrap { max-width: min(1440px, calc(100vw - clamp(24px, 3.6vw, 56px))); }
+  .main-wrap { max-width: min(1320px, calc(100vw - clamp(24px, 4vw, 96px))); }
+  .casino-wrap { max-width: min(1440px, calc(100vw - clamp(24px, 3.6vw, 56px))); }
+  .cg-shell { max-width: min(1360px, calc(100vw - clamp(24px, 3.6vw, 56px))); }
+  .retro-wrap { width: min(1280px, calc(100vw - 32px)); }
+  .bank-main { max-width: min(1200px, calc(100vw - 48px)); }
+  .rank-wrap, .me-wrap { max-width: min(1200px, calc(100vw - 48px)); }
+  .groups-wrap, .class-wrap { max-width: min(1480px, calc(100vw - 48px)); }
+  .shop-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 9vw, 170px), 1fr)); }
+}
+@media (min-aspect-ratio: 16/9) and (min-width: 1700px) {
+  .new-wrap { max-width: min(1600px, calc(100vw - 64px)); }
+  .casino-wrap { max-width: min(1600px, calc(100vw - 64px)); }
+  .main-wrap { max-width: min(1440px, calc(100vw - 96px)); }
+  .cg-shell { max-width: min(1480px, calc(100vw - 64px)); }
+}
+
+/* (E) 무한소수·비정형 비율 기기(iPhone Duo 접힘 382×580 / 594×368, 펼침 669×867 / 951×585)만
+   절대 화면 크기(data-ratio-exact="false")로 따로 보완 */
+html[data-ratio-exact="false"] .pcs-dialog-card,
+html[data-ratio-exact="false"] .stock-promo-card,
+html[data-ratio-exact="false"] .cg-result-card { max-width: min(100%, 520px); }
+
+/* ---------- 15. 헤더 제목 한 줄 고정 (Z Flip7 360×840 실기기 제보: '아/케이드' 줄바꿈 방지) ---------- */
+.new-head, .cg-head, .retro-head, .class-top { row-gap: 8px; }
+.new-head h1, .cg-head h1, .retro-brand h1, .retro-title, .class-title,
+.brand, .header .brand, .bank-header strong, .casino-hero h1, .site-title, header > h1 {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.new-head h1 { font-size: clamp(1.15rem, 5.6vw, 2.2rem); line-height: 1.25; }
+@media (min-width: 430px) {
+  .new-head h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); }
+}
+.new-head > div { margin-left: auto; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.new-head .btn { white-space: nowrap; }
+/* 아주 좁은 폭에서도 제목이 버튼에 밀려 쪼개지지 않도록: 제목은 한 줄 고정, 버튼은 아래 줄로 줄바꿈 */
+@media (max-width: 385px) {
+  .new-head { gap: 8px; }
+  .new-head .btn { min-height: 38px; padding: 0 10px; font-size: 12.5px; }
+}
+/* 가로 저높이: 제목은 말줄임, 버튼 줄은 한 줄 유지 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .new-head h1, .cg-head h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+}
+html[data-ratio-class="ultrawide"] .new-head h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+
+/* (0) 비율 기준 상대 레이아웃 — 정수비 기기의 가로 화면은 절대 크기와 무관하게
+   같은 '화면 대비 비율'로 컨테이너 폭·그리드 열 폭을 잡는다.
+   (예: 1280×720 · 1366×768 · 1920×1080 · 2560×1440 16:9 모두 new-wrap 92vw, 4열 그리드) */
+@media (min-width: 700px) and (min-aspect-ratio: 4/3) {
+  html[data-ratio-exact="true"] .new-wrap { width: 92vw; max-width: none; }
+  html[data-ratio-exact="true"] .main-wrap { width: 88vw; max-width: none; }
+  html[data-ratio-exact="true"] .class-wrap,
+  html[data-ratio-exact="true"] .groups-wrap { width: 94vw; max-width: none; }
+  html[data-ratio-exact="true"] .admin-wrap { width: 88vw; max-width: none; }
+  html[data-ratio-exact="true"] .casino-wrap { width: 92vw; max-width: none; }
+  html[data-ratio-exact="true"] .cg-shell { width: 88vw; max-width: none; }
+  html[data-ratio-exact="true"] .retro-wrap { width: 86vw; max-width: none; }
+  html[data-ratio-exact="true"] .bank-main { width: 82vw; max-width: none; }
+  html[data-ratio-exact="true"] .rank-wrap,
+  html[data-ratio-exact="true"] .me-wrap { width: 82vw; max-width: none; }
+  html[data-ratio-exact="true"] .arcade-rank { width: 82vw; max-width: none; }
+  html[data-ratio-exact="true"] .omok-shell { width: 88vw; max-width: none; }
+  html[data-ratio-exact="true"] .check-wrap { width: 66vw; max-width: none; }
+  html[data-ratio-exact="true"] body:has(> header.header) > main,
+  html[data-ratio-exact="true"] body:has(#deck-preview) > main { width: 88vw; max-width: none; }
+  html[data-ratio-exact="true"] .new-wrap,
+  html[data-ratio-exact="true"] .main-wrap,
+  html[data-ratio-exact="true"] .class-wrap,
+  html[data-ratio-exact="true"] .groups-wrap,
+  html[data-ratio-exact="true"] .admin-wrap,
+  html[data-ratio-exact="true"] .casino-wrap,
+  html[data-ratio-exact="true"] .cg-shell,
+  html[data-ratio-exact="true"] .retro-wrap,
+  html[data-ratio-exact="true"] .bank-main,
+  html[data-ratio-exact="true"] .rank-wrap,
+  html[data-ratio-exact="true"] .me-wrap,
+  html[data-ratio-exact="true"] .arcade-rank,
+  html[data-ratio-exact="true"] .omok-shell,
+  html[data-ratio-exact="true"] .check-wrap {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  /* 그리드 열 최소폭도 vw(화면 폭 비율)로 → 화면이 커져도 열 수가 그대로 유지된다 */
+  html[data-ratio-exact="true"] .new-grid {
+    grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 20vw, 640px), 1fr));
+  }
+  html[data-ratio-exact="true"] .shop-grid {
+    grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 15vw, 380px), 1fr));
+  }
+  html[data-ratio-exact="true"] .sim-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(200px, 24vw, 620px)), 1fr));
+  }
+  .sim-grid > .game-link { max-width: none; }
+  #tables.casino-grid.two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #board { max-width: clamp(300px, 44vmin, 900px); }
+  html[data-ratio-exact="true"] #app { width: 92vw; max-width: none; margin-left: auto; margin-right: auto; }
+  #login.new-card { width: 46vw; max-width: 100%; }
+  .cg-layout { grid-template-columns: minmax(0, 1fr) clamp(220px, 17vw, 420px); }
+  .pcs-dialog-card { width: 50vw; max-width: 100%; }
+  .stock-promo-card, .penalty-notice-card { width: 28vw; max-width: 100%; min-width: min(300px, 100%); }
 }
