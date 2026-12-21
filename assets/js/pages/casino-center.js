@@ -1,5 +1,5 @@
 import {getSession,getBankToken,saveBankToken} from '../game-api.js?v=20261208bank1';
-import * as C from '../casino-api.js?v=20261221horse3';
+import * as C from '../casino-api.js?v=20261221bjfix1';
 const $=id=>document.getElementById(id);let cfg=null,wallet=null,busy=false;
 // 실제 카지노에 있는 테이블만 둡니다. 각 카드에는 「플레이」 하나뿐이고, 베팅은 게임 안 창에서 정합니다.
 const descriptions={

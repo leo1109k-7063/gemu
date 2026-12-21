@@ -4,7 +4,7 @@
 //  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
 //  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
 // =========================================================
-import * as Casino from './casino-api.js?v=20261217casino1';
+import * as Casino from './casino-api.js?v=20261221bjfix1';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
 import { isTesterDebugGame } from './dev-reveal.js?v=65';

@@ -1,5 +1,5 @@
 // 클론다이크 솔리테어 — 1장 / 3장 뽑기, 되돌리기, 자동 기초 올리기
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=70';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261221bjfix1';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };

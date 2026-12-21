@@ -24,17 +24,19 @@ export const start=(game,stake,revision,id)=>call('start',{p_game:game,p_stake:s
 export const ticket=(id,game)=>call('ticket',{p_ticket:id,p_game:game});
 export const settle=(id,game,result)=>call('settle',{p_ticket:id,p_game:game,p_result:result??null});
 export const resultOf=o=>o==='draw'||o==='push'?'push':o==='blackjack'||o==='win'?'win':'lose';
-let _contract=null;
+// 티켓 상태(_contract·_active)는 모듈 지역 변수가 아니라 전역 저장소에 둡니다.
+// 같은 페이지에서 casino-api.js가 서로 다른 캐시 쿼리(?v=)로 import돼도 계약·활성 티켓이 분리되지 않도록 합니다.
+const CASINO_STATE_KEY='__GEMU_CASINO_STATE__';
+const casinoStore=globalThis[CASINO_STATE_KEY]||(globalThis[CASINO_STATE_KEY]={contract:null,active:null});
 /** 이번 페이지의 칩 계약(티켓) — 게임이 딜러 패·난이도를 맞추는 데 씁니다. 한 번만 조회합니다. */
-export function contract(game){const id=ticketId();if(!id)return Promise.resolve(null);const key=id+'|'+game;if(_contract&&_contract.key===key)return _contract.promise;const promise=ticket(id,game).catch(e=>{_contract=null;throw e;});_contract={key,promise};return promise;}
-export function resetContract(){_contract=null;}
+export function contract(game){const id=ticketId();if(!id)return Promise.resolve(null);const key=id+'|'+game;const cached=casinoStore.contract;if(cached&&cached.key===key)return cached.promise;const promise=ticket(id,game).catch(e=>{if(casinoStore.contract?.key===key)casinoStore.contract=null;throw e;});casinoStore.contract={key,promise};return promise;}
+export function resetContract(){casinoStore.contract=null;}
 /** 게임 안 베팅 창에서 막 시작한 계약 — 주소에 티켓 없이 페이지 안에서만 유지합니다. */
-let _active=null;
-export function setActiveTicket(t){_active=t||null;}
-export function getActiveTicket(){return _active;}
-export function currentTicketId(){return ticketId()||_active?.id||null;}
-export function adoptTicket(game,t){_active=t||null;_contract=t?{key:t.id+'|'+game,promise:Promise.resolve(t)}:null;return t;}
-export function releaseTicket(){_active=null;_contract=null;}
+export function setActiveTicket(t){casinoStore.active=t||null;}
+export function getActiveTicket(){return casinoStore.active;}
+export function currentTicketId(){return ticketId()||casinoStore.active?.id||null;}
+export function adoptTicket(game,t){casinoStore.active=t||null;casinoStore.contract=t?{key:t.id+'|'+game,promise:Promise.resolve(t)}:null;return t;}
+export function releaseTicket(){casinoStore.active=null;casinoStore.contract=null;}
 // 🏇 경마 마권 칩 베팅(82번 SQL) — 구매 시점 차감(멱등), 경주 종료 후 정산 지급(멱등, 마권 1장당 최대 50배 상한)
 export const horseBet=(stake,id)=>call('horse_bet',{p_stake:stake,p_request_id:id});
 export const horseSettle=(id,payout)=>call('horse_settle',{p_request_id:id,p_payout:payout});

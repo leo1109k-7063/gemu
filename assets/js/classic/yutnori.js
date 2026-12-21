@@ -1,5 +1,5 @@
 // 윷놀이 — 윷판(외곽 16 + 대각선 5), 빽도/도/개/걸/윷/모, 잡기·업기·지름길, AI 대전 + 로컬 2인
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261221bjfix1';
 
 const P1 = 1;
 const P2 = 2;

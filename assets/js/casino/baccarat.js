@@ -1,9 +1,9 @@
 // 바카라 — 실제 바카라 드로우 룰(내추럴 8·9, 플레이어 0~5, 뱅커 세 번째 카드 규칙)로 승패를 가립니다.
 // 칩 정산은 서버 계약(gemu_casino_settle)을 그대로 쓰며 2배 / 원금 / 0칩입니다.
-import * as C from '../casino-api.js?v=20261221penalty1';
+import * as C from '../casino-api.js?v=20261221bjfix1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
 import { makeShoe, baccaratTotal, cardEl } from './cards.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221penalty1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261221bjfix1';
 
 const GAME = 'baccarat';
 const $ = id => document.getElementById(id);
