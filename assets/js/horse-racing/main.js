@@ -1,21 +1,24 @@
 // 🏇 경마 시뮬레이터 — 화면/캔버스/트랙 스크롤/카지노 칩 연동
-import * as C from '../casino-api.js?v=20261221horse2';
+import * as C from '../casino-api.js?v=20261221horse3';
 import { getSession, saveSession, getBankToken, saveBankToken } from '../game-api.js?v=20261208bank1';
 import {
   HORSES, HORSE_BY_ID, JOCKEYS, JOCKEY_BY_ID, COATS, MANE_COLORS, SILK_PATTERNS, gradeOf, GRADES,
-} from './horses.js?v=20261221horse1';
+} from './horses.js?v=20261221horse3';
 import {
   mulberry32, createRaceSetup, createRaceState, stepRace, applyResultToRecords,
   summarizeRecord, placeCountFor, formatTime, eventLabel, roundHalf, clamp,
-} from './engine.js?v=20261221horse1';
+} from './engine.js?v=20261221horse3';
 import {
   BET_TYPES, BET_LABELS, BET_BY_KEY, PAYOUT_RATE, MIN_STAKE, STAKE_STEP,
   buildBettingMarket, computeOdds, addTicket, cancelTicket, cancelAllTickets,
   settleTickets, normalizePicks, comboKey, ticketText,
-} from './betting.js?v=20261221horse1';
+} from './betting.js?v=20261221horse3';
 import {
-  loadData, saveData, initPreseasonIfNeeded, INITIAL_FUNDS,
-} from './storage.js?v=20261221horse1';
+  loadData, saveData, initPreseasonIfNeeded,
+} from './storage.js?v=20261221horse3';
+
+// 일반 플레이(무료 마권 모의 배팅) 프리셋 — 기본 1,000 모의
+const GENERAL_STAKE_PRESETS = [1000, 5000, 10000, 50000];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,14 +32,14 @@ const CASINO_MAX_ODDS = 50;
 
 const S = {
   data: null,
-  mode: 'practice',
-  practiceLedger: { funds: 0, tickets: [], seq: 0 },
+  mode: 'general',
+  generalLedger: { free: true, tickets: [], seq: 0 },
   casinoLedger: { kind: 'casino', chips: null, tickets: [], seq: 0, auth: 'unknown', busy: false, error: '' },
   camera: null,
   setup: null,
   market: null,
   odds: null,
-  ledger: { funds: 0, tickets: [], seq: 0 },
+  ledger: { free: true, tickets: [], seq: 0 },
   race: null,
   running: false,
   finished: false,
@@ -62,7 +65,7 @@ const S = {
   fallBursts: {},
 };
 
-// ─────────────────────────── 부팅 (테스터 권한 게이트 없음 — 누구나 무료 연습으로 바로 플레이) ───────────────────────────
+// ─────────────────────────── 부팅 (권한 게이트 없음 — 누구나 일반 플레이(무료 마권)로 바로 플레이) ───────────────────────────
 async function boot() {
   $('app').hidden = false;
   S.data = loadData();
@@ -90,12 +93,12 @@ async function boot() {
 
 function restoreOrCreateRace() {
   const open = S.data.openRace;
-  S.mode = 'practice';
+  S.mode = 'general';
   if (open && open.setup && open.market) {
     S.setup = open.setup;
     S.market = open.market;
-    S.practiceLedger = {
-      funds: S.data.funds,
+    S.generalLedger = {
+      free: true,
       tickets: Array.isArray(open.tickets) ? open.tickets : [],
       seq: open.seq || S.data.ticketsSeq || 0,
     };
@@ -104,7 +107,7 @@ function restoreOrCreateRace() {
       tickets: Array.isArray(open.casinoTickets) ? open.casinoTickets : [],
       seq: open.casinoSeq || 0, auth: 'unknown', busy: false, error: '',
     };
-    S.ledger = S.practiceLedger;
+    S.ledger = S.generalLedger;
     S.odds = computeOdds(S.market);
     S.race = null; S.running = false; S.finished = false; S.result = null; S.settlement = null;
     S.betType = 'win'; S.picks = []; S.stake = 1000; S.commentary = [];
@@ -122,11 +125,10 @@ function refreshGateMap() {
 
 function persistOpenRace() {
   if (!S.market || !S.setup || S.finished) return;
-  S.data.funds = S.practiceLedger.funds;
-  S.data.ticketsSeq = S.practiceLedger.seq;
+  S.data.ticketsSeq = S.generalLedger.seq;
   S.data.openRace = {
     setup: S.setup, market: S.market,
-    tickets: S.practiceLedger.tickets, seq: S.practiceLedger.seq,
+    tickets: S.generalLedger.tickets, seq: S.generalLedger.seq,
     casinoTickets: S.casinoLedger.tickets, casinoSeq: S.casinoLedger.seq,
   };
   saveData(S.data);
@@ -139,14 +141,13 @@ function createNewRace(silent = false) {
       if (!confirm('정산하지 않은 카지노 칩 마권이 있습니다. 구매한 칩은 취소·환불되지 않습니다. 새 경주를 편성할까요?')) return;
       S.casinoLedger.tickets = [];
     } else {
-      if (!confirm('구매한 마권을 모두 취소·환불하고 새 경주를 편성할까요?')) return;
-      cancelAllTickets(S.practiceLedger, S.market);
-      S.data.funds = S.practiceLedger.funds;
+      if (!confirm('무료 마권을 모두 취소하고 새 경주를 편성할까요?')) return;
+      cancelAllTickets(S.generalLedger, S.market);
     }
   }
-  S.practiceLedger = { funds: S.data.funds, tickets: [], seq: S.data.ticketsSeq || 0 };
+  S.generalLedger = { free: true, tickets: [], seq: S.data.ticketsSeq || 0 };
   S.casinoLedger.tickets = []; S.casinoLedger.seq = 0;
-  S.ledger = isCasino() ? S.casinoLedger : S.practiceLedger;
+  S.ledger = isCasino() ? S.casinoLedger : S.generalLedger;
   S.race = null; S.running = false; S.finished = false; S.result = null; S.settlement = null;
   S.betType = 'win'; S.picks = []; S.stake = 1000; S.commentary = []; S.eventCursor = 0;
   S.particles = []; S.dustAcc = {}; S.fallBursts = {};
@@ -156,7 +157,7 @@ function createNewRace(silent = false) {
   S.market = buildBettingMarket(S.setup, S.data.records, rng, { mcRuns: 50, dt: 0.12, plDraws: 2500 });
   S.odds = computeOdds(S.market);
   refreshGateMap();
-  S.data.openRace = { setup: S.setup, market: S.market, tickets: [], seq: S.practiceLedger.seq, casinoTickets: [], casinoSeq: 0 };
+  S.data.openRace = { setup: S.setup, market: S.market, tickets: [], seq: S.generalLedger.seq, casinoTickets: [], casinoSeq: 0 };
   saveData(S.data);
   resizeCanvas();
   renderAll();
@@ -170,11 +171,13 @@ function buyTicket() {
     const def = BET_BY_KEY[S.betType];
     if (S.picks.length !== def.picks) throw new Error(`${def.label}은(는) ${def.picks}두를 선택해야 합니다.`);
     const amount = Math.floor(Number(S.stake) / STAKE_STEP) * STAKE_STEP;
-    const t = addTicket(S.ledger, S.market, { betType: S.betType, picks: S.picks, amount });
+    if (!Number.isFinite(amount) || amount < MIN_STAKE) throw new Error(`모의 배팅액은 ${STAKE_STEP} 단위, 최소 ${MIN_STAKE} 이상이어야 합니다.`);
+    // 일반 플레이: 잔액 차감 없이 무료 마권 발급(모의 풀에만 반영)
+    const t = addTicket(S.ledger, S.market, { betType: S.betType, picks: S.picks, amount }, { free: true });
     S.odds = computeOdds(S.market);
     persistOpenRace();
     S.picks = [];
-    setStatus(`마권 구매 완료 — ${ticketText(t)} · ${fmt(t.amount)} 실버 (구매 당시 배당 ${fmtOdds(t.oddsAtPurchase)}배)`);
+    setStatus(`무료 마권 발급 — ${ticketText(t)} · ${fmt(t.amount)} 모의 (구매 당시 배당 ${fmtOdds(t.oddsAtPurchase)}배 · 실제 재화 차감 없음)`);
     renderAll();
   } catch (e) {
     setStatus(e.message, true);
@@ -182,11 +185,11 @@ function buyTicket() {
 }
 
 
-// ─────────────────────────── 재화 모드: 무료 연습 ↔ 카지노 칩 베팅 ───────────────────────────
+// ─────────────────────────── 재화 모드: 일반 플레이(무료 마권) ↔ 카지노 칩 베팅 ───────────────────────────
 const isCasino = () => S.mode === 'casino';
-const unit = () => (isCasino() ? '칩' : '실버');
+const unit = () => (isCasino() ? '칩' : '모의');
 function activeBalance() {
-  return isCasino() ? (Number(S.casinoLedger.chips) || 0) : S.practiceLedger.funds;
+  return isCasino() ? (Number(S.casinoLedger.chips) || 0) : null;
 }
 function refreshCasinoAuth() {
   const p = getSession();
@@ -220,7 +223,7 @@ async function unlockCasino(password) {
   await refreshCasinoWallet(false);
 }
 function setMode(mode) {
-  if (mode !== 'practice' && mode !== 'casino') return;
+  if (mode !== 'general' && mode !== 'casino') return;
   if (mode === S.mode) return;
   if (S.running) { setStatus('경주 진행 중에는 재화 모드를 바꿀 수 없습니다.', true); return; }
   if (!S.finished && S.ledger.tickets.length) {
@@ -228,12 +231,12 @@ function setMode(mode) {
     return;
   }
   S.mode = mode;
-  S.ledger = isCasino() ? S.casinoLedger : S.practiceLedger;
+  S.ledger = isCasino() ? S.casinoLedger : S.generalLedger;
   if (isCasino()) {
     refreshCasinoAuth();
     refreshCasinoWallet(true);
   } else {
-    setStatus('무료 연습 모드 — 모의 실버로 마권을 구매합니다.');
+    setStatus('일반 플레이 — 칩 없이 무료 마권으로 모의 배팅을 합니다.');
   }
   if (S.finished) { createNewRace(true); return; }
   renderAll();
@@ -353,7 +356,7 @@ function cancelTicketById(id) {
     const t = cancelTicket(S.ledger, S.market, id);
     S.odds = computeOdds(S.market);
     persistOpenRace();
-    setStatus(`마권 취소·환불 — ${ticketText(t)} · ${fmt(t.amount)} 실버`);
+    setStatus(`무료 마권 취소 — ${ticketText(t)} · ${fmt(t.amount)} 모의`);
     renderAll();
   } catch (e) {
     setStatus(e.message, true);
@@ -514,10 +517,8 @@ function finishRace() {
   if (isCasino()) {
     capCasinoSettlement(settlement);
     settleCasinoOnServer(settlement);
-  } else {
-    S.practiceLedger.funds += settlement.totalPayout;
-    S.data.funds = S.practiceLedger.funds;
   }
+  // 일반 플레이(무료 마권)는 모의 환급·순수익을 결과표와 기록에만 표시한다. 실제 재화는 변동하지 않는다.
   applyResultToRecords(S.data.records, S.result, S.setup.raceIndex);
 
   const hist = {
@@ -556,7 +557,7 @@ function finishRace() {
   saveData(S.data);
   setStatus(isCasino()
     ? `경주 종료 — 우승 ${S.result.order[0]?.gate}번 ${S.result.order[0]?.name}. 카지노 칩 정산 중…`
-    : `경주 종료 — 우승 ${S.result.order[0]?.gate}번 ${S.result.order[0]?.name}. 정산 완료.`);
+    : `경주 종료 — 우승 ${S.result.order[0]?.gate}번 ${S.result.order[0]?.name}. 모의 정산 완료(실제 재화 미지급).`);
   renderAll();
   setTimeout(() => {
     const rp = $('resultPanel');
@@ -590,17 +591,11 @@ function renderAll() {
 }
 
 function renderHeader() {
-  const fundsEl = $('funds');
-  if (fundsEl) fundsEl.textContent = fmt(S.practiceLedger.funds);
-  const refill = $('refillBtn');
-  if (refill) {
-    refill.disabled = S.practiceLedger.funds >= MIN_STAKE;
-    refill.textContent = S.practiceLedger.funds >= MIN_STAKE ? '파산 시 무료 리필' : `파산 리필 +${fmt(INITIAL_FUNDS)}`;
-  }
   for (const b of document.querySelectorAll('[data-mode]')) {
     if (b.classList.contains('mode-btn')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode));
   }
-  const wp = $('walletPractice'); if (wp) wp.hidden = isCasino();
+  // 일반 플레이: 모의 자금·리필 버튼 없이 모드 상태 배지만 표시
+  const wg = $('walletGeneral'); if (wg) wg.hidden = isCasino();
   const wc = $('walletCasino'); if (wc) wc.hidden = !isCasino();
   const chipsEl = $('chips');
   if (chipsEl) {
@@ -623,8 +618,8 @@ function renderCasinoPanel() {
   box.dataset.key = key;
   if (L.auth === 'need-login') {
     box.innerHTML = `<h3>🎰 카지노 칩 베팅</h3>
-      <p>실제 카지노 칩으로 마권을 구매·정산하려면 먼저 아케이드 계정으로 로그인해 주세요. 로그인 전에도 <b>무료 연습</b> 모드에서는 모의 실버로 바로 즐길 수 있습니다.</p>
-      <div class="casino-gate-actions"><a class="btn btn-primary" href="index.html">홈에서 로그인</a><button type="button" class="btn" data-mode="practice">무료 연습으로 플레이</button></div>`;
+      <p>실제 카지노 칩으로 마권을 구매·정산하려면 먼저 아케이드 계정으로 로그인해 주세요. 로그인 전에도 <b>일반 플레이</b>(무료 마권 모의 배팅)에서는 칩 없이 바로 즐길 수 있습니다.</p>
+      <div class="casino-gate-actions"><a class="btn btn-primary" href="index.html">홈에서 로그인</a><button type="button" class="btn" data-mode="general">일반 플레이로 플레이</button></div>`;
     return;
   }
   if (L.auth === 'need-auth') {
@@ -919,13 +914,11 @@ function renderBetPanel() {
   }).join('');
 
   const casino = isCasino();
-  const maxStake = casino
-    ? Math.max(0, Math.min(CASINO_MAX_STAKE, Number(S.casinoLedger.chips) || 0))
-    : Math.max(0, Math.floor(S.practiceLedger.funds / STAKE_STEP) * STAKE_STEP);
-  const quickVals = casino ? [10, 50, 100, 500] : [1000, 5000, 10000];
+  const maxStake = casino ? Math.max(0, Math.min(CASINO_MAX_STAKE, Number(S.casinoLedger.chips) || 0)) : null;
+  const quickVals = casino ? [10, 50, 100, 500] : GENERAL_STAKE_PRESETS;
   const quickHtml = quickVals.map((v) => (
     `<button type="button" class="quick-btn" data-stake="${v}" ${locked ? 'disabled' : ''}>${fmt(v)}</button>`
-  )).join('') + `<button type="button" class="quick-btn" data-stake="${maxStake}" ${locked ? 'disabled' : ''}>최대</button>`;
+  )).join('') + (casino ? `<button type="button" class="quick-btn" data-stake="${maxStake}" ${locked ? 'disabled' : ''}>최대</button>` : '');
   const minStake = casino ? 1 : MIN_STAKE;
   const stakeStep = casino ? 1 : STAKE_STEP;
   const comboEntries = Object.entries(S.odds[S.betType] || {})
@@ -939,7 +932,7 @@ function renderBetPanel() {
   const keyCount = Object.keys(pool.entries).length;
 
   $('betPanel').innerHTML = `
-    <h3>🎫 마권 구매 <small>${esc(def.label)}</small></h3>
+    <h3>${casino ? '🎫 마권 구매' : '🎫 무료 마권 구매'} <small>${esc(def.label)}</small></h3>
     <div class="bet-type-tabs" role="group" aria-label="승식 선택">${typeButtons}</div>
     <p class="bet-desc">${esc(def.desc)}${S.betType === 'place' ? ` <b>(이 경주 ${setup.fieldSize}두 → ${S.market.placeCount}착)</b>` : ''}</p>
     <div class="picked-row">
@@ -948,15 +941,15 @@ function renderBetPanel() {
     </div>
     <div class="pick-grid">${pickButtons}</div>
     <div class="stake-row">
-      <label for="stakeInput">구매 금액 (${unit()})</label>
-      <input id="stakeInput" type="number" min="${minStake}" max="${casino ? CASINO_MAX_STAKE : ''}" step="${stakeStep}" inputmode="numeric" value="${Number(S.stake) || ''}" ${locked ? 'disabled' : ''}>
+      <label for="stakeInput">${casino ? '구매 금액 (칩)' : '모의 배팅액'}</label>
+      <input id="stakeInput" type="number" min="${minStake}" ${casino ? `max="${CASINO_MAX_STAKE}"` : ''} step="${stakeStep}" inputmode="numeric" value="${Number(S.stake) || ''}" ${locked ? 'disabled' : ''}>
       <div class="quick-stakes">${quickHtml}</div>
     </div>
     <div id="betPreview" class="bet-preview"></div>
     <button type="button" id="buyBtn" class="btn btn-primary buy-btn"></button>
     <div class="pool-note">${casino
       ? `${esc(def.label)} 모의 풀 <b>${fmt(pool.total)}</b> · ${keyCount}개 조합 · 환급률 <b>${Math.round(PAYOUT_RATE[S.betType] * 100)}%</b> · 최소 1칩 / 1칩 단위 · 마권 1장 최대 ${fmt(CASINO_MAX_STAKE)}칩`
-      : `${esc(def.label)} 풀 <b>${fmt(pool.total)}</b> 실버 · ${keyCount}개 조합 · 환급률 <b>${Math.round(PAYOUT_RATE[S.betType] * 100)}%</b> · 최소 ${MIN_STAKE} 실버 / ${STAKE_STEP} 단위`}</div>
+      : `${esc(def.label)} 모의 풀 <b>${fmt(pool.total)}</b> · ${keyCount}개 조합 · 환급률 <b>${Math.round(PAYOUT_RATE[S.betType] * 100)}%</b> · 최소 ${MIN_STAKE} 모의 / ${STAKE_STEP} 단위 · 무료 마권(실제 재화 차감 없음)`}</div>
     <div class="combo-box">
       <div class="combo-title">${S.betType === 'win' || S.betType === 'place' ? '인기 배당 순' : '인기 조합 (배당 낮은 순)'}</div>
       <div class="combo-list">${combosHtml}</div>
@@ -1018,9 +1011,13 @@ function updateBetPreview() {
     else if (auth === 'need-auth') hint = '위 카지노 칩 패널에서 계정 비밀번호로 인증하면 베팅할 수 있습니다.';
   }
   if (picksValid && odds) {
-    el.innerHTML = `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 환급 <b>${fmt(potential)} ${unit()}</b> <span class="mini">(${casino ? `최대 ${CASINO_MAX_ODDS}배 상한 적용 · ` : ''}풀 변동에 따라 바뀜)</span>`;
+    el.innerHTML = casino
+      ? `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 환급 <b>${fmt(potential)} 칩</b> <span class="mini">(최대 ${CASINO_MAX_ODDS}배 상한 적용 · 풀 변동에 따라 바뀜)</span>`
+      : `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 모의 환급 <b>${fmt(potential)} 모의</b> <span class="mini">(실제 재화 차감·지급 없음 · 풀 변동에 따라 바뀜)</span>`;
   } else {
-    el.innerHTML = `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 환급이 표시됩니다.</span>`;
+    el.innerHTML = casino
+      ? `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 환급이 표시됩니다.</span>`
+      : `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 모의 환급이 표시됩니다. (무료 마권 · 실제 재화 차감 없음)</span>`;
   }
   if (hint) extra += `<div class="mini">${esc(hint)}</div>`;
   if (locked) {
@@ -1037,9 +1034,13 @@ function updateBetPreview() {
     buy.textContent = S.casinoLedger.busy ? '칩 차감 처리 중…' : (validAmt ? `마권 구매 · ${fmt(rawAmount)} 칩` : '금액을 입력하세요');
     return;
   } else {
-    const disabled = !picksValid || amount < MIN_STAKE || amount > S.practiceLedger.funds || amount % STAKE_STEP !== 0;
-    buy.disabled = disabled;
-    buy.textContent = `마권 구매 · ${fmt(amount)} 실버`;
+    // 일반 플레이: 잔액·부족 체크 없음. 금액 단위(100)와 최소 금액만 검사한다.
+    const validAmt = Number.isFinite(amount) && amount >= MIN_STAKE && amount % STAKE_STEP === 0;
+    if (!validAmt && rawAmount !== 0) extra += `<div class="mini neg">${STAKE_STEP} 단위로 최소 ${MIN_STAKE} 이상 입력하세요.</div>`;
+    if (extra) el.innerHTML += extra;
+    buy.disabled = !picksValid || !validAmt;
+    buy.textContent = validAmt ? `마권 무료 구매 · ${fmt(amount)} 모의` : '금액을 입력하세요';
+    return;
   }
   if (extra) el.innerHTML += extra;
 }
@@ -1070,21 +1071,21 @@ function renderTicketPanel() {
         <div class="ticket-meta">
           <span>구매 배당 ${fmtOdds(t.oddsAtPurchase)}배</span>
           <span>현재 배당 <b>${fmtOdds(curOdds)}배</b></span>
-          <span>예상 환급 <b>${fmt(potential)} ${unit()}</b></span>
+          <span>${casino ? '예상 환급' : '예상 모의 환급'} <b>${fmt(potential)} ${unit()}</b></span>
           ${actions}
         </div>
       </div>`;
   }).join('');
   $('ticketPanel').innerHTML = `
-    <h3>🧾 보유 마권 <small>${tickets.length}건${casino ? ' · 카지노 칩' : ''}</small></h3>
+    <h3>🧾 보유 마권 <small>${tickets.length}건${casino ? ' · 카지노 칩' : ' · 무료 마권'}</small></h3>
     <div class="ticket-list">${rows || '<p class="no-record">아직 구매한 마권이 없습니다. 마권 없이 관전만 할 수도 있습니다.</p>'}</div>
     <div class="ticket-summary">
-      <span>총 투자 <b>${fmt(totalStake)}</b> ${unit()}</span>
-      <span>예상 환급 합계 <b>${fmt(totalPotential)}</b> ${unit()}</span>
+      <span>${casino ? '총 투자' : '총 모의 배팅'} <b>${fmt(totalStake)}</b> ${unit()}</span>
+      <span>${casino ? '예상 환급 합계' : '예상 모의 환급 합계'} <b>${fmt(totalPotential)}</b> ${unit()}</span>
     </div>
     <p class="mini">${casino
       ? '카지노 칩 마권은 구매 즉시 칩이 차감되며 취소·수정·환불되지 않습니다. 경주 종료 후 적중 마권의 당첨금이 자동 입금됩니다(마권 1장당 1~1,500칩 · 최대 50배 상한).'
-      : '경주 시작 전에는 취소·수정이 가능하며, 마권을 사면 풀과 배당이 즉시 변동합니다. 경주 중·종료 후에는 취소할 수 없습니다.'}</p>
+      : '무료 마권(일반 플레이)은 실제 칩·코인이 차감되지 않으며, 경주 시작 전에는 취소·수정이 가능합니다. 마권을 사면 모의 풀과 배당이 즉시 변동합니다. 경주 중·종료 후에는 취소할 수 없습니다.'}</p>
   `;
   for (const b of $('ticketPanel').querySelectorAll('[data-cancel-ticket]')) b.addEventListener('click', () => cancelTicketById(Number(b.dataset.cancelTicket)));
   for (const b of $('ticketPanel').querySelectorAll('[data-edit-ticket]')) b.addEventListener('click', () => editTicket(Number(b.dataset.editTicket)));
@@ -1143,21 +1144,25 @@ function renderResultPanel() {
     ? `<div class="dnf-box"><b>낙마 · 실격(DNF) ${res.dnf.length}두</b>${res.dnf.map((d) => '<div>' + d.gate + '번 ' + esc(d.name) + ' — ' + esc(d.note) + ' (' + d.timeText + ')</div>').join('')}</div>`
     : '';
   const t = S.settlement;
+  const casino = isCasino();
   const ticketRows = t.tickets.map((x) => {
     const cls = x.refunded ? 'refund' : x.won ? 'won' : 'lost';
+    const payoutCell = casino
+      ? fmt(x.payout)
+      : (x.payout > 0 ? `<b class="pos">+${fmt(x.payout)}</b>` : '0');
     return `
       <tr class="${cls}">
         <td>${esc(ticketText(x))}</td>
         <td>${fmt(x.amount)}</td>
         <td>${fmtOdds(x.finalOdds)}배</td>
         <td><b>${esc(x.statusText)}</b>${x.capped ? ' <small class="mini">(' + CASINO_MAX_ODDS + '배 상한)</small>' : ''}</td>
-        <td>${fmt(x.payout)}</td>
+        <td>${payoutCell}</td>
         <td class="${x.profit > 0 ? 'pos' : x.profit < 0 ? 'neg' : ''}">${x.profit > 0 ? '+' : ''}${fmt(x.profit)}</td>
       </tr>`;
   }).join('');
   const netCls = t.net > 0 ? 'pos' : t.net < 0 ? 'neg' : '';
   let casinoSettleHtml = '';
-  if (isCasino()) {
+  if (casino) {
     const total = t.tickets.length;
     const done = t.tickets.filter((x) => x.serverSettled).length;
     const failedT = t.tickets.filter((x) => x.serverError && !x.serverSettled);
@@ -1175,17 +1180,24 @@ function renderResultPanel() {
     <div class="podium">${podium}</div>
     ${dnfHtml}
     <div class="settle-box">
-      <h4>💳 마권 정산 결과</h4>
+      <h4>${casino ? '💳 마권 정산 결과' : '💳 모의 마권 정산 결과'}</h4>
+      ${casino ? '' : '<p class="mini mock-note">일반 플레이(무료 마권 모의 배팅) 결과입니다. 모의 환급·순수익은 실제 재화로 차감되거나 지급되지 않습니다.</p>'}
       ${t.tickets.length ? `
         <div class="table-scroll"><table class="result-table">
-          <thead><tr><th>마권</th><th>구매금</th><th>확정 배당</th><th>결과</th><th>환급금</th><th>손익</th></tr></thead>
+          <thead><tr><th>마권</th><th>${casino ? '구매금' : '모의 배팅액'}</th><th>확정 배당</th><th>결과</th><th>${casino ? '환급금' : '모의 환급'}</th><th>${casino ? '손익' : '순수익'}</th></tr></thead>
           <tbody>${ticketRows}</tbody>
         </table></div>` : '<p class="no-record">구매한 마권이 없어 정산할 마권이 없습니다. (관전 기록은 히스토리에 저장됩니다.)</p>'}
-      <div class="settle-summary">
+      <div class="settle-summary">${casino
+        ? `
         <span>총 투자 <b>${fmt(t.totalStake)}</b></span>
         <span>총 환급 <b>${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
-        <span>손익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> ${unit()}</span>
-        <span>${isCasino() ? '보유 칩' : '보유 자금'} <b>${fmt(isCasino() ? (Number(S.casinoLedger.chips) || 0) : S.practiceLedger.funds)}</b> ${unit()}</span>
+        <span>손익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> 칩</span>
+        <span>보유 칩 <b>${fmt(Number(S.casinoLedger.chips) || 0)}</b> 칩</span>`
+        : `
+        <span>총 모의 배팅 <b>${fmt(t.totalStake)}</b></span>
+        <span>총 모의 환급 <b class="${t.totalPayout > 0 ? 'pos' : ''}">${t.totalPayout > 0 ? '+' : ''}${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(모의 환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
+        <span>순수익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> 모의</span>
+        <span class="mini">실제 재화 미지급</span>`}
       </div>
     </div>
     ${casinoSettleHtml}
@@ -1229,7 +1241,7 @@ function renderBookPanel() {
   $('bookPanel').innerHTML = `
     <div class="panel-title-row">
       <h3>📚 역대 명마 50두 도감</h3>
-      <span class="mini">레이팅·스탯은 테스트 시뮬레이터 밸런스용 수치 · 전적은 프리시즌 50경주 + 진행한 경주 누적</span>
+      <span class="mini">레이팅·스탯은 시뮬레이터 밸런스용 수치 · 전적은 프리시즌 50경주 + 진행한 경주 누적</span>
     </div>
     <div class="book-grid">${cards}</div>
   `;
@@ -1247,15 +1259,17 @@ function renderHistoryPanel() {
   }
   const items = hist.map((r) => {
     const date = new Date(r.date).toLocaleString('ko-KR');
-    const hu = r.mode === 'casino' ? '칩' : '실버';
+    const casinoHist = r.mode === 'casino';
+    const hu = casinoHist ? '칩' : '모의';
     const top = (r.top3 || []).map((o) => `<li><span class="gate-badge tiny">${o.gate}</span> <b>${esc(o.name)}</b> <small>${o.timeText || ''} ${o.marginLabel ? '· ' + esc(o.marginLabel) : ''}</small></li>`).join('');
     const tickets = (r.tickets || []).map((t) => (
-      `<li class="${t.refunded ? 'refund' : t.won ? 'won' : 'lost'}">${esc(t.text)} · ${fmt(t.amount)} ${hu} · ${esc(t.statusText)}${t.payout ? ' · 환급 ' + fmt(t.payout) : ''}</li>`
+      `<li class="${t.refunded ? 'refund' : t.won ? 'won' : 'lost'}">${esc(t.text)} · ${fmt(t.amount)} ${hu} · ${esc(t.statusText)}${t.payout ? (casinoHist ? ' · 환급 ' : ' · 모의 환급 +') + fmt(t.payout) : ''}</li>`
     )).join('');
     return `
       <article class="history-item">
         <div class="history-head">
           <b>제${r.raceIndex}경주</b>
+          <span class="chip">${casinoHist ? '카지노 칩 베팅' : '일반 플레이 · 무료 마권'}</span>
           <span class="chip">${esc(r.gradeLabel)} · ${r.distance}m · ${esc(r.weightRule)} · ${r.fieldSize}두</span>
           <span class="chip">주로 ${esc(r.going)} · ${esc(r.weather)}</span>
           ${r.photoFinish ? '<span class="photo-tag">📸 사진판정</span>' : ''}
@@ -1263,7 +1277,7 @@ function renderHistoryPanel() {
         </div>
         <ol class="history-top">${top}</ol>
         ${(r.dnf && r.dnf.length) ? `<div class="history-dnf">낙마 DNF: ${r.dnf.map((d) => d.gate + '번 ' + esc(d.name)).join(', ')}</div>` : ''}
-        ${tickets ? `<ul class="history-tickets">${tickets}</ul><div class="history-net">손익 <b class="${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${r.net > 0 ? '+' : ''}${fmt(r.net)}</b> ${hu}</div>` : '<div class="mini">마권 구매 없음 (관전)</div>'}
+        ${tickets ? `<ul class="history-tickets">${tickets}</ul><div class="history-net">${casinoHist ? '손익' : '순수익'} <b class="${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${r.net > 0 ? '+' : ''}${fmt(r.net)}</b> ${hu}</div>` : '<div class="mini">마권 구매 없음 (관전)</div>'}
       </article>`;
   }).join('');
   $('historyPanel').innerHTML = `<div class="panel-title-row"><h3>📜 경주 기록</h3><span class="mini">최근 ${hist.length}경주 · localStorage 저장</span></div><div class="history-list">${items}</div>`;
@@ -2157,15 +2171,6 @@ function bindGlobalEvents() {
   window.addEventListener('resize', () => {
     if (S.activeTab === 'race') { resizeCanvas(); drawTrack(); }
   });
-  $('refillBtn').addEventListener('click', () => {
-    if (S.practiceLedger.funds >= MIN_STAKE) return;
-    S.practiceLedger.funds += INITIAL_FUNDS;
-    S.data.funds = S.practiceLedger.funds;
-    persistOpenRace();
-    saveData(S.data);
-    setStatus(`무료 리필 +${fmt(INITIAL_FUNDS)} 실버 지급 — 보유 ${fmt(S.practiceLedger.funds)} 실버`);
-    renderAll();
-  });
   document.addEventListener('click', (e) => {
     const b = e.target?.closest?.('[data-mode]');
     if (b) setMode(b.dataset.mode);
@@ -2184,7 +2189,6 @@ function exposeDebug() {
     getState: () => ({
       horseCount: HORSES.length,
       startedCount: HORSES.filter((h) => (S.data.records[h.id]?.starts || 0) > 0).length,
-      funds: S.practiceLedger.funds,
       balance: activeBalance(),
       raceCounter: S.data.raceCounter,
       setup: S.setup,
@@ -2207,7 +2211,7 @@ function exposeDebug() {
       chips: S.casinoLedger.chips,
       casinoAuth: S.casinoLedger.auth,
       casinoTickets: S.casinoLedger.tickets,
-      practiceFunds: S.practiceLedger.funds,
+      generalTickets: S.generalLedger.tickets,
       camera: S.camera,
     }),
     setMode,
@@ -2216,7 +2220,6 @@ function exposeDebug() {
     getCompact: () => ({
       horseCount: HORSES.length,
       startedCount: HORSES.filter((h) => (S.data.records[h.id]?.starts || 0) > 0).length,
-      funds: S.practiceLedger.funds,
       balance: activeBalance(),
       mode: S.mode,
       raceCounter: S.data.raceCounter,

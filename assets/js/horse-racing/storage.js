@@ -1,16 +1,15 @@
-// 🏇 테스터 전용 경마 데이터 저장 (localStorage) — 운영 은행/코인 DB와 완전히 분리
+// 🏇 경마 데이터 저장 (localStorage) — 운영 은행/코인 DB와 완전히 분리
+// 일반 플레이는 잔액 개념이 없는 무료 마권 모의 배팅이므로 자금(funds)을 저장하지 않는다.
 import { HORSES } from './horses.js';
 import { ensureRecords, runPreseason } from './engine.js';
 
 export const STORAGE_KEY = 'gemu-horse-racing-v1';
-export const INITIAL_FUNDS = 100000;
 export const PRESEASON_RACES = 50;
 export const PRESEASON_SEED = 20261221;
 
 export function freshData() {
   return {
     version: 1,
-    funds: INITIAL_FUNDS,
     records: ensureRecords({}),
     raceCounter: 1,
     ticketsSeq: 0,
@@ -29,7 +28,8 @@ export function loadData() {
     const d = JSON.parse(raw);
     if (!d || d.version !== 1) return freshData();
     d.records = ensureRecords(d.records || {});
-    d.funds = Number.isFinite(d.funds) ? d.funds : INITIAL_FUNDS;
+    // 예전 모드에서 저장된 모의 자금 필드는 더 이상 사용하지 않는다.
+    if ('funds' in d) delete d.funds;
     d.history = Array.isArray(d.history) ? d.history : [];
     d.preseasonLog = Array.isArray(d.preseasonLog) ? d.preseasonLog : [];
     d.raceCounter = Number.isFinite(d.raceCounter) ? d.raceCounter : 1;

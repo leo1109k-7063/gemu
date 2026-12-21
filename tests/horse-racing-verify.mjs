@@ -1,6 +1,6 @@
 // 🏇 경마 시뮬레이터 검증 스크립트
 // 실행: node tests/horse-racing-verify.mjs [출력.json]
-// - 50마리 데이터 무결성 / 실제 편성 규칙 / 500회 모의 경주 / 파리뮤추얼 배당·정산 수학 검증
+// - 50마리 데이터 무결성 / 실제 편성 규칙 / 500회 모의 경주 / 파리뮤추얼 배당·정산 수학 / 일반 플레이 무료 마권 검증
 
 import fs from 'node:fs';
 import {
@@ -483,6 +483,94 @@ const preMs = Date.now() - preTime0;
   check('파리뮤추얼: 7두 경주 연승 2착 기준 검증 케이스 존재', hasSeven || Object.keys(pm.placeCounts).some((n) => Number(n) < 8), JSON.stringify(pm.placeCounts));
 }
 
+// ───────────────────────── 5. 일반 플레이(무료 마권 모의 배팅) 검증 ─────────────────────────
+{
+  const rec = clone(records);
+  const setup = createRaceSetup({ records: rec, raceIndex: pre.nextRaceIndex, rng: mulberry32(4242) });
+  const market = buildBettingMarket(setup, rec, mulberry32(4243), { mcRuns: 10, dt: 0.12, plDraws: 800 });
+  const ids = market.horseIds;
+  const fm = { freeTickets: 0, cancelled: 0, settled: 0, mockPayout: 0, net: 0 };
+
+  // 5-1. 무료 마권: 잔액(funds) 없이 풀에만 반영, 잔액 차감 없음
+  const free = { free: true, tickets: [], seq: 0 };
+  const beforeEntry = market.pools.win.entries[ids[0]];
+  const t1 = addTicket(free, market, { betType: 'win', picks: [ids[0]], amount: 1000 });
+  fm.freeTickets++;
+  check('일반 플레이: 무료 마권 1,000 모의 발급·free 표식', t1.id === 1 && t1.amount === 1000 && t1.free === true && free.tickets.length === 1, JSON.stringify(t1));
+  check('일반 플레이: 잔액 필드 생성/차감 없음', !('funds' in free), JSON.stringify(Object.keys(free)));
+  check('일반 플레이: 마권 금액이 모의 풀에 반영', market.pools.win.entries[ids[0]] === beforeEntry + 1000, market.pools.win.entries[ids[0]]);
+  check('일반 플레이: 구매 배당 유한값', isFiniteNum(t1.oddsAtPurchase) && t1.oddsAtPurchase >= 1, t1.oddsAtPurchase);
+
+  // 5-2. 프리셋 금액(5,000 / 10,000 / 50,000 모의)과 승식 변환
+  for (const amount of [5000, 10000, 50000]) {
+    const t = addTicket(free, market, { betType: 'place', picks: [ids[1]], amount });
+    fm.freeTickets++;
+    if (t.amount !== amount || t.free !== true) { failed++; console.error('free preset', amount, t); }
+  }
+  check('일반 플레이: 프리셋 5,000·10,000·50,000 모의 무료 발급', free.tickets.length === 4, free.tickets.length);
+  check('일반 플레이: 여러 마권 구매 후에도 잔액 필드 없음', !('funds' in free), JSON.stringify(Object.keys(free)));
+
+  // 5-3. 잘못된 금액·픽은 무료 마권에서도 거부
+  let freeRejects = 0;
+  for (const bad of [
+    { betType: 'win', picks: [ids[0]], amount: 150 },
+    { betType: 'win', picks: [ids[0]], amount: 0 },
+    { betType: 'quinella', picks: [ids[0], ids[0]], amount: 1000 },
+    { betType: 'win', picks: ['not-a-horse'], amount: 1000 },
+  ]) {
+    try { addTicket(free, market, bad); } catch { freeRejects++; }
+  }
+  check('일반 플레이: 잘못된 금액(150/0)·중복픽·미출주마 거부', freeRejects === 4, freeRejects);
+  check('일반 플레이: 거부된 마권은 풀·목록에 미반영', free.tickets.length === 4, free.tickets.length);
+
+  // 5-4. 취소: 풀에서만 제거되고 잔액은 만들지 않음
+  const target = free.tickets.find((t) => t.amount === 5000);
+  const entryBeforeCancel = market.pools.place.entries[target.key];
+  cancelTicket(free, market, target.id);
+  fm.cancelled++;
+  check('일반 플레이: 무료 마권 취소 시 풀 원복·잔액 없음',
+    market.pools.place.entries[target.key] === entryBeforeCancel - 5000 && !('funds' in free) && free.tickets.length === 3,
+    `${market.pools.place.entries[target.key]} / ${entryBeforeCancel}`);
+
+  // 5-5. 5,000 모의 승식 마권 되돌려 재발급 → 경주 후 모의 정산
+  addTicket(free, market, { betType: 'place', picks: [ids[1]], amount: 5000 });
+  fm.freeTickets++;
+  const res = simulateRaceFull(setup, mulberry32(77777), { records: rec, dt: 0.08 });
+  const settled = settleTickets(market, free.tickets, res);
+  fm.settled = settled.tickets.length;
+  fm.mockPayout = settled.totalPayout;
+  fm.net = settled.net;
+  const finalOdds = computeOdds(market);
+  let payoutOk = true;
+  for (const st of settled.tickets) {
+    if (!isFiniteNum(st.payout) || !isFiniteNum(st.profit)) { payoutOk = false; console.error('free settle NaN', st); }
+    if (st.profit !== st.payout - st.amount) { payoutOk = false; console.error('free settle profit', st); }
+    if (!st.won && !st.refunded && st.payout !== 0) { payoutOk = false; console.error('free lost payout', st); }
+    if (st.won) {
+      const exp = Math.max(st.amount, Math.floor(st.amount * finalOdds[st.betType][st.key]));
+      if (st.payout !== exp) { payoutOk = false; console.error('free win payout', st.payout, exp); }
+    }
+  }
+  check('일반 플레이: 경주 후 모의 환급 = floor(모의 배팅액 × 확정 배당)', payoutOk, JSON.stringify(settled.tickets));
+  check('일반 플레이: 모의 정산 합계·순수익 계산', settled.totalPayout === settled.tickets.reduce((s, x) => s + x.payout, 0) && settled.net === settled.totalPayout - settled.totalStake,
+    `stake=${settled.totalStake}, payout=${settled.totalPayout}, net=${settled.net}`);
+  check('일반 플레이: 정산 후에도 잔액 필드 없음(실제 재화 미지급)', !('funds' in free), JSON.stringify(Object.keys(free)));
+
+  // 5-6. 기존 잔액 차감 경로(카지노/검증용)는 그대로 유지, options.free는 잔액을 건드리지 않음
+  const paid = { funds: 1000, tickets: [], seq: 0 };
+  const pt = addTicket(paid, market, { betType: 'win', picks: [ids[0]], amount: 1000 });
+  check('잔액 차감 경로: 유한 잔액이면 차감·free=false', paid.funds === 0 && pt.free === false, paid.funds);
+  let lowRejected = 0;
+  try { addTicket(paid, market, { betType: 'win', picks: [ids[0]], amount: 1000 }); } catch { lowRejected++; }
+  check('잔액 차감 경로: 잔액 부족이면 거부', lowRejected === 1, lowRejected);
+  const mixed = { funds: 1000, tickets: [], seq: 0 };
+  addTicket(mixed, market, { betType: 'win', picks: [ids[0]], amount: 50000 }, { free: true });
+  check('options.free: ledger.free 없이도 잔액 미차감', mixed.funds === 1000, mixed.funds);
+
+  report.freePlay = fm;
+  check('일반 플레이: 무료 마권 구매·취소·정산 검증 완료', freeRejects === 4 && payoutOk && fm.freeTickets === 5, JSON.stringify(fm));
+}
+
 report.checks = checks;
 report.failed = failed;
 try {
@@ -506,6 +594,7 @@ console.log('simulation:', JSON.stringify({
   fieldGoingAptAvg: report.simulation.fieldGoingAptAvg,
 }));
 console.log('pariMutuel:', JSON.stringify(report.pariMutuel));
+console.log('freePlay:', JSON.stringify(report.freePlay));
 if (failed > 0) {
   console.error('\nFAILED CHECKS:');
   for (const c of checks.filter((x) => !x.pass)) console.error(' -', c.name, c.detail);

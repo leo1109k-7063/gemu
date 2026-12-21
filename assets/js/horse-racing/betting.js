@@ -289,7 +289,9 @@ export function buildBettingMarket(setup, records = {}, rng = Math.random, {
 }
 
 // ─────────────────────────── 마권 구매/취소/정산 ───────────────────────────
-export function validateTicketInput(market, { betType, picks, amount }, funds) {
+// funds가 유한한 숫자면(casino·기존 검증) 잔액 부족을 검사한다.
+// null/Infinity(일반 플레이 무료 마권)면 잔액 검사 없이 금액·단위만 검증한다.
+export function validateTicketInput(market, { betType, picks, amount }, funds = null) {
   const def = BET_BY_KEY[betType];
   if (!def) throw new Error('지원하지 않는 승식입니다.');
   if (!Array.isArray(picks) || picks.length !== def.picks) {
@@ -302,16 +304,18 @@ export function validateTicketInput(market, { betType, picks, amount }, funds) {
   if (new Set(picks).size !== picks.length) throw new Error('같은 말을 중복 선택할 수 없습니다.');
   const amt = Number(amount);
   if (!Number.isInteger(amt) || amt < MIN_STAKE || amt % STAKE_STEP !== 0) {
-    throw new Error(`금액은 ${STAKE_STEP} 실버 단위, 최소 ${MIN_STAKE} 실버 이상이어야 합니다.`);
+    throw new Error(`금액은 ${STAKE_STEP} 단위, 최소 ${MIN_STAKE} 이상이어야 합니다.`);
   }
-  if (amt > funds) throw new Error('보유 테스트 자금이 부족합니다.');
+  if (typeof funds === 'number' && Number.isFinite(funds) && amt > funds) throw new Error('보유 잔액이 부족합니다.');
   const normalized = normalizePicks(betType, picks);
   return { betType, picks: normalized, key: comboKey(betType, normalized), amount: amt };
 }
 
-export function addTicket(ledger, market, input) {
-  const valid = validateTicketInput(market, input, ledger.funds);
-  ledger.funds -= valid.amount;
+// options.free=true 또는 ledger.free=true("일반 플레이")면 잔액 차감 없이 마권만 발급한다.
+export function addTicket(ledger, market, input, { free = false } = {}) {
+  const isFree = free || ledger?.free === true;
+  const valid = validateTicketInput(market, input, isFree ? null : ledger.funds);
+  if (!isFree) ledger.funds -= valid.amount;
   market.pools[valid.betType].entries[valid.key] += valid.amount;
   const oddsMap = computeOdds(market)[valid.betType];
   const ticket = {
@@ -321,6 +325,7 @@ export function addTicket(ledger, market, input) {
     key: valid.key,
     amount: valid.amount,
     oddsAtPurchase: Number((oddsMap[valid.key] || 0).toFixed(2)),
+    free: isFree,
   };
   ledger.tickets.push(ticket);
   return ticket;
@@ -331,7 +336,8 @@ export function cancelTicket(ledger, market, ticketId) {
   if (idx < 0) throw new Error('마권을 찾을 수 없습니다.');
   const [ticket] = ledger.tickets.splice(idx, 1);
   market.pools[ticket.betType].entries[ticket.key] = Math.max(0, market.pools[ticket.betType].entries[ticket.key] - ticket.amount);
-  ledger.funds += ticket.amount;
+  // 무료 마권은 잔액을 돌려주지 않는다(애초에 차감하지 않았음).
+  if (!(ledger?.free === true || ticket.free === true)) ledger.funds += ticket.amount;
   return ticket;
 }
 

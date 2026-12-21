@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="assets/css/design.css">
 <link rel="stylesheet" href="assets/css/site.css">
 <link rel="stylesheet" href="assets/css/game-new.css">
-<link rel="stylesheet" href="assets/css/horse-racing.css?v=20261221horse2">
+<link rel="stylesheet" href="assets/css/horse-racing.css?v=20261221horse3">
 </head>
 <body>
 <div id="app" hidden>
@@ -20,15 +20,13 @@
       <span class="badge">ARCADE · HORSE RACING</span>
     </div>
     <div class="mode-switch" role="group" aria-label="재화 모드">
-      <button type="button" class="mode-btn" data-mode="practice" aria-pressed="true">무료 연습<small>모의 100,000 실버</small></button>
+      <button type="button" class="mode-btn" data-mode="general" aria-pressed="true">일반 플레이<small>칩 없이 무료 마권</small></button>
       <button type="button" class="mode-btn" data-mode="casino" aria-pressed="false">카지노 칩 베팅<small>실제 보유 칩</small></button>
     </div>
     <div class="wallet">
-      <div class="wallet-row" id="walletPractice">
-        <span class="label">테스트 자금</span>
-        <strong id="funds">0</strong>
-        <span class="unit">실버</span>
-        <button type="button" id="refillBtn" class="btn small">파산 시 무료 리필</button>
+      <div class="wallet-row mode-badge" id="walletGeneral">
+        <span class="mode-dot" aria-hidden="true"></span>
+        <span class="mode-status-text">일반 플레이 · 무료 마권 (칩 차감 없음)</span>
       </div>
       <div class="wallet-row" id="walletCasino" hidden>
         <span class="label">카지노 칩</span>
@@ -70,7 +68,7 @@
   </main>
 
   <footer class="foot-note">
-    무료 연습은 모의 실버(브라우저 저장)로, 카지노 칩 베팅은 아케이드 카지노 지갑의 가상 칩(실제 현금과 교환되지 않음)으로 진행됩니다. 실제 마권 구매가 아닙니다.
+    일반 플레이는 칩 없이 무료 마권으로 모의 배팅과 모의 환급을 확인하는 플레이입니다(실제 재화 차감·지급 없음). 카지노 칩 베팅은 아케이드 카지노 지갑의 가상 칩(실제 현금과 교환되지 않음)으로 진행됩니다. 실제 마권 구매가 아닙니다.
   </footer>
 </div>
 
@@ -85,6 +83,6 @@
   </div>
 </div>
 
-<script type="module" src="assets/js/horse-racing/main.js?v=20261221horse2"></script>
+<script type="module" src="assets/js/horse-racing/main.js?v=20261221horse3"></script>
 </body>
 </html>
