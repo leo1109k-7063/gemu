@@ -48,15 +48,20 @@ function fmtNum(n) {
   return Number(n || 0).toLocaleString('ko-KR');
 }
 
+// 한국 시각(Asia/Seoul) YYYY-MM-DD HH:MM:SS.SS (초 소수점 둘째 자리까지 · 원본 timestamptz의 밀리초 이하 절사)
 function fmtTime(value) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('ko-KR', {
+  const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul',
-    year: 'numeric', month: 'numeric', day: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  });
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(d);
+  const get = type => parts.find(p => p.type === type)?.value || '';
+  const centis = String(d.getUTCMilliseconds()).padStart(3, '0').slice(0, 2);
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}.${centis}`;
 }
 
 function fmtSilver(silver) {
