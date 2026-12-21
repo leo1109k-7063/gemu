@@ -100,7 +100,8 @@
    1) 로열 골드 — 아이보리 카드 + 금장 이중 테두리
    ========================================================= */
 .pcskin-royal .cg-table,
-.pcskin-royal .oc-table {
+.pcskin-royal .oc-table,
+.pcskin-royal .casino-theme .bj-table {
   background:
     radial-gradient(circle at 12% 10%, rgba(255, 244, 214, .55), transparent 55%),
     linear-gradient(160deg, #f6efe0, #e9dcc1);
@@ -155,7 +156,8 @@
    2) 벚꽃 파스텔 — 연분홍 그라데이션 + 꽃잎 백
    ========================================================= */
 .pcskin-sakura .cg-table,
-.pcskin-sakura .oc-table {
+.pcskin-sakura .oc-table,
+.pcskin-sakura .casino-theme .bj-table {
   background:
     radial-gradient(circle at 85% 12%, rgba(255, 214, 231, .75), transparent 58%),
     linear-gradient(160deg, #fff5f9, #ffe4ee);
@@ -200,7 +202,8 @@
    3) 네온 사이버 — 검정 카드 + 형광 네온
    ========================================================= */
 .pcskin-cyber .cg-table,
-.pcskin-cyber .oc-table {
+.pcskin-cyber .oc-table,
+.pcskin-cyber .casino-theme .bj-table {
   background:
     linear-gradient(rgba(45, 226, 255, .07) 1px, transparent 1px) 0 0 / 100% 22px,
     linear-gradient(90deg, rgba(255, 106, 213, .07) 1px, transparent 1px) 0 0 / 22px 100%,
@@ -240,7 +243,8 @@
    4) 빈티지 카지노 — 크림 종이 + 짙은 녹색 테두리
    ========================================================= */
 .pcskin-vintage .cg-table,
-.pcskin-vintage .oc-table {
+.pcskin-vintage .oc-table,
+.pcskin-vintage .casino-theme .bj-table {
   background:
     radial-gradient(circle at 20% 15%, rgba(255, 255, 255, .35), transparent 55%),
     linear-gradient(160deg, #2f5a44, #1f3f30);
@@ -282,7 +286,8 @@
    5) 홀로그램 — 무지개 포일 카드
    ========================================================= */
 .pcskin-holo .cg-table,
-.pcskin-holo .oc-table {
+.pcskin-holo .oc-table,
+.pcskin-holo .casino-theme .bj-table {
   background:
     linear-gradient(135deg, rgba(255, 214, 245, .5), rgba(214, 235, 255, .55) 40%, rgba(214, 255, 236, .5) 70%, rgba(255, 246, 208, .55));
   border-color: #dfe6f5;
@@ -320,7 +325,8 @@
    ========================================================= */
 .pcskin-xmas_santa .cg-table,
 .pcskin-xmas_santa .oc-table,
-.pcskin-xmas_santa .bj-table {
+.pcskin-xmas_santa .bj-table,
+.pcskin-xmas_santa .casino-theme .bj-table {
   background:
     radial-gradient(circle at 50% -10%, rgba(243, 208, 122, .28), transparent 55%),
     repeating-linear-gradient(135deg, rgba(255, 255, 255, .03) 0 2px, transparent 2px 12px),
@@ -391,7 +397,8 @@
    ========================================================= */
 .pcskin-xmas_snow .cg-table,
 .pcskin-xmas_snow .oc-table,
-.pcskin-xmas_snow .bj-table {
+.pcskin-xmas_snow .bj-table,
+.pcskin-xmas_snow .casino-theme .bj-table {
   background:
     radial-gradient(circle at 88% 8%, rgba(190, 232, 255, .32), transparent 52%),
     radial-gradient(circle at 12px 12px, rgba(255, 255, 255, .16) 0 1.4px, transparent 2px) 0 0 / 34px 34px,
@@ -462,7 +469,8 @@
    ========================================================= */
 .pcskin-xmas_ginger .cg-table,
 .pcskin-xmas_ginger .oc-table,
-.pcskin-xmas_ginger .bj-table {
+.pcskin-xmas_ginger .bj-table,
+.pcskin-xmas_ginger .casino-theme .bj-table {
   background:
     radial-gradient(circle at 82% 10%, rgba(255, 214, 153, .38), transparent 55%),
     radial-gradient(circle at 14px 14px, rgba(255, 236, 205, .1) 0 1.6px, transparent 2.2px) 0 0 / 26px 26px,
