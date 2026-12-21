@@ -54,6 +54,8 @@ export function settleRound(playerCards, dealerCards, bet) {
   const dealer = handValue(dealerCards);
   const playerBJ = isBlackjack(playerCards);
   const dealerBJ = isBlackjack(dealerCards);
+  // 나와 딜러가 둘 다 버스트(21 초과)면 무승부로 판돈을 돌려받습니다.
+  if (player > 21 && dealer > 21) return { result: 'push', payout: bet, player, dealer };
   if (player > 21) return { result: 'lose', payout: 0, player, dealer };
   if (dealerBJ && !playerBJ) return { result: 'lose', payout: 0, player, dealer };
   if (playerBJ && dealerBJ) return { result: 'push', payout: bet, player, dealer };
@@ -193,7 +195,8 @@ function hit() {
   render();
   const total = handValue(game.player);
   if (total > 21) {
-    setStatus('버스트! 21을 넘었어요.', 'err');
+    // 딜러도 버스트하면 무승부이므로, 버스트로 바로 끝내지 않고 딜러 차례를 진행합니다.
+    setStatus('버스트! 21을 넘었어요. 딜러 결과를 기다립니다…', 'err');
     resolve();
     return;
   }
@@ -220,7 +223,8 @@ function doubleDown() {
   game.bet *= 2;
   game.player.push(draw());
   render();
-  setStatus('더블다운! 카드 한 장을 더 받고 스탠드합니다.');
+  if (handValue(game.player) > 21) setStatus('더블다운! 버스트! 21을 넘었어요. 딜러 결과를 기다립니다…', 'err');
+  else setStatus('더블다운! 카드 한 장을 더 받고 스탠드합니다.');
   resolve();
 }
 
