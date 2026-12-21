@@ -22,7 +22,7 @@ import {
   storedCardSkinId,
   fetchCardSkins as fetchOwnedCardSkins,
   buyCardSkin
-} from '../card-skins-data.js?v=20261221xmas1';
+} from '../card-skins-data.js?v=20261221xmas2';
 import { planeSVG } from '../landing/menu.js';
 import { AIRCRAFT } from '../landing/data.js';
 
