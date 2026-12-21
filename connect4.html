@@ -54,7 +54,13 @@
       </p>
     </section>
 
-    <div class="cg-layout">
+    <section class="cg-card hidden" id="connect4-gate" role="alert" aria-live="assertive">
+      <h2>🔒 개발자 전용 (일시 제한)</h2>
+      <p class="cg-status" id="connect4-gate-message">일시적으로 개발자만 이용할 수 있는 게임이에요.</p>
+      <p class="cg-note">지금은 개발자 계정으로만 사목을 이용할 수 있어요. 다른 클래식 게임은 그대로 즐길 수 있습니다.</p>
+    </section>
+
+    <div class="cg-layout hidden" id="connect4-layout">
       <section class="cg-card cg-board-area">
         <div id="board" role="grid" aria-label="사목 게임판"></div>
         <div class="cg-legend">
@@ -95,6 +101,6 @@
     </div>
   </main>
 
-  <script type="module" src="assets/js/classic/connect4.js?v=20261221bjfix1"></script>
+  <script type="module" src="assets/js/classic/connect4.js?v=20261221devlock1"></script>
 </body>
 </html>

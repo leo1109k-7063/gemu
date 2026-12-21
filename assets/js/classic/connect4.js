@@ -1,5 +1,6 @@
 // 사목 (Connect Four) — 7×6, 중력 낙하, AI 3단계 + 로컬 2인
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261221bjfix1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261221devlock1';
+import { isConnect4Developer, CONNECT4_DEV_ONLY_MESSAGE } from './connect4-access.js?v=20261221devlock1';
 
 const ROWS = 6;
 const COLS = 7;
@@ -150,6 +151,7 @@ export function aiColumn(board, player, level = 'medium') {
 /* ---------------- 화면 ---------------- */
 
 const ui = { board: null, turn: P1, level: 'medium', mode: 'ai', matchId: '', busy: false, over: false };
+let accessAllowed = false;
 const $ = id => (typeof document === 'undefined' ? null : document.getElementById(id));
 const humanTurn = () => ui.mode === 'local' || ui.turn === P1;
 
@@ -159,6 +161,7 @@ function setStatus(text) {
 }
 
 function newGame() {
+  if (!accessAllowed) return;
   ui.board = createBoard();
   ui.turn = P1;
   ui.over = false;
@@ -262,8 +265,47 @@ function finish(winner) {
   });
 }
 
-function init() {
+/* 85: 사목 임시 개발자 전용 잠금 — 게임 보드·플레이·보상 요청을 모두 막습니다. */
+function showDeveloperOnlyGate() {
+  accessAllowed = false;
+  const gate = $('connect4-gate');
+  if (gate) {
+    const message = $('connect4-gate-message');
+    if (message) message.textContent = CONNECT4_DEV_ONLY_MESSAGE;
+    gate.classList.remove('hidden');
+  }
+  const layout = $('connect4-layout');
+  if (layout) layout.classList.add('hidden');
+  const board = $('board');
+  if (board) board.innerHTML = '';
+  const newBtn = $('new-game');
+  if (newBtn) {
+    newBtn.disabled = true;
+    newBtn.setAttribute('aria-disabled', 'true');
+  }
+  document.querySelectorAll('[data-level], [data-mode]').forEach(btn => { btn.disabled = true; });
+  const rewardNote = $('reward-note');
+  if (rewardNote) rewardNote.textContent = '';
+  setStatus(CONNECT4_DEV_ONLY_MESSAGE);
+}
+
+async function init() {
   if (!$('board')) return;
+  let allowed = false;
+  try {
+    allowed = await isConnect4Developer();
+  } catch {
+    allowed = false;
+  }
+  if (!allowed) {
+    showDeveloperOnlyGate();
+    return;
+  }
+  accessAllowed = true;
+  const gate = $('connect4-gate');
+  if (gate) gate.classList.add('hidden');
+  const layout = $('connect4-layout');
+  if (layout) layout.classList.remove('hidden');
   $('new-game').addEventListener('click', newGame);
   document.querySelectorAll('[data-level]').forEach(btn => btn.addEventListener('click', () => {
     ui.level = btn.dataset.level;

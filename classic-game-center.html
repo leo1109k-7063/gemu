@@ -120,7 +120,7 @@
           <span class="classic-card-action">게임 시작 →</span>
         </a>
 
-        <a class="new-card game-link" href="connect4.html">
+        <a class="new-card game-link" href="connect4.html" data-connect4-card>
           <span aria-hidden="true">🔴</span>
           <h3>사목 (Connect Four)</h3>
           <p>네 개를 먼저 이어 붙이는 7×6 낙하 게임</p>
@@ -212,5 +212,13 @@
       .classic-badge { top: 12px; right: 12px; }
     }
   </style>
+  <style>
+    /* 85 SQL: 사목(connect4) 임시 개발자 전용 잠금 — 일반 계정 카드 비활성 표시 */
+    .new-grid > .game-link.is-dev-locked { opacity: .62; filter: grayscale(.35); cursor: not-allowed; }
+    .new-grid > .game-link.is-dev-locked .classic-badge { background: #64748b; }
+    .new-grid > .game-link.is-dev-locked .classic-card-action { color: #64748b; }
+    .new-grid > .game-link.is-dev-locked:hover, .new-grid > .game-link.is-dev-locked:focus-visible { transform: none; outline: none; }
+  </style>
+  <script type="module" src="assets/js/classic/connect4-center.js?v=20261221devlock1"></script>
 </body>
 </html>

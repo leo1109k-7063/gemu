@@ -8,6 +8,7 @@ import * as Casino from './casino-api.js?v=20261221bjfix1';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
 import { isTesterDebugGame } from './dev-reveal.js?v=65';
+import { isConnect4Developer, CONNECT4_DEV_ONLY_MESSAGE } from './classic/connect4-access.js?v=20261221devlock1';
 
 /** 이 모듈이 담당하는 게임 목록 (서버 화이트리스트와 같아야 합니다) */
 export const CLASSIC_GAMES = {
@@ -93,6 +94,8 @@ export function toast(message, kind = 'ok') {
 export async function claimClassicReward({ game, mode, outcome, matchId }) {
   if(Casino.isCasinoGame(game) && Casino.currentTicketId()) return {ok:false,loggedIn:true,message:'칩 정산 게임은 일반 보상 없음'};
   if(isTesterDebugGame(game)){toast('테스터 디버그 모드: 보상 없음');return {ok:false,loggedIn:true,message:'테스터 디버그 모드: 보상 없음'};}
+  // 85: 사목(connect4)은 임시로 개발자만 보상을 받을 수 있습니다.
+  if(game === 'connect4' && !(await isConnect4Developer())){toast(CONNECT4_DEV_ONLY_MESSAGE,'err');return {ok:false,loggedIn:Boolean(getSession()?.nickname),message:CONNECT4_DEV_ONLY_MESSAGE};}
   const profile = getSession();
   if (!profile?.nickname) {
     toast('로그인하면 코인과 XP를 받을 수 있어요.', 'err');
