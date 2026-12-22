@@ -1135,15 +1135,18 @@ export function drawEICAS(g, w, h, s) {
   g.fillStyle = '#16242e'; g.fillRect(0, 0, w, 28);
   pixelText(g, 'ENGINE', w / 2, 15, 13, '#9fd8e8');
   const n1 = Math.round((s.n1 || 0) * 100);
-  for (let i = 0; i < (s.engineCount || 2); i++) {
-    const x = w * (0.3 + i * 0.4);
+  const count = Math.max(1, s.engineCount || 2);
+  const bw = count >= 4 ? 34 : 44;
+  for (let i = 0; i < count; i++) {
+    // 2발 기체는 기존 그대로(0.3·0.7w), 4발 기체(b747·a380)는 4개 N1 게이지를 고르게 표시
+    const x = count >= 4 ? w * (0.125 + i * 0.25) : w * (0.3 + i * 0.4);
     const v = Math.max(0, n1 - (s.engineOut && i === 0 ? 78 : 0));
-    g.fillStyle = '#10202a'; g.fillRect(x - 22, 44, 44, 100);
+    g.fillStyle = '#10202a'; g.fillRect(x - bw / 2, 44, bw, 100);
     g.fillStyle = v > 92 ? '#ffcf40' : '#5ee08a';
-    g.fillRect(x - 18, 140 - v, 36, v);
-    g.strokeStyle = '#4d7a8e'; g.lineWidth = 2; g.strokeRect(x - 22, 44, 44, 100);
-    pixelText(g, String(Math.round(v)), x, 164, 16, '#dff3f8');
-    pixelText(g, i ? 'ENG 2' : 'ENG 1', x, 186, 10, '#8fb4d8');
+    g.fillRect(x - bw / 2 + 4, 140 - v, bw - 8, v);
+    g.strokeStyle = '#4d7a8e'; g.lineWidth = 2; g.strokeRect(x - bw / 2, 44, bw, 100);
+    pixelText(g, String(Math.round(v)), x, 164, count >= 4 ? 14 : 16, '#dff3f8');
+    pixelText(g, 'ENG ' + (i + 1), x, 186, count >= 4 ? 8 : 10, '#8fb4d8');
   }
   const rows = [
     ['GEAR', s.gear > 0.9 ? 'DOWN' : s.gear < 0.1 ? 'UP' : 'MOVE', s.gear > 0.9 ? '#5ee08a' : '#ffcf40'],

@@ -1,26 +1,31 @@
 /* =========================================================
-   landing/menu.js — 시작 화면 (기체 5종 · 공항 10곳 · 난이도)
+   landing/menu.js — 시작 화면 (기체 7종 · 공항 10곳 · 난이도)
    ========================================================= */
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n || 0).toLocaleString('ko-KR');
 
 export function planeSVG(spec, size = 120) {
-  const span = 40, len = 40;
+  const jumbo = spec.engines === 4;
+  const span = spec.id === 'a380' ? 46 : spec.id === 'b747' ? 41 : 40, len = 40;
   const w = span * 0.5, l = len * 0.5;
-  const eng = spec.id === 'b787' || spec.id === 'b777' ? 2 : 2;
-  const engX = spec.id === 'b777' ? 13 : spec.id === 'b787' ? 11 : 9;
-  const engR = spec.id === 'b777' ? 3.4 : spec.id === 'b787' ? 3 : 2.2;
+  const engX = spec.id === 'b777' ? 13 : spec.id === 'b787' ? 11 : jumbo ? 9.5 : 9;
+  const engR = spec.id === 'b777' ? 3.4 : spec.id === 'b787' ? 3 : jumbo ? 2.4 : 2.2;
+  const engs = jumbo ? [-1, 1].flatMap(s => [s * engX, s * (span * 0.34)]) : [-1, 1].map(s => s * engX);
+  const rx = spec.id === 'a380' ? 3.9 : spec.id === 'b747' ? 3.5 : 3.2;
   return `
   <svg viewBox="-50 -50 100 100" width="${size}" height="${size}" aria-hidden="true" class="plane-svg">
     <defs><linearGradient id="body-${spec.id}" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="${spec.livery.body}"/><stop offset="1" stop-color="${spec.livery.stripe}"/>
     </linearGradient></defs>
-    <ellipse cx="0" cy="0" rx="3.2" ry="34" fill="url(#body-${spec.id})" stroke="#1b2a38" stroke-width="1"/>
+    <ellipse cx="0" cy="0" rx="${rx}" ry="34" fill="url(#body-${spec.id})" stroke="#1b2a38" stroke-width="1"/>
+    ${spec.id === 'b747' ? `<path d="M-2.5 -32 Q-3.1 -18 -2.5 1 L2.5 1 Q3.1 -18 2.5 -32 Z" fill="url(#body-${spec.id})" stroke="#1b2a38" stroke-width=".8"/><rect x="-1.8" y="-29" width="3.6" height="1.4" rx=".5" fill="#162a3a"/>` : ''}
+    ${spec.id === 'a380' ? `<line x1="-1.6" y1="-30" x2="-1.6" y2="27" stroke="#2c3f4e" stroke-width="1.2" stroke-dasharray="1.6 1.2"/><line x1="1.6" y1="-30" x2="1.6" y2="27" stroke="#2c3f4e" stroke-width="1.2" stroke-dasharray="1.6 1.2"/>` : ''}
     <path d="M-2.5 -2 L-${w} 9 L-${w} 13 L-2 22 L2 22 L${w} 13 L${w} 9 L2.5 -2 Z" fill="url(#body-${spec.id})" stroke="#1b2a38" stroke-width="1"/>
+    ${spec.id === 'a380' ? `<path d="M-${w} 13 L-${w} 7 M${w} 13 L${w} 7" stroke="#1b2a38" stroke-width="1.6"/>` : ''}
     <path d="M-1.2 22 L-11 34 L-11 37 L-1 32 L1 32 L11 37 L11 34 L1.2 22 Z" fill="${spec.livery.stripe}" stroke="#1b2a38" stroke-width=".8"/>
     <path d="M-1 -35 L-8 -24 L8 -24 Z" fill="${spec.livery.stripe}"/>
     <circle cx="0" cy="-29" r="3" fill="#203243"/>
-    ${[-1, 1].map(s => `<circle cx="${s * engX}" cy="8" r="${engR}" fill="#33424f" stroke="#1b2a38" stroke-width="1"/>`).join('')}
+    ${engs.map(x => `<circle cx="${x}" cy="${jumbo ? 6 : 8}" r="${engR}" fill="#33424f" stroke="#1b2a38" stroke-width="1"/>`).join('')}
     <line x1="0" y1="-31" x2="0" y2="31" stroke="${spec.livery.accent}" stroke-width=".8" opacity=".7"/>
   </svg>`;
 }

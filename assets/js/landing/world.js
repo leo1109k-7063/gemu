@@ -2,8 +2,8 @@
    landing/world.js — 공항 3D 월드 (픽셀 텍스처 · 실제 배치)
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261222radar1';
-import { airportStyle } from './data.js?v=20261204r1';
+import * as TX from './textures.js?v=20261222jumbo1';
+import { airportStyle } from './data.js?v=20261222jumbo1';
 import { makeFrame, pickGate, terminalNormal, terminalBasis, gateMeta, taxiwayPlan, taxiwayLetter, gateTaxiPoints } from './layout.js?v=20261211flight2';
 import { buildObstacles, peakHeight, terrainHeightAt } from './obstacles.js?v=20261211scenery3';
 import { getTerrain } from './terrain.js?v=20261204r1';

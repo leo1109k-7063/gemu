@@ -1,7 +1,7 @@
 /* =========================================================
    landing/hud.js — 비행 HUD · 경고 · 관제 로그 · 결과 화면
    ========================================================= */
-import { drawPFD, drawND, drawEICAS, drawNavMap } from './textures.js?v=20261222radar1';
+import { drawPFD, drawND, drawEICAS, drawNavMap } from './textures.js?v=20261222jumbo1';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -76,7 +76,7 @@ export class HUD {
     const now = performance.now();
     if (now - this._instrumentDrawAt < 70) return;
     this._instrumentDrawAt = now;
-    const displayState = { ...state, y: state.onGround ? 0 : state.y, magHdg: runwayEnd.displayHeading, engineCount: 2 };
+    const displayState = { ...state, y: state.onGround ? 0 : state.y, magHdg: runwayEnd.displayHeading, engineCount: state.engines || 2 };
     for (const {canvas, ctx, draw} of this.instrumentScreens) {
       if (!ctx) continue;
       // 3D 텍스처와 같은 그리기 함수, HUD에서는 좌우 반전 없이 정방향으로 표시합니다.

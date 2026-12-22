@@ -1,5 +1,5 @@
 /* =========================================================
-   landing/aircraft.js — 기체 5종 외부 3D 모델 + 조종실 + 토잉카
+   landing/aircraft.js — 기체 7종 외부 3D 모델 + 조종실 + 토잉카
    r13: cockpit geometry / captain eye / linked thrust handles
    r12: 분리 조종면 · 기종별 외형 · 그래픽 품질 선택
    r11: 실기(實機) 특징을 살린 정교한 3D 파츠 + 고해상도 도장 텍스처
@@ -9,7 +9,7 @@
         · 조종실: 보잉 요크(움직임) vs 에어버스 사이드스틱+트레이테이블
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261222radar1';
+import * as TX from './textures.js?v=20261222jumbo1';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,7 +25,7 @@ function paint(o, roughness = 0.32, metalness = 0.08) {
     clearcoatRoughness: 0.27, ...(typeof o === 'string' ? { color: o } : o) });
 }
 function metal(color, opts = {}) { return paint({ color, ...opts }, 0.42, 0.32); }
-import { createExteriorLivery } from './aircraft-livery.js?v=20261208r12';
+import { createExteriorLivery } from './aircraft-livery.js?v=20261222jumbo1';
 
 /* ---------------- 기체별 형상 파라미터 ---------------- */
 /* nose: 레이돔 윤곽 (실기 사진 기준)
@@ -79,6 +79,29 @@ const SHAPE = {
     gear: { bogie: 3, wheels: 2, radius: 1.02, width: 0.56 },
     fin: { dorsal: 0, sweep: 0.92, root: 0.135, tip: 0.048 },
     finTip: 'blade'
+  },
+  b747: {
+    nose: { p: 0.62, lenK: 1.02, droop: 0.05, crown: 0.97, brow: 0 }, ryK: 1.0,
+    tailPow: 0.90, tailRise: 0.30, tailMin: 0.028, tailLong: 1.0,
+    winglet: 'raked', wingletH: 0, wingletCant: 0,
+    // GEnx-2B 스타일 쉐브론 톱니 노즐
+    engine: { flat: 1.0, chevron: true, blades: 22, lip: '#e2e9ee', exit: '#303a42' },
+    // 747-8: 날개당 2개(본체·윙 기어) × 2축 보기 = 대차 4개
+    gear: { bogie: 2, wheels: 2, radius: 0.9, width: 0.5, legs: 2, bodyX: 0.44, bodyDz: 1.5 },
+    fin: { dorsal: 0, sweep: 0.95, root: 0.13, tip: 0.05 },
+    finTip: 'blade',
+    // 2층 혹(어퍼덱): noseLen*0.5 지점부터 동체 36%까지
+    hump: { height: 0.72, width: 0.86 }
+  },
+  a380: {
+    nose: { p: 0.48, lenK: 0.98, droop: 0.02, crown: 0.98, brow: 0 }, ryK: 1.12,
+    tailPow: 1.0, tailRise: 0.26, tailMin: 0.03, tailLong: 1.0,
+    // A380 고유의 큰 윙팁 펜스
+    winglet: 'fence', wingletH: 3.0, wingletCant: 0,
+    engine: { flat: 1.0, chevron: false, blades: 20, lip: '#dbe4ea', exit: '#2f3c46' },
+    gear: { bogie: 2, wheels: 2, radius: 1.0, width: 0.56, legs: 2, bodyX: 0.43, bodyDz: 1.6 },
+    fin: { dorsal: 0, sweep: 0.93, root: 0.16, tip: 0.065 },
+    finTip: 'rounded'
   }
 };
 // Render-only silhouettes. No changes to AIRCRAFT performance or camera geometry.
@@ -87,7 +110,9 @@ const ADVANCED = {
   b737: { nose:{p:.55,round:1.75,lenK:1.08,droop:.19,crown:.90,brow:.034}, flex:.94,taper:.95,rake:0 },
   a320: { nose:{p:.43,round:2.65,lenK:.96,droop:.12,crown:.98,brow:.018}, flex:1.02,taper:.80,rake:0 },
   b787: { nose:{p:.53,round:2.0,lenK:1.13,droop:.33,crown:.82,brow:0}, flex:2.65,taper:.76,rake:.055 },
-  b777: { nose:{p:.45,round:2.15,lenK:1.02,droop:.12,crown:.97,brow:.018}, flex:1.55,taper:.92,rake:.034 }
+  b777: { nose:{p:.45,round:2.15,lenK:1.02,droop:.12,crown:.97,brow:.018}, flex:1.55,taper:.92,rake:.034 },
+  b747: { nose:{p:.56,round:1.9,lenK:1.05,droop:.10,crown:.95,brow:.012}, flex:1.9,taper:.90,rake:.030 },
+  a380: { nose:{p:.44,round:2.5,lenK:.98,droop:.05,crown:.98,brow:.018}, flex:1.7,taper:.82,rake:0 }
 };
 const shapeOf = spec => SHAPE[spec.id] || SHAPE.a220;
 
@@ -272,6 +297,41 @@ function fuselageRings(spec, high) {
 }
 
 /* =========================================================
+   B747 2층 혹(어퍼덱) — 점보제트 시그니처 실루엣
+   ========================================================= */
+function buildHump(spec, parts, g, high) {
+  const sh = shapeOf(spec), R = spec.fuselageR, L = spec.length;
+  const hp = sh.hump; if (!hp) return null;
+  const zFront = L / 2 - spec.noseLen * 0.52;
+  const zBack = L / 2 - L * 0.36;
+  const N = high ? 30 : 16;
+  const rings = [];
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1);
+    const z = lerp(zFront, zBack, t);
+    // 앞쪽은 둥글게 솟고, 뒤쪽은 동체 윗면으로 매끈하게 잦아듭니다.
+    let e;
+    if (t < 0.18) e = Math.sqrt(Math.max(0, 1 - Math.pow((0.18 - t) / 0.18, 2)));
+    else if (t < 0.44) e = 1;
+    else e = Math.pow(Math.cos((t - 0.44) / 0.56 * Math.PI / 2), 0.85);
+    const top = R * (0.93 + hp.height * e);
+    const bot = R * 0.15;
+    rings.push({
+      z, rx: R * (0.46 + hp.width * 0.5 * e),
+      ry: (top - bot) / 2, cy: (top + bot) / 2,
+      v: t
+    });
+  }
+  const hm = new THREE.Mesh(buildSweep(rings, high ? 72 : 36, { capFront: true }), paint({ map: parts.livery.hump }));
+  hm.material.side = THREE.DoubleSide;
+  hm.castShadow = true; hm.receiveShadow = true;
+  g.add(hm);
+  parts.hull.push(hm);
+  parts.hump = hm;
+  return hm;
+}
+
+/* =========================================================
    주익 · 윙렛 · 조종면
    ========================================================= */
 function wingPlanform(spec, high) {
@@ -432,6 +492,26 @@ function buildWing(spec, side, parts, g) {
     const acc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, w * 0.96), paint(spec.livery.stripe));
     acc.position.set(0.08, H * 0.9, tip.leZ - H * 0.28 - w * 0.5);
     wg.add(acc);
+  } else if (sh.winglet === 'fence') {
+    // A380: 크고 각진 윙팁 펜스 (위·아래 수직 판)
+    const H = sh.wingletH;
+    const w = tip.chord * 0.62;
+    for (const dir of [1, -1]) {
+      const hh = dir > 0 ? H : H * 0.5;
+      const verts = [
+        [0, -0.02 * dir, tip.leZ], [0, -0.02 * dir, tip.leZ - tip.chord * 0.95],
+        [0, 0.10 * dir, tip.leZ], [0, 0.10 * dir, tip.leZ - tip.chord * 0.95],
+        [0.20, dir * hh, tip.leZ - hh * 0.55], [0.20, dir * hh, tip.leZ - hh * 0.55 - w],
+        [0.05, dir * hh, tip.leZ - hh * 0.55], [0.05, dir * hh, tip.leZ - hh * 0.55 - w]
+      ];
+      const m = new THREE.Mesh(slab(verts), paint(spec.livery.body));
+      m.material.side = THREE.DoubleSide;
+      m.castShadow = true;
+      wg.add(m);
+      const acc = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.46, w * 0.95), paint(spec.livery.stripe));
+      acc.position.set(0.10, dir * hh * 0.92, tip.leZ - hh * 0.55 - w * 0.5);
+      wg.add(acc);
+    }
   }
   g.add(wg);
   parts.winglets.push(wg);
@@ -473,7 +553,7 @@ function buildTail(spec, parts, g) {
   for (let i = 0; i <= N; i++) {
     const t = i / N;
     const x = t * H;
-    const chord = lerp(rootChord, tipChord, Math.pow(t, parts.high ? ({a220:.77,b737:1.1,a320:.82,b787:.72,b777:1.05}[spec.id]||.9) : .9));
+    const chord = lerp(rootChord, tipChord, Math.pow(t, parts.high ? ({a220:.77,b737:1.1,a320:.82,b787:.72,b777:1.05,b747:1.0,a380:.95}[spec.id]||.9) : .9));
     const leZ = finRootZ + rootChord * 0.35 - chord * 0.35 - spec.length * sh.fin.sweep * Math.pow(t, 1.15) * 0.145;
     secs.push({ x, y: 0, leZ, chord, thick: lerp(0.5, 0.22, t), v: t });
   }
@@ -575,17 +655,17 @@ function buildTail(spec, parts, g) {
 /* =========================================================
    엔진
    ========================================================= */
-function buildEngine(spec, side, parts, g) {
+function buildEngine(spec, side, parts, g, ex = spec.engineX, ez = -1.6) {
   const sh = shapeOf(spec);
   const len = spec.engineLen;
   const eg = new THREE.Group();
   const flat = sh.engine.flat;
   // 나셀은 날개 아랫면에 붙고 바닥은 지면에서 clearance 만큼 떨어지도록 크기를 맞춥니다.
-  const wingYatX = spec.wingY + spec.dihedral * spec.engineX;
+  const wingYatX = spec.wingY + spec.dihedral * ex;
   const clearance = 0.32;
   const R = Math.min(spec.engineR, Math.max(0.65, (wingYatX + spec.gearH - clearance) / (1 + flat)));
   const centerY = wingYatX - R;
-  eg.position.set(side * spec.engineX, centerY, -1.6);
+  eg.position.set(side * ex, centerY, ez);
 
   const prof = [
     [0.50, 0.84], [0.50, 0.985], [0.47, 1.02], [0.34, 1.02],
@@ -765,7 +845,12 @@ function buildGear(spec, parts, g) {
   };
   const noseZ = spec.length / 2 - spec.noseLen - 1.0;
   makeLeg(0, noseZ, 2, 1, gr.radius*.72, gr.width*.76, true);
-  for (const s of [-1, 1]) makeLeg(s * spec.gearX, spec.gearZ, 2, gr.bogie, gr.radius, gr.width, false);
+  // 747-8·A380: 날개당 2개 대차(윙 기어 + 동체 기어) — 메인 대차 4개
+  const mainLegs = gr.legs === 2 ? [
+    { x: spec.gearX, z: spec.gearZ },
+    { x: spec.gearX * (gr.bodyX ?? 0.45), z: spec.gearZ + (gr.bodyDz ?? 1.4) }
+  ] : [{ x: spec.gearX, z: spec.gearZ }];
+  for (const s of [-1, 1]) for (const leg of mainLegs) makeLeg(s * leg.x, leg.z, 2, gr.bogie, gr.radius, gr.width, false);
 }
 
 /* =========================================================
@@ -797,14 +882,28 @@ export function buildAircraft(spec, options = {}) {
   g.add(fairing);
   parts.hull.push(fairing);
 
+  /* B747 2층 혹(어퍼덱) */
+  if (shapeOf(spec).hump) buildHump(spec, parts, g, high);
+
   /* 날개 */
   for (const side of [-1, 1]) buildWing(spec, side, parts, g);
 
   /* 꼬리 */
   buildTail(spec, parts, g);
 
-  /* 엔진 */
-  for (const side of [-1, 1]) buildEngine(spec, side, parts, g);
+  /* 엔진 — 2발 기체는 기존 그대로, 4발 기체(b747·a380)는 날개당 2발(안쪽·바깥쪽) */
+  const engCount = spec.engines || 2;
+  if (engCount === 4) {
+    const wingSecs = wingPlanform(spec, high);
+    const half = spec.span / 2;
+    const engZFor = ex => {
+      const t = clamp((ex / half - 0.055) / 0.945, 0, 1);
+      return planAt(wingSecs, t).leZ - spec.engineLen * 0.40;
+    };
+    for (const side of [-1, 1]) for (const ex of [spec.engineX, spec.engineOuterX]) buildEngine(spec, side, parts, g, ex, engZFor(ex));
+  } else {
+    for (const side of [-1, 1]) buildEngine(spec, side, parts, g);
+  }
 
   /* 랜딩기어 */
   buildGear(spec, parts, g);
@@ -858,13 +957,13 @@ export function setAircraftLivery(aircraft, options = {}) {
 
 function platforms(g, spec, parts) {
   const R = spec.fuselageR, L = spec.length;
-  if (spec.id === 'b787' || spec.id === 'b777') {
+  if (spec.id === 'b787' || spec.id === 'b777' || spec.id === 'b747' || spec.id === 'a380') {
     const radome = new THREE.Mesh(new THREE.SphereGeometry(R * 0.22, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e8edf1'));
     radome.position.set(0, R * 0.86, L * 0.1);
     g.add(radome);
     parts.hull.push(radome);
   }
-  if (spec.id === 'b737' || spec.id === 'b777') {
+  if (spec.id === 'b737' || spec.id === 'b777' || spec.id === 'b747' || spec.id === 'a380') {
     // 위성 안테나 돔
     const dome = new THREE.Mesh(new THREE.SphereGeometry(R * 0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f4f7fa'));
     dome.position.set(0, R * 0.9, -L * 0.12);
@@ -882,7 +981,9 @@ const COCKPIT = {
   a320: { maker: 'airbus', glare: '#5c6a76', panel: '#3a4550', plate: '#46525d', displays: 'square6', panes: 6, tray: true, hud: false, standBy: 'digital' },
   b737: { maker: 'boeing', glare: '#4b4436', panel: '#3f3a2d', plate: '#4c4636', displays: 'dual3', panes: 6, tray: false, hud: false, standBy: 'analog', eyebrow: true },
   b787: { maker: 'boeing', glare: '#2c343b', panel: '#20272d', plate: '#2a3238', displays: 'wide5', panes: 4, tray: false, hud: true, standBy: 'digital' },
-  b777: { maker: 'boeing', glare: '#4b4335', panel: '#443d2f', plate: '#4f4737', displays: 'dual3', panes: 6, tray: false, hud: false, standBy: 'analog' }
+  b777: { maker: 'boeing', glare: '#4b4335', panel: '#443d2f', plate: '#4f4737', displays: 'dual3', panes: 6, tray: false, hud: false, standBy: 'analog' },
+  b747: { maker: 'boeing', glare: '#4b4335', panel: '#443d2f', plate: '#4f4737', displays: 'dual3', panes: 6, tray: false, hud: false, standBy: 'analog' },
+  a380: { maker: 'airbus', glare: '#5c6a76', panel: '#3a4550', plate: '#46525d', displays: 'wide4', panes: 6, tray: true, hud: false, standBy: 'digital' }
 };
 
 function displayLayout(kind) {
@@ -1101,18 +1202,22 @@ export function buildCockpit(spec) {
   put(new THREE.BoxGeometry(0.43, 0.09, 0.44), plate, 0, -0.68, 1.02);
   const throttleLevers = [];
   const reverseLevers = [];
-  for (let i = 0; i < 2; i++) {
-    const x = (i - 0.5) * 0.15;
-    put(new THREE.BoxGeometry(0.065, 0.008, 0.40), trim, x, -0.631, 1.02);
+  const engineCount = spec.engines || 2;
+  const leverSpacing = engineCount === 4 ? 0.115 : 0.15;
+  for (let i = 0; i < engineCount; i++) {
+    const x = (i - (engineCount - 1) / 2) * leverSpacing;
+    put(new THREE.BoxGeometry(engineCount === 4 ? 0.05 : 0.065, 0.008, 0.40), trim, x, -0.631, 1.02);
     const lever = new THREE.Group(); lever.position.copy(P(x, -0.65, 1.02));
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.24, 0.062), lam('#aab0b3')); arm.position.y = 0.12; lever.add(arm);
-    const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.043, 4, 12), lam(spec.id === 'a320' ? '#24292e' : '#e4e2da'));
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(engineCount === 4 ? 0.038 : 0.046, 0.24, 0.062), lam('#aab0b3')); arm.position.y = 0.12; lever.add(arm);
+    const grip = new THREE.Mesh(new THREE.CapsuleGeometry(engineCount === 4 ? 0.040 : 0.052, engineCount === 4 ? 0.030 : 0.043, 4, 12), lam(spec.id === 'a320' ? '#24292e' : '#e4e2da'));
     grip.rotation.z = Math.PI / 2; grip.position.y = 0.255; lever.add(grip);
     const reverse = new THREE.Group(); reverse.position.set(0, 0.20, -0.055);
     const revArm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.095, 0.025), lam('#b2b7ba')); revArm.position.y = 0.045; reverse.add(revArm);
-    const revGrip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.031, 0.042), lam('#deded6')); revGrip.position.y = 0.10; reverse.add(revGrip);
+    const revGrip = new THREE.Mesh(new THREE.BoxGeometry(engineCount === 4 ? 0.07 : 0.085, 0.031, 0.042), lam('#deded6')); revGrip.position.y = 0.10; reverse.add(revGrip);
     lever.add(reverse); reverseLevers.push(reverse); g.add(lever); throttleLevers.push(lever);
-    const button = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.026, 0.028), trim); button.position.set(i ? 0.075 : -0.075, 0.255, 0); lever.add(button);
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.026, 0.028), trim);
+    const sideSign = i < engineCount / 2 ? -1 : 1;
+    button.position.set(sideSign * (engineCount === 4 ? 0.06 : 0.075), 0.255, 0); lever.add(button);
   }
   const makeLever = (x, y, z, length, color, wheel=false) => {
     const pivot = new THREE.Group(); pivot.position.copy(P(x,y,z));
@@ -1350,7 +1455,7 @@ export function updateAircraft(aircraft, state, controls, dt, time) {
       const sw = screen.userData.screen.canvas.width, sh = screen.userData.screen.canvas.height;
       if (key.startsWith('pfd')) TX.drawPFD(gg, sw, sh, state);
       else if (key === 'nd' || key === 'map') TX.drawND(gg, sw, sh, state);
-      else TX.drawEICAS(gg, sw, sh, { ...state, engineCount: 2 });
+      else TX.drawEICAS(gg, sw, sh, { ...state, engineCount: aircraft.spec?.engines || 2 });
       screen.userData.screen.texture.needsUpdate = true;
     }
   }

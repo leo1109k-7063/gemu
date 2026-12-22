@@ -1,5 +1,5 @@
 /* =========================================================
-   landing/data.js — 기체 5종 · 난이도 · 보상 · 공항 테마
+   landing/data.js — 기체 7종 · 난이도 · 보상 · 공항 테마
    ========================================================= */
 export const AIRCRAFT = [
   {
@@ -46,6 +46,28 @@ export const AIRCRAFT = [
     livery: { body: '#f8f9f7', stripe: '#123a70', accent: '#d8b45a' }, kFactor: 0.82,
     cockpit: { type: 'yoke', screens: 6, window: 'boeing', eyeY: 2.1, eyeZ: 0.36, panelColor: '#4a5563', hud: false },
     perf: { vref: 146, vr: 158, v1: 146, flapLanding: 3, flapTakeoff: 1 }
+  },
+  {
+    id: 'b747', name: 'B747-8 Intercontinental', maker: 'Boeing', price: 180, isDefault: false, seats: 467,
+    length: 76.3, span: 68.4, fuselageR: 3.25, noseLen: 8.4, tailLen: 15.8, tailH: 10.6,
+    wingY: -1.05, wingChord: 12.2, wingTipChord: 2.6, wingSweep: 15.2, dihedral: 0.085, raked: true,
+    engines: 4, engineR: 1.95, engineLen: 5.4, engineX: 11.2, engineOuterX: 20.0, engineY: -2.45,
+    gearH: 3.9, gearX: 5.2, gearZ: -2.6,
+    livery: { body: '#f8f9f7', stripe: '#0f3a66', accent: '#c9a25a' }, kFactor: 0.77,
+    handling: { roll: 0.78, pitch: 0.90, thrust: 1.08, brake: 0.90 },
+    cockpit: { type: 'yoke', screens: 6, window: 'boeing', eyeY: 2.25, eyeZ: 0.36, panelColor: '#4a5563', hud: false },
+    perf: { vref: 152, vr: 165, v1: 152, flapLanding: 3, flapTakeoff: 1 }
+  },
+  {
+    id: 'a380', name: 'A380-800', maker: 'Airbus', price: 220, isDefault: false, seats: 555,
+    length: 72.7, span: 79.8, fuselageR: 3.5, noseLen: 7.6, tailLen: 15.0, tailH: 11.2,
+    wingY: -1.15, wingChord: 12.8, wingTipChord: 2.4, wingSweep: 15.6, dihedral: 0.10, raked: false,
+    engines: 4, engineR: 2.1, engineLen: 6.2, engineX: 12.0, engineOuterX: 21.5, engineY: -2.6,
+    gearH: 4.0, gearX: 5.4, gearZ: -2.9,
+    livery: { body: '#f6f8fa', stripe: '#123f73', accent: '#5fb6e8' }, kFactor: 0.80,
+    handling: { roll: 0.70, pitch: 0.84, rollResponse: 0.72, thrust: 1.12, brake: 0.82 },
+    cockpit: { type: 'sidestick', screens: 4, window: 'airbus', eyeY: 2.45, eyeZ: 0.35, panelColor: '#434d59', hud: false },
+    perf: { vref: 140, vr: 152, v1: 139, flapLanding: 3, flapTakeoff: 1 }
   }
 ];
 

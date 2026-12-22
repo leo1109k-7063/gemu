@@ -9,7 +9,7 @@
    - city    : 멀리 그리는 도시 건물 (boxes 에도 들어갑니다)
    ========================================================= */
 import { makeFrame } from './layout.js?v=20261204r1';
-import { airportStyle, runwayEnds } from './data.js?v=20261204r1';
+import { airportStyle, runwayEnds } from './data.js?v=20261222jumbo1';
 import { getTerrain } from './terrain.js?v=20261204r1';
 
 const D = Math.PI / 180;

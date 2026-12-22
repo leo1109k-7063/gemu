@@ -2,20 +2,20 @@
    landing/main.js — 아케이드 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261204r1';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261222jumbo1';
 import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
-import { FlightSim } from './physics.js?v=20261211hudfix1';
+import { FlightSim } from './physics.js?v=20261222jumbo1';
 import { ATC } from './atc.js?v=20261211flight2';
 import { World } from './world.js?v=20261222radar1';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261222radar1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261222jumbo1';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261222radar1';
-import { Menu } from './menu.js?v=20261210free1';
+import { HUD } from './hud.js?v=20261222jumbo1';
+import { Menu } from './menu.js?v=20261222jumbo1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
 import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261211flight2';
-import * as TX from './textures.js?v=20261222radar1';
+import * as TX from './textures.js?v=20261222jumbo1';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -977,8 +977,9 @@ window.__landing = {
     document.body.classList.add('in-menu');
     menu.hide();
     app.selection.aircraftId = id;
-    preview.radius = opts.radius || (AIRCRAFT_BY_ID[id]?.length > 60 ? 155 : 112);
-    preview.height = opts.height || 32;
+    const sp = AIRCRAFT_BY_ID[id] || AIRCRAFT[0];
+    preview.radius = opts.radius || (sp?.span > 70 ? 190 : sp?.length > 60 ? 155 : 112);
+    preview.height = opts.height || (sp?.span > 70 ? 44 : 32);
     buildPreview(id);
     preview.orbit.t = opts.angle ?? 0.9;
     menu.aircraftId = id;

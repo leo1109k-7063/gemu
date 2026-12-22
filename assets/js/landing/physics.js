@@ -23,6 +23,8 @@ export class FlightSim {
     this.free = !!freeLanding;
     this.spawnMode = spawnMode;
     this.K = K * (aircraft.kFactor ?? 1);
+    // 기체별 조종 감각 (없는 기체는 전부 1 = 기존 그대로)
+    this.handling = aircraft.handling || {};
     this.runway = runwayEnd;
     // 산·건물 충돌 형상 (world.js 가 만든 것과 같은 데이터)
     this.obstacles = obstacles;
@@ -293,18 +295,18 @@ export class FlightSim {
     const stallDrag = Math.min(0.65, Math.max(0, Math.abs(al) - 0.22) * 1.2);
     const aL = q * CL, aD = q * (cd + 0.05 * CL * CL + stallDrag);
     s.loadFactor = aL / G;
-    let Th = 3.4 * Math.max(0, s.n1 - 0.06);
-    if (s.engineOut) Th *= 0.45;
+    let Th = 3.4 * (spec.handling?.thrust ?? 1) * Math.max(0, s.n1 - 0.06);
+    if (s.engineOut) Th *= spec.engines === 4 ? 0.72 : 0.45;
     s.accel = Th * Math.cos(s.th - s.gam) - aD - G * Math.sin(s.gam);
     s.V = Math.max(8, s.V + s.accel * dt);
     s.gam += ((aL * cb + Th * Math.sin(s.th - s.gam) - G * Math.cos(s.gam)) / V + 0.012 * turb) * dt;
     s.gam = clamp(s.gam, -1.45, 1.35);
-    const pitchRate = pi * 0.1 - (al > 0.26 ? 0.15 : al < -0.25 ? -0.12 : 0);
+    const pitchRate = pi * 0.1 * (spec.handling?.pitch ?? 1) - (al > 0.26 ? 0.15 : al < -0.25 ? -0.12 : 0);
     s.psi = wrap(s.psi + (aL * sb / (V * Math.max(0.25, Math.cos(s.gam))) + ru * 0.03 - (s.engineOut ? 0.02 : 0) + pitchRate * sb) * dt);
     s.th = clamp(s.th + pitchRate * cb * dt, -1.35, 1.35);
     // Continuous roll, with airspeed-dependent authority and aerodynamic damping.
     const authority = clamp(V / 65, 0.22, 1.25) * (s.stalled ? 0.65 : 1);
-    s.rollRate = move(s.rollRate || 0, ri * 0.65 * authority, 2.0, dt);
+    s.rollRate = move(s.rollRate || 0, ri * 0.65 * authority * (spec.handling?.roll ?? 1), 2.0 * (spec.handling?.rollResponse ?? 1), dt);
     s.ph = wrap(s.ph + (s.rollRate - 0.02 * sb + 0.03 * turb - (s.engineOut ? 0.04 : 0)) * dt);
     if (this.bankLimit) {
       const limit = 35 * D;
@@ -441,8 +443,8 @@ export class FlightSim {
     const grass = Math.abs(s.x) > this.runway.width / 2 || (this.free && (s.z < 0 || s.z > this.runway.length));
     // 자유 모드: 활주로에 다른 기체가 있으면 지상에서도 충돌합니다.
     if (this.free && this.traffic?.active && Math.abs(s.x - this.traffic.x) < spec.span * 0.5 && Math.abs(s.z - this.traffic.z) < spec.length) return this.fail('다른 항공기와 충돌했습니다');
-    let Th = 3.4 * Math.max(0, s.n1 - 0.06);
-    if (s.engineOut) Th *= 0.45;
+    let Th = 3.4 * (spec.handling?.thrust ?? 1) * Math.max(0, s.n1 - 0.06);
+    if (s.engineOut) Th *= spec.engines === 4 ? 0.72 : 0.45;
     if (s.reverse) Th = -1.8 * Math.max(0, s.n1 - 0.06) * Math.min(1, s.V / 10);
     if (this.phase === 'takeoff') {
       // 이륙 중 엔진 고장
@@ -457,7 +459,7 @@ export class FlightSim {
     }
     const baseDrag=q*(.03+.05*CL*CL)+(grass?1.8:.15)+.9*s.spoiler-Th;
     const autoForce=s.autoBrakeActive&&!s.brakeFail?clamp(([0,1.2,1.7,2.2,3.5][s.autoBrake]||0)-baseDrag,0,3.5):0;
-    const brakeForce = Math.max(autoForce,(!s.brakeFail && s.brake) ? 2.8 * (0.6 + 0.4 * s.spoiler) : 0);
+    const brakeForce = Math.max(autoForce,(!s.brakeFail && s.brake) ? 2.8 * (spec.handling?.brake ?? 1) * (0.6 + 0.4 * s.spoiler) : 0);
     const fr = (this.free && s.gear < 0.9 ? 3.5 : grass ? 1.8 : 0.15) + brakeForce + 0.9 * s.spoiler;
     s.V = Math.max(0, s.V + (Th - q * (0.03 + 0.05 * CL * CL)) * dt - fr * dt);
     // 지상 활주: 기수 조작
@@ -731,6 +733,7 @@ export class FlightSim {
       flareCue: s.flareCue || null, gust: this.wind ? (this.wind.strong ? 1 : 0.4) : 0,
       brakeLeft: s.brakeLeft ?? null, brakeNeed: s.brakeNeed ?? null,
       v1: this.spec.perf.v1, vr: this.spec.perf.vr, vref: this.spec.perf.vref,
+      engines: this.spec.engines || 2,
       runway: this.runway, attempt: this.attempt, towTruck: s.towTruck,
       towIndex: s.towIndex, towPath: s.towPath, gate: s.gate
     };

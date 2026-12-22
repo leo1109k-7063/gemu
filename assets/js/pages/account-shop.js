@@ -23,8 +23,8 @@ import {
   fetchCardSkins as fetchOwnedCardSkins,
   buyCardSkin
 } from '../card-skins-data.js?v=20261221xmas3';
-import { planeSVG } from '../landing/menu.js';
-import { AIRCRAFT } from '../landing/data.js';
+import { planeSVG } from '../landing/menu.js?v=20261222jumbo1';
+import { AIRCRAFT } from '../landing/data.js?v=20261222jumbo1';
 
 const $ = id => document.getElementById(id);
 const profile = getSession();
