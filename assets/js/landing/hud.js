@@ -1,7 +1,7 @@
 /* =========================================================
    landing/hud.js — 비행 HUD · 경고 · 관제 로그 · 결과 화면
    ========================================================= */
-import { drawPFD, drawND, drawEICAS, drawNavMap } from './textures.js?v=20261222jumbo1';
+import { drawPFD, drawND, drawEICAS, drawNavMap } from './textures.js?v=20261223jumbo2';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;

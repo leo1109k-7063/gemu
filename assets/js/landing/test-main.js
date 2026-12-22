@@ -2,20 +2,20 @@
    landing/main.js — 아케이드 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261222jumbo1';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261223jumbo2';
 import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
-import { FlightSim } from './physics.js?v=20261222jumbo1';
+import { FlightSim } from './physics.js?v=20261223jumbo2';
 import { ATC } from './atc.js?v=20261204r1';
 import { World } from './world.js?v=20261222radar1';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261222jumbo1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261223jumbo2';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261222jumbo1';
-import { Menu } from './menu.js?v=20261222jumbo1';
+import { HUD } from './hud.js?v=20261223jumbo2';
+import { Menu } from './menu.js?v=20261223jumbo2';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { testerStatus } from '../tester-api.js?v=63';
 import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261210r16';
-import * as TX from './textures.js?v=20261222jumbo1';
+import * as TX from './textures.js?v=20261223jumbo2';
 
 const role = await testerStatus();
 if (!role.allowed) throw new Error('Tester 또는 Developer 권한이 필요합니다.');

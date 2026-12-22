@@ -9,7 +9,7 @@
         · 조종실: 보잉 요크(움직임) vs 에어버스 사이드스틱+트레이테이블
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261222jumbo1';
+import * as TX from './textures.js?v=20261223jumbo2';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,7 +25,7 @@ function paint(o, roughness = 0.32, metalness = 0.08) {
     clearcoatRoughness: 0.27, ...(typeof o === 'string' ? { color: o } : o) });
 }
 function metal(color, opts = {}) { return paint({ color, ...opts }, 0.42, 0.32); }
-import { createExteriorLivery } from './aircraft-livery.js?v=20261222jumbo1';
+import { createExteriorLivery } from './aircraft-livery.js?v=20261223jumbo2';
 
 /* ---------------- 기체별 형상 파라미터 ---------------- */
 /* nose: 레이돔 윤곽 (실기 사진 기준)
@@ -87,21 +87,19 @@ const SHAPE = {
     // GEnx-2B 스타일 쉐브론 톱니 노즐
     engine: { flat: 1.0, chevron: true, blades: 22, lip: '#e2e9ee', exit: '#303a42' },
     // 747-8: 날개당 2개(본체·윙 기어) × 2축 보기 = 대차 4개
-    gear: { bogie: 2, wheels: 2, radius: 0.9, width: 0.5, legs: 2, bodyX: 0.44, bodyDz: 1.5 },
+    gear: { bogie: 2, wheels: 2, radius: 0.74, width: 0.5, legs: 2, bodyX: 0.44, bodyDz: 1.5 },
     fin: { dorsal: 0, sweep: 0.95, root: 0.13, tip: 0.05 },
-    finTip: 'blade',
-    // 2층 혹(어퍼덱): noseLen*0.5 지점부터 동체 36%까지
-    hump: { height: 0.72, width: 0.86 }
+    finTip: 'custom'
   },
   a380: {
     nose: { p: 0.48, lenK: 0.98, droop: 0.02, crown: 0.98, brow: 0 }, ryK: 1.12,
     tailPow: 1.0, tailRise: 0.26, tailMin: 0.03, tailLong: 1.0,
     // A380 고유의 큰 윙팁 펜스
-    winglet: 'fence', wingletH: 3.0, wingletCant: 0,
+    winglet: 'fence', wingletH: 2.6, wingletCant: 0,
     engine: { flat: 1.0, chevron: false, blades: 20, lip: '#dbe4ea', exit: '#2f3c46' },
-    gear: { bogie: 2, wheels: 2, radius: 1.0, width: 0.56, legs: 2, bodyX: 0.43, bodyDz: 1.6 },
-    fin: { dorsal: 0, sweep: 0.93, root: 0.16, tip: 0.065 },
-    finTip: 'rounded'
+    gear: { bogie: 2, wheels: 2, radius: 0.80, width: 0.56, legs: 2, bodyX: 0.43, bodyDz: 1.6 },
+    fin: { dorsal: 0, sweep: 0.93, root: 0.17, tip: 0.065 },
+    finTip: 'custom'
   }
 };
 // Render-only silhouettes. No changes to AIRCRAFT performance or camera geometry.
@@ -111,8 +109,8 @@ const ADVANCED = {
   a320: { nose:{p:.43,round:2.65,lenK:.96,droop:.12,crown:.98,brow:.018}, flex:1.02,taper:.80,rake:0 },
   b787: { nose:{p:.53,round:2.0,lenK:1.13,droop:.33,crown:.82,brow:0}, flex:2.65,taper:.76,rake:.055 },
   b777: { nose:{p:.45,round:2.15,lenK:1.02,droop:.12,crown:.97,brow:.018}, flex:1.55,taper:.92,rake:.034 },
-  b747: { nose:{p:.56,round:1.9,lenK:1.05,droop:.10,crown:.95,brow:.012}, flex:1.9,taper:.90,rake:.030 },
-  a380: { nose:{p:.44,round:2.5,lenK:.98,droop:.05,crown:.98,brow:.018}, flex:1.7,taper:.82,rake:0 }
+  b747: { nose:{p:.56,round:1.9,lenK:1.05,droop:.10,crown:.95,brow:.012}, flex:2.3,taper:.90,rake:.045 },
+  a380: { nose:{p:.44,round:2.5,lenK:.98,droop:.05,crown:.98,brow:.018}, flex:1.8,taper:.82,rake:0 }
 };
 const shapeOf = spec => SHAPE[spec.id] || SHAPE.a220;
 
@@ -297,39 +295,159 @@ function fuselageRings(spec, high) {
 }
 
 /* =========================================================
-   B747 2층 혹(어퍼덱) — 점보제트 시그니처 실루엣
+   B747-8 · A380-800 전용 연속 스테이션 로프트
+   — 하나의 연속 외피로 기수→혹(747)/2층 단면(A380)→꼬리를 만듭니다.
    ========================================================= */
-function buildHump(spec, parts, g, high) {
-  const sh = shapeOf(spec), R = spec.fuselageR, L = spec.length;
-  const hp = sh.hump; if (!hp) return null;
-  const zFront = L / 2 - spec.noseLen * 0.52;
-  const zBack = L / 2 - L * 0.36;
-  const N = high ? 30 : 16;
-  const rings = [];
-  for (let i = 0; i < N; i++) {
-    const t = i / (N - 1);
-    const z = lerp(zFront, zBack, t);
-    // 앞쪽은 둥글게 솟고, 뒤쪽은 동체 윗면으로 매끈하게 잦아듭니다.
-    let e;
-    if (t < 0.18) e = Math.sqrt(Math.max(0, 1 - Math.pow((0.18 - t) / 0.18, 2)));
-    else if (t < 0.44) e = 1;
-    else e = Math.pow(Math.cos((t - 0.44) / 0.56 * Math.PI / 2), 0.85);
-    const top = R * (0.93 + hp.height * e);
-    const bot = R * 0.15;
-    rings.push({
-      z, rx: R * (0.46 + hp.width * 0.5 * e),
-      ry: (top - bot) / 2, cy: (top + bot) / 2,
-      v: t
-    });
+const JUMBO = {
+  b747: {
+    // main lobe: width 6.50 m (R 3.25), hump top +1.45 R = 동체 높이 7.80 m
+    cym: 0.70, RY: 1.0, n: 2.05,
+    noseRound: 1.80, nosePow: 0.70, droop: 0.20,
+    // 상부 2층 혹(upper lobe) — yc/ax/ay 는 R 배율. a0..a1 각도에서 매끈하게 주 동체와 합쳐집니다.
+    hump: { yc: 0.50, ax: 0.866, ay: 0.95, a0: 52 * D, a1: 64 * D, x0: 2.4, x1: 5.4, xm: 27.6, xe: 44.8 },
+    tailPow: 1.55, tailRise: 0.34, tailFlat: 0.14,
+    belly: { cx: 36.5, w: 8.5, k: 0.085, side: 0.02 },
+    topNarrow: 0
+  },
+  a380: {
+    // 전장 2층 타원(풀더블덱): 폭 7.14 m (R 3.57), 높이 8.41 m (RY 1.178)
+    cym: 2.60, RY: 1.178, n: 2.35,
+    noseRound: 1.90, nosePow: 0.68, droop: 0.24,
+    hump: null,
+    tailPow: 1.45, tailRise: 0.30, tailFlat: 0.10,
+    belly: { cx: 34.0, w: 8.5, k: 0.11, side: 0.018 },
+    topNarrow: 0.085
   }
-  const hm = new THREE.Mesh(buildSweep(rings, high ? 72 : 36, { capFront: true }), paint({ map: parts.livery.hump }));
-  hm.material.side = THREE.DoubleSide;
-  hm.castShadow = true; hm.receiveShadow = true;
-  g.add(hm);
-  parts.hull.push(hm);
-  parts.hump = hm;
-  return hm;
+};
+const smoother = t => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+const gaussK = (x, c, w) => Math.exp(-Math.pow((x - c) / w, 2));
+const isJumboId = id => id === 'b747' || id === 'a380';
+
+/** 스테이션(x = 기수 끝에서 잰 거리)별 스케일·중심·혹 강도 */
+function jumboAt(spec, x) {
+  const L = spec.length, R = spec.fuselageR, J = JUMBO[spec.id];
+  const noseLen = spec.noseLen, tailLen = spec.tailLen, xTail = L - tailLen;
+  let fm, cy, hs = 0, tf = 0;
+  if (x < noseLen) {
+    const t = clamp(x / noseLen, 0, 1);
+    fm = Math.max(0.006, Math.pow(1 - Math.pow(1 - t, J.noseRound), J.nosePow));
+    cy = J.cym - J.droop * R * Math.pow(1 - t, 2.2);
+  } else if (x <= xTail) {
+    fm = 1; cy = J.cym;
+  } else {
+    const t = clamp((x - xTail) / tailLen, 0, 1);
+    fm = Math.max(0.082, Math.pow(Math.cos(t * Math.PI / 2), J.tailPow));
+    cy = J.cym + J.tailRise * R * Math.pow(t, 1.55);
+    tf = t;
+  }
+  if (J.hump) {
+    const H = J.hump;
+    if (x >= H.x1 && x <= H.xm) hs = 1;
+    else if (x > H.x0 && x < H.x1) hs = smoother((x - H.x0) / (H.x1 - H.x0));
+    else if (x > H.xm && x < H.xe) hs = Math.pow(0.5 + 0.5 * Math.cos(Math.PI * (x - H.xm) / (H.xe - H.xm)), 1.12);
+  }
+  return { fm, cy, hs, tf, R, J };
 }
+
+/** 단면 위의 한 점 (a: 0=정상단, +X(우현) 방향으로 회전) */
+function jumboSection(spec, at, x, a) {
+  const J = at.J, R = at.R, ca = Math.cos(a), sa = Math.sin(a);
+  const aa = Math.min(a, Math.PI * 2 - a);
+  const fm = at.fm;
+  const bx = gaussK(x, J.belly.cx, J.belly.w);
+  const rx = R * fm * (1 + J.belly.side * bx);
+  const ryT = R * J.RY * fm;
+  const ryB = R * J.RY * fm + J.belly.k * R * bx;
+  const ax = Math.abs(sa), ay = Math.abs(ca);
+  const ry = ca >= 0 ? ryT : ryB;
+  const rMain = 1 / Math.pow(Math.pow(ax / rx, J.n) + Math.pow(ay / ry, J.n), 1 / J.n);
+  let r = rMain;
+  if (J.hump && at.hs > 0) {
+    const rFull = R / Math.pow(ax > 1e-6 || ay > 1e-6 ? Math.pow(ax, J.n) + Math.pow(ay, J.n) : 1, 1 / J.n);
+    const yc = J.hump.yc * R, ux = J.hump.ax * R, uy = J.hump.ay * R;
+    const A = (sa * sa) / (ux * ux) + (ca * ca) / (uy * uy);
+    const B = -2 * yc * ca / (uy * uy);
+    const C = (yc * yc) / (uy * uy) - 1;
+    const disc = Math.sqrt(Math.max(0, B * B - 4 * A * C));
+    const rUp = (-B + disc) / (2 * A);
+    const w = aa <= J.hump.a0 ? 1 : aa >= J.hump.a1 ? 0 : 1 - smoother((aa - J.hump.a0) / (J.hump.a1 - J.hump.a0));
+    r = rMain + at.hs * w * (rUp - rFull);
+  }
+  let px = sa * r, py = ca * r;
+  if (J.topNarrow && ca > 0) px *= 1 - J.topNarrow * Math.pow(ca, 2.0);
+  if (at.tf) py *= 1 - J.tailFlat * at.tf * at.tf;
+  return [px, at.cy + py];
+}
+
+/** 임의 단면 스테이션 목록 → 연속 로프트 지오메트리 */
+function buildLoft(stations, segs, capCenter, endCenter) {
+  const pos = [], uv = [], idx = [];
+  const n = stations.length, stride = segs + 1;
+  for (let i = 0; i < n; i++) {
+    const s = stations[i];
+    for (let j = 0; j <= segs; j++) {
+      const a = (j / segs) * Math.PI * 2;
+      const p = s.pt(a);
+      pos.push(p[0], p[1], s.z);
+      uv.push(j / segs, s.v);
+    }
+  }
+  if (capCenter) {
+    const c = pos.length / 3;
+    pos.push(capCenter[0], capCenter[1], stations[0].z);
+    uv.push(0.25, stations[0].v);
+    for (let j = 0; j < segs; j++) idx.push(c, j + 1, j);
+  }
+  if (endCenter) {
+    const c = pos.length / 3, base = (n - 1) * stride;
+    pos.push(endCenter[0], endCenter[1], stations[n - 1].z);
+    uv.push(0.5, stations[n - 1].v);
+    for (let j = 0; j < segs; j++) idx.push(c, base + j, base + j + 1);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = 0; j < segs; j++) {
+      const a = i * stride + j, b = a + 1, c = a + stride, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const normals = g.attributes.normal;
+  for (let i = 0; i < n; i++) {
+    const a = i * stride, b = a + segs;
+    const v = new THREE.Vector3().fromBufferAttribute(normals, a)
+      .add(new THREE.Vector3().fromBufferAttribute(normals, b)).normalize();
+    normals.setXYZ(a, v.x, v.y, v.z); normals.setXYZ(b, v.x, v.y, v.z);
+  }
+  return g;
+}
+
+function buildJumboFuselage(spec, high, material) {
+  const L = spec.length, noseLen = spec.noseLen, tailLen = spec.tailLen, xTail = L - tailLen;
+  const xs = [];
+  const N = high ? 64 : 26;
+  for (let i = 0; i < N; i++) xs.push(noseLen * Math.pow(i / (N - 1), 1.75));
+  const M = high ? 48 : 20;
+  for (let i = 1; i <= M; i++) xs.push(lerp(noseLen, xTail, i / M));
+  const T = high ? 50 : 20;
+  for (let i = 1; i <= T; i++) xs.push(xTail + tailLen * Math.pow(i / T, 1.18));
+  const stations = xs.map(x => {
+    const at = jumboAt(spec, x);
+    return { z: L / 2 - x, v: x / L, cy: at.cy, pt: a => jumboSection(spec, at, x, a) };
+  });
+  const last = stations[stations.length - 1];
+  const geo = buildLoft(stations, high ? 104 : 52, [0, stations[0].cy], [0, last.cy]);
+  const m = new THREE.Mesh(geo, material);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+/** 점보 동체 윗면/아랫면 높이 (로컬 y) — 안테나·돔·비콘 배치용 */
+function jumboTopY(spec, x) { return jumboSection(spec, jumboAt(spec, x), x, 0)[1]; }
+function jumboBellyY(spec, x) { return jumboSection(spec, jumboAt(spec, x), x, Math.PI)[1]; }
 
 /* =========================================================
    주익 · 윙렛 · 조종면
@@ -341,9 +459,11 @@ function wingPlanform(spec, high) {
   const extraSweep = sh.winglet === 'raked' ? spec.span * (adv?.rake ?? .012) : 0;
   const n = high ? 28 : 12;
   const secs = [];
+  // A380은 동체 폭이 넓어 날개 뿌리를 동체 안쪽(1.35 m)까지 넓힙니다.
+  const x0 = id === 'a380' ? 1.35 : half * 0.055;
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
-    const x = lerp(half * 0.055, half, t);
+    const x = lerp(x0, half, t);
     const chord = lerp(spec.wingChord, spec.wingTipChord, Math.pow(t, adv?.taper ?? .88));
     const leZ = chord / 2 - spec.wingSweep * Math.pow(t, 1.04) - extraSweep * Math.pow(t, 4) - 0.8;
     const y = spec.wingY + spec.dihedral*x + (high ? (flex-1)*1.1 : spec.dihedral*x*(flex-1))*Math.pow(t,3.4);
@@ -351,6 +471,23 @@ function wingPlanform(spec, high) {
     secs.push({ x, y, leZ, chord, thick, v: t });
   }
   return secs;
+}
+
+/** x(날개 중심선에서 잰 거리, m) 지점의 날개 단면 — A380 뿌리 연장에 대응 */
+function planAtX(secs, x) {
+  const ax = Math.abs(x), n = secs.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = Math.abs(secs[i].x), b = Math.abs(secs[i + 1].x);
+    if (ax >= a && ax <= b) {
+      const u = (ax - a) / Math.max(1e-6, b - a);
+      const A = secs[i], B = secs[i + 1];
+      return {
+        x: lerp(A.x, B.x, u), y: lerp(A.y, B.y, u), leZ: lerp(A.leZ, B.leZ, u),
+        chord: lerp(A.chord, B.chord, u), thick: lerp(A.thick, B.thick, u), t: (i + u) / n
+      };
+    }
+  }
+  return secs[n];
 }
 
 /** t(0..1) 지점의 날개 단면 */
@@ -493,23 +630,25 @@ function buildWing(spec, side, parts, g) {
     acc.position.set(0.08, H * 0.9, tip.leZ - H * 0.28 - w * 0.5);
     wg.add(acc);
   } else if (sh.winglet === 'fence') {
-    // A380: 크고 각진 윙팁 펜스 (위·아래 수직 판)
+    // A380: 항공기 고유의 윙팁 펜스 — 위로 높고 아래로 짧은 매끈한 수직 판
     const H = sh.wingletH;
-    const w = tip.chord * 0.62;
+    const baseChord = tip.chord * 0.92;
     for (const dir of [1, -1]) {
-      const hh = dir > 0 ? H : H * 0.5;
+      const hh = dir > 0 ? H : H * 0.34;
+      const topChord = baseChord * (dir > 0 ? 0.52 : 0.42);
+      const topFront = hh * (dir > 0 ? 0.62 : 0.45);
+      const r0 = tip.leZ, r1 = tip.leZ - baseChord;
+      const t0 = tip.leZ - topFront, t1 = t0 - topChord;
       const verts = [
-        [0, -0.02 * dir, tip.leZ], [0, -0.02 * dir, tip.leZ - tip.chord * 0.95],
-        [0, 0.10 * dir, tip.leZ], [0, 0.10 * dir, tip.leZ - tip.chord * 0.95],
-        [0.20, dir * hh, tip.leZ - hh * 0.55], [0.20, dir * hh, tip.leZ - hh * 0.55 - w],
-        [0.05, dir * hh, tip.leZ - hh * 0.55], [0.05, dir * hh, tip.leZ - hh * 0.55 - w]
+        [-0.07, 0.02 * dir, r0], [-0.07, 0.02 * dir, r1], [0.07, 0.02 * dir, r0], [0.07, 0.02 * dir, r1],
+        [0.10, dir * hh, t0], [0.10, dir * hh, t1], [0.16, dir * hh, t0], [0.16, dir * hh, t1]
       ];
       const m = new THREE.Mesh(slab(verts), paint(spec.livery.body));
       m.material.side = THREE.DoubleSide;
       m.castShadow = true;
       wg.add(m);
-      const acc = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.46, w * 0.95), paint(spec.livery.stripe));
-      acc.position.set(0.10, dir * hh * 0.92, tip.leZ - hh * 0.55 - w * 0.5);
+      const acc = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, topChord * 0.92), paint(spec.livery.stripe));
+      acc.position.set(0.13, dir * hh * 0.93, t0 - topChord * 0.52);
       wg.add(acc);
     }
   }
@@ -648,6 +787,70 @@ function buildTail(spec, parts, g) {
   // 꼬리 등화
   const tail = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), glowM('#ffffff'));
   tail.position.set(0, R * 0.4, tipZ - 0.05);
+  g.add(tail);
+  parts.navLights.push(tail);
+}
+
+/* =========================================================
+   점보(747-8 · A380) 꼬리 — 실제 높이의 수직미익 · 수평미익
+   ========================================================= */
+const JUMBO_TAIL = {
+  b747: {
+    H: 13.9, rootY: 1.365, RC: 9.3, TC: 3.4, S: 11.5, p: 1.02, th0: 0.62, th1: 0.26,
+    hsHalf: 11.3, hsChord: 6.5, hsTip: 2.6, hsSweep: 7.3, hsY: 1.05, hsLE: -23.2, hsTh: 0.58,
+    apuY: 1.80, apuR: 0.24, tipLightY: 2.36
+  },
+  a380: {
+    H: 18.47, rootY: 1.50, RC: 12.6, TC: 4.6, S: 13.4, p: 1.02, th0: 0.72, th1: 0.30,
+    hsHalf: 15.3, hsChord: 8.2, hsTip: 3.1, hsSweep: 10.4, hsY: 2.35, hsLE: -22.6, hsTh: 0.68,
+    apuY: 3.64, apuR: 0.28, tipLightY: 4.28
+  }
+};
+
+function buildJumboTail(spec, parts, g) {
+  const L = spec.length;
+  const j = JUMBO_TAIL[spec.id];
+  // 수직미익: 끝단 후연이 꼬리 끝(꼬리콘)과 일치하도록 배치
+  const Z = -L / 2 + 0.25 + j.S + j.TC;
+  const secs = [];
+  const N = 22;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const chord = lerp(j.RC, j.TC, Math.pow(t, j.p));
+    const leZ = Z - j.S * Math.pow(t, 1.15);
+    secs.push({ x: t * j.H, y: 0, leZ, chord, thick: lerp(j.th0, j.th1, t), v: t });
+  }
+  const finMat = paint({ map: parts.livery.tail });
+  finMat.side = THREE.DoubleSide;
+  const fin = new THREE.Group();
+  fin.position.set(0, j.rootY, 0);
+  articulatedSkin(secs, [{ name: 'rudder', t0: .12, t1: .96, c0: .72, c1: 1 }], fin, finMat, parts, true);
+  g.add(fin); parts.fin = fin;
+
+  // 수평미익
+  for (const side of [-1, 1]) {
+    const hs = [];
+    const NH = 10;
+    for (let i = 0; i <= NH; i++) {
+      const t = i / NH;
+      const chord = lerp(j.hsChord, j.hsTip, Math.pow(t, 0.92));
+      hs.push({
+        x: side * lerp(0.45, j.hsHalf, t), y: j.hsY + 0.24 * t,
+        leZ: j.hsLE - j.hsSweep * Math.pow(t, 1.04),
+        chord, thick: lerp(j.hsTh, 0.17, t), v: t
+      });
+    }
+    const tailMat = paint(spec.livery.body); tailMat.side = THREE.DoubleSide;
+    articulatedSkin(hs, [{ name: side < 0 ? 'elevatorL' : 'elevatorR', t0: .10, t1: .95, c0: .72, c1: 1 }], g, tailMat, parts);
+  }
+
+  // APU 배기 꼬리콘 + 꼬리 등화
+  const apu = new THREE.Mesh(new THREE.CylinderGeometry(j.apuR * 0.68, j.apuR, 0.9, 16), paint('#39434b'));
+  apu.rotation.x = Math.PI / 2;
+  apu.position.set(0, j.apuY, -L / 2 + 0.34);
+  g.add(apu);
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), glowM('#ffffff'));
+  tail.position.set(0, j.tipLightY, -L / 2 + 0.1);
   g.add(tail);
   parts.navLights.push(tail);
 }
@@ -795,10 +998,14 @@ function addWheel(parent, x, y, z, radius, width, high = true) {
 
 function buildGear(spec, parts, g) {
   const sh = shapeOf(spec), R = spec.fuselageR, gearH = spec.gearH;
-  const y0 = -R * 0.55;
+  const J = isJumboId(spec.id) ? JUMBO[spec.id] : null;
+  // 점보는 동체 배가 더 낮게 내려와 있어(배밑 여유 1.35·1.6 m) 기어 부착점도 배면·날개 아랫면에 맞춥니다.
+  const bellyY0 = J ? (J.cym - R * J.RY + 0.26) : -R * 0.55;
+  const wingSecs = J ? wingPlanform(spec, true) : null;
   const groundY = -gearH;
   const gr = sh.gear;
-  const makeLeg = (x, z, wheels, bogie, radius, width, steer) => {
+  const makeLeg = (x, z, wheels, bogie, radius, width, steer, attachY) => {
+    const y0 = attachY == null ? bellyY0 : attachY;
     const grp = new THREE.Group();
     grp.position.set(x, y0, z);
     grp.userData.baseY = y0;
@@ -829,11 +1036,12 @@ function buildGear(spec, parts, g) {
       }
     }
     // Door leaves are attached to the bay, not to the moving strut.
+    const doorBaseY = steer ? -R * 0.965 : y0 - 0.04;
     if(steer || spec.id!=='b737') {
       const doorLength=steer?Math.max(1.25,-axleY+.7):Math.max(1.4,span+2*radius+.18);
       const doorWidth=steer?.48:Math.max(.65,width*1.65);
       for(const sign of [-1,1]){
-        const hinge=new THREE.Group();hinge.position.set(x+sign*doorWidth,steer?-R*.965:y0-.04,z-(steer?doorLength*.28:0));
+        const hinge=new THREE.Group();hinge.position.set(x+sign*doorWidth,doorBaseY,z-(steer?doorLength*.28:0));
         const door=new THREE.Mesh(new THREE.BoxGeometry(doorWidth,.065,doorLength),paint(spec.livery.body));
         door.position.x=-sign*doorWidth*.5;hinge.add(door);g.add(hinge);
         grp.userData.doors.push({hinge,sign});
@@ -843,14 +1051,23 @@ function buildGear(spec, parts, g) {
     parts.gearGroups.push(grp);
     return grp;
   };
-  const noseZ = spec.length / 2 - spec.noseLen - 1.0;
+  const noseZ = isJumboId(spec.id) ? spec.length / 2 - spec.noseLen * 0.82 - 0.8 : spec.length / 2 - spec.noseLen - 1.0;
   makeLeg(0, noseZ, 2, 1, gr.radius*.72, gr.width*.76, true);
   // 747-8·A380: 날개당 2개 대차(윙 기어 + 동체 기어) — 메인 대차 4개
   const mainLegs = gr.legs === 2 ? [
-    { x: spec.gearX, z: spec.gearZ },
-    { x: spec.gearX * (gr.bodyX ?? 0.45), z: spec.gearZ + (gr.bodyDz ?? 1.4) }
-  ] : [{ x: spec.gearX, z: spec.gearZ }];
-  for (const s of [-1, 1]) for (const leg of mainLegs) makeLeg(s * leg.x, leg.z, 2, gr.bogie, gr.radius, gr.width, false);
+    { x: spec.gearX, z: spec.gearZ, wing: true },
+    { x: spec.gearX * (gr.bodyX ?? 0.45), z: spec.gearZ + (gr.bodyDz ?? 1.4), wing: false }
+  ] : [{ x: spec.gearX, z: spec.gearZ, wing: false }];
+  for (const s of [-1, 1]) for (const leg of mainLegs) {
+    let attachY;
+    if (J) {
+      if (leg.wing) {
+        const px = planAtX(wingSecs, leg.x);
+        attachY = px.y - px.thick * 0.5 * 0.86;
+      } else attachY = bellyY0;
+    }
+    makeLeg(s * leg.x, leg.z, 2, gr.bogie, gr.radius, gr.width, false, attachY);
+  }
 }
 
 /* =========================================================
@@ -868,38 +1085,36 @@ export function buildAircraft(spec, options = {}) {
   /* 동체 */
   const bodyMat = paint({ map: parts.livery.body });
   bodyMat.side = THREE.DoubleSide;
-  const fuselage = new THREE.Mesh(buildSweep(fuselageRings(spec, high), high ? 96 : 48, { capFront: true }), bodyMat);
+  const jumbo = isJumboId(spec.id);
+  const fuselage = jumbo
+    ? buildJumboFuselage(spec, high, bodyMat)
+    : new THREE.Mesh(buildSweep(fuselageRings(spec, high), high ? 96 : 48, { capFront: true }), bodyMat);
   fuselage.castShadow = true; fuselage.receiveShadow = true;
   g.add(fuselage);
   parts.hull.push(fuselage);
   parts.fuselage = fuselage;
 
-  /* 날개-동체 페어링 (벨리 페어링) */
-  const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, high?48:24, high?32:16), paint(spec.livery.body));
-  fairing.scale.set(R * 1.12, R * 0.58, L * 0.19);
-  fairing.position.set(0, -R * 0.55, -0.4);
-  fairing.castShadow = true; fairing.receiveShadow = true;
-  g.add(fairing);
-  parts.hull.push(fairing);
-
-  /* B747 2층 혹(어퍼덱) */
-  if (shapeOf(spec).hump) buildHump(spec, parts, g, high);
+  /* 날개-동체 페어링 (벨리 페어링) — 점보는 로프트 자체에 배 휘어짐이 들어가 별도 타원을 쓰지 않습니다. */
+  if (!jumbo) {
+    const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, high?48:24, high?32:16), paint(spec.livery.body));
+    fairing.scale.set(R * 1.12, R * 0.58, L * 0.19);
+    fairing.position.set(0, -R * 0.55, -0.4);
+    fairing.castShadow = true; fairing.receiveShadow = true;
+    g.add(fairing);
+    parts.hull.push(fairing);
+  }
 
   /* 날개 */
   for (const side of [-1, 1]) buildWing(spec, side, parts, g);
 
   /* 꼬리 */
-  buildTail(spec, parts, g);
+  if (jumbo) buildJumboTail(spec, parts, g); else buildTail(spec, parts, g);
 
   /* 엔진 — 2발 기체는 기존 그대로, 4발 기체(b747·a380)는 날개당 2발(안쪽·바깥쪽) */
   const engCount = spec.engines || 2;
+  const wingSecs = wingPlanform(spec, high);
   if (engCount === 4) {
-    const wingSecs = wingPlanform(spec, high);
-    const half = spec.span / 2;
-    const engZFor = ex => {
-      const t = clamp((ex / half - 0.055) / 0.945, 0, 1);
-      return planAt(wingSecs, t).leZ - spec.engineLen * 0.40;
-    };
+    const engZFor = ex => planAtX(wingSecs, ex).leZ - spec.engineLen * 0.40;
     for (const side of [-1, 1]) for (const ex of [spec.engineX, spec.engineOuterX]) buildEngine(spec, side, parts, g, ex, engZFor(ex));
   } else {
     for (const side of [-1, 1]) buildEngine(spec, side, parts, g);
@@ -912,23 +1127,36 @@ export function buildAircraft(spec, options = {}) {
   const noseZ = L / 2 - spec.noseLen * 0.55;
   const lampMat = glowM('#fff4cf');
   const taxi = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), lampMat);
-  taxi.position.set(0, -R * 0.4, noseZ - 1.2);
+  const lightX = spec.noseLen * 0.55 + 1.2;
+  const noseLampY = jumbo ? jumboBellyY(spec, lightX + 0.25) - 0.02 : -R * 0.4;
+  taxi.position.set(0, noseLampY, noseZ - 1.2);
   g.add(taxi);
   const landingLight = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.glowTexture('#fff2c0'), transparent: true, opacity: 0.75, depthWrite: false }));
-  landingLight.position.set(0, -R * 0.35, noseZ - 1.4);
+  landingLight.position.set(0, noseLampY - 0.02, noseZ - 1.4);
   landingLight.scale.setScalar(3.2);
   g.add(landingLight);
   parts.landingLights.push(landingLight);
   parts.taxiLights.push(taxi);
+  const midX = L * 0.5;
   for (const side of [-1,1]) {
     const light=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.glowTexture('#fff5dd'),transparent:true,depthWrite:false}));
-    light.position.set(side*spec.engineX*.65,spec.wingY+.05,L*.08); light.scale.setScalar(2.8); g.add(light); parts.landingLights.push(light);
+    if (jumbo) {
+      const lp = planAtX(wingSecs, spec.engineX * 0.62);
+      light.position.set(side*spec.engineX*.62, lp.y - lp.thick*0.4, lp.leZ + 0.4);
+    } else {
+      light.position.set(side*spec.engineX*.65,spec.wingY+.05,L*.08);
+    }
+    light.scale.setScalar(2.8); g.add(light); parts.landingLights.push(light);
     const beacon=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.glowTexture('#ff2424'),transparent:true,depthWrite:false}));
-    beacon.position.set(0,side*(R+.08),0); beacon.scale.setScalar(2); g.add(beacon); parts.beacons.push(beacon);
+    if (jumbo) beacon.position.set(0, side>0 ? jumboTopY(spec, midX)+0.06 : jumboBellyY(spec, midX)-0.06, 0);
+    else beacon.position.set(0,side*(R+.08),0);
+    beacon.scale.setScalar(2); g.add(beacon); parts.beacons.push(beacon);
   }
   for (const side of [-1, 1]) {
     const ant = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 1.0), metal('#cfd6db'));
-    ant.position.set(side * R * 0.25, R * 0.96, -L * 0.08);
+    const antX = L * 0.58;
+    const antY = jumbo ? jumboTopY(spec, antX) + 0.16 : R * 0.96;
+    ant.position.set(side * (jumbo ? R * 0.16 : R * 0.25), antY, -L * 0.08);
     g.add(ant);
   }
   platforms(g, spec, parts);
@@ -957,6 +1185,17 @@ export function setAircraftLivery(aircraft, options = {}) {
 
 function platforms(g, spec, parts) {
   const R = spec.fuselageR, L = spec.length;
+  if (isJumboId(spec.id)) {
+    // 점보는 동체 윗면 높이가 스테이션마다 달라 로프트 표면에 맞춰 올립니다.
+    const d1x = L * 0.16, d2x = L * 0.60;
+    const d1 = new THREE.Mesh(new THREE.SphereGeometry(R * 0.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#eef2f5'));
+    d1.position.set(0, jumboTopY(spec, d1x) - R * 0.04, L / 2 - d1x);
+    g.add(d1); parts.hull.push(d1);
+    const d2 = new THREE.Mesh(new THREE.SphereGeometry(R * 0.25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f4f7fa'));
+    d2.position.set(0, jumboTopY(spec, d2x) - R * 0.04, L / 2 - d2x);
+    g.add(d2); parts.hull.push(d2);
+    return;
+  }
   if (spec.id === 'b787' || spec.id === 'b777' || spec.id === 'b747' || spec.id === 'a380') {
     const radome = new THREE.Mesh(new THREE.SphereGeometry(R * 0.22, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e8edf1'));
     radome.position.set(0, R * 0.86, L * 0.1);

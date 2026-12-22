@@ -1,5 +1,5 @@
-import { AIRCRAFT } from '../landing/data.js?v=20261222jumbo1';
-import { planeSVG } from '../landing/menu.js?v=20261222jumbo1';
+import { AIRCRAFT } from '../landing/data.js?v=20261223jumbo2';
+import { planeSVG } from '../landing/menu.js?v=20261223jumbo2';
 import { CARD_SKINS } from '../card-skins-data.js?v=20261221xmas3';
 import { chessSkins } from './shop-preview-chess.js';
 const $=id=>document.getElementById(id);
