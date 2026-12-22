@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture} from './world.js?v=20261222bushq1';
-import {bakeStatics} from './prims.js?v=20261222bushq1';
-import {BUS_TYPES,busTypeById} from './sim.js?v=20261222bushq1';
-import {seatFabric,floorGrip,destLed,busPanel,busSideArt,busGrille,busPlate} from './textures.js?v=20261222bushq1';
+import {box,cyl,mat,labelTexture} from './world.js?v=20261223bushq2';
+import {bakeStatics} from './prims.js?v=20261223bushq2';
+import {BUS_TYPES,busTypeById} from './sim.js?v=20261223bushq2';
+import {seatFabric,floorGrip,destLed,busPanel,busSideArt,busGrille,busPlate} from './textures.js?v=20261223bushq2';
 
 /* ==========================================================================
    버스 3D (2026-12-22 HQ) — 실제 한국 대표 차종 기반
@@ -85,6 +85,152 @@ function beam(parent,ax,ay,az,bx,by,bz,sx,sz,m){
   parent.add(o);return o;
 }
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
+/* ---------- 2026-12-23 HQ2: 곡면 프론트 셸 헬퍼 ---------- */
+/** 초타원 링을 z0 평면에 두고 +z로 crown 만큼 부푼 돔(전면 마스크·헤더) — 링 경계는 로프트 단면과 정확히 일치 */
+function domeZFn(Ax,cy,Hy,p,z0,crown){
+  return (x,y)=>{const q=Math.pow(Math.abs(x/Ax),p)+Math.pow(Math.abs((y-cy)/Hy),p);return z0+crown*Math.max(0,1-Math.pow(q,2/p));};
+}
+function domeGeo(Ax,cy,Hy,p,z0,crown,radial=10,seg=40){
+  const pos=[],uv=[],idx=[];
+  pos.push(0,cy,z0+crown);uv.push(.5,.5);
+  for(let r=1;r<=radial;r++){const rr=r/radial;
+    for(let i=0;i<seg;i++){const a=i/seg*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+      const x=rr*Ax*Math.sign(c)*Math.pow(Math.abs(c),2/p),y=cy+rr*Hy*Math.sign(s)*Math.pow(Math.abs(s),2/p);
+      pos.push(x,y,z0+crown*(1-rr*rr));uv.push((x+Ax)/(2*Ax),(y-(cy-Hy))/(2*Hy));}}
+  const ring=(r,i)=>1+(r-1)*seg+(i%seg);
+  for(let i=0;i<seg;i++)idx.push(0,ring(1,i),ring(1,i+1));
+  for(let r=1;r<radial;r++)for(let i=0;i<seg;i++){const a=ring(r,i),b=ring(r,i+1),c=ring(r+1,i),d=ring(r+1,i+1);idx.push(a,c,b,b,c,d);}
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);g.computeVertexNormals();return g;
+}
+/** 돔/곡면 위의 임의 사각 패치(램프·판넬 등) — zFn(x,y)+lift 로 곡면에 밀착 */
+function surfPatch(x0,x1,y0,y1,nx,ny,zFn,lift=0){
+  const pos=[],uv=[],idx=[];
+  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const fx=i/nx,fy=j/ny,x=x0+(x1-x0)*fx,y=y0+(y1-y0)*fy;pos.push(x,y,zFn(x,y)+lift);uv.push(fx,fy);}
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const q=j*(nx+1)+i,b=q+1,c=q+nx+1,d=c+1;idx.push(q,b,c,b,d,c);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+/** 베벨 둥근 사각기둥(대시보드 후드·스위치 판넬·하우징) */
+function roundBoxGeo(w,h,d,r=0.04,bev=0.015){
+  const s=new T.Shape(),x=-w/2,y=-h/2,rr=Math.min(r,w/2-.001,h/2-.001);
+  s.moveTo(x+rr,y);s.lineTo(x+w-rr,y);s.quadraticCurveTo(x+w,y,x+w,y+rr);s.lineTo(x+w,y+h-rr);s.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);
+  s.lineTo(x+rr,y+h);s.quadraticCurveTo(x,y+h,x,y+h-rr);s.lineTo(x,y+rr);s.quadraticCurveTo(x,y,x+rr,y);
+  const g=new T.ExtrudeGeometry(s,{depth:Math.max(.001,d-bev*2),bevelEnabled:true,bevelThickness:bev,bevelSize:bev,bevelSegments:3,curveSegments:8});
+  g.translate(0,0,-(d)/2+bev);g.computeVertexNormals();return g;
+}
+function rbox(g,w,h,d,x,y,z,m,r=.04,bev=.015){const o=new T.Mesh(roundBoxGeo(w,h,d,r,bev),m);o.position.set(x,y,z);g.add(o);return o;}
+
+
+/* ==========================================================================
+   전면 마스크 페인팅 (2026-12-23 HQ2) — 곡면 돔 UV(x:-1..1, y:0=바닥..1=카울)에
+   차종별 실차 전면(램프·그릴·범퍼·엠블럼)을 그린다. emissive 캔버스로 야간 점등.
+   ========================================================================== */
+function frontFaceArt(bt,route){
+  const type=bt.id,W=1024,H=512;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const a=c.getContext('2d');
+  const ce=document.createElement('canvas');ce.width=W;ce.height=H;const em=ce.getContext('2d');
+  em.fillStyle='#000';em.fillRect(0,0,W,H);
+  const PX=x=>Math.round((x*.5+.5)*W),PY=y=>Math.round((1-y)*H),SW=W/2,SH=H;
+  const hex=n=>'#'+n.toString(16).padStart(6,'0');
+  const col=type==='express'?0x242c40:route.color;
+  a.fillStyle=hex(col);a.fillRect(0,0,W,H);
+  // 클리어코트 반사 음영(하늘 반사 ↑, 지면 반사 ↓)
+  let gr=a.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,'rgba(255,255,255,.20)');gr.addColorStop(.14,'rgba(255,255,255,.04)');gr.addColorStop(.42,'rgba(255,255,255,0)');
+  gr.addColorStop(.80,'rgba(0,0,0,.08)');gr.addColorStop(1,'rgba(0,0,0,.30)');a.fillStyle=gr;a.fillRect(0,0,W,H);
+  const rect=(x0,x1,y0,y1,fill,r=0,stroke=null,lw=3)=>{a.beginPath();a.roundRect(PX(x0),PY(y1),(x1-x0)*SW,(y1-y0)*SH,r);if(fill){a.fillStyle=fill;a.fill();}if(stroke){a.strokeStyle=stroke;a.lineWidth=lw;a.stroke();}};
+  const ell=(cx,cy,rx,ry,fill,stroke=null,lw=3)=>{a.beginPath();a.ellipse(PX(cx),PY(cy),rx*SW,ry*SH,0,0,Math.PI*2);if(fill){a.fillStyle=fill;a.fill();}if(stroke){a.strokeStyle=stroke;a.lineWidth=lw;a.stroke();}};
+  const poly=(pts,fill,stroke=null,lw=3)=>{a.beginPath();pts.forEach(([x,y],i)=>i?a.lineTo(PX(x),PY(y)):a.moveTo(PX(x),PY(y)));a.closePath();if(fill){a.fillStyle=fill;a.fill();}if(stroke){a.strokeStyle=stroke;a.lineWidth=lw;a.stroke();}};
+  const hgrad=(x0,x1,c0,c1)=>{const g=a.createLinearGradient(PX(x0),0,PX(x1),0);g.addColorStop(0,c0);g.addColorStop(1,c1);return g;};
+  const vgrad=(y0,y1,c0,c1)=>{const g=a.createLinearGradient(0,PY(y1),0,PY(y0));g.addColorStop(0,c0);g.addColorStop(1,c1);return g;};
+  // emissive primitives
+  const eRect=(x0,x1,y0,y1,r=0,colr='#ffffff')=>{em.fillStyle=colr;em.shadowColor=colr;em.shadowBlur=10;em.beginPath();em.roundRect(PX(x0),PY(y1),(x1-x0)*SW,(y1-y0)*SH,r);em.fill();};
+  const eEll=(cx,cy,rx,ry,colr='#ffffff')=>{em.fillStyle=colr;em.shadowColor=colr;em.shadowBlur=10;em.beginPath();em.ellipse(PX(cx),PY(cy),rx*SW,ry*SH,0,0,Math.PI*2);em.fill();};
+  const ePoly=(pts,colr='#ffffff')=>{em.fillStyle=colr;em.shadowColor=colr;em.shadowBlur=10;em.beginPath();pts.forEach(([x,y],i)=>i?em.lineTo(PX(x),PY(y)):em.moveTo(PX(x),PY(y)));em.closePath();em.fill();};
+  const emClear=()=>{em.shadowBlur=0;em.shadowColor='transparent';};
+  const fog=(x,y)=>{ell(x,y,.072,.062,'#0b0f14',null,0);ell(x,y,.052,.044,null,'#b9c3cb',3);ell(x,y,.040,.033,vgrad(y-.03,y+.03,'#fffdf2','#cfd8de'));eEll(x,y,.034,.028,'#fff2cc');emClear();};
+  const emblem=(cy,rx=.088,ry=.078)=>{ell(0,cy,rx,ry,'#0c1117','#c9d2d9',4);ell(0,cy,rx*.66,ry*.62,null,'#aeb8c0',2);};
+
+  if(type==='low'){
+    /* 현대 일렉시티 — 매끈한 곡면 마스크 + 슬림 LED 램프 밴드 */
+    rect(-1,1,0,.074,'#0d1116');                                   // 하단 블랙 립
+    rect(-.995,.995,.074,.092,'rgba(196,206,215,.55)');              // 크롬 라인
+    rect(-.34,.34,.112,.214,'#080b0f',16);                          // 하단 인테이크
+    for(let i=0;i<3;i++)rect(-.30,.30,.126+i*.026,.136+i*.026,'rgba(120,135,148,.45)');
+    fog(-.60,.156);fog(.60,.156);
+    rect(-.88,.88,.395,.645,'#090d12',46);                          // 램프 밴드(하이그로시)
+    rect(-.86,.86,.60,.622,'rgba(255,255,255,.06)');
+    for(const s of [-1,1]){
+      const P=[[s*.34,.448],[s*.86,.512],[s*.86,.612],[s*.50,.612],[s*.34,.522]];
+      poly(P,hgrad(s*.34,s*.86,'#cfe6f5','#f6fbff'),'#7fa8c4',3);
+      ell(s*.50,.565,.055,.040,'#33434f');ell(s*.50,.565,.042,.030,'#eaf4fa');
+      ell(s*.66,.575,.050,.036,'#33434f');ell(s*.66,.575,.038,.027,'#eaf4fa');
+      ePoly(P,'#fff3d6');
+      eEll(s*.50,.565,.040,.028,'#fff6e0');eEll(s*.66,.575,.036,.025,'#fff6e0');emClear();
+      rect(s*.34,s*.86,.412,.424,'#dff2ff');eRect(s*.34,s*.86,.412,.424,3,'#cfeaff');emClear(); // 수평 DRL
+    }
+    emblem(.775,.095,.082);
+    rect(-.995,.995,.938,.985,'rgba(0,0,0,.22)');                     // 카울 밑 그늘
+  }else if(type==='mid'){
+    /* 현대 뉴 슈퍼 에어로시티 — 크롬바 그릴 + 2단 사각 램프 + 블랙 범퍼 */
+    rect(-1,1,0,.05,'#0b0e12');
+    rect(-1,1,.05,.235,'#22272d');rect(-.995,.995,.218,.240,'rgba(196,204,210,.55)');
+    rect(-.24,.24,.075,.185,'#090c10',14);for(let i=0;i<3;i++)rect(-.21,.21,.092+i*.028,.102+i*.028,'rgba(120,135,148,.4)');
+    fog(-.58,.13);fog(.58,.13);
+    rect(-.245,.245,.40,.675,'#0a0e13',30,'#ccd4da',7);              // 크롬 테두리 그릴
+    for(let i=0;i<4;i++){const y=.438+i*.052;rect(-.215,.215,y,y+.022,vgrad(y,y+.022,'#eef2f5','#9aa6af'));}
+    emblem(.535,.070,.088);
+    for(const s of [-1,1]){
+      const x0=s>0?.47:-.85,x1=s>0?.85:-.47;
+      rect(x0,x1,.452,.648,'#cfd6dc',12);rect(x0+s*(s>0?.022:-.022),x1-(s>0?.022:-.022),.470,.630,'#161c22',8);
+      rect(x0+(s>0?.04:-.04),x1-(s>0?.04:-.04),.548,.618,vgrad(.548,.618,'#fbfdff','#c3d6e6'),4);
+      rect(x0+(s>0?.04:-.04),x1-(s>0?.04:-.04),.480,.536,vgrad(.480,.536,'#f6fbff','#bfd4e4'),4);
+      eRect(x0+(s>0?.04:-.04),x1-(s>0?.04:-.04),.548,.618,4,'#fff2d4');
+      eRect(x0+(s>0?.04:-.04),x1-(s>0?.04:-.04),.480,.536,4,'#fff2d4');emClear();
+      rect(s*.85,s*.925,.465,.625,s>0?'rgba(255,170,30,.92)':'rgba(255,170,30,.92)',5);
+    }
+    rect(-.995,.995,.945,.985,'rgba(0,0,0,.20)');
+  }else if(type==='mini'){
+    /* 현대 카운티 — 숏노즈 원박스, 작은 크롬 그릴 + 가로 램프 */
+    rect(-1,1,0,.052,'#0c1014');rect(-.995,.995,.052,.068,'rgba(196,206,215,.45)');
+    rect(-.215,.215,.085,.195,'#090c10',12);for(let i=0;i<3;i++)rect(-.185,.185,.10+i*.026,.11+i*.026,'rgba(120,135,148,.4)');
+    fog(-.54,.14);fog(.54,.14);
+    rect(-.20,.20,.44,.645,'#0b0f14',22,'#c8d0d6',6);
+    for(let i=0;i<3;i++){const y=.48+i*.05;rect(-.17,.17,y,y+.024,vgrad(y,y+.024,'#eef2f5','#9aa6af'));}
+    emblem(.565,.060,.075);
+    for(const s of [-1,1]){
+      const x0=s>0?.40:-.74,x1=s>0?.74:-.40;
+      rect(x0,x1,.462,.63,'#cfd6dc',10);rect(x0+s*(s>0?.02:-.02),x1-(s>0?.02:-.02),.478,.614,'#161c22',7);
+      rect(x0+(s>0?.035:-.035),x1-(s>0?.035:-.035),.494,.600,vgrad(.494,.600,'#fbfdff','#c7d8e6'),5);
+      eRect(x0+(s>0?.035:-.035),x1-(s>0?.035:-.035),.494,.600,5,'#fff2d4');emClear();
+      rect(s*.78,s*.87,.478,.612,'rgba(255,170,30,.92)',4);
+    }
+    rect(-.995,.995,.945,.985,'rgba(0,0,0,.20)');
+  }else{
+    /* 현대 유니버스 — 유선형 보디컬러 마스크 + 크롬 그릴 + 스위프 램프 + 대형 범퍼 */
+    rect(-1,1,0,.04,'#07090d');
+    rect(-1,1,.04,.232,'#10151d');rect(-.995,.995,.212,.232,'rgba(200,208,214,.55)');
+    rect(-.36,.36,.052,.135,'#05080c',12);for(let i=0;i<3;i++)rect(-.32,.32,.068+i*.022,.077+i*.022,'rgba(120,135,148,.35)');
+    fog(-.63,.128);fog(.63,.128);
+    rect(-.295,.295,.335,.625,'#090c11',26,'#cdd5db',7);
+    for(let i=0;i<3;i++){const y=.372+i*.072;rect(-.255,.255,y,y+.03,vgrad(y,y+.03,'#f2f5f8','#95a2ac'));}
+    emblem(.50,.068,.082);
+    for(const s of [-1,1]){
+      const P=[[s*.40,.462],[s*.60,.474],[s*.88,.535],[s*.88,.632],[s*.56,.632],[s*.40,.545]];
+      poly([[s*.39,.455],[s*.60,.466],[s*.895,.530],[s*.895,.640],[s*.555,.640],[s*.39,.552]],'#cdd5db');
+      poly(P,vgrad(.46,.63,'#f8fcff','#b9d2e6'),'#7fa1bd',3);
+      ell(s*.55,.572,.050,.036,'#2f3f4c');ell(s*.55,.572,.037,.026,'#f0f7fc');
+      ell(s*.72,.598,.046,.030,'#2f3f4c');ell(s*.72,.598,.034,.022,'#f0f7fc');
+      ePoly(P,'#fff1d0');eEll(s*.55,.572,.036,.025,'#fff6e0');eEll(s*.72,.598,.032,.021,'#fff6e0');emClear();
+      poly([[s*.40,.474],[s*.88,.560],[s*.88,.575],[s*.40,.487]],'#d9f0ff');ePoly([[s*.40,.474],[s*.88,.560],[s*.88,.575],[s*.40,.487]],'#cfeaff');emClear();
+    }
+    rect(-.995,.995,.94,.985,'rgba(0,0,0,.24)');
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  const emi=new T.CanvasTexture(ce);emi.colorSpace=T.SRGBColorSpace;emi.anisotropy=8;
+  return {map,emi};
+}
 
 export function makeBus(scene,route,typeId='low'){
   const bt=busTypeById(typeId),L=bt.len,W=bt.width,H=bt.height,FY=bt.floor,front=L/2,back=-L/2;
@@ -105,46 +251,114 @@ export function makeBus(scene,route,typeId='low'){
   const isLow=bt.id==='low',isMid=bt.id==='mid',isMini=bt.id==='mini',isExp=bt.id==='express';
   const rake=isExp?.58:isMini?.34:isLow?.16:.12;
   const nose=isExp?.55:isMini?.30:isLow?.20:.16;
-  const pB=isExp?4.2:isMini?5.2:isLow?7.0:6.0;
-  const wsBotY=sill-(isExp?.16:0),wsTopY=wtop+(isExp?.02:0),wsTopZ=front-rake,wsBotZ=front-.02;
+  const pB=isExp?8.0:isMini?8.0:isLow?10.0:9.0;
   const ovF={mini:1.30,mid:2.0,low:2.25,express:2.6}[bt.id],ovR={mini:1.50,mid:2.2,low:2.6,express:2.9}[bt.id];
   const axleF=front-ovF,axleR=back+ovR;
 
-  /* ======================= 차체 셸 ======================= */
-  const lowerSecs=[
+  /* ======================= 차체 셸 (2026-12-23 HQ2) ======================= */
+  // 1) 하부 차체 — 뒤→앞 노즈까지 매끈한 로프트(윗면 개방: 실내 천장 확보)
+  const zShoulder=front-.14;
+  const maskAx=hw*.955,maskYb=bottom,maskYt=sill-.02;
+  const maskCy=(maskYb+maskYt)/2,maskHy=(maskYt-maskYb)/2,maskP=isExp?4.6:isMini?4.0:4.3;
+  const noseCrown=isExp?.16:isLow?.14:isMini?.10:.12;
+  const lowerBackSecs=[
     {z:back,hw:hw*.955,yb:bottom+.10,yt:sill-.16,p:pB},
     {z:back+.16,hw:hw*.995,yb:bottom+.02,yt:sill-.02,p:pB},
-    {z:back+.55,hw:1,yb:bottom,yt:sill,p:pB},
+    {z:back+.55,hw:hw,yb:bottom,yt:sill,p:pB},
     {z:back+L*.30,hw:hw,yb:bottom,yt:sill,p:pB},
-    {z:front-L*.30,hw:hw,yb:bottom,yt:sill,p:pB},
-    {z:front-nose-.55,hw:hw,yb:bottom,yt:sill-(isExp?.03:0),p:pB},
-    {z:front-nose,hw:hw*.99,yb:bottom+.005,yt:sill-(isExp?.08:0),p:pB},
-    {z:front-.10,hw:hw*.955,yb:bottom+.06,yt:sill-(isExp?.12:.02),p:pB*.86},
-    {z:front+.004,hw:hw*.86,yb:bottom+.20,yt:sill-(isExp?.17:.08),p:2.8},
+    {z:front-nose-.70,hw:hw,yb:bottom,yt:sill,p:pB},
+    {z:front-nose-.12,hw:hw,yb:bottom+.008,yt:sill-.01,p:pB},
   ];
-  lowerSecs[2].hw=hw;
-  const lowerMesh=new T.Mesh(loftGeometry(lowerSecs,28,{openTop:.72}),body);g.add(lowerMesh);
+  g.add(new T.Mesh(loftGeometry(lowerBackSecs,32,{openTop:.93}),body));
+  // 앞 노즈(숄더 링까지) — 상판 슬릿 없이 닫아 전면 돔·앞유리와 빈틈없이 맞물림
+  const noseSecs=[
+    {z:front-nose-.12,hw:hw,yb:bottom+.008,yt:sill-.01,p:pB},
+    {z:front-nose,hw:hw,yb:bottom+.012,yt:sill-.02,p:pB},
+    {z:zShoulder,hw:maskAx,yb:maskYb,yt:maskYt,p:maskP},
+  ];
+  g.add(new T.Mesh(loftGeometry(noseSecs,30),body));
+
+  // 2) 전면 마스크 돔 — 숄더 링 경계 그대로 +z로 부푼 한 장의 곡면(램프·그릴은 여기에 페인트)
+  const maskSurf=domeZFn(maskAx,maskCy,maskHy,maskP,zShoulder,noseCrown);
+  const face=frontFaceArt(bt,route);
+  const frontMaskMat=new T.MeshPhysicalMaterial({map:face.map,emissiveMap:face.emi,emissive:0xffffff,emissiveIntensity:.45,roughness:.30,metalness:.16,clearcoat:1,clearcoatRoughness:.08,side:T.DoubleSide});
+  g.add(new T.Mesh(domeGeo(maskAx,maskCy,maskHy,maskP,zShoulder,noseCrown,12,48),frontMaskMat));
+
+  // 3) 루프(지붕) — 앞 단면이 앞유리 상단 링과 일치
+  const wsTopY=wtop+.02,wsTopZ=front-.14-rake;
+  const rAx=maskAx*.985,rCy=(wsTopY+H)/2,rHy=(H-wsTopY)/2,rp=4.0;
+  const headerCrown=isExp?.055:.045;
   const roofSecs=[
     {z:back+.02,hw:hw*.90,yb:wtop+.02,yt:H-.09,p:pB},
     {z:back+.22,hw:hw*.985,yb:wtop,yt:H-.02,p:pB},
     {z:back+L*.28,hw:hw,yb:wtop,yt:H,p:pB},
-    {z:front-L*.28,hw:hw,yb:wtop,yt:H-(isExp?.03:0),p:pB},
-    {z:wsTopZ-.55,hw:hw,yb:wtop,yt:H-(isExp?.05:0),p:pB},
-    {z:wsTopZ-.07,hw:hw*.94,yb:wtop+.01,yt:H-.08,p:pB*.8},
-    {z:wsTopZ+.02,hw:hw*.80,yb:wsTopY+.03,yt:H-.22,p:2.6},
+    {z:Math.min(wsTopZ-.55,back+L*.30),hw:hw,yb:wtop,yt:H,p:pB},
+    {z:wsTopZ-.06,hw:hw*.995,yb:wsTopY-.03,yt:H,p:rp},
+    {z:wsTopZ,hw:rAx,yb:wsTopY,yt:H,p:rp},
   ];
-  g.add(new T.Mesh(loftGeometry(roofSecs,28,{openBot:-.72}),roofDS));
-  box(g,W*.84,.10,.24,0,wsTopY+.055,wsTopZ-.04,roofM);
+  g.add(new T.Mesh(loftGeometry(roofSecs,32,{openBot:-.93}),roofDS));
+  const headerSurf=domeZFn(rAx,rCy,rHy,rp,wsTopZ,headerCrown);
+  g.add(new T.Mesh(domeGeo(rAx,rCy,rHy,rp,wsTopZ,headerCrown,8,42),roofM));
 
   /* 유리 */
-  const glassMat=busGlass(isExp?0x2a3f52:0x8fc2d8,isExp?.46:.24);
+  const glassMat=busGlass(isExp?0x2a3f52:0x8fc2d8,isExp?.42:.26);
   const sideGlassLeaf=new T.MeshStandardMaterial({color:0xa8d0e2,transparent:true,opacity:.30,roughness:.05,metalness:.2,depthWrite:false,side:T.DoubleSide});
 
-  /* 앞·뒤 유리 + A필러 */
-  const ws=glassCurve(hw-.13,wsTopY,wsTopZ,.14,wsBotY,wsBotZ,.10,glassMat,12);g.add(ws);
-  for(const s of [-1,1])beam(g,s*(hw-.10),wsBotY,wsBotZ-.02,s*(hw-.14),wsTopY,wsTopZ-.02,.10,.11,trim);
-  // 상단 선바이저 밴드(그린 틴트)
-  const wsBand=glassCurve(hw-.14,wsTopY,wsTopZ+.002,.14,wsTopY-.11,wsTopZ+.012,.14,new T.MeshBasicMaterial({color:0x16324a,transparent:true,opacity:.36,side:T.DoubleSide,depthWrite:false}),10);g.add(wsBand);
+  /* 4) 앞유리 — 마스크 윗 호 ↔ 루프 앞 링 아래 호를 잇는 곡면(유리의 반투명 반사 + 검은 몰딩) */
+  const wsBulge=isExp?.06:.075;
+  const wsEdges=u=>{const au=Math.min(1,Math.abs(u));
+    return {yb:maskCy+maskHy*Math.pow(Math.max(0,1-Math.pow(au,maskP)),1/maskP),
+            yt:rCy-rHy*Math.pow(Math.max(0,1-Math.pow(au,rp)),1/rp)};};
+  const wsPoint=(u,v)=>{const xb=maskAx*u,xt=rAx*u,{yb,yt}=wsEdges(u);
+    return [xb+(xt-xb)*v,yb+(yt-yb)*v,zShoulder+(wsTopZ-zShoulder)*v+wsBulge*(1-u*u)*Math.sin(Math.PI*v)];};
+  const wsZ=(x,y)=>{ // 임의 지점 유리 z (와이퍼·몰딩용)
+    let lo=-1,hi=1;for(let k=0;k<16;k++){const mid=(lo+hi)/2;const p=wsPoint(mid,.5);if(p[0]<x)lo=mid;else hi=mid;}
+    const u=(lo+hi)/2,{yb,yt}=wsEdges(u),v=Math.max(0,Math.min(1,(y-yb)/Math.max(.001,yt-yb)));
+    return zShoulder+(wsTopZ-zShoulder)*v+wsBulge*(1-u*u)*Math.sin(Math.PI*v);};
+  {
+    const nu=24,nv=8,pos=[],uv=[],idx=[];
+    for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const p=wsPoint(i/nu*2-1,j/nv);pos.push(p[0],p[1],p[2]);uv.push(i/nu,j/nv);}
+    for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const q=j*(nu+1)+i,b=q+1,c=q+nu+1,d=c+1;idx.push(q,b,c,b,d,c);}
+    const wg=new T.BufferGeometry();wg.setAttribute('position',new T.Float32BufferAttribute(pos,3));wg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));wg.setIndex(idx);wg.computeVertexNormals();
+    const wsMesh=new T.Mesh(wg,glassMat);g.add(wsMesh);
+  }
+  // 상단 그린 틴트 밴드(유리 상단 안쪽)
+  {
+    const pos=[],idx=[];const u0=-1,u1=1,n=20;
+    for(let i=0;i<=n;i++){const u=u0+(u1-u0)*i/n;const [x,y,z]=wsPoint(u,1);
+      const top=wsPoint(u,.985);pos.push(top[0],top[1],top[2]+.004);pos.push(x,y,z+.004);}
+    for(let i=0;i<n;i++){const q=i*2;idx.push(q,q+2,q+1,q+1,q+2,q+3);}
+    const bg=new T.BufferGeometry();bg.setAttribute('position',new T.Float32BufferAttribute(pos,3));bg.setIndex(idx);bg.computeVertexNormals();
+    g.add(new T.Mesh(bg,new T.MeshBasicMaterial({color:0x16324a,transparent:true,opacity:.34,side:T.DoubleSide,depthWrite:false})));
+  }
+  // 앞유리 몰딩(검은 고무): 하단 카울·상단 헤더·A필러
+  const gasketM=mat(0x0c1014,{roughness:.62,metalness:.1});
+  const wsRibbon=(pts,halfW,lift,m)=>{ // pts:[[u,v],...] 유리 표면을 따라가는 띠
+    const pos=[],idx=[],N=pts.length;
+    for(let i=0;i<N;i++){const [u,v]=pts[i];const [x,y,z]=wsPoint(u,v);
+      const [xu,yu,zu]=wsPoint(Math.min(1,u+.01),v),[xd,yd,zd]=wsPoint(Math.max(-1,u-.01),v);
+      let tx=xu-xd,ty=yu-yd;const l=Math.hypot(tx,ty)||1;const nx=-ty/l,ny=tx/l;
+      pos.push(x-nx*halfW,y-ny*halfW,z+lift,x+nx*halfW,y+ny*halfW,z+lift);}
+    for(let i=0;i<N-1;i++){const q=i*2;idx.push(q,q+2,q+1,q+1,q+2,q+3);}
+    const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(pos,3));gg.setIndex(idx);gg.computeVertexNormals();
+    const mesh=new T.Mesh(gg,new T.MeshStandardMaterial({color:m.color.getHex(),roughness:.62,metalness:.1,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));
+    g.add(mesh);return mesh;};
+  {
+    const bot=[],top=[];for(let i=0;i<=24;i++){const u=-1+2*i/24;bot.push([u,.002]);top.push([u,.998]);}
+    wsRibbon(bot,.052,.014,gasketM);
+    wsRibbon(top,.045,.014,gasketM);
+  }
+  {
+    const pilM=isExp?glossBlack:gasketM,pu0=.905;
+    for(const sg of [-1,1]){
+      const nu=3,nv=14,pos=[],idx=[];
+      for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const u=sg*(pu0+(1-pu0)*i/nu),v=j/nv;const p=wsPoint(u,v);pos.push(p[0],p[1],p[2]+.012);}
+      for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const q=j*(nu+1)+i,b=q+1,c=q+nu+1,d=c+1;if(sg>0)idx.push(q,b,c,b,d,c);else idx.push(q,c,b,b,c,d);}
+      const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(pos,3));gg.setIndex(idx);gg.computeVertexNormals();
+      g.add(new T.Mesh(gg,pilM));
+    }
+  }
+  // 앞 선바이저 밴드 제거(루프 헤더 돔이 대신함)
 
   /* ======================= 옆면 창문·기둥 ======================= */
   const doorsZ=[fz,rz],doorHalf=[.56,.62];
@@ -170,6 +384,8 @@ export function makeBus(scene,route,typeId='low'){
       box(g,.05,.045,wz,s*(hw-.018),wtop-.028,zc,isExp?glossBlack:trim);
       box(g,.05,.045,wz,s*(hw-.018),sill+.028,zc,isExp?chromeM:trim);
     }
+    // 앞 코너 포스트(앞유리 A필러와 측면 창을 잇는 기둥)
+    box(g,.085,wtop-sill+.08,.13,s*(hw-.028),(sill+wtop)/2,front-.34,isExp?glossBlack:trim);
     // 측면 하부 도색 데칼
     const art=busSideArt({type:bt.id,color:bodyColor,stripe:'#'+livery.stripe.toString(16).padStart(6,'0'),no:route.no,name:route.name,model:bt.modelEn,front,back,L,flip:s<0,doorZs:[fz,rz],express:isExp});
     const bandH=sill-bottom-.06;
@@ -181,14 +397,14 @@ export function makeBus(scene,route,typeId='low'){
     for(const z of [front-1.0,back+.8])box(g,.04,.06,.14,s*(hw+.01),bottom+.22,z,mat(0xffa422,{emissive:0xff9a12,emissiveIntensity:.4}));
     // 휠 아치
     for(const az of [axleF,axleR]){
-      const arch=new T.Mesh(new T.TorusGeometry(wr+.10,.055,6,16,Math.PI),trim);
-      arch.position.set(s*(hw+.012),wr,az);arch.rotation.y=Math.PI/2;g.add(arch);
-      const well=new T.Mesh(new T.CircleGeometry(wr+.105,20),mat(0x05070a,{roughness:.95}));
-      well.position.set(s*(hw+.008),wr,az);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
+      const arch=new T.Mesh(new T.TorusGeometry(wr+.045,.028,6,22,Math.PI),trim);
+      arch.position.set(s*(hw+.008),wr,az);arch.rotation.y=Math.PI/2;g.add(arch);
+      const well=new T.Mesh(new T.CircleGeometry(wr+.030,20),mat(0x05070a,{roughness:.95}));
+      well.position.set(s*(hw+.004),wr,az);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
     }
   }
 
-  /* ======================= 전면부 (차종별 마스크) ======================= */
+  /* ======================= 전면부 3D 디테일 (마스크 페인팅 + 실물 부품) ======================= */
   const headMat=mat(0xf6f8f4,{emissive:0xfff6dc,emissiveIntensity:1.0,roughness:.15});
   const drlMat=mat(0xdff1ff,{emissive:0xcfeaff,emissiveIntensity:1.7,roughness:.2});
   const fogMat=mat(0xfff1c8,{emissive:0xffe8a8,emissiveIntensity:.9});
@@ -197,80 +413,45 @@ export function makeBus(scene,route,typeId='low'){
   const sigL=mat(0xffa422,{emissive:0xffa422,emissiveIntensity:0}),sigR=mat(0xffa422,{emissive:0xffa422,emissiveIntensity:0});
   const indM=s=>s>0?sigL:sigR;
   const revMat=mat(0xf0f0e6,{roughness:.3});
-  const frontBandY0=bottom+.20,frontBandY1=sill-(isExp?.17:.08);
-  const fmY=(frontBandY0+frontBandY1)/2,fmH=frontBandY1-frontBandY0;
-  const zf=front+.04;
-  if(isLow){
-    // 일렉시티: 블랙 하이그로시 풀 마스크 + 가로형 LED DRL + 슬림 램프 + 루프 배터리
-    box(g,W*.88,fmH+.10,.075,0,fmY+.02,zf+.012,glossBlack);
-    box(g,W*.70,.05,.02,0,fmY+fmH*.36,zf+.052,drlMat);
-    for(const s of [-1,1]){
-      box(g,.52,.085,.05,s*hw*.60,fmY+fmH*.16,zf+.055,headMat);
-      box(g,.07,.26,.05,s*(hw*.82),fmY+fmH*.12,zf+.055,headMat);
-      box(g,.30,.06,.04,s*hw*.60,fmY-fmH*.14,zf+.055,drlMat);
-      cyl(g,.075,.075,.05,s*hw*.66,frontBandY0+.02,zf+.03,fogMat,14).rotation.x=Math.PI/2;
-    }
-    // 엠블럼
-    const em=new T.Mesh(new T.CircleGeometry(.075,20),chromeM);em.scale.set(1.7,1,1);em.position.set(0,fmY+fmH*.02,zf+.06);g.add(em);
-    // 하부 범퍼·리ップ
-    box(g,W*.99,.26,.22,0,bottom+.12,front+.01,bumperM);
-    box(g,W*.82,.06,.05,0,bottom+.03,zf+.01,glossBlack);
-    box(g,W*.5,.025,.02,0,fmY+fmH*.44,zf+.05,mat(0x49b6ff,{emissive:0x2a8dff,emissiveIntensity:.8}));
-  }else if(isMid){
-    // 뉴 슈퍼 에어로시티: 크롬바 그릴 + 사각 헤드램프 2단 + 은색 가니쉬
-    const gr=new T.Mesh(new T.PlaneGeometry(1.22,.40),new T.MeshStandardMaterial({map:busGrille('mid'),transparent:true,roughness:.35,metalness:.45}));
-    gr.position.set(0,fmY+fmH*.06,zf+.056);g.add(gr);
-    box(g,1.34,.05,.03,0,fmY+fmH*.06+.235,zf+.05,chromeM);
-    for(const s of [-1,1]){
-      box(g,.46,.34,.05,s*hw*.70,fmY+fmH*.06,zf+.045,chromeM);
-      box(g,.30,.11,.055,s*hw*.70,fmY+fmH*.06+.085,zf+.052,headMat);
-      box(g,.30,.11,.055,s*hw*.70,fmY+fmH*.06-.075,zf+.052,headMat);
-      box(g,.16,.07,.05,s*hw*.86,fmY+fmH*.06+.18,zf+.05,indM(s));
-      cyl(g,.085,.085,.05,s*hw*.66,bottom+.20,front+.115,fogMat,14).rotation.x=Math.PI/2;
-    }
-    box(g,W*.99,.32,.24,0,bottom+.14,front+.02,bumperM);
-    box(g,W*.8,.05,.04,0,bottom+.02,zf,bumperM);
-  }else if(isMini){
-    // 카운티: 숏노즈 원박스 — 작은 크롬 그릴 + 가로 램프 + 보디컬러 범퍼
-    const gr=new T.Mesh(new T.PlaneGeometry(.86,.28),new T.MeshStandardMaterial({map:busGrille('mini'),transparent:true,roughness:.4,metalness:.4}));
-    gr.position.set(0,fmY+fmH*.06,zf+.056);g.add(gr);
-    for(const s of [-1,1]){
-      box(g,.34,.17,.05,s*hw*.70,fmY+fmH*.06,zf+.045,chromeM);
-      box(g,.27,.115,.055,s*hw*.70,fmY+fmH*.06,zf+.05,headMat);
-      box(g,.10,.07,.05,s*hw*.90,fmY+fmH*.06-.01,zf+.045,indM(s));
-      cyl(g,.075,.075,.05,s*hw*.68,bottom+.17,front+.13,fogMat,14).rotation.x=Math.PI/2;
-    }
-    box(g,W*.99,.28,.20,0,bottom+.13,front+.015,body);
-    box(g,W*.86,.07,.05,0,bottom+.015,zf,blackTrim);
-    box(g,W*.55,.10,.05,0,bottom+.24,zf+.012,blackTrim);
-  }else{
-    // 유니버스: 유선형 보디컬러 마스크 + 크롬 가니쉬 + 스위프 램프 + 대형 범퍼
-    box(g,1.46,.20,.07,0,bottom+.27,front+.045,glossBlack);
-    for(let j=0;j<3;j++)box(g,1.34,.018,.03,0,bottom+.20+j*.07,front+.085,chromeM);
-    box(g,1.30,.06,.05,0,fmY+fmH*.10,zf+.045,chromeM);
-    for(const s of [-1,1]){
-      const hl=box(g,.56,.12,.06,s*hw*.66,fmY+fmH*.16,zf+.04,headMat);hl.rotation.z=s*.22;
-      const dr=box(g,.44,.045,.05,s*hw*.66,fmY+fmH*.04,zf+.052,drlMat);dr.rotation.z=s*.12;
-      box(g,.18,.06,.05,s*hw*.86,fmY+fmH*.16,zf+.03,indM(s));
-      cyl(g,.08,.08,.05,s*hw*.66,bottom+.20,front+.16,fogMat,14).rotation.x=Math.PI/2;
-      box(g,.26,.03,.03,s*hw*.70,bottom+.115,front+.17,drlMat);
-    }
-    const em=new T.Mesh(new T.CircleGeometry(.075,20),chromeM);em.scale.set(1.6,1,1);em.position.set(0,fmY+fmH*.10,zf+.08);g.add(em);
-    box(g,W*.99,.30,.20,0,bottom+.10,front+.02,bumperM);
-    box(g,W*.94,.06,.06,0,bottom+.02,front+.08,glossBlack);
+  const fxm=t=>t*maskAx, fym=t=>maskYb+t*(maskYt-maskYb);
+  // 3D 엠블럼(곡면 위에 살짝 얹힌 크롬 H) — 캔버스 엠블럼 자리와 일치
+  const embNy=isLow?.775:isMid?.535:isMini?.565:.50;
+  {
+    const ey=fym(embNy),ez=maskSurf(0,ey);
+    const eg=new T.Group();eg.position.set(0,ey,ez+.012);g.add(eg);
+    const rt=new T.Mesh(new T.TorusGeometry(.070,0.011,8,22),chromeM);rt.scale.set(1.25,1.05,1);eg.add(rt);
+    const h1=new T.Mesh(new T.BoxGeometry(.082,.014,.012),chromeM);h1.position.z=.006;eg.add(h1);
+    for(const sx of [-1,1]){const v=new T.Mesh(new T.BoxGeometry(.014,.054,.012),chromeM);v.position.set(sx*.036,0,.006);eg.add(v);}
+  }
+  // 방향지시등(곡면 밀착 렌즈 — 점멸)
+  for(const sgn of [-1,1]){
+    const tx=fxm(sgn*(isMini?.825:.895)),ty=fym(isLow?.53:isMid?.545:isMini?.545:.60);
+    const lens=new T.Mesh(surfPatch(tx-.062,tx+.062,ty-.075,ty+.075,3,4,maskSurf,.014),new T.MeshStandardMaterial({color:0xffa422,emissive:0xffa422,emissiveIntensity:.15,roughness:.3}));
+    g.add(lens);
+    // sigL/sigR 점멸은 update()가 emissiveIntensity로 제어하도록 재질 공유
+    lens.material=sgn>0?sigL:sigR;
+  }
+  // 안개등 렌즈(작은 원형 — 마스크 캔버스 안개등 위에 밀착)
+  for(const sgn of [-1,1]){
+    const gx=fxm(sgn*(isLow?.60:isMid?.58:isMini?.54:.63)),gy=fym(isLow?.156:isMid?.13:isMini?.14:.128);
+    const disc=new T.Mesh(new T.CircleGeometry(.052,18),fogMat);disc.position.set(gx,gy,maskSurf(gx,gy)+.006);g.add(disc);
+    const ring=new T.Mesh(new T.TorusGeometry(.056,.008,6,18),chromeM);ring.position.set(gx,gy,maskSurf(gx,gy)+.008);g.add(ring);
   }
   // 번호판(앞)
   const plateTxt=isExp?'서울74사 9001':isMini?'서울74사 3021':isMid?'서울74사 5511':'서울74사 1021';
   const plateMat=new T.MeshBasicMaterial({map:busPlate(plateTxt)});
-  const plateF=new T.Mesh(new T.PlaneGeometry(.56,.15),plateMat);plateF.position.set(0,bottom+(isExp?.115:.17),front+(isExp?.17:.125));g.add(plateF);
-  // 앞 LED 행선판
+  const plateF=new T.Mesh(new T.PlaneGeometry(.56,.15),plateMat);plateF.position.set(0,fym(isLow?.105:isMid?.15:isMini?.15:.165),maskSurf(0,fym(isLow?.105:isMid?.15:isMini?.15:.165))+.022);g.add(plateF);
+  // 앞 LED 행선판 — 루프 헤더 돔에 밀착(하우징 + LED 패널)
   const destTex=destLed(route.no,route.name,isExp?'#ffd27a':'#ffc23a',isExp?'우등고속':isMini?'마을버스':'간선 · '+bt.fuel);
-  const destW=isMini?1.5:isExp?2.3:2.15,destH=isMini?.28:isExp?.34:.33;
-  const destY=Math.min(H-.16,wtop+(H-wtop)*.46);
-  const dest=new T.Mesh(new T.PlaneGeometry(destW,destH),new T.MeshBasicMaterial({map:destTex}));
-  dest.position.set(0,destY,wsTopZ-.035+ (isMini?.0:.0));g.add(dest);
-  // 행선판 하우징
-  box(g,destW+.08,destH+.05,.04,0,destY,wsTopZ-.07,blackTrim);
+  const destW=isMini?1.42:isExp?2.02:1.92,destH=isMini?.27:isExp?.335:.325;
+  const destY=wsTopY+(H-wsTopY)*.55;
+  {
+    const hw0=destW/2+.055,hh0=destH/2+.045;
+    const y0=Math.max(wsTopY+.05,destY-hh0),y1=Math.min(H-.05,destY+hh0);
+    g.add(new T.Mesh(surfPatch(-hw0,hw0,y0,y1,14,5,headerSurf,.012),gasketM));
+  }
+  const dest=new T.Mesh(surfPatch(-destW/2,destW/2,destY-destH/2,destY+destH/2,16,5,headerSurf,.03),new T.MeshBasicMaterial({map:destTex}));
+  g.add(dest);
 
   /* ======================= 후면부 ======================= */
   const zr=back-.045;
@@ -306,19 +487,46 @@ export function makeBus(scene,route,typeId='low'){
   const badge=new T.Mesh(new T.PlaneGeometry(1.0,.13),new T.MeshBasicMaterial({map:canvasTex(512,64,(a,w,h)=>{a.clearRect(0,0,w,h);a.fillStyle='#dfe7ee';a.font=`italic 900 46px ${KFONT}`;a.textAlign='center';a.textBaseline='middle';a.fillText(bt.modelEn,w/2,h/2,w-10);}),transparent:true}));
   badge.position.set(0,sill-.31,back-.07);badge.rotation.y=Math.PI;g.add(badge);
 
-  /* ======================= 사이드미러·와이퍼 ======================= */
+  /* ======================= 사이드미러·와이퍼 (2026-12-23 HQ2) ======================= */
   const mirrorMat=new T.MeshStandardMaterial({color:0xcfe2ee,metalness:1,roughness:.03});
-  for(const s of [-1,1]){
-    beam(g,s*(hw-.10),sill+.16,front-.04,s*(hw+.32),sill+.52,front+.34,.04,.04,blackTrim);
-    beam(g,s*(hw-.18),sill+.36,front-.04,s*(hw+.30),sill+.40,front+.32,.03,.03,blackTrim);
-    box(g,.12,.36,.20,s*(hw+.34),sill+.42,front+.36,isExp?body:blackTrim);
-    const mg=new T.Mesh(new T.PlaneGeometry(.10,.30),mirrorMat);mg.position.set(s*(hw+.34),sill+.42,front+.259);mg.rotation.y=Math.PI;g.add(mg);
-    const cv=new T.Mesh(new T.CircleGeometry(.035,12),mirrorMat);cv.position.set(s*(hw+.34),sill+.27,front+.26);cv.rotation.y=Math.PI;cv.scale.set(1,1.3,1);g.add(cv);
-    // 와이퍼
-    const pivotX=s*(hw*.52);
-    beam(g,pivotX,sill+.04,wsBotZ+.05,pivotX-s*.34,sill+.34,wsBotZ-.04,.022,.022,blackTrim);
-    box(g,.03,.02,.5,pivotX-s*.24,sill+.30,wsBotZ-.02,blackTrim).rotation.x=.28;
+  const mirrorShell=mat(isExp?0x141a24:0x12171d,{roughness:.5,metalness:.25});
+  for(const sgn of [-1,1]){
+    // A필러(코너 기둥)에서 뻗는 2단 암 → 미러 헤드가 차체 옆에 매달림
+    const p1=[sgn*maskAx*.99,maskCy+(rCy-maskCy)*.74,zShoulder+(wsTopZ-zShoulder)*.74];
+    const p2=[sgn*maskAx*.99,maskCy+(rCy-maskCy)*.38,zShoulder+(wsTopZ-zShoulder)*.38];
+    const hx=sgn*(hw+.24),hy=p1[1]-.06,hz=front-.02;
+    beam(g,p1[0],p1[1],p1[2],hx,hy+.14,hz+.02,.035,.035,blackTrim);
+    beam(g,p2[0],p2[1],p2[2],hx,hy-.10,hz+.02,.035,.035,blackTrim);
+    rbox(g,.16,.42,.10,hx,hy,hz,mirrorShell,.045,.018);
+    const mg=new T.Mesh(new T.PlaneGeometry(.125,.36),mirrorMat);mg.position.set(hx,hy,hz-.052);mg.rotation.y=Math.PI;g.add(mg);
+    // 아래 보조(광각) 미러
+    rbox(g,.12,.14,.09,hx,hy-.33,hz+.01,mirrorShell,.035,.015);
+    const cg=new T.Mesh(new T.CircleGeometry(.042,14),mirrorMat);cg.position.set(hx,hy-.33,hz-.036);cg.rotation.y=Math.PI;cg.scale.set(1.1,1.2,1);g.add(cg);
   }
+  // 와이퍼 — 앞유리 곡면 위(u,v 파라미터)에 정확히 밀착(두 개가 하단에 나란히 파킹)
+  const wiperM=new T.MeshStandardMaterial({color:0x0f1318,roughness:.7,metalness:.15,side:T.DoubleSide});
+  const wsStrip=(uA,vA,uB,vB,w,lift,n=12)=>{
+    const pos=[],idx=[];
+    for(let i=0;i<=n;i++){const t=i/n,u=uA+(uB-uA)*t,v=vA+(vB-vA)*t;const [x,y,z]=wsPoint(u,v);
+      const [x1,y1]=wsPoint(Math.min(1,u+.01),v),[x0,y0]=wsPoint(Math.max(-1,u-.01),v);
+      const tx=x1-x0,ty=y1-y0,l=Math.hypot(tx,ty)||1,nx=-ty/l*w/2,ny=tx/l*w/2;
+      pos.push(x-nx,y-ny,z+lift,x+nx,y+ny,z+lift);}
+    for(let i=0;i<n;i++){const q=i*2;idx.push(q,q+2,q+1,q+1,q+2,q+3);}
+    const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(pos,3));gg.setIndex(idx);gg.computeVertexNormals();
+    return new T.Mesh(gg,wiperM);
+  };
+  for(const sgn of [-1,1]){
+    const pu=sgn*.80,pv=.03;[pu,pv];
+    const pv3=wsPoint(pu,pv);
+    const hub=new T.Mesh(new T.CylinderGeometry(.038,.044,.03,14),blackTrim);hub.position.set(pv3[0],pv3[1],pv3[2]+.01);hub.rotation.x=Math.PI/2;g.add(hub);
+  }
+  // 좌측 와이퍼(아래) : 암 → 블레이드, 우측 와이퍼(위) : 암 → 블레이드 (가운데서 살짝 겹쳐 파킹)
+  g.add(wsStrip(-.80,.035,-.30,.105,.022,.012));
+  g.add(wsStrip(-.82,.135,.10,.215,.032,.02));
+  g.add(wsStrip(-.82,.135,.10,.215,.012,.03));
+  g.add(wsStrip(.80,.035,.30,.185,.022,.012));
+  g.add(wsStrip(.82,.235,-.10,.315,.032,.02));
+  g.add(wsStrip(.82,.235,-.10,.315,.012,.03));
 
   /* ======================= 루프 장비 ======================= */
   const roofEq=(zc,len,wd,he,col=0xe3e7e4)=>{
@@ -376,9 +584,9 @@ export function makeBus(scene,route,typeId='low'){
     wheels.push({steer,spin,x,z,front:frontWheel,r:wr});
     return steer;
   }
-  for(const s of [-1,1]){addWheel(s*(hw-.115),axleF,true);addWheel(s*(hw-.115),axleR,false);}
+  for(const s of [-1,1]){addWheel(s*(hw-.142),axleF,true);addWheel(s*(hw-.142),axleR,false);}
   // 머드플랩
-  for(const s of [-1,1])for(const az of [axleF,axleR])box(g,.05,.28,.30,s*(hw-.01),bottom-.03,az-wr-.02,blackTrim);
+  for(const s of [-1,1])for(const az of [axleF,axleR])box(g,.05,.24,.30,s*(hw-.055),bottom-.015,az-wr-.02,blackTrim);
 
   /* ======================= 출입문 ======================= */
   function door(z,width=1.05){
@@ -419,32 +627,39 @@ export function makeBus(scene,route,typeId='low'){
   }
   const doors=[door(fz,1.05),door(rz,1.15)];
 
-  /* ======================= 운전석·대시보드 ======================= */
+  /* ======================= 운전석·대시보드 (2026-12-23 HQ2) ======================= */
   const dashZ=front-.78;
   const dashTop=FY+Math.min(1.04,(H-FY)*.41);
   const ceilY=wtop+.035;
   const dashBase=isExp?0x1d1a18:isLow?0x1a2027:isMini?0x1c2026:0x1d232a;
   const dashM=mat(dashBase,{roughness:.62});
   const dashSoft=mat(isExp?0x2b2521:0x252d36,{roughness:.85});
+  const dashDark=mat(0x0f1419,{roughness:.9});
   const dashAccent=isLow?mat(0x1d4e9c,{roughness:.35,metalness:.4,emissive:0x1a5cff,emissiveIntensity:.35}):isExp?mat(0x5c452f,{roughness:.35,metalness:.2}):mat(0x3a444e,{roughness:.45,metalness:.35});
-  // 상판(스컬프트) — 앞쪽 윈드실드 베이스 카울만 남기고 운전석 앞은 계기반 개구부
-  box(g,W-.10,.09,.46,0,dashTop+.01,dashZ+.27,dashSoft);
-  const cowl=box(g,W-.14,.13,.30,0,dashTop+.085,dashZ+.50,dashSoft);cowl.rotation.x=.42;
-  box(g,W-.20,.34,.26,0,dashTop-.24,dashZ+.04,dashM);
-  box(g,W-.24,.44,.34,0,dashTop-.62,dashZ+.06,mat(0x12171c,{roughness:.85}));
-  box(g,W-.16,.04,.22,0,dashTop+.085,dashZ+.47,dashAccent); // 가니쉬 스트립
-  // 계기반 후드(클러스터 위 — 시야를 가리지 않게 상단에 배치)
-  box(g,.84,.05,.36,.04,dashTop+.385,dashZ-.30,dashSoft);
-  box(g,.055,.20,.36,-.38,dashTop+.27,dashZ-.30,dashSoft);
-  box(g,.055,.20,.36,.46,dashTop+.27,dashZ-.30,dashSoft);
-  // 계기판 캔버스(768×320)
+  const DRVX=.55;
+  // 1) 상판 패드(곡면 베벨) + 앞 카울
+  rbox(g,W-.16,.09,.92,0,dashTop-.035,dashZ+.06,dashSoft,.06,.03);
+  const cowl=rbox(g,W-.20,.11,.30,0,dashTop+.085,dashZ+.50,dashSoft,.05,.025);cowl.rotation.x=.42;
+  rbox(g,W-.20,.05,.24,0,dashTop+.07,dashZ+.38,dashAccent,.02,.012); // 가니쉬 스트립
+  // 2) 하부 대시 셸(운전석 쪽은 무릎 공간 확보)
+  rbox(g,W-.24,.46,.34,0,dashTop-.28,dashZ+.02,dashM,.07,.035);
+  rbox(g,W-.30,.30,.24,0,dashTop-.64,dashZ+.06,dashDark,.06,.03);
+  // 3) 계기반 빈나클(둥근 베벨 마감) — 클러스터는 그 앞면에 밀착, 상단 후드는 시야를 가리지 않게 위로
+  const clY=dashTop+.32, clZ=dashZ-.44, clW=.80, clH=clW*320/768;
+  rbox(g,clW+.14,clH+.11,.28,DRVX,clY-.015,clZ+.21,dashM,.06,.03);          // 클러스터 하우징(뒤)
+  const hood=rbox(g,clW+.20,.055,.26,DRVX,clY+clH/2+.085,clZ+.09,dashSoft,.045,.022);hood.rotation.x=-.10; // 상단 후드(위쪽으로 벗어남)
+  rbox(g,.055,clH+.06,.26,DRVX-clW/2-.085,clY,clZ+.09,dashM,.022,.014);   // 좌측 버트레스
+  rbox(g,.055,clH+.06,.26,DRVX+clW/2+.085,clY,clZ+.09,dashM,.022,.014);   // 우측 버트레스
+  // 4) 디지털 클러스터 캔버스(768×320) — 화면 전체가 후드·프레임에 가려지지 않음
   const dashCv=document.createElement('canvas');dashCv.width=768;dashCv.height=320;
   const dashCtx=dashCv.getContext('2d');
   const dashTex=new T.CanvasTexture(dashCv);dashTex.colorSpace=T.SRGBColorSpace;dashTex.anisotropy=8;
-  const clusterMesh=new T.Mesh(new T.PlaneGeometry(.74,.308),new T.MeshBasicMaterial({map:dashTex,transparent:true}));
-  clusterMesh.position.set(.04,dashTop+.20,dashZ-.385);clusterMesh.rotation.y=Math.PI;clusterMesh.rotation.x=.14;g.add(clusterMesh);
-  // 센터 콘솔(내비/라디오 스크린)
-  box(g,.44,.24,.30,-.78,dashTop+.02,dashZ-.02,dashM);
+  const clFrame=new T.Mesh(new T.PlaneGeometry(clW+.028,clH+.028),new T.MeshStandardMaterial({color:0x05080b,roughness:.4,metalness:.2}));
+  clFrame.position.set(DRVX,clY,clZ+.004);clFrame.rotation.y=Math.PI;g.add(clFrame);
+  const clusterMesh=new T.Mesh(new T.PlaneGeometry(clW,clH),new T.MeshBasicMaterial({map:dashTex,transparent:true,alphaTest:.01}));
+  clusterMesh.position.set(DRVX,clY,clZ);clusterMesh.rotation.y=Math.PI;g.add(clusterMesh);
+  // 5) 센터 콘솔(내비/라디오) — 구분선 안쪽(오른쪽 대시 위)
+  rbox(g,.46,.30,.12,-.52,dashTop+.18,dashZ-.06,dashM,.05,.025);
   const navTex=canvasTex(320,200,(a,w,h)=>{
     const gr=a.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#0f2338');gr.addColorStop(1,'#0a1626');a.fillStyle=gr;a.fillRect(0,0,w,h);
     a.fillStyle='#7fd4ff';a.font=`900 28px ${KFONT}`;a.fillText(route.no+' '+route.name,14,36);
@@ -452,105 +667,112 @@ export function makeBus(scene,route,typeId='low'){
     a.fillStyle='#ffd75a';a.beginPath();a.arc(160,128,9,0,7);a.fill();
     a.fillStyle='#9fc0d8';a.font=`700 16px ${KFONT}`;a.fillText('다음 정류장 · '+route.stops[Math.min(1,route.stops.length-1)].name,14,192);
   });
-  const nav=new T.Mesh(new T.PlaneGeometry(.34,.21),new T.MeshBasicMaterial({map:navTex}));
-  nav.position.set(-.78,dashTop+.075,dashZ-.175);nav.rotation.y=Math.PI;g.add(nav);
-  // 송풍구·버튼
-  for(let i=0;i<3;i++)box(g,.15,.05,.06,-.52+i*.18,dashTop+.075,dashZ+.38,mat(0x39444e,{roughness:.5}));
-  for(let i=0;i<4;i++)box(g,.05,.05,.025,.22+i*.085,dashTop+.02,dashZ-.115,new T.MeshBasicMaterial({color:[0xff5a4a,0xffc23a,0x5ce0a0,0x49c8ff][i]}));
-  // 통신 마이크 거치대·마이크(구스넥)
-  box(g,.14,.26,.10,-.58,dashTop+.16,dashZ+.12,darkM);
-  beam(g,-.42,dashTop+.12,dashZ+.10,-.46,dashTop+.38,dashZ-.02,.016,.016,blackTrim);
-  cyl(g,.028,.02,.10,-.46,dashTop+.43,dashZ-.05,blackTrim,8).rotation.x=Math.PI/2;
-  // 도어 CCTV 모니터
-  box(g,.30,.20,.05,-.50,dashTop+.47,dashZ-.24,blackTrim);
-  box(g,.24,.14,.01,-.50,dashTop+.47,dashZ-.268,lcdM);
-  cyl(g,.022,.022,.16,-.50,dashTop+.34,dashZ-.24,blackTrim,8);
-  // 소화기
+  const nav=new T.Mesh(new T.PlaneGeometry(.38,.238),new T.MeshBasicMaterial({map:navTex}));
+  nav.position.set(-.52,dashTop+.18,dashZ-.122);nav.rotation.y=Math.PI;g.add(nav);
+  // 6) 스위치 패널(둥근 베벨) + 버튼
+  rbox(g,.44,.11,.05,-.02,dashTop+.085,dashZ-.405,dashM,.03,.015);
+  for(let i=0;i<4;i++){const b=rbox(g,.075,.05,.02,.12+i*.105,dashTop+.085,dashZ-.433,new T.MeshBasicMaterial({color:[0xff5a4a,0xffc23a,0x5ce0a0,0x49c8ff][i]}),.012,.006);b.rotation.y=Math.PI;}
+  // 7) 송풍구(곡면 슬롯) + 마이크 + 도어 CCTV 모니터
+  for(let i=0;i<2;i++){const v=rbox(g,.24,.055,.05,.36-i*.34,dashTop+.065,dashZ+.36,mat(0x1b222a,{roughness:.7}),.026,.012);v.rotation.x=.42;}
+  rbox(g,.12,.20,.09,-.90,dashTop+.12,dashZ+.10,darkM,.03,.015);
+  beam(g,-.86,dashTop+.12,dashZ+.08,-.90,dashTop+.36,dashZ-.02,.016,.016,blackTrim);
+  cyl(g,.028,.02,.10,-.90,dashTop+.41,dashZ-.05,blackTrim,8).rotation.x=Math.PI/2;
+  rbox(g,.26,.19,.05,-.22,dashTop+.38,dashZ-.16,blackTrim,.03,.015);     // CCTV 모니터
+  const cctv=new T.Mesh(new T.PlaneGeometry(.21,.135),lcdM);cctv.position.set(-.22,dashTop+.38,dashZ-.188);cctv.rotation.y=Math.PI;g.add(cctv);
+  // 8) 소화기
   cyl(g,.085,.085,.46,-hw+.36,FY+.26,dashZ-.55,mat(0xc4382f,{roughness:.5}),12);
   box(g,.10,.07,.10,-hw+.36,FY+.53,dashZ-.55,blackTrim);
-  // 운전석 보호격벽(저상·중형·고속)
+  // 9) 운전석 보호격벽(저상·중형·고속)
   if(!isMini){
     const part=new T.Mesh(new T.PlaneGeometry(1.5,1.22),busGlass(0xbfe0ee,.14));part.rotation.y=Math.PI/2;part.position.set(.02,FY+.95,dashZ-.95);part.material.side=T.DoubleSide;part.material.depthWrite=false;g.add(part);
     box(g,.05,1.34,.06,.02,FY+.95,dashZ-.21,blackTrim);box(g,.05,1.34,.06,.02,FY+.95,dashZ-1.69,blackTrim);
     box(g,.06,.055,1.54,.02,FY+1.62,dashZ-.95,blackTrim);
   }
-  // 스티어링 컬럼·스토크
-  beam(g,.72,FY+1.00,front-1.16,.62,dashTop-.10,dashZ-.10,.09,.09,darkM);
-  for(const s of [-1,1]){
-    const st=cyl(g,.022,.026,.30,.72+s*.17,FY+1.01,front-1.34,blackTrim,8);st.rotation.z=Math.PI/2;st.rotation.y=s*.25;
-    cyl(g,.032,.032,.07,.72+s*.31,FY+1.00,front-1.37,blackTrim,8).rotation.z=Math.PI/2;
+  // 10) 조향 컬럼·스토크·스티어링 휠(둥근 패드 림·3스포크·크롬 허브)
+  const wcY=dashTop-.10,wcZ=front-1.30,wTilt=isExp?.30:.36;
+  const rod=(ax,ay,az,bx,by,bz,r,m,seg=12)=>{const dx=bx-ax,dy=by-ay,dz=bz-az,len=Math.hypot(dx,dy,dz)||.001;
+    const o=new T.Mesh(new T.CylinderGeometry(r,r,len,seg),m);o.position.set((ax+bx)/2,(ay+by)/2,(az+bz)/2);
+    o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx/len,dy/len,dz/len));g.add(o);return o;};
+  const axX=0,axY=Math.sin(wTilt),axZ=-Math.cos(wTilt); // 휠 법선(운전자·위쪽)
+  rod(DRVX,wcY-axY*.10,wcZ-axZ*.10,DRVX,dashTop-.18,dashZ-.26,.048,darkM,14); // 컬럼
+  rbox(g,.20,.14,.10,DRVX,dashTop-.15,dashZ-.33,dashM,.035,.018);
+  const steering=new T.Group();steering.position.set(DRVX,wcY,wcZ);steering.rotation.x=-wTilt;g.add(steering);
+  const rimM=mat(0x14181d,{roughness:.82,metalness:.08});
+  const rim=new T.Mesh(new T.TorusGeometry(.222,.033,12,40),rimM);steering.add(rim);
+  const hubOut=new T.Mesh(new T.CylinderGeometry(.095,.088,.07,22),mat(0x1b2229,{roughness:.5,metalness:.3}));hubOut.rotation.x=Math.PI/2;hubOut.position.z=-.01;steering.add(hubOut);
+  const hubCap=new T.Mesh(new T.CylinderGeometry(.062,.07,.03,22),mat(0x222a32,{roughness:.45,metalness:.35}));hubCap.rotation.x=Math.PI/2;hubCap.position.z=.03;steering.add(hubCap);
+  const emb=new T.Mesh(new T.CircleGeometry(.036,18),chromeM);emb.position.z=.046;emb.scale.set(1.35,1,1);steering.add(emb);
+  for(const sgn of [-1,1]){ // 좌우 스포크(둥근 베벨)
+    const sp=rbox(steering,.16,.045,.026,sgn*.115,-.018,.004,mat(0x1c232b,{roughness:.6,metalness:.25}),.02,.01);sp.rotation.z=sgn*.16;
   }
-  // 스티어링 휠(스포크·혼캡·엠블럼)
-  const steering=new T.Group();steering.position.set(.72,FY+1.00,front-1.16);steering.rotation.x=-.62;g.add(steering);
-  steering.add(new T.Mesh(new T.TorusGeometry(.225,.028,10,34),mat(0x14181d,{roughness:.7,metalness:.1})));
-  const hub=new T.Mesh(new T.CylinderGeometry(.088,.095,.055,18),mat(0x1f252c,{roughness:.55,metalness:.3}));hub.rotation.x=Math.PI/2;steering.add(hub);
-  const emb=new T.Mesh(new T.CircleGeometry(.042,16),chromeM);emb.position.z=.03;emb.scale.set(1.5,1,1);steering.add(emb);
-  box(steering,.41,.048,.035,0,-.012,.012,darkM);
-  box(steering,.048,.19,.035,0,-.10,.012,darkM);
-  for(const s of [-1,1]){box(steering,.11,.032,.042,s*.15,-.012,.026,chromeM);box(steering,.045,.028,.048,s*.205,-.09,.028,darkM);}
-  // 페달
-  box(g,.20,.06,.30,.96,FY+.62,front-1.70,blackTrim);box(g,.19,.04,.26,.44,FY+.62,front-1.90,blackTrim);
-  box(g,.06,.26,.06,.96,FY+.50,front-1.76,steelM);box(g,.06,.24,.06,.44,FY+.50,front-1.96,steelM);
-  // 기어 레버(스티어링 오른쪽 대시보드)
-  beam(g,.98,FY+1.06,dashZ-.10,.96,FY+1.36,dashZ-.18,.045,.045,steelM);
-  const gk=new T.Mesh(new T.CapsuleGeometry(.048,.06,4,10),mat(isExp?0x2a2320:0x20262d,{roughness:.55,metalness:.3}));gk.position.set(.96,FY+1.40,dashZ-.19);g.add(gk);
-  // 운전석 시트(서스펜션·쿠션·등받이·헤드레스트·암레스트)
-  cyl(g,.16,.19,.26,.62,FY+.16,front-2.06,darkM,14); // 에어 서스펜션
-  box(g,.46,.10,.48,.62,FY+.42,front-2.02,seatMat(isExp?0x4a2530:0x2c4a72));
-  box(g,.46,.62,.14,.62,FY+.78,front-2.24,seatMat(isExp?0x4a2530:0x2c4a72));
-  box(g,.36,.20,.12,.62,FY+1.16,front-2.26,seatMat(isExp?0x4a2530:0x2c4a72));
-  for(const s of [-1,1])box(g,.07,.10,.42,.62+s*.25,FY+.55,front-2.02,darkM); // 암레스트
-  box(g,.05,.40,.05,.40,FY+.62,front-2.16,steelM);
-  // 선바이저·룸미러
-  box(g,.95,.04,.20,0,ceilY-.09,front-1.58,mat(0x222830));
+  const spB=rbox(steering,.05,.15,.026,0,-.115,.004,mat(0x1c232b,{roughness:.6,metalness:.25}),.018,.008);
+  // 스토크(컬럼 좌우)
+  const stalkM=mat(0x12171c,{roughness:.6,metalness:.25});
+  rod(DRVX-.03,wcY-.03,wcZ+.14,DRVX-.24,wcY-.07,wcZ+.09,.015,stalkM,8);
+  rod(DRVX+.03,wcY-.05,wcZ+.14,DRVX+.26,wcY-.10,wcZ+.11,.015,stalkM,8);
+  for(const sx of [-1,1]){const cap=new T.Mesh(new T.CylinderGeometry(.026,.026,.075,12),blackTrim);cap.position.set(DRVX+sx*.255,wcY-(sx<0?.07:.10),wcZ+(sx<0?.09:.11));cap.rotation.z=Math.PI/2;g.add(cap);}
+  // 11) 페달
+  rbox(g,.20,.05,.28,DRVX+.22,FY+.36,wcZ-.62,darkM,.03,.015);rbox(g,.19,.04,.26,DRVX-.28,FY+.36,wcZ-.74,darkM,.03,.015);
+  // 12) 기어 레버(대시 오른쪽) + 운전석 시트
+  rod(DRVX+.44,dashTop+.02,dashZ-.20,DRVX+.42,dashTop+.30,dashZ-.28,.028,steelM,10);
+  const gk=new T.Mesh(new T.CapsuleGeometry(.048,.06,4,10),mat(isExp?0x2a2320:0x20262d,{roughness:.55,metalness:.3}));gk.position.set(DRVX+.42,dashTop+.35,dashZ-.29);g.add(gk);
+  cyl(g,.16,.19,.26,DRVX,FY+.16,front-2.06,darkM,14);
+  box(g,.46,.10,.48,DRVX,FY+.42,front-2.02,seatMat(isExp?0x4a2530:0x2c4a72));
+  box(g,.46,.62,.14,DRVX,FY+.78,front-2.24,seatMat(isExp?0x4a2530:0x2c4a72));
+  box(g,.36,.20,.12,DRVX,FY+1.16,front-2.26,seatMat(isExp?0x4a2530:0x2c4a72));
+  for(const s of [-1,1])box(g,.07,.10,.42,DRVX+s*.25,FY+.55,front-2.02,darkM);
+  box(g,.05,.40,.05,DRVX-.22,FY+.62,front-2.16,steelM);
+  // 13) 선바이저·룸미러
+  rbox(g,.95,.04,.20,0,ceilY-.09,front-1.58,mat(0x222830),.04,.02);
   const rmStalk=cyl(g,.02,.02,.24,0,ceilY-.28,front-.52,blackTrim,6);rmStalk.rotation.x=.4;
-  box(g,.36,.15,.05,0,ceilY-.40,front-.46,blackTrim);
+  rbox(g,.36,.15,.05,0,ceilY-.40,front-.46,blackTrim,.04,.02);
   const rm=new T.Mesh(new T.PlaneGeometry(.30,.11),new T.MeshStandardMaterial({color:0xb9d2de,metalness:1,roughness:.05}));rm.position.set(0,ceilY-.40,front-.432);rm.rotation.y=Math.PI;g.add(rm);
 
-  /* 계기판 드로잉 (현대 버스 디지털 클러스터) */
+  /* 계기판 드로잉 (현대 버스 디지털 클러스터 — 2026-12-23 HQ2 레이아웃) */
   let dashAcc=0;
   function drawCluster(s){
     const a=dashCtx,Wc=dashCv.width,Hc=dashCv.height;a.clearRect(0,0,Wc,Hc);
-    const bg=a.createLinearGradient(0,0,0,Hc);bg.addColorStop(0,'#0b1219');bg.addColorStop(.55,'#070d13');bg.addColorStop(1,'#04080c');
+    const bg=a.createLinearGradient(0,0,0,Hc);bg.addColorStop(0,'#0c141c');bg.addColorStop(.55,'#070d13');bg.addColorStop(1,'#04080c');
     a.fillStyle=bg;a.fillRect(0,0,Wc,Hc);
     a.strokeStyle='#1c2c3a';a.lineWidth=4;a.strokeRect(3,3,Wc-6,Hc-6);
+    a.textBaseline='middle';
+    // 상단 타이틀
+    a.textAlign='left';a.fillStyle='#6f96ad';a.font=`700 19px ${KFONT}`;a.fillText(`${route.no} ${route.name} · ${bt.model}`,24,28);
+    a.textAlign='right';a.fillStyle='#5c7d92';a.fillText(isExp?'우등고속':isMini?'마을버스':'간선',Wc-24,28);
     // 좌: 속도계
     const kmh=Math.round(Math.abs(s.speed)*3.6),frac=Math.min(1,kmh/bt.maxSpeed);
-    const cx=178,cy=170,R=118;
+    const cx=150,cy=162,R=100;
     a.fillStyle='#0a141c';a.beginPath();a.arc(cx,cy,R+10,0,7);a.fill();
-    a.lineWidth=13;a.strokeStyle='#16242f';a.beginPath();a.arc(cx,cy,R,Math.PI*.75,Math.PI*2.25);a.stroke();
+    a.lineWidth=12;a.strokeStyle='#16242f';a.beginPath();a.arc(cx,cy,R,Math.PI*.75,Math.PI*2.25);a.stroke();
     const cg=a.createLinearGradient(cx-R,cy,cx+R,cy);cg.addColorStop(0,'#37b6ff');cg.addColorStop(1,'#6de3ff');
     a.strokeStyle=cg;a.beginPath();a.arc(cx,cy,R,Math.PI*.75,Math.PI*.75+Math.PI*1.5*frac);a.stroke();
     a.strokeStyle='#9fb4c4';a.lineWidth=3;
-    for(let i=0;i<=10;i++){const an=Math.PI*.75+i/10*Math.PI*1.5;a.beginPath();a.moveTo(cx+Math.cos(an)*(R-16),cy+Math.sin(an)*(R-16));a.lineTo(cx+Math.cos(an)*(R-4),cy+Math.sin(an)*(R-4));a.stroke();}
-    a.fillStyle='#f2fbff';a.font=`900 86px ${KFONT}`;a.textAlign='center';a.textBaseline='middle';a.fillText(kmh,cx,cy-6);
-    a.fillStyle='#7fa8c2';a.font=`700 24px ${KFONT}`;a.fillText('km/h',cx,cy+58);
-    a.fillStyle='#5f8198';a.font=`700 17px ${KFONT}`;a.fillText(bt.id==='express'?'UNIVERSE':bt.id==='low'?'ELEC CITY':bt.id==='mid'?'AERO CITY':'COUNTY',cx,cy+R+2);
-    // 우: RPM/전력 게이지
-    const rx=446,ry=170,R2=92;
+    for(let i=0;i<=10;i++){const an=Math.PI*.75+i/10*Math.PI*1.5;a.beginPath();a.moveTo(cx+Math.cos(an)*(R-15),cy+Math.sin(an)*(R-15));a.lineTo(cx+Math.cos(an)*(R-4),cy+Math.sin(an)*(R-4));a.stroke();}
+    a.textAlign='center';a.fillStyle='#f2fbff';a.font=`900 80px ${KFONT}`;a.fillText(kmh,cx,cy-4);
+    a.fillStyle='#7fa8c2';a.font=`700 22px ${KFONT}`;a.fillText('km/h',cx,cy+52);
+    // 중: 구동 게이지(RPM/배터리)
+    const rx=348,ry=162,R2=78;
     a.fillStyle='#0a141c';a.beginPath();a.arc(rx,ry,R2+8,0,7);a.fill();
-    const rpm=Math.min(1,s.rpm/2600);a.lineWidth=11;a.strokeStyle='#16242f';a.beginPath();a.arc(rx,ry,R2,Math.PI*.8,Math.PI*2.2);a.stroke();
+    const rpm=Math.min(1,s.rpm/2600);a.lineWidth=10;a.strokeStyle='#16242f';a.beginPath();a.arc(rx,ry,R2,Math.PI*.8,Math.PI*2.2);a.stroke();
     a.strokeStyle=isLow?'#59e0a8':'#ffb648';a.beginPath();a.arc(rx,ry,R2,Math.PI*.8,Math.PI*.8+Math.PI*1.4*rpm);a.stroke();
-    a.fillStyle='#d7e7f2';a.font=`800 34px ${KFONT}`;a.fillText(isLow?Math.round(88-Math.min(40,s.time*.01))+'%':(s.rpm/1000).toFixed(1),rx,ry-4);
-    a.fillStyle='#7fa8c2';a.font=`700 17px ${KFONT}`;a.fillText(isLow?'BATTERY':'×1000 RPM',rx,ry+32);
-    // 기어
-    const gbox={x:588,y:34,w:150,h:112};
+    a.fillStyle='#d7e7f2';a.font=`800 32px ${KFONT}`;a.fillText(isLow?Math.round(88-Math.min(40,s.time*.01))+'%':(s.rpm/1000).toFixed(1),rx,ry-6);
+    a.fillStyle='#7fa8c2';a.font=`700 15px ${KFONT}`;a.fillText(isLow?'BATTERY':'×1000 RPM',rx,ry+28);
+    // 우: 기어
+    const gbox={x:520,y:22,w:120,h:100};
     a.fillStyle='#0c1720';a.beginPath();a.roundRect(gbox.x,gbox.y,gbox.w,gbox.h,14);a.fill();a.strokeStyle='#22384a';a.lineWidth=3;a.stroke();
-    a.fillStyle='#7dffb0';a.font=`900 84px ${KFONT}`;
+    a.fillStyle='#7dffb0';a.font=`900 72px ${KFONT}`;a.textAlign='center';
     a.fillText(s.gear===-2?'P':s.gear===-1?'R':s.gear===0?'N':s.trans==='auto'?'D'+(s.autoGear||1):String(s.gear),gbox.x+gbox.w/2,gbox.y+gbox.h/2+2);
     // 도어·방향·주차·벨
-    const lamp=(x,y,w,h,on,label,col)=>{a.fillStyle=on?col:'#14232e';a.beginPath();a.roundRect(x,y,w,h,6);a.fill();a.fillStyle=on?'#06111a':'#48606f';a.font=`800 19px ${KFONT}`;a.textAlign='center';a.fillText(label,x+w/2,y+h/2+1);};
-    lamp(584,158,70,34,s.door[0],'앞문','#ffc23a');lamp(662,158,70,34,s.door[1],'뒷문','#ffc23a');
-    // 방향등 화살표
-    a.fillStyle=s.signal==='left'?'#3dff8a':'#14261c';a.beginPath();a.moveTo(596,244);a.lineTo(564,226);a.lineTo(564,262);a.closePath();a.fill();
-    a.fillStyle=s.signal==='right'?'#3dff8a':'#14261c';a.beginPath();a.moveTo(700,244);a.lineTo(732,226);a.lineTo(732,262);a.closePath();a.fill();
-    lamp(592,276,54,32,s.hand,'P','#ff4d4d');lamp(654,276,54,32,s.bell,'벨','#ff4d4d');
-    // 좌하단 연료/배터리 바·냉각수
-    const bx=34,by=276,bw=250,bh=18;
+    const lamp=(x,y,w,h,on,label,col)=>{a.fillStyle=on?col:'#14232e';a.beginPath();a.roundRect(x,y,w,h,6);a.fill();a.fillStyle=on?'#06111a':'#48606f';a.font=`800 17px ${KFONT}`;a.textAlign='center';a.fillText(label,x+w/2,y+h/2+1);};
+    lamp(518,136,62,32,s.door[0],'앞문','#ffc23a');lamp(586,136,62,32,s.door[1],'뒷문','#ffc23a');
+    a.fillStyle=s.signal==='left'?'#3dff8a':'#14261c';a.beginPath();a.moveTo(522,232);a.lineTo(492,214);a.lineTo(492,250);a.closePath();a.fill();
+    a.fillStyle=s.signal==='right'?'#3dff8a':'#14261c';a.beginPath();a.moveTo(722,232);a.lineTo(752,214);a.lineTo(752,250);a.closePath();a.fill();
+    lamp(520,266,58,32,s.hand,'P','#ff4d4d');lamp(586,266,58,32,s.bell,'벨','#ff4d4d');
+    // 하단: 연료/배터리 바 + ODO
+    const bx=24,by=284,bw=210,bh=14;
     a.fillStyle='#12b8a8';a.fillRect(bx,by,bw,bh);a.fillStyle='#0c1a22';a.fillRect(bx,by+bh/2-1,bw,2);
-    a.fillStyle='#9fc4d8';a.font=`700 18px ${KFONT}`;a.textAlign='left';a.fillText(isLow?'배터리':'연료',bx,by-8);
-    a.textAlign='right';a.fillStyle='#5c7d92';a.fillText(`ODO ${Math.round(s.time*18+12480).toLocaleString('ko-KR')} km`,Wc-18,Hc-14);
-    a.textAlign='left';a.fillStyle='#6f96ad';a.font=`700 17px ${KFONT}`;a.fillText(`${route.no} ${route.name} · ${bt.model}`,24,Hc-14);
+    a.textAlign='left';a.fillStyle='#9fc4d8';a.font=`700 16px ${KFONT}`;a.fillText(isLow?'배터리':'연료',bx,by-14);
+    a.textAlign='right';a.fillStyle='#5c7d92';a.font=`700 17px ${KFONT}`;a.fillText(`ODO ${Math.round(s.time*18+12480).toLocaleString('ko-KR')} km`,Wc-20,Hc-18);
   }
   drawCluster({speed:0,rpm:800,gear:-2,trans:'auto',autoGear:1,door:[false,false],signal:'off',hand:true,bell:false,time:0});
 
@@ -583,7 +805,7 @@ export function makeBus(scene,route,typeId='low'){
   const wallSegs=l=>[[back+.25,fz-.58],[fz+.58,rz-.66],[rz+.66,front-.55]];
   for(const s of [-1,1]){
     const segs=s>0?[[back+.25,front-.55]]:wallSegs();
-    for(const [z0,z1] of segs){if(z1-z0<.2)continue;box(g,.04,sill-FY-.10,z1-z0,s*(hw-.115),(sill+FY)/2+.02,(z0+z1)/2,sillWallM);}
+    for(const [z0,z1] of segs){if(z1-z0<.2)continue;box(g,.04,sill-FY-.06,z1-z0,s*(hw-.095),(sill+FY)/2+.045,(z0+z1)/2,sillWallM);}
     box(g,.16,.08,L-2.6,s*(hw-.32),ceilY-.055,0,mat(0xe4e7e3,{roughness:.6}));
     for(let z=back+1.3;z<front-1.2;z+=.9)box(g,.10,.03,.12,s*(hw-.32),ceilY-.085,z,mat(0x8c949c));
     box(g,.06,.035,L-2.2,s*(hw*.40),ceilY-.022,-.1,mat(0xfff4dc,{emissive:0xffedc0,emissiveIntensity:1.05}));
@@ -605,7 +827,7 @@ export function makeBus(scene,route,typeId='low'){
   // 좌석 배치(2+2 / 2+1) — 인스턴싱
   const seatHex=isExp?0x4d2833:isMid?0x2e4d78:isLow?0x2c4668:0x35507a;
   const seatM=seatMat(seatHex),seatBlue=seatMat(0x2f5588),seatShell=mat(0x1b2027,{roughness:.5,metalness:.2});
-  const seatXs=bt.seatLayout==='2+1'?[-1.02,-.45,.98]:[-.88,.88];
+  const seatXs=bt.seatLayout==='2+1'?[-.86,-.30,.84]:[-.80,.80];
   const rows=[];for(let z=back+1.1;z<front-2.9;z+=bt.id==='express'?1.02:.94)rows.push(z);
   const seats=[];for(const z of rows)for(const x of seatXs)seats.push({x,z,priority:z<back+3.0});
   const cushion=new T.InstancedMesh(unitBox,seatM,seats.length),backr=new T.InstancedMesh(unitBox,seatM,seats.length),headr=new T.InstancedMesh(unitBox,seatM,seats.length),legs=new T.InstancedMesh(unitBox,steelM,seats.length*2),shells=new T.InstancedMesh(unitBox,seatShell,seats.length),prio=new T.InstancedMesh(unitBox,seatBlue,seats.length);
@@ -648,12 +870,12 @@ export function makeBus(scene,route,typeId='low'){
   for(const w of wheels){} // steer/spin 그룹은 그룹 단위로 anim 표시 (자식 박스 제외)
   for(const w of wheels){w.steer.userData.anim=true;}
   for(const d of doors)for(const l of d)l.pivot.userData.anim=true;
-  steering.userData.anim=true;reader.userData.anim=true;clusterMesh.userData.anim=true;
+  steering.userData.anim=true;reader.userData.anim=true;clusterMesh.userData.anim=true;clFrame.userData.anim=true;
   const turnLights=[{x:-1,m:sigR},{x:1,m:sigL}];
   bakeStatics(g);
 
   /* ---------- 단말기 반환 ---------- */
-  return {g,L,W,H,front,back,eyeY:FY+Math.min(1.45,(H-FY)*.62),doors,wheels,steering,turnLights,doorAt:[fz,rz],cluster:{canvas:dashCv,ctx:dashCtx,texture:dashTex},readerHit,type:bt,typeId:bt.id,capacityVisible:bt.visible,seatXs,seatRows:rows,
+  return {g,L,W,H,front,back,eyeY:FY+Math.min(1.45,(H-FY)*.62),doors,wheels,steering,turnLights,doorAt:[fz,rz],cluster:{canvas:dashCv,ctx:dashCtx,texture:dashTex,mesh:clusterMesh},readerHit,type:bt,typeId:bt.id,capacityVisible:bt.visible,seatXs,seatRows:rows,
     update(dt,s){
       for(let i=0;i<2;i++)for(const {pivot,sign} of doors[i])pivot.rotation.y=sign*(s.doorAnim[i]*1.5);
       // 바퀴 구름: 전진(v>0) → spin.rotation.x += v·dt/r, 후진 → 반대. 앞바퀴 조향은 steer.rotation.y.

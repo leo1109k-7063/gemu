@@ -1,8 +1,8 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,routes,intersections,stopLineOffset,rail,groundHeight,nearestRoad,lanesPerDirection,laneWidth} from './map.js?v=20261222bushq1';
-import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261222bushq1';
-import {destLed} from './textures.js?v=20261222bushq1';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.js?v=20261222bushq1';
+import {roads,routes,intersections,stopLineOffset,rail,groundHeight,nearestRoad,lanesPerDirection,laneWidth} from './map.js?v=20261223bushq2';
+import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261223bushq2';
+import {destLed} from './textures.js?v=20261223bushq2';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.js?v=20261223bushq2';
 
 /* ==========================================================================
    AI 교통 (2026-12-22 HQ) — 실제 한국 대표 차종 기반
@@ -16,8 +16,8 @@ import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.j
    바퀴는 steerGroup(앞바퀴 조향) → spinGroup(로컬 X축 구름) 2단 구조.
    spin.rotation.x += v·dt/r (전진 v>0 앞으로, 후진 자동 반대).
    ========================================================================== */
-const carbody={}, carGlass=new T.MeshStandardMaterial({color:0x18242f,metalness:.55,roughness:.08}),
-  tyre=mat(0x14171a,{roughness:.96}), rimM=new T.MeshStandardMaterial({color:0xb4bdc5,metalness:.85,roughness:.24}),
+const carbody={}, carGlass=new T.MeshPhysicalMaterial({color:0x1a2a3a,metalness:.65,roughness:.06,clearcoat:1,clearcoatRoughness:.05}),
+  tyre=mat(0x14171a,{roughness:.96}), rimM=new T.MeshStandardMaterial({color:0xc6ced5,metalness:.82,roughness:.26}),
   hubM=mat(0x22282e,{roughness:.5}), lampOn=new T.MeshBasicMaterial({color:0xfff6d8}),
   lampOff=mat(0xdfe3e2,{roughness:.25,metalness:.2}),
   tailOn=new T.MeshBasicMaterial({color:0xff2a1e}), tailOff=mat(0x7a1612,{roughness:.4,metalness:.15}),
@@ -90,7 +90,7 @@ const MODELS={
   van:{L:5.25,W:1.99,H:2.20,belt:1.12,bot:.30,r:.36,axF:.98,axR:4.08,hood:.50,cabin:{rz:-2.55,fz:1.72,roofF:1.44,roofR:-2.48,taper:.90},grille:'van',van:true},
 };
 
-function makeCar(kind='sonata',color=0xf2f3f4){
+export function makeCar(kind='sonata',color=0xf2f3f4){
   if(kind==='sedan')kind=rand()<.5?'sonata':'grandeur';
   if(kind==='sports')kind='sonata';
   const P=MODELS[kind]||MODELS.sonata;
@@ -99,13 +99,13 @@ function makeCar(kind='sonata',color=0xf2f3f4){
   const pB=4.5;
   // 하부 차체(범퍼·후드·트렁크)
   const lower=[
-    {z:back,hw:hw*.72,yb:bot+.12,yt:belt-.12,p:3.2},
-    {z:back+.14,hw:hw*.94,yb:bot+.04,yt:belt-.03,p:pB},
-    {z:back+.5,hw:hw,yb:bot,yt:belt,p:pB},
-    {z:front-P.hood-.4,hw:hw,yb:bot,yt:belt,p:pB},
-    {z:front-P.hood,hw:hw*.99,yb:bot+.01,yt:belt-.02,p:pB},
-    {z:front-.12,hw:hw*.93,yb:bot+.06,yt:belt-.10,p:pB*.85},
-    {z:front,hw:hw*.78,yb:bot+.16,yt:belt-.22,p:2.8},
+    {z:back,hw:hw*.72,yb:bot+.12,yt:belt-.16,p:3.2},
+    {z:back+.14,hw:hw*.94,yb:bot+.04,yt:belt-.08,p:pB},
+    {z:back+.5,hw:hw,yb:bot,yt:belt-.01,p:pB},
+    {z:front-P.hood-.45,hw:hw,yb:bot,yt:belt,p:pB},
+    {z:front-P.hood,hw:hw*.99,yb:bot+.01,yt:belt-.055,p:pB},
+    {z:front-.14,hw:hw*.92,yb:bot+.06,yt:belt-.13,p:pB*.85},
+    {z:front,hw:hw*.76,yb:bot+.16,yt:belt-.25,p:2.8},
   ];
   if(!P.truck)g.add(new T.Mesh(loftGeo(lower,10),m));
   if(P.truck){
@@ -170,7 +170,14 @@ function makeCar(kind='sonata',color=0xf2f3f4){
   const zf=front+.01,zr=back-.01;
   box(g,W*.86,.20,.10,0,bot+.12,zf,bumperM2(P));
   box(g,W*.86,.18,.10,0,bot+.12,zr,bumperM2(P));
-  if(P.cladding){box(g,W*.99,.14,L*.9,0,bot+.10,0,claddingM);for(const s of [-1,1])for(const z of [front-P.axF,back+P.axR]){const a=new T.Mesh(new T.TorusGeometry(r+.07,.04,5,12,Math.PI),claddingM);a.position.set(s*(hw+.005),r,z);a.rotation.y=Math.PI/2;g.add(a);}}
+  // 차축 위치: 앞 = front-axF, 뒤 = 트럭은 back+axR(뒤에서 잼), 승용·SUV·밴은 front-axR(앞에서 잼)
+  const axFz=front-P.axF, axRz=P.truck?back+P.axR:front-P.axR;
+  if(P.cladding){box(g,W*.99,.14,L*.9,0,bot+.10,0,claddingM);}
+  // 휠 아치(검은 웰 + 아치 몰딩) — 앞·뒤 바퀴 모두
+  for(const s of [-1,1])for(const z of [axFz,axRz]){
+    const well=new T.Mesh(new T.CircleGeometry(r+.022,18,0,Math.PI),mat(0x05070a,{roughness:.95}));well.position.set(s*(hw+.004),r,z);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
+    const a=new T.Mesh(new T.TorusGeometry(r+.028,.024,6,16,Math.PI),P.cladding?claddingM:blackM);a.position.set(s*(hw+.008),r,z);a.rotation.y=Math.PI/2;g.add(a);
+  }
   // 헤드램프·그릴
   const grille=P.grille;
   const amberM=mat(0xffa422,{emissive:0xff9a12,emissiveIntensity:.45});
@@ -208,16 +215,17 @@ function makeCar(kind='sonata',color=0xf2f3f4){
   box(g,.5,.13,.03,0,bot+.20,zr-.05,plateM);
   // 택시 루프 갓등 · 택시 도어 표시
   if(kind==='taxi'){
-    box(g,.46,.18,.24,0,P.H+.11,0,taxiSignM);
-    box(g,.34,.09,.20,0,P.H+.09,0,mat(0x1b2a38));
-    box(g,.5,.10,.02,0,P.H+.12,0,mat(0xfff3c4,{emissive:0xffe9a0,emissiveIntensity:.6}));
+    box(g,.42,.05,.20,0,P.H+.01,0,blackM);
+    box(g,.42,.14,.22,0,P.H+.105,0,taxiSignM);
+    box(g,.30,.07,.18,0,P.H+.10,0,mat(0x1b2a38));
+    box(g,.46,.08,.02,0,P.H+.115,.115,mat(0xfff3c4,{emissive:0xffe9a0,emissiveIntensity:.6}));
   }
   // 안테나(샤크핀)
   if(!P.truck)box(g,.05,.09,.16,0,P.H+.05,P.cabin.roofR+.35,m);
-  // 타이어 4개: 앞 조향, 뒤 구름
+  // 타이어 4개: 앞 조향, 뒤 구름 (차체 폭 안쪽으로 정확히 파묻힘)
   const wheels=[
-    addWheel(g,-hw+.09,front-P.axF,r,.22,true),addWheel(g,hw-.09,front-P.axF,r,.22,true),
-    addWheel(g,-hw+.09,back+P.axR,r,.24,false),addWheel(g,hw-.09,back+P.axR,r,.24,false),
+    addWheel(g,-hw+.115,axFz,r,.22,true),addWheel(g,hw-.115,axFz,r,.22,true),
+    addWheel(g,-hw+.118,axRz,r,.24,false),addWheel(g,hw-.118,axRz,r,.24,false),
   ];
   // 정적 박스 베이킹 (바퀴 그룹은 anim 보호)
   bakeStatics(g);
@@ -326,7 +334,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
     const car=makeCar(kind,color);root.add(car.g);
     Object.assign(car,{road:r,dir,lane,t,len,kind,color,speed:0,desired:0,brake:false,vis:true,fixT:0,fixX:0,fixZ:0,heading:0,visual:0,stopped:0});
     // 시작 위치
-    const p=carPos(car);car.g.position.set(p.x,p.y+.12,p.z);car.visual=p.heading;car.g.rotation.y=p.heading;
+    const p=carPos(car);car.g.position.set(p.x,p.y+.068,p.z);car.visual=p.heading;car.g.rotation.y=p.heading;
     cars.push(car);
   }
   function carPos(car){
@@ -439,7 +447,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
       const p=carPos(car);
       // 회전 보정(코너에서 차선 이동을 부드럽게)
       if(car.fixT>0){car.fixT-=dt;const f=Math.max(0,car.fixT)/.55;p.x+=car.fixX*f;p.z+=car.fixZ*f;}
-      car.g.position.set(p.x,p.y+.12,p.z);
+      car.g.position.set(p.x,p.y+.068,p.z);
       const dh=Math.atan2(Math.sin(p.heading-car.visual),Math.cos(p.heading-car.visual));
       car.visual+=dh*Math.min(1,dt*7);car.g.rotation.y=car.visual;
       car.steerVis=(car.steerVis||0)+((Math.max(-.5,Math.min(.5,dh*3.5)))-(car.steerVis||0))*Math.min(1,dt*6);
@@ -471,7 +479,7 @@ export function createTraffic(scene,{maxCars=64,maxBikes=10,busCount=4}={}){
         const prev=b.visual??p.heading,dh=Math.atan2(Math.sin(p.heading-prev),Math.cos(p.heading-prev));
         b.visual=p.heading;
         b.steerVis=(b.steerVis||0)+((Math.max(-.4,Math.min(.4,dh*2.5)))-(b.steerVis||0))*Math.min(1,dt*5);
-        b.mesh.g.position.set(p.x,groundHeight(p.x,p.z,b.mesh.g.position.y)+.12,p.z);b.mesh.g.rotation.y=p.heading;
+        b.mesh.g.position.set(p.x,groundHeight(p.x,p.z,b.mesh.g.position.y)+.082,p.z);b.mesh.g.rotation.y=p.heading;
         for(const w of b.mesh.wheels){w.spin.rotation.x+=b.speed*dt/w.r;if(w.front)w.steer.rotation.y=b.steerVis;}
       }
     }
