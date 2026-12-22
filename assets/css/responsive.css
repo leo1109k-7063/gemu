@@ -216,10 +216,11 @@ dialog {
   .casino-hero h1 { font-size: clamp(2.4rem, 4.2vw, 3.8rem); }
   .casino-emblem { font-size: clamp(5rem, 10vw, 9rem); }
   .bank-main { max-width: 1200px; }
-  #dashboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
-  #dashboard > .surface { margin-bottom: 0; }
-  #dashboard > .history, #dashboard > .footnote, #dashboard > .status { grid-column: 1 / -1; }
-  #history-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  /* 은행(bank.html) 전용 2열 — stock.html의 #dashboard(.stack)에 걸려 시장 영역이 반으로 줄던 문제를 막기 위해 .bank-main 아래로 한정 */
+  .bank-main #dashboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .bank-main #dashboard > .surface { margin-bottom: 0; }
+  .bank-main #dashboard > .history, .bank-main #dashboard > .footnote, .bank-main #dashboard > .status { grid-column: 1 / -1; }
+  .bank-main #history-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
   body:has(> header.header) > main { max-width: 1400px; }
   .arcade-rank { max-width: 1200px; }
   .arcade-rank .rank-wrap { max-width: 1200px; }
@@ -227,6 +228,60 @@ dialog {
   #login, #login.new-card { max-width: 620px; margin-left: auto; margin-right: auto; }
   .me-wrap .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .retro-games { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* ---------- 3-1. ACX 증권(주식) · 개발자 관리 — PC 와이드 레이아웃 ----------
+   · 증권(stock.html): 상단 평가액·지수 카드는 2열, 시장 영역(#panel-market)은 전체 폭.
+     시장 영역 안 .cols(목록 | 상세·호가·주문)는 폭이 넓으므로 0.9fr / 1.1fr 로 상세 쪽을 넓게 준다.
+   · 증권 관리(developer/acx.html): 시장 현황(.stat) 4열, 입력 그리드(.grid-form) 최소 210px,
+     저장 버튼은 전체 폭 파란 막대 대신 내용 폭으로, 기업별 작업(가격 조정·분할 등)은 카드형 열로 나란히.
+   · 가로 폰(높이 ≤500)과 세로 태블릿은 기존 규칙 유지. */
+@media (min-width: 760px) and (min-aspect-ratio: 4/3) and (min-height: 501px) {
+  body[data-promo-page="stock"] #dashboard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  body[data-promo-page="stock"] #dashboard > #panel-market,
+  body[data-promo-page="stock"] #dashboard > #panel-holdings,
+  body[data-promo-page="stock"] #dashboard > #panel-orders,
+  body[data-promo-page="stock"] #dashboard > #panel-news,
+  body[data-promo-page="stock"] #dashboard > p {
+    grid-column: 1 / -1;
+  }
+  body[data-promo-page="stock"] #panel-market.cols {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: 16px;
+  }
+}
+@media (min-width: 1200px) {
+  body[data-promo-page="stock"] #panel-market #chart { height: clamp(240px, 22vw, 320px); }
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 4/3) and (min-height: 501px) {
+  #admin-content .stat { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  #admin-content .grid-form { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  #admin-content .inline { min-height: 44px; }
+  #admin-content form.panel > button[type="submit"] {
+    justify-self: start;
+    width: auto;
+    min-width: 150px;
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+  #admin-content details > .panel:not(form) {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  #admin-content details > .panel:not(form) .grid-form {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  #admin-content details > .panel:not(form) > form.panel > button[type="submit"] {
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
+  }
 }
 @media (min-width: 1700px) {
   .new-wrap { max-width: 1600px; }

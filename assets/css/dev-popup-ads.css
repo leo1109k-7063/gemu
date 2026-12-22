@@ -147,6 +147,39 @@ body [hidden] { display: none !important; }
   width: 100%;
 }
 .pa-form > * { width: 100%; box-sizing: border-box; min-width: 0; }
+
+/* responsive.css 의 `.new-card form input/select/textarea { flex: 1 1 180px }` 는
+   가로 flex 폼용 규칙인데, 여기 .pa-field / .pa-unlock 처럼 세로 flex 안에서는
+   flex-basis 180px 가 높이가 되어 입력칸이 180px 이상으로 부풀었다(2026-12-22 PC·모바일 공통 원인).
+   → 페이지 전용으로 flex: 0 0 auto 로 되돌리고 높이를 고정한다. */
+.new-card .pa-form .pa-field input:not([type="checkbox"]):not([type="radio"]),
+.new-card .pa-form .pa-field select,
+.new-card .pa-form .pa-field textarea,
+.new-card .pa-unlock input {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.new-card .pa-form .pa-field input:not([type="checkbox"]):not([type="radio"]),
+.new-card .pa-form .pa-field select {
+  height: 44px;
+  padding: 8px 11px;
+  font-size: .95rem;
+}
+.new-card .pa-form .pa-field textarea {
+  height: auto;
+  min-height: 92px;
+  padding: 9px 11px;
+  font-size: .95rem;
+  line-height: 1.55;
+}
+.new-card .pa-form .pa-check input,
+.new-card .pa-form .pa-pages input,
+.new-card .pa-form .pa-toggle input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+}
 .pa-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -157,9 +190,8 @@ body [hidden] { display: none !important; }
 .new-card .pa-field select,
 .new-card .pa-field textarea {
   margin: 0;
-  padding: 10px 11px;
   border-radius: 10px;
-  font-size: 1rem;
+  font-size: .95rem;
 }
 @media (min-width: 660px) {
   .pa-span2 { grid-column: 1 / -1; }
@@ -196,6 +228,7 @@ body [hidden] { display: none !important; }
   border-radius: 12px;
   padding: 10px 12px;
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
