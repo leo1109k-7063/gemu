@@ -4,9 +4,9 @@
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { TRAINS, TRAIN_MAP, CATS } from './data.js';
-import { buildTrain, disposeObject } from './model.js';
-import { createWorld } from './world.js';
+import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains2';
+import { buildTrain, disposeObject } from './model.js?v=20261223trains2';
+import { createWorld } from './world.js?v=20261223trains2';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -114,15 +114,16 @@ function updateSpecCard(cfg) {
 /* ==================== 카메라 프리셋 ==================== */
 function orbitRadius() {
   const total = S.train ? S.train.total : 80;
-  return (0.58 * total + 11) * S.orbit.zoom;
+  return (0.52 * total + 10) * S.orbit.zoom;
 }
 function presetView(name) {
   const tr = S.train;
   const total = tr ? tr.total : 80;
   const fovV = (S.camera.fov * Math.PI) / 180;
   if (name === 'front') {
+    // 승강장(–z) 쪽에서 열차 정면 3/4 — 카메라·시선 경로가 승강장 기둥/가선주(z≥−2.35)와 무관한 z=−2.0 평면에 머문다
     const fx = total / 2;
-    return { pos: new T.Vector3(fx + 9.0, 2.58, 4.5), target: new T.Vector3(fx - 0.8, 2.2, 0), fov: 40 };
+    return { pos: new T.Vector3(fx + 5.6, 2.42, -2.0), target: new T.Vector3(fx - 1.5, 1.86, 0.05), fov: 40 };
   }
   if (name === 'side') {
     const halfH = Math.tan(fovV / 2) * Math.max(0.5, S.camera.aspect);
@@ -293,7 +294,9 @@ async function start() {
     $('btnInterior').onclick = () => setInterior(!S.interior);
     for (const b of document.querySelectorAll('#timeSeg button')) b.onclick = () => setTime(b.dataset.time);
     $('specToggle').onclick = () => $('specCard').classList.toggle('collapsed');
-    if (window.innerWidth < 900) { $('specCard').classList.add('collapsed'); $('specCard').querySelector('h1').style.paddingRight = '30px'; }
+    // 스펙 카드는 기본 접힌 슬림 카드(열차를 가리지 않게) — 토글로 펼친다
+    $('specCard').classList.add('collapsed');
+    $('specCard').querySelector('h1').style.paddingRight = '34px';
 
     // 포인터 드래그(궤도 회전)·휠(줌)
     let dragging = false, lastX = 0, lastY = 0;

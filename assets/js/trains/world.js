@@ -5,8 +5,8 @@
    · 낮/석양/밤 시간대 전환 (하늘·안개·조명·발광)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import * as TX from './textures.js';
-import { BoxBatch, CylBatch, mergeTransformed } from './batch.js';
+import * as TX from './textures.js?v=20261223trains2';
+import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains2';
 
 const STATION = { name: '서울역', en: 'Seoul Station' };
 const CONTACT_Y = 5.16;
@@ -35,13 +35,25 @@ const PRESETS = {
 
 const V3 = (x, y, z) => new T.Vector3(x, y, z);
 const UP = new T.Vector3(0, 1, 0);
-const lam = (o) => new T.MeshLambertMaterial(typeof o === 'string' ? { color: o } : o);
+const lam = (o) => new T.MeshLambertMaterial(typeof o === 'string' ? { color: o } : (typeof o === 'number' ? { color: o } : o));
 
 export function createWorld(scene, renderer) {
   const root = new T.Group();
   scene.add(root);
-  const P = { scroll: 0, time: 'day', mode: PRESETS.day, isNight: false };
+  const P = { scroll: 0, time: 'day', mode: PRESETS.day, isNight: false, envMap: null };
   const batchMat = lam({ color: 0xffffff });
+
+  /* ===================== 환경맵 (PMREM 반사) ===================== */
+  try {
+    const envTex = new T.CanvasTexture(TX.makeEnvTexture());
+    envTex.mapping = T.EquirectangularReflectionMapping;
+    envTex.colorSpace = T.SRGBColorSpace;
+    const pmrem = new T.PMREMGenerator(renderer);
+    const envRT = pmrem.fromEquirectangular(envTex);
+    scene.environment = envRT.texture;
+    P.envMap = envRT.texture;
+    envTex.dispose(); pmrem.dispose();
+  } catch (e) { /* 환경맵 실패해도 기본 조명으로 계속 */ }
 
   /* ===================== 하늘·별·태양 ===================== */
   const skyTex = new T.CanvasTexture(TX.makeSkyTexture('day'));
@@ -332,14 +344,17 @@ export function createWorld(scene, renderer) {
     trunks.instanceMatrix.needsUpdate = true;
     root.add(cones, trunks);
   }
-  // 도심 스카이라인 — 낮엔 유리창이 어둡고, 밤엔 불이 켜진다 (공유 재질 4종 + 지붕 배치)
+  // 도심 스카이라인 — 현대식 커튼월 유리 빌딩 (환경맵 반사 + 밤 창문 발광)
   const buildingMats = [];
-  const bSpecs = [['#3c4a5a', 2, 2], ['#44525f', 2, 3], ['#374556', 3, 2], ['#4a5866', 2, 2]];
+  const bSpecs = [['#3f5a78', 2, 1.5], ['#35526e', 2, 1.9], ['#47627f', 2.5, 1.5], ['#2f4a66', 2, 1.7]];
   for (const [baseCol, rx, ry] of bSpecs) {
     const bt = TX.makeBuildingTextures(baseCol, '#ffd88a');
-    const t = new T.CanvasTexture(bt.map); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry);
+    const t = new T.CanvasTexture(bt.map); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4;
     const te = new T.CanvasTexture(bt.emissiveMap); te.colorSpace = T.SRGBColorSpace; te.wrapS = te.wrapT = T.RepeatWrapping; te.repeat.set(rx, ry);
-    buildingMats.push(new T.MeshLambertMaterial({ map: t, emissiveMap: te, emissive: new T.Color('#ffffff'), emissiveIntensity: 0.02 }));
+    buildingMats.push(new T.MeshStandardMaterial({
+      map: t, emissiveMap: te, emissive: new T.Color('#ffffff'), emissiveIntensity: 0.02,
+      roughness: 0.22, metalness: 0.55, envMapIntensity: 0.9,
+    }));
   }
   const roofBatch = new BoxBatch();
   let bIdx = 0;
@@ -398,7 +413,7 @@ export function createWorld(scene, renderer) {
     sunOrb.material.color.setHex(mode === 'sunset' ? 0xffb06a : 0xfff6da);
     sunOrb.material.opacity = mode === 'night' ? 0 : 0.95;
     moonOrb.material.opacity = mode === 'night' ? 0.9 : 0;
-    for (const m of buildingMats) m.emissiveIntensity = pre.night ? 0.62 : 0.02;
+    for (const m of buildingMats) m.emissiveIntensity = pre.night ? 0.42 : 0.02;
     basicWhite.color.set(pre.night ? 0xffffff : 0xc9d1da);
   };
 
@@ -410,11 +425,15 @@ export function createWorld(scene, renderer) {
   P.update = (dt, speed) => {
     if (speed > 0) {
       P.scroll += speed * dt;
-      wrap(sleeperTiles, TILE_S, P.scroll);
-      wrap(mastTiles, PERIOD_M, P.scroll);
-      wrap(platTiles, TILE_P, P.scroll);
-      ballastTex.offset.x = (P.scroll / 4.5) % 1;
+    } else if (P.scroll !== 0) {
+      // 정차하면 타일 위상을 제자리로 부드럽게 되돌려 승강장 기둥·가선주가 전면 카메라 시야를 막지 않게 한다
+      P.scroll -= Math.sign(P.scroll) * Math.min(Math.abs(P.scroll), dt * 90);
+      if (Math.abs(P.scroll) < 0.02) P.scroll = 0;
     }
+    wrap(sleeperTiles, TILE_S, P.scroll);
+    wrap(mastTiles, PERIOD_M, P.scroll);
+    wrap(platTiles, TILE_P, P.scroll);
+    ballastTex.offset.x = (P.scroll / 4.5) % 1;
   };
   P.root = root; P.sky = sky; P.sun = sun; P.scroll = 0;
   P.resetScroll = () => {

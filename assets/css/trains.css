@@ -97,12 +97,12 @@ button { font: inherit; color: inherit; }
 }
 .train-item[aria-selected="true"] .ti-meta { color: #c9dcff; }
 
-/* ===================== 스펙 카드 ===================== */
+/* ===================== 스펙 카드 (기본: 슬림 접힘 · 좌하단) ===================== */
 #specCard {
-  position: fixed; left: 298px; bottom: 140px; width: 356px; z-index: 16;
-  padding: 13px 16px 12px; transition: max-height .25s ease;
+  position: fixed; left: 12px; bottom: 12px; width: 330px; z-index: 16;
+  padding: 12px 15px 11px; transition: opacity .25s ease, transform .25s ease, width .2s ease;
 }
-#specCard { transition: opacity .25s ease, transform .25s ease; }
+#specCard.collapsed { width: 292px; padding: 9px 14px 9px; }
 body.cinema #specCard, body.cinema #trHint, body.cinema #trainPanel { opacity: 0; pointer-events: none; }
 #trainPanel { transition: opacity .25s ease; }
 #specCard .spec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -111,7 +111,7 @@ body.cinema #specCard, body.cinema #trHint, body.cinema #trainPanel { opacity: 0
   background: rgba(59, 130, 246, 0.25); color: #cfe0ff; border: 1px solid rgba(122, 167, 255, 0.45);
 }
 .number { margin-left: auto; font-size: 12px; font-weight: 800; color: #ffe1a1; letter-spacing: 0.06em; }
-#specCard h1 { margin: 2px 0 1px; font-size: 19px; letter-spacing: -0.02em; }
+#specCard h1 { margin: 2px 0 1px; font-size: 18px; letter-spacing: -0.02em; padding-right: 34px; }
 #specEra { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 700; }
 #specDl { margin: 0 0 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
 #specDl div { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 9px; padding: 5px 8px; min-width: 0; }
@@ -119,11 +119,13 @@ body.cinema #specCard, body.cinema #trHint, body.cinema #trainPanel { opacity: 0
 #specDl dd { margin: 1px 0 0; font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #specFeatures { margin: 0; font-size: 12px; line-height: 1.5; color: #cbd9ea; word-break: keep-all; }
 #specToggle {
-  position: absolute; top: 8px; right: 10px; width: 26px; height: 26px; border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
-  cursor: pointer; font-size: 13px; line-height: 1; display: none; align-items: center; justify-content: center;
+  position: absolute; top: 8px; right: 10px; width: 28px; height: 28px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
 }
-#specCard.collapsed #specDl, #specCard.collapsed #specFeatures, #specCard.collapsed #specEra { display: none; }
+#specToggle:hover { background: rgba(255, 255, 255, 0.2); }
+#specCard.collapsed #specDl, #specCard.collapsed #specFeatures { display: none; }
+#specCard.collapsed #specEra { margin-bottom: 0; }
 #specCard.collapsed #specToggle { transform: rotate(180deg); }
 
 /* ===================== 도크 ===================== */
@@ -230,6 +232,7 @@ body.cinema #specCard, body.cinema #trHint, body.cinema #trainPanel { opacity: 0
   #specCard {
     left: 6px; right: 6px; bottom: 168px; width: auto; padding: 10px 12px 9px; border-radius: 14px;
   }
+  #specCard.collapsed { left: 6px; right: auto; width: auto; max-width: calc(100% - 12px); padding: 8px 12px; }
   #specCard h1 { font-size: 16px; }
   #specCard #specDl { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   #specDl div { padding: 4px 6px; }

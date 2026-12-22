@@ -4,7 +4,7 @@
    · 전면부(전면 유리·마스크·행선 LED·전조등 하우징)  · 운전실 계기판
    · 승강장 역명판·점자블록·자갈도상·하늘·광고판·건물
    ========================================================= */
-import { getDoorCenters, getLiveryBands, colorAt } from './data.js';
+import { getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains2';
 
 export const KFONT = '"Noto Sans CJK KR","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 
@@ -41,6 +41,48 @@ function glassPx(c, x0, y0, x1, y1, r, frame = 4, frameColor = '#12161b') {
     c.strokeStyle = frameColor; c.lineWidth = frame;
     rrPath(c, x0 + frame / 2, y0 + frame / 2, w - frame, h - frame, Math.max(0, r - frame / 2)); c.stroke();
   }
+}
+
+/* =========================================================
+   측면 창문 사각형 계산 (캔버스 텍스처와 3D 창틀 프레임이 함께 쓴다)
+   반환: [{x0, x1, y0, y1}] — 차량 로컬 x(m), 레일 위 y(m)
+   ========================================================= */
+export function getSideWindows(cfg, spec, doorCenters) {
+  const dw = spec.doorW;
+  const noseLen = spec.nose !== 'none' ? (cfg.nose.len || 1.5) : 0;
+  const sideEnd = spec.len / 2 - (spec.nose !== 'none' ? noseLen : 0.02);
+  const blocked = doorCenters.map((d) => [d - dw / 2 - 0.3, d + dw / 2 + 0.3]);
+  if (spec.nose !== 'none') blocked.push([spec.len / 2 - noseLen - 0.35, spec.len / 2]);
+  blocked.sort((a, b) => a[0] - b[0]);
+  const gaps = [];
+  let cur = -spec.len / 2 + 0.3;
+  for (const [b0, b1] of blocked) {
+    if (b0 - cur > 0.9) gaps.push([cur, Math.min(b0, sideEnd)]);
+    cur = Math.max(cur, b1);
+  }
+  if (Math.min(spec.len / 2 - 0.3, sideEnd) - cur > 0.9) gaps.push([cur, Math.min(spec.len / 2 - 0.3, sideEnd)]);
+  const win = cfg.window;
+  const rects = [];
+  const drawRow = (y0m, y1m, perMeter = 2.5, minGap = 1.6) => {
+    for (const [g0, g1] of gaps) {
+      const gw = g1 - g0;
+      if (gw < minGap) continue;
+      const n = Math.max(1, Math.round(gw / perMeter));
+      const slot = gw / n;
+      for (let i = 0; i < n; i++) {
+        const cx = g0 + slot * (i + 0.5);
+        const ww = Math.max(0.55, slot - 0.62);
+        rects.push({ x0: cx - ww / 2, x1: cx + ww / 2, y0: y0m, y1: y1m });
+      }
+    }
+  };
+  if (win.style === 'metro' || win.style === 'stream') {
+    drawRow(win.y0, win.y1, win.style === 'metro' ? 2.1 : 2.55, 1.5);
+  } else if (win.style === 'double') {
+    drawRow(win.doubleLower[0], win.doubleLower[1], 2.5, 1.5);
+    drawRow(win.doubleUpper[0], win.doubleUpper[1], 2.5, 1.5);
+  }
+  return rects;
 }
 
 /* =========================================================
@@ -92,40 +134,27 @@ export function makeSideTexture(cfg, spec, doorCenters) {
     rrPath(c, x0, y0, w, h, 3 * M / 20); c.stroke();
   }
 
-  /* 2) 창문 — 출입문·운전실을 피한 구간별로 배치 */
+  /* 2) 창문 — 출입문·운전실을 피한 구간별로 배치 (3D 창틀과 같은 사각형 목록) */
+  const win = cfg.window;
+  const winRects = getSideWindows(cfg, spec, doorCenters);
+  for (const r of winRects) {
+    const wx0 = X(r.x0), wx1 = X(r.x1), wy0 = Y(r.y1), wy1 = Y(r.y0);
+    glassPx(c, wx0, wy0, wx1, wy1, spec.double ? 3 : 5, Math.max(2, M * 0.045));
+    // 유리 하단 하이라이트 라인 (금속 창틀 반사)
+    c.globalAlpha = 0.28; c.fillStyle = '#dfeaf5';
+    c.fillRect(wx0 + 2, wy1 - Math.max(2, M * 0.03), wx1 - wx0 - 4, Math.max(1.5, M * 0.018));
+    c.globalAlpha = 1;
+  }
+  const gaps = [];
   const blocked = doorCenters.map((d) => [d - dw / 2 - 0.3, d + dw / 2 + 0.3]);
   if (spec.nose !== 'none') blocked.push([spec.len / 2 - noseLen - 0.35, spec.len / 2]);
   blocked.sort((a, b) => a[0] - b[0]);
-  const gaps = [];
   let cur = -spec.len / 2 + 0.3;
   for (const [b0, b1] of blocked) {
     if (b0 - cur > 0.9) gaps.push([cur, Math.min(b0, sideEnd)]);
     cur = Math.max(cur, b1);
   }
   if (Math.min(spec.len / 2 - 0.3, sideEnd) - cur > 0.9) gaps.push([cur, Math.min(spec.len / 2 - 0.3, sideEnd)]);
-
-  const win = cfg.window;
-  const drawRow = (y0m, y1m, perMeter = 2.5, minGap = 1.6) => {
-    const wy0 = Y(y1m), wy1 = Y(y0m);
-    for (const [g0, g1] of gaps) {
-      const gw = g1 - g0;
-      if (gw < minGap) continue;
-      const n = Math.max(1, Math.round(gw / perMeter));
-      const slot = gw / n;
-      for (let i = 0; i < n; i++) {
-        const cx = g0 + slot * (i + 0.5);
-        const ww = Math.max(0.55, slot - 0.62);
-        const wx0 = X(cx - ww / 2), wx1 = X(cx + ww / 2);
-        glassPx(c, wx0, wy0, wx1, wy1, spec.double ? 3 : 5, Math.max(2, M * 0.045));
-      }
-    }
-  };
-  if (win.style === 'metro' || win.style === 'stream') {
-    drawRow(win.y0, win.y1, win.style === 'metro' ? 2.1 : 2.55, 1.5);
-  } else if (win.style === 'double') {
-    drawRow(win.doubleLower[0], win.doubleLower[1], 2.5, 1.5);
-    drawRow(win.doubleUpper[0], win.doubleUpper[1], 2.5, 1.5);
-  }
   /* 스트림(고속·ITX) 차량은 창 주변에 얇은 검정 띠를 더해 통유리 느낌을 준다 */
   if (win.style === 'stream') {
     const sy0 = Y(win.y1 + 0.06), sy1 = Y(win.y0 - 0.06);
@@ -307,33 +336,33 @@ const FRONT_STYLES = {
     const { cfg } = P;
     P.stripes();
     P.rect(-1.5, 0.52, 1.5, 1.02, '#2b3139');           // 배장기
-    P.glass(-1.1, 2.62, 1.1, 3.42, 0.08, 0.055, 2);
+    P.glass(-1.1, 2.46, 1.1, 3.24, 0.08, 0.055, 2);
     // 관통문(중앙 비상문)
-    P.rr(-0.62, 0.98, 0.62, 2.5, 0.03, null, 'rgba(25,30,36,0.5)', 3);
-    P.vline(0, 1.0, 2.48, 0.022, '#2a2f36', 0.6);
+    P.rr(-0.62, 0.98, 0.62, 2.34, 0.03, null, 'rgba(25,30,36,0.5)', 3);
+    P.vline(0, 1.0, 2.32, 0.022, '#2a2f36', 0.6);
     // 롤지 행선판
-    P.rr(-0.72, 3.47, 0.72, 3.78, 0.035, '#f2efe4', '#1a1e22', 4);
-    P.text(cfg.dest, 0, 3.625, 0.22, '#141414', 800);
+    P.rr(-0.72, 3.30, 0.72, 3.55, 0.035, '#f2efe4', '#1a1e22', 4);
+    P.text(cfg.dest, 0, 3.425, 0.19, '#141414', 800);
     cfg.front.lamps.forEach((l) => P.lamp(l));
-    P.rr(-0.3, 1.16, 0.3, 1.44, 0.03, '#1a2026');
-    P.text(cfg.number, 0, 1.3, 0.17, '#f2f2f2', 700);
+    P.rr(-0.3, 1.14, 0.3, 1.40, 0.03, '#1a2026');
+    P.text(cfg.number, 0, 1.27, 0.16, '#f2f2f2', 700);
   },
   jungjeohang(P) {
     const { cfg } = P;
     P.stripes();
     P.rect(-1.5, 0.52, 1.5, 1.04, '#2b3139');
-    P.glass(-1.06, 2.58, 1.06, 3.44, 0.07, 0.06, 2);
-    P.led(cfg.dest, { y: 3.6, w: 1.16, h: 0.2 });
+    P.glass(-1.06, 2.46, 1.06, 3.26, 0.07, 0.06, 2);
+    P.led(cfg.dest, { y: 3.42, w: 1.16, h: 0.20 });
     cfg.front.lamps.forEach((l) => P.lamp(l));
-    P.rr(-0.3, 1.2, 0.3, 1.46, 0.03, '#1a2026');
+    P.rr(-0.3, 1.20, 0.3, 1.46, 0.03, '#1a2026');
     P.text(cfg.number, 0, 1.33, 0.16, '#f2f2f2', 700);
   },
   sinjeohang(P) {
     const { cfg } = P;
     P.stripes();
     P.rect(-1.5, 0.52, 1.5, 1.06, '#1c3a30');
-    P.glass(-1.0, 2.46, 1.0, 3.46, 0.14, 0.06, 2);
-    P.led(cfg.dest, { y: 3.63, w: 1.1, h: 0.2 });
+    P.glass(-1.0, 2.40, 1.0, 3.24, 0.14, 0.06, 2);
+    P.led(cfg.dest, { y: 3.42, w: 1.1, h: 0.2 });
     cfg.front.lamps.forEach((l) => P.lamp(l));
     P.rr(-0.3, 1.22, 0.3, 1.46, 0.03, '#17211e');
     P.text(cfg.number, 0, 1.34, 0.15, '#f2f2f2', 700);
@@ -342,8 +371,8 @@ const FRONT_STYLES = {
     const { cfg } = P;
     P.stripes();
     P.rect(-1.5, 0.52, 1.5, 1.02, '#2a3038');
-    P.glass(-1.05, 2.52, 1.05, 3.42, 0.05, 0.06, 2);
-    P.led(cfg.dest, { y: 3.62, w: 1.32, h: 0.24 });
+    P.glass(-1.05, 2.42, 1.05, 3.22, 0.05, 0.06, 2);
+    P.led(cfg.dest, { y: 3.42, w: 1.32, h: 0.22 });
     cfg.front.lamps.forEach((l) => {
       P.lamp(l);
       // 2구 램프
@@ -392,9 +421,9 @@ const FRONT_STYLES = {
     P.stripes();
     P.rr(-1.4, 0.52, 1.4, 1.22, 0.1, '#262c33');
     // 각진 사다리꼴 앞유리
-    P.poly([[-1.08, 2.46], [1.08, 2.46], [0.96, 3.42], [-0.96, 3.42]], '#0f1318');
-    P.glass(-0.98, 2.54, 0.98, 3.34, 0.04, 0.0, 2, '#31475e');
-    P.led(cfg.dest, { y: 3.6, w: 1.2, h: 0.22 });
+    P.poly([[-1.02, 2.40], [1.02, 2.40], [0.94, 3.24], [-0.94, 3.24]], '#0f1318');
+    P.glass(-0.93, 2.46, 0.93, 3.18, 0.04, 0.0, 2, '#31475e');
+    P.led(cfg.dest, { y: 3.36, w: 1.2, h: 0.2 });
     cfg.front.lamps.forEach((l) => { P.lamp(l); P.rr(l.z - l.w / 2 + 0.03, l.y - l.h / 2 + 0.03, l.z + l.w / 2 - 0.03, l.y + l.h / 2 - 0.03, 0.02, '#eaf4ff'); });
     P.text(cfg.number, 0, 1.4, 0.14, '#e8eef4', 700);
   },
@@ -492,19 +521,19 @@ export function makeFrontTexture(cfg, spec) {
 }
 
 /* ---------- 행선 LED 발광 오버레이 ---------- */
-export function makeLedTexture(text, color = '#ffb020') {
+export function makeLedTexture(text, color = '#ffb020', bg = '#0a0705') {
   const { cv, c, w, h } = mk(512, 128);
-  c.fillStyle = '#0a0705'; c.fillRect(0, 0, w, h);
+  c.fillStyle = bg; c.fillRect(0, 0, w, h);
   // 도트 매트릭스 느낌
   c.fillStyle = color; c.textAlign = 'center'; c.textBaseline = 'middle';
   let size = 78;
   c.font = `800 ${size}px ${KFONT}`;
   while (c.measureText(text).width > w - 34 && size > 26) { size -= 4; c.font = `800 ${size}px ${KFONT}`; }
-  c.shadowColor = color; c.shadowBlur = 10;
+  c.shadowColor = color; c.shadowBlur = bg === '#0a0705' ? 10 : 0;
   c.fillText(text, w / 2, h / 2 + 4);
   c.shadowBlur = 0;
-  // 스캔라인
-  c.globalAlpha = 0.22; c.fillStyle = '#000';
+  // 도트 스캔라인
+  c.globalAlpha = bg === '#0a0705' ? 0.22 : 0.12; c.fillStyle = '#000';
   for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 1.5);
   c.globalAlpha = 1;
   return cv;
@@ -702,25 +731,89 @@ export function makeAdTexture(title, sub, c1, c2) {
   return cv;
 }
 
-export function makeBuildingTextures(base = '#232c38', win = '#ffd88a') {
-  const { cv, c, w, h } = mk(256, 256);
-  const { cv: ev, c: ec } = mk(256, 256);
-  c.fillStyle = base; c.fillRect(0, 0, w, h);
-  ec.fillStyle = '#000'; ec.fillRect(0, 0, w, h);
+/* 현대식 커튼월 유리 빌딩 — 세로 머리틀·가로 스팬드럴·하늘 반사 그라데이션 */
+export function makeBuildingTextures(base = '#3c4a5a', win = '#ffd88a') {
+  const W = 512, H = 512;
+  const { cv, c } = mk(W, H);
+  const { cv: ev, c: ec } = mk(W, H);
   let seed = 99; const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
-  // 낮 모습: 창문은 어두운 유리(살짝 하늘 반사) / 밤 발광맵에만 불 켜진 창
-  for (let r = 0; r < 12; r++) {
-    c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 8 + r * 20 + 13, w, 3);
-    for (let col = 0; col < 8; col++) {
-      const x = 10 + col * 30, y = 10 + r * 20;
-      const lit = rnd() < 0.4;
-      c.fillStyle = rnd() > 0.5 ? '#3b5168' : '#2c3f55';
-      c.fillRect(x, y, 20, 12);
-      c.fillStyle = 'rgba(255,255,255,0.10)'; c.fillRect(x, y, 20, 4);
-      if (lit) { ec.fillStyle = win; ec.fillRect(x, y, 20, 12); }
+  // 1) 바탕 — 어두운 커튼월 유리
+  const bg = c.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#8ea8c4'); bg.addColorStop(0.45, '#5b7694'); bg.addColorStop(0.55, '#40607f'); bg.addColorStop(1, '#2c4258');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  ec.fillStyle = '#000'; ec.fillRect(0, 0, W, H);
+  const cols = 8, rows = 14;
+  const cw = W / cols, ch = H / rows;
+  // 2) 유리 패널 — 파란 하늘 반사 + 살짝씩 다른 톤
+  for (let r = 0; r < rows; r++) {
+    for (let k = 0; k < cols; k++) {
+      const x = k * cw, y = r * ch;
+      const t = rnd();
+      const g = c.createLinearGradient(x, y, x + cw * 0.4, y + ch);
+      const hi = t > 0.72 ? 1 : 0;
+      g.addColorStop(0, hi ? '#a8c8e6' : '#47678a');
+      g.addColorStop(0.5, hi ? '#7a9cbc' : '#38587a');
+      g.addColorStop(1, hi ? '#5c7d9e' : '#2a4664');
+      c.fillStyle = g;
+      c.fillRect(x + 2.5, y + 2.5, cw - 5, ch - 5);
+      // 가벼운 대각선 반사
+      if (t > 0.55) {
+        c.globalAlpha = 0.14; c.fillStyle = '#eaf5ff';
+        c.beginPath(); c.moveTo(x + cw * 0.1, y + 2.5); c.lineTo(x + cw * 0.34, y + 2.5); c.lineTo(x + cw * 0.12, y + ch - 2.5); c.lineTo(x - cw * 0.1, y + ch - 2.5); c.closePath(); c.fill();
+        c.globalAlpha = 1;
+      }
+      // 밤 조명 — 층별로 2~3칸 이어진 구간만 켜지도록 (점박이 소음 방지)
+      const run = ((r * 31 + k * 7 + Math.floor(k / 2) * 13) % 11);
+      if (run < 3 && (k % 4 !== 3)) {
+        ec.fillStyle = run < 2 ? win : '#cfe4ff';
+        ec.globalAlpha = 0.38 + 0.22 * (run % 2);
+        ec.fillRect(x + 3, y + 3, cw - 6, ch - 6);
+        ec.globalAlpha = 1;
+      }
     }
   }
+  // 3) 가로 스팬드럴 밴드(층 구분) — 옅은 회색 메탈
+  for (let r = 0; r <= rows; r++) {
+    const y = r * ch;
+    c.fillStyle = 'rgba(186,202,218,0.8)'; c.fillRect(0, y - 2.5, W, 5.0);
+    c.fillStyle = 'rgba(20,32,46,0.28)'; c.fillRect(0, y + 2.5, W, 2.0);
+  }
+  // 4) 세로 머리틀 — 금속
+  for (let k = 0; k <= cols; k++) {
+    const x = k * cw;
+    c.fillStyle = 'rgba(196,210,226,0.75)'; c.fillRect(x - 2.2, 0, 4.4, H);
+    c.fillStyle = 'rgba(16,26,38,0.32)'; c.fillRect(x + 2.2, 0, 2.0, H);
+  }
+  // 5) 옥상 파라펫 음영 + 빌딩별 색조
+  c.fillStyle = 'rgba(12,18,26,0.5)'; c.fillRect(0, 0, W, 8);
+  c.globalAlpha = 0.16; c.fillStyle = base; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
   return { map: cv, emissiveMap: ev };
+}
+
+/* 환경맵(PMREM)용 등장방형 하늘·지면·태양 — 클리어코트 반사에 쓴다 */
+export function makeEnvTexture() {
+  const W = 1024, H = 512;
+  const { cv, c } = mk(W, H);
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#3f74b8'); g.addColorStop(0.30, '#8fbce6'); g.addColorStop(0.47, '#e8f1f8');
+  g.addColorStop(0.52, '#a9b0ac'); g.addColorStop(0.62, '#5f6a63'); g.addColorStop(1, '#33403c');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // 태양 — 오른쪽 앞 위쪽
+  const sx = W * 0.62, sy = H * 0.20;
+  const sg = c.createRadialGradient(sx, sy, 4, sx, sy, 150);
+  sg.addColorStop(0, 'rgba(255,252,240,1)'); sg.addColorStop(0.12, 'rgba(255,246,220,0.95)');
+  sg.addColorStop(0.4, 'rgba(255,236,200,0.35)'); sg.addColorStop(1, 'rgba(255,236,200,0)');
+  c.fillStyle = sg; c.fillRect(0, 0, W, H * 0.5);
+  // 밝은 구름 띠(반사 하이라이트)
+  c.globalAlpha = 0.5; c.fillStyle = '#ffffff';
+  for (const [cx, cy, rw, rh] of [[W * 0.2, H * 0.3, 140, 16], [W * 0.5, H * 0.26, 200, 20], [W * 0.85, H * 0.34, 150, 14], [W * 0.35, H * 0.4, 180, 12]]) {
+    c.beginPath(); c.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+  // 지평선 근처 건물 실루엣 띠
+  c.fillStyle = 'rgba(60,80,105,0.55)';
+  for (let x = 0; x < W; x += 26) { const hh = 10 + ((x * 37) % 30); c.fillRect(x, H * 0.5 - hh, 20, hh); }
+  return cv;
 }
 
 export function makeGlowTexture() {
