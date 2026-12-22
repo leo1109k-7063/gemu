@@ -246,13 +246,31 @@ export function ledSign(text,color='#ff6a3d'){return tex('led:'+text+color,512,1
   a.fillStyle=color;a.font=`bold 62px ${KFONT}`;a.textAlign='center';a.textBaseline='middle';a.shadowColor=color;a.shadowBlur=18;a.fillText(text,w/2,h/2,w*.92);
   a.shadowBlur=0;a.globalCompositeOperation='lighter';for(let i=0;i<400;i++){a.fillStyle='rgba(255,255,255,.06)';a.fillRect(rnd()*w,rnd()*h,2,2);}
 },{aniso:4});}
-export function destLed(no,name,color='#ffb43a'){return tex('dest:'+no+name,512,96,(a,w,h)=>{
-  a.fillStyle='#0b0f14';a.fillRect(0,0,w,h);
-  a.fillStyle='#1a232c';a.fillRect(0,0,8,h);
-  a.fillStyle=color;a.font=`bold 46px ${KFONT}`;a.textAlign='left';a.textBaseline='middle';a.fillText(no,22,h/2);
-  a.fillStyle='#ffd76a';a.font=`bold 34px ${KFONT}`;a.fillText(name,150,h/2,w-166);
-  for(let y=0;y<h;y+=3){a.fillStyle='rgba(0,0,0,.18)';a.fillRect(0,y,w,1);}
-},{clamp:true});}
+export function destLed(no,name,color='#ffb43a',sub=''){
+  return tex('dest2:'+no+name+color+sub,1024,192,(a,w,h)=>{
+    a.fillStyle='#07090c';a.fillRect(0,0,w,h);
+    const g=a.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(30,40,52,.55)');g.addColorStop(.5,'rgba(8,10,14,0)');g.addColorStop(1,'rgba(0,0,0,.45)');a.fillStyle=g;a.fillRect(0,0,w,h);
+    // LED dot matrix: draw glyphs on offscreen, then sample to dots
+    const off=makeCanvas(w,h),o=off.getContext('2d',{willReadFrequently:true});
+    o.textBaseline='middle';
+    const numW=Math.min(360,w*(String(no).length>4?.42:.32));
+    o.textAlign='center';o.fillStyle=color;o.font=`900 ${Math.floor(h*.72)}px ${KFONT}`;
+    o.shadowColor=color;o.shadowBlur=14;o.fillText(String(no),numW/2+14,h*.52);
+    o.shadowBlur=0;
+    // divider
+    o.fillStyle='rgba(255,220,140,.55)';o.fillRect(numW+8,h*.16,4,h*.68);
+    o.textAlign='left';o.fillStyle='#ffe9a8';o.font=`800 ${Math.floor(h*.44)}px ${KFONT}`;
+    o.fillText(name,numW+28,h*(sub?.40:.52),w-numW-60);
+    if(sub){o.fillStyle='#bfe6ff';o.font=`700 ${Math.floor(h*.22)}px ${KFONT}`;o.fillText(sub,numW+30,h*.80,w-numW-70);}
+    const step=4,img=o.getImageData(0,0,w,h).data;
+    for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
+      const ix=(y*w+x)*4,al=img[ix+3];
+      if(al>40){a.fillStyle=`rgba(${img[ix]},${img[ix+1]},${img[ix+2]},${Math.min(1,al/200)})`;a.beginPath();a.arc(x+step/2,y+step/2,1.55,0,7);a.fill();}
+      else{a.fillStyle='rgba(255,255,255,.028)';a.fillRect(x+1,y+1,1,1);}
+    }
+    a.strokeStyle='rgba(120,140,160,.55)';a.lineWidth=6;a.strokeRect(3,3,w-6,h-6);
+    a.fillStyle='rgba(255,255,255,.05)';a.fillRect(8,8,w-16,3);
+  },{clamp:true,aniso:4});}
 
 /* ---------------------------------------------------------------- 버스 내장재 */
 export function seatFabric(base=0x33496b){const c='#'+base.toString(16).padStart(6,'0');return tex('seat'+base,256,256,(a,w,h)=>{
@@ -302,3 +320,127 @@ export function neonFrame(color='#ff4d9d'){return tex('neon'+color,256,128,(a,w,
   a.strokeStyle=color;a.lineWidth=6;a.shadowColor=color;a.shadowBlur=16;a.strokeRect(14,14,w-28,h-28);
   a.fillStyle=color;a.font=`bold 40px ${KFONT}`;a.textAlign='center';a.textBaseline='middle';a.fillText('OPEN',w/2,h/2);
 },{clamp:true});}
+
+/* ==========================================================================
+   버스 외장·도장·에디션 텍스처 (2026-12-22 HQ)
+   ========================================================================== */
+const hexc=n=>'#'+n.toString(16).padStart(6,'0');
+
+/* 측면 도색 데칼 — 앞→뒤 레이아웃. flip=true 이면 좌측면(뒤→앞)용.
+   사양: {type,color,stripe,no,name,model,front,back,L,flip,doorZs,express} */
+export function busSideArt(o){
+  const key='sideart:'+[o.type,o.color,o.stripe,o.no,o.name,o.model,o.flip?1:0,o.L].join('|');
+  return tex(key,2048,384,(a,w,h)=>{
+    const {front,back,L,flip}=o;const px=z=>{const t=(flip?(z-back):(front-z))/L;return Math.max(0,Math.min(1,t))*w;};
+    const yb=h; // bottom of lower body = canvas bottom
+    const bodyC=hexc(o.color);
+    const stripeC=o.stripe||'#ffffff';
+    // helper: band polygon between z0..z1 with top/bottom function
+    const band=(z0,z1,ytop,ybot,col)=>{a.fillStyle=col;a.beginPath();a.moveTo(px(z0),ytop);a.lineTo(px(z1),ytop);a.lineTo(px(z1),ybot);a.lineTo(px(z0),ybot);a.closePath();a.fill();};
+    // panel seam lines
+    a.strokeStyle='rgba(0,0,0,.22)';a.lineWidth=3;
+    for(let z=back+.9;z<front-.6;z+=1.32){if((o.doorZs||[]).some(dz=>Math.abs(z-dz)<.72))continue;a.beginPath();a.moveTo(px(z),30);a.lineTo(px(z),h-6);a.stroke();}
+    a.strokeStyle='rgba(255,255,255,.16)';a.lineWidth=2;
+    for(let z=back+.9;z<front-.6;z+=1.32){if((o.doorZs||[]).some(dz=>Math.abs(z-dz)<.72))continue;a.beginPath();a.moveTo(px(z)+3,30);a.lineTo(px(z)+3,h-6);a.stroke();}
+    if(o.express){
+      // 유니버스: 골드 더블 핀스트라이프 + 하부 대형 수하물칸 도어
+      band(back+.2,front-.2,h*.40,h*.40+9,stripeC);
+      band(back+.2,front-.2,h*.40+16,h*.40+21,'rgba(255,255,255,.55)');
+      const lug=[[back+.5,back+3.6],[back+3.95,back+7.05],[back+7.4,front-1.4]];
+      lug.forEach(([z0,z1],i)=>{
+        const x0=px(z0),x1=px(z1),xa=Math.min(x0,x1),xb=Math.max(x0,x1);
+        a.strokeStyle='rgba(8,10,14,.65)';a.lineWidth=5;a.beginPath();a.roundRect(xa+10,h*.52,Math.max(20,xb-xa-20),h*.40,18);a.stroke();
+        a.fillStyle='rgba(255,255,255,.06)';a.fillRect(xa+14,h*.55,Math.max(10,xb-xa-28),6);
+        const hx=(xa+xb)/2;const hy=h*.62;
+        a.fillStyle='#c8d0d6';a.beginPath();a.roundRect(hx-34,hy-8,68,16,8);a.fill();
+        a.fillStyle='#5c666e';a.fillRect(hx-22,hy-3,44,4);
+      });
+      // 모델 배지
+      a.fillStyle='#d8b45a';a.font=`italic 900 40px ${KFONT}`;a.textAlign='left';a.fillText('UNIVERSE',px(front-.4)+12,h*.30);
+      a.fillStyle='rgba(255,255,255,.85)';a.font=`800 26px ${KFONT}`;a.fillText('EXPRESS  우등고속',px(front-.4)+14,h*.30+42);
+    }else if(o.type==='low'){
+      // 일렉시티: 블루 간선 — 화이트·스카이블루 스우시 + ELECTRIC 배지
+      a.fillStyle='rgba(255,255,255,.92)';a.beginPath();
+      a.moveTo(px(back+.1),h*.42);a.quadraticCurveTo(px((front+back)/2),h*.18,px(front-.4),h*.36);
+      a.lineTo(px(front-.4),h*.52);a.quadraticCurveTo(px((front+back)/2),h*.34,px(back+.1),h*.58);a.closePath();a.fill();
+      a.fillStyle='#8fd2ff';a.beginPath();
+      a.moveTo(px(back+.1),h*.62);a.quadraticCurveTo(px((front+back)/2),h*.40,px(front-.4),h*.58);
+      a.lineTo(px(front-.4),h*.66);a.quadraticCurveTo(px((front+back)/2),h*.48,px(back+.1),h*.70);a.closePath();a.fill();
+      a.fillStyle='#eaf6ff';a.font=`italic 900 34px ${KFONT}`;a.textAlign='right';a.fillText('ELEC CITY',px(back+.6),h*.34);
+      a.fillStyle='#bfe6ff';a.font=`700 22px ${KFONT}`;a.fillText('ELECTRIC · ZERO EMISSION',px(back+.6),h*.34+30);
+    }else if(o.type==='mid'){
+      // 뉴 슈퍼 에어로시티: 그린 지선 — 화이트 웨이브 밴드
+      a.fillStyle='rgba(255,255,255,.94)';a.beginPath();
+      a.moveTo(px(back+.1),h*.50);a.bezierCurveTo(px(back+L*.3),h*.34,px(back+L*.55),h*.62,px(front-.3),h*.44);
+      a.lineTo(px(front-.3),h*.62);a.bezierCurveTo(px(back+L*.55),h*.80,px(back+L*.3),h*.52,px(back+.1),h*.68);a.closePath();a.fill();
+      a.fillStyle='#e8f5ee';a.font=`italic 900 30px ${KFONT}`;a.textAlign='right';a.fillText('NEW SUPER AERO CITY',px(back+.5),h*.34);
+      a.fillStyle='rgba(255,255,255,.8)';a.font=`700 20px ${KFONT}`;a.fillText('CNG · 저공해',px(back+.5),h*.34+28);
+    }else{
+      // 카운티: 마을버스 — 그린·옐로우 라인
+      band(back+.1,front-.2,h*.48,h*.48+12,'rgba(255,255,255,.92)');
+      band(back+.1,front-.2,h*.48+18,h*.48+26,'#ffd75a');
+      a.fillStyle='#fff';a.font=`italic 900 30px ${KFONT}`;a.textAlign='right';a.fillText('COUNTY',px(back+.4),h*.34);
+    }
+    // 대형 노선번호 (앞문 뒤쪽 하부)
+    const numZ=o.type==='express'?front-2.2:front-o.front-0.3; // back from front door? place mid-front lower
+    const nzc=o.type==='express'?front-3.3:(o.doorZs&&o.doorZs[0]!==undefined?o.doorZs[0]-1.25:front-2.6);
+    a.save();a.fillStyle='rgba(10,16,24,.55)';a.beginPath();a.roundRect(px(nzc)-(o.flip?-1:1)*62-62,h*.56,124,86,14);a.fill();a.restore();
+    a.fillStyle='#ffffff';a.font=`900 72px ${KFONT}`;a.textAlign='center';a.textBaseline='middle';a.fillText(String(o.no),px(nzc),h*.56+42,116);
+    a.fillStyle='rgba(255,255,255,.9)';a.font=`800 18px ${KFONT}`;a.fillText(o.name,px(nzc),h*.56+100,150);
+    a.textBaseline='alphabetic';
+    // 하단 스커트 리벳·패널 음영
+    a.fillStyle='rgba(0,0,0,.22)';a.fillRect(0,h-14,w,14);
+    for(let x=10;x<w;x+=22){a.fillStyle='rgba(255,255,255,.25)';a.beginPath();a.arc(x,h-24,2,0,7);a.fill();}
+    // 충전구/주유구 도어
+    const fz=back+1.05;const fx=px(fz);a.strokeStyle='rgba(0,0,0,.4)';a.lineWidth=4;a.beginPath();a.roundRect(fx-26,h*.70,52,62,8);a.stroke();
+    a.fillStyle='rgba(0,0,0,.25)';a.beginPath();a.arc(fx,h*.70+22,6,0,7);a.fill();
+    // 먼지·오염 살짝
+    const gr=a.createLinearGradient(0,h*.78,0,h);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(20,22,26,.32)');a.fillStyle=gr;a.fillRect(0,h*.78,w,h*.22);
+  },{clamp:true,aniso:8});
+}
+
+/* 전면 그릴 캔버스 — 에어로시티/카운티의 크롬바 그릴 */
+export function busGrille(kind='mid'){
+  return tex('grille:'+kind,512,160,(a,w,h)=>{
+    a.clearRect(0,0,w,h);
+    a.fillStyle='#0d1115';a.beginPath();a.roundRect(6,6,w-12,h-12,26);a.fill();
+    if(kind==='mid'){
+      for(let i=0;i<4;i++){const y=20+i*32;a.fillStyle='#b9c2c9';a.fillRect(24,y,w-48,12);a.fillStyle='rgba(255,255,255,.55)';a.fillRect(24,y,w-48,3);a.fillStyle='rgba(0,0,0,.4)';a.fillRect(24,y+9,w-48,3);}
+    }else{
+      for(let i=0;i<3;i++){const y=28+i*38;a.fillStyle='#9aa5ad';a.fillRect(30,y,w-60,10);a.fillStyle='rgba(255,255,255,.5)';a.fillRect(30,y,w-60,2);}
+    }
+    // 현대 엠블럼(타원 H)
+    a.save();a.translate(w/2,h/2);a.fillStyle='#10151b';a.beginPath();a.ellipse(0,0,44,30,0,0,7);a.fill();
+    a.strokeStyle='#cfd6db';a.lineWidth=7;a.beginPath();a.ellipse(0,0,40,26,0,0,7);a.stroke();
+    a.beginPath();a.moveTo(-16,-12);a.quadraticCurveTo(-20,0,-16,12);a.moveTo(-16,0);a.lineTo(16,0);a.moveTo(16,-12);a.quadraticCurveTo(20,0,16,12);a.stroke();a.restore();
+  },{clamp:true});
+}
+
+/* 번호판 */
+export function busPlate(text,bg='#f4f5f1'){
+  return tex('plate:'+text+bg,256,64,(a,w,h)=>{
+    a.fillStyle=bg;a.beginPath();a.roundRect(2,2,w-4,h-4,8);a.fill();
+    a.strokeStyle='#1b2026';a.lineWidth=4;a.beginPath();a.roundRect(4,4,w-8,h-8,7);a.stroke();
+    a.fillStyle='#14181d';a.font=`900 40px ${KFONT}`;a.textAlign='center';a.textBaseline='middle';a.fillText(text,w/2,h/2+2,w-18);
+  },{clamp:true});
+}
+
+/* 하늘 반사 환경맵(등장방형) — PBR 금속·유리에 반사 */
+export function envEquirect(slot){
+  const key='env:'+slot.id;if(cache.has(key))return cache.get(key);
+  const c=makeCanvas(256,128),a=c.getContext('2d');
+  const g=a.createLinearGradient(0,0,0,64);
+  g.addColorStop(0,hexc(slot.skyTop));g.addColorStop(.6,hexc(slot.skyBottom));g.addColorStop(1,hexc(slot.fog));
+  a.fillStyle=g;a.fillRect(0,0,256,64);
+  // 태양 광휘
+  const sp=slot.sunPos||[100,100,0],az=(Math.atan2(sp[0],sp[2])/(Math.PI*2)+.5)*256%256, elev=Math.max(.12,Math.min(.9,sp[1]/320));
+  const sy=64-elev*52;
+  for(const ox of [-256,0,256]){const rg=a.createRadialGradient(az+ox,sy,2,az+ox,sy,42);rg.addColorStop(0,'rgba(255,250,230,.95)');rg.addColorStop(.25,'rgba(255,236,190,.55)');rg.addColorStop(1,'rgba(255,230,180,0)');a.fillStyle=rg;a.fillRect(az+ox-46,sy-46,92,92);}
+  // 지평선 도시 스카이라인 실루엣
+  a.fillStyle=slot.skyTop;for(let i=0;i<46;i++){const bw=3+rnd()*8,bh=2+rnd()*10;a.fillRect(i*5.6,64-bh,bw,bh+1);}
+  // 지면
+  const gg=a.createLinearGradient(0,64,0,128);
+  gg.addColorStop(0,slot.lamp>.5?'#1c222b':'#7d8489');gg.addColorStop(.35,slot.lamp>.5?'#10141a':'#5f676d');gg.addColorStop(1,slot.lamp>.5?'#080a0e':'#3c4247');
+  a.fillStyle=gg;a.fillRect(0,64,256,64);
+  const t=new T.CanvasTexture(c);t.mapping=T.EquirectangularReflectionMapping;t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;cache.set(key,t);return t;
+}

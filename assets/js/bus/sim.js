@@ -1,4 +1,4 @@
-import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261211mark1';
+import {clamp,nearestRoad,routeProject,routePosition,toll,intersections,stopLineOffset,CITY,river} from './map.js?v=20261222bushq1';
 export const prices={adult:1500,student:900,child:550};
 export const typeName={adult:'일반',student:'청소년',child:'어린이'};
 /* ==========================================================================
@@ -6,10 +6,10 @@ export const typeName={adult:'일반',student:'청소년',child:'어린이'};
    recommend: 노선 규모별 추천 차종
    ========================================================================== */
 export const BUS_TYPES=[
-  {id:'mini',name:'소형 마을버스',short:'소형',len:7.6,width:2.18,height:2.86,floor:.62,capacity:22,visible:12,seats:11,seatLayout:'2+1',maxSpeed:78,accel:2.7,steer:.64,wheelbase:4.4,livery:'village',desc:'골목길에 강한 7.6m 소형차'},
-  {id:'mid',name:'중형 지선버스',short:'중형',len:9.4,width:2.4,height:3.06,floor:.66,capacity:45,visible:18,seats:23,seatLayout:'2+2',maxSpeed:90,accel:2.3,steer:.55,wheelbase:5.1,livery:'branch',desc:'지선·순환에 알맞은 9.4m'},
-  {id:'low',name:'대형 저상 시내버스',short:'대형 저상',len:11.4,width:2.52,height:3.16,floor:.58,capacity:72,visible:26,seats:27,seatLayout:'2+2',maxSpeed:96,accel:2.05,steer:.49,wheelbase:5.7,livery:'trunk',desc:'중앙차로 간선용 저상 11.4m'},
-  {id:'express',name:'우등 고속버스',short:'우등 고속',len:12.2,width:2.55,height:3.5,floor:.78,capacity:34,visible:16,seats:21,seatLayout:'2+1',maxSpeed:112,accel:2.2,steer:.46,wheelbase:6.1,livery:'express',desc:'2+1 우등석 고속 12.2m'}
+  {id:'mini',name:'현대 카운티 마을버스',short:'소형',model:'현대 카운티',modelEn:'COUNTY',maker:'현대자동차',fuel:'디젤',engine:'2.5 디젤 170마력',len:7.6,width:2.18,height:2.86,floor:.62,capacity:22,visible:12,seats:11,seatLayout:'2+1',maxSpeed:78,accel:2.7,steer:.64,wheelbase:4.4,livery:'village',desc:'골목길에 강한 7.6m 소형차 · 현대 카운티 (디젤)'},
+  {id:'mid',name:'뉴 슈퍼 에어로시티 지선버스',short:'중형',model:'뉴 슈퍼 에어로시티',modelEn:'NEW SUPER AERO CITY',maker:'현대자동차',fuel:'CNG',engine:'CNG 290마력',len:9.4,width:2.4,height:3.06,floor:.66,capacity:45,visible:18,seats:23,seatLayout:'2+2',maxSpeed:90,accel:2.3,steer:.55,wheelbase:5.1,livery:'branch',desc:'지선·순환에 알맞은 9.4m · 뉴 슈퍼 에어로시티 (CNG)'},
+  {id:'low',name:'현대 일렉시티 저상 시내버스',short:'대형 저상',model:'일렉시티 ELEC CITY',modelEn:'ELEC CITY',maker:'현대자동차',fuel:'전기',engine:'전기 모터 250kW',len:11.4,width:2.52,height:3.16,floor:.58,capacity:72,visible:26,seats:27,seatLayout:'2+2',maxSpeed:96,accel:2.05,steer:.49,wheelbase:5.7,livery:'trunk',desc:'중앙차로 간선용 저상 11.4m · 현대 일렉시티 (전기)'},
+  {id:'express',name:'현대 유니버스 우등 고속버스',short:'우등 고속',model:'유니버스 UNIVERSE',modelEn:'UNIVERSE',maker:'현대자동차',fuel:'디젤',engine:'6.7 디젤 425마력',len:12.2,width:2.55,height:3.5,floor:.78,capacity:34,visible:16,seats:21,seatLayout:'2+1',maxSpeed:112,accel:2.2,steer:.46,wheelbase:6.1,livery:'express',desc:'2+1 우등석 고속 12.2m · 현대 유니버스 (디젤)'}
 ];
 export const busTypeById=id=>BUS_TYPES.find(t=>t.id===id)||BUS_TYPES[2];
 export function recommendedTypes(routeId){

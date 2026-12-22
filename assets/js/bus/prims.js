@@ -111,7 +111,7 @@ export function bakeStatics(root){
   const invRoot=root.matrixWorld.clone().invert();
   const buckets=new Map(),remove=[];
   root.traverse(o=>{
-    if(!o.isMesh||!o.geometry||o.geometry.type!=='BoxGeometry')return;
+    if(!o.isMesh||o.isInstancedMesh||!o.geometry||o.geometry.type!=='BoxGeometry')return;
     let p=o;
     while(p&&p!==root){if(p.userData&&p.userData.anim)return;p=p.parent;}
     const k=matKey(o.material);

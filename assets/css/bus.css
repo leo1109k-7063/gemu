@@ -159,9 +159,14 @@ button:disabled { opacity: .45; cursor: default }
   min-width: 0;
 }
 .vehicles button.selected { border: 2px solid #2457e6; background: #eaf0ff; padding: 7px 7px 6px }
-.vehicles button b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.vehicles button b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .vehicles button small { font-size: 9px; color: #5d6b80; white-space: nowrap }
 .vehicles .vehKind { font-size: 9px; font-weight: 800; color: #2457e6 }
+.vehicles .vehMaker { font-size: 8px; font-weight: 700; color: #7a8798; letter-spacing: .2px }
+.vehicles button b { line-height: 1.15 }
+.vehicles button small { overflow: hidden; text-overflow: ellipsis }
+.vehSpec { margin-top: 5px; font-size: 10.5px; font-weight: 700; color: #2457e6; background: #eef3ff; border: 1px solid #cfdcff; border-radius: 9px; padding: 5px 8px; line-height: 1.3 }
+.vehSpec:empty { display: none }
 .vehicles em.rec { display: none; position: absolute; top: 4px; right: 4px; font-style: normal; font-size: 8px; font-weight: 800; color: #fff; background: #e2683c; border-radius: 5px; padding: 2px 4px }
 .vehicles button.recommended em.rec { display: block }
 .vehicles button.recommended { border-color: #e8a06e; background: #fff8ee }
@@ -507,14 +512,15 @@ button:disabled { opacity: .45; cursor: default }
   #menu .menuCard > #routes { grid-area: 2 / 2 }
   #menu .menuCard > .lbl-veh { grid-area: 3 / 2 }
   #menu .menuCard > #vehicles { grid-area: 4 / 2 }
-  #menu .menuCard > .lbl-trans { grid-area: 5 / 2 }
-  #menu .menuCard > .segments { grid-area: 6 / 2 }
-  #menu .menuCard > .lbl-slots { grid-area: 7 / 2 }
-  #menu .menuCard > .slots { grid-area: 8 / 2 }
-  #menu .menuCard > .routeDesc { grid-area: 9 / 2 }
-  #menu .menuCard > #start { grid-area: 10 / 2 }
-  #menu .menuCard > .mapBtn { grid-area: 11 / 2 }
-  #menu .menuCard > #resume { grid-area: 12 / 2 }
+  #menu .menuCard > #vehSpec { grid-area: 5 / 2 }
+  #menu .menuCard > .lbl-trans { grid-area: 6 / 2 }
+  #menu .menuCard > .segments { grid-area: 7 / 2 }
+  #menu .menuCard > .lbl-slots { grid-area: 8 / 2 }
+  #menu .menuCard > .slots { grid-area: 9 / 2 }
+  #menu .menuCard > .routeDesc { grid-area: 10 / 2 }
+  #menu .menuCard > #start { grid-area: 11 / 2 }
+  #menu .menuCard > .mapBtn { grid-area: 12 / 2 }
+  #menu .menuCard > #resume { grid-area: 13 / 2 }
   #menu .menuCard > .back { grid-area: 6 / 1; justify-self: start; text-align: left; margin-top: 8px }
   #menu .menuCard > .hint { grid-area: 7 / 1; margin-top: 8px }
   /* 맵 로딩 방식: 변속 방식과 같은 칸에 겹치지 않도록 좌측 열로 분리 */
@@ -522,11 +528,12 @@ button:disabled { opacity: .45; cursor: default }
   #menu .menuCard > .seg-mapmode { grid-area: 5 / 1 }
   #menu .menuCard > #loadError { grid-area: 13 / 1 / 14 / 3 }
   .routes button { padding: 7px 8px }
-  .vehicles button { padding: 6px 6px 5px }
-  .menuCard h1 { margin: 5px 0 6px }
+  .vehicles button { padding: 5px 6px 4px }
+  .vehSpec { margin-top: 4px; padding: 4px 7px; font-size: 10px }
+  .menuCard h1 { margin: 4px 0 5px }
   .intro { font-size: 12.5px; margin: 2px 0 0 }
-  .sectionLabel { margin: 9px 0 4px }
-  .slots button { padding: 6px 2px }
+  .sectionLabel { margin: 6px 0 3px }
+  .slots button { padding: 5px 2px }
   .start { padding: 10px; font-size: 15px }
   .mapBtn { padding: 8px; font-size: 13px }
 }
@@ -581,14 +588,15 @@ button:disabled { opacity: .45; cursor: default }
   #menu .menuCard > #routes { grid-area: 2 / 2 }
   #menu .menuCard > .lbl-veh { grid-area: 3 / 2 }
   #menu .menuCard > #vehicles { grid-area: 4 / 2 }
-  #menu .menuCard > .lbl-trans { grid-area: 5 / 2 }
-  #menu .menuCard > .segments { grid-area: 6 / 2 }
-  #menu .menuCard > .lbl-slots { grid-area: 7 / 2 }
-  #menu .menuCard > .slots { grid-area: 8 / 2 }
-  #menu .menuCard > .routeDesc { grid-area: 9 / 2 }
-  #menu .menuCard > #start { grid-area: 10 / 2 }
-  #menu .menuCard > .mapBtn { grid-area: 11 / 2 }
-  #menu .menuCard > #resume { grid-area: 12 / 2 }
+  #menu .menuCard > #vehSpec { grid-area: 5 / 2 }
+  #menu .menuCard > .lbl-trans { grid-area: 6 / 2 }
+  #menu .menuCard > .segments { grid-area: 7 / 2 }
+  #menu .menuCard > .lbl-slots { grid-area: 8 / 2 }
+  #menu .menuCard > .slots { grid-area: 9 / 2 }
+  #menu .menuCard > .routeDesc { grid-area: 10 / 2 }
+  #menu .menuCard > #start { grid-area: 11 / 2 }
+  #menu .menuCard > .mapBtn { grid-area: 12 / 2 }
+  #menu .menuCard > #resume { grid-area: 13 / 2 }
   #menu .menuCard > .hint { grid-area: 13 / 2 }
   #menu .menuCard > #loadError { grid-area: 14 / 1 / 15 / 3 }
   #menu .menuCard > .back { grid-area: 6 / 1; justify-self: start; text-align: left; margin-top: 4px }

@@ -1,13 +1,13 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops,mountainHeight,mountainMask,landZone,openLots,signalLegs,lanesPerDirection,laneWidth} from './map.js?v=20261211mark1';
-import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed,createDistanceRenderer} from './prims.js?v=20261211mark1';
-import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane} from './textures.js?v=20261211mark1';
-import {buildTransit,updateTransit} from './transit.js?v=20261211mark1';
-import {signalPhase,crossSignalPhase,signalForDir,slotById,roadLimit} from './sim.js?v=20261211mark1';
-import {buildRoads,Y} from './roads.js?v=20261211mark1';
-import {buildBuildings} from './buildings.js?v=20261211mark1';
-import {buildLandmarks} from './landmarks.js?v=20261211mark1';
-export {mat,box,cyl,labelTexture} from './prims.js?v=20261211mark1';
+import {roads,links,routes,nearestRoad,toll,intersections,stopLineOffset,rail,railX,railPose,railDipY,railCrossings,tunnel,subwayLines,highwayIC,depot,metroStation,metroLines,schoolZones,project,overpasses,landmarks,CITY,river,highway,ramps,groundHeight,medianStops,mountainHeight,mountainMask,landZone,openLots,signalLegs,lanesPerDirection,laneWidth} from './map.js?v=20261222bushq1';
+import {mat,box,cyl,labelTexture,Batch,RibbonBatch,bakeWorld,rand,resetSeed,createDistanceRenderer} from './prims.js?v=20261222bushq1';
+import {asphalt,sidewalk,tactile,roof,gravel,brick,tileWall,concretePanel,plaster,curtainGlass,apartmentFacade,officeFacade,storefront,awning,signBoard,ledSign,destLed,stoneLedge,subwayTile,seatFabric,floorGrip,glassPane,envEquirect} from './textures.js?v=20261222bushq1';
+import {buildTransit,updateTransit} from './transit.js?v=20261222bushq1';
+import {signalPhase,crossSignalPhase,signalForDir,slotById,roadLimit} from './sim.js?v=20261222bushq1';
+import {buildRoads,Y} from './roads.js?v=20261222bushq1';
+import {buildBuildings} from './buildings.js?v=20261222bushq1';
+import {buildLandmarks} from './landmarks.js?v=20261222bushq1';
+export {mat,box,cyl,labelTexture} from './prims.js?v=20261222bushq1';
 
 const KFONT='"Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif';
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -123,15 +123,26 @@ export function setSignalState(sig,phase){if(sig.head)sig.head.material=SIG_MATS
 const skyCache=new Map();
 function skyTexture(slot){
   if(skyCache.has(slot.id))return skyCache.get(slot.id);
-  const c=document.createElement('canvas');c.width=8;c.height=256;
-  const a=c.getContext('2d'),g=a.createLinearGradient(0,0,0,256);
-  g.addColorStop(0,hex(slot.skyTop));g.addColorStop(.55,hex(slot.skyBottom));g.addColorStop(1,hex(slot.fog));
-  a.fillStyle=g;a.fillRect(0,0,8,256);
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;skyCache.set(slot.id,t);return t;
+  const c=document.createElement('canvas');c.width=64;c.height=512;
+  const a=c.getContext('2d'),g=a.createLinearGradient(0,0,0,512);
+  const night=(slot.lamp||0)>.6;
+  g.addColorStop(0,hex(slot.skyTop));
+  g.addColorStop(.34,hex(slot.skyTop));
+  g.addColorStop(.58,hex(slot.skyBottom));
+  g.addColorStop(.74,hex(slot.fog));
+  g.addColorStop(.80,night?'#131c2b':'#e8eef2');
+  g.addColorStop(1,night?'#070c14':'#cfd9df');
+  a.fillStyle=g;a.fillRect(0,0,64,512);
+  // 태양/달 광휘
+  const sp=slot.sunPos||[0,120,0],az=(Math.atan2(sp[0],sp[2])/(Math.PI*2)+.5)*64%64,elev=Math.max(.08,Math.min(.8,sp[1]/340));
+  const sy=512*.78-elev*190;
+  for(const ox of [-64,0,64]){const rg=a.createRadialGradient(az+ox,sy,2,az+ox,sy,84);rg.addColorStop(0,night?'rgba(200,220,255,.55)':'rgba(255,246,220,.95)');rg.addColorStop(.3,night?'rgba(140,170,220,.20)':'rgba(255,232,190,.45)');rg.addColorStop(1,'rgba(255,230,180,0)');a.fillStyle=rg;a.fillRect(az+ox-88,sy-88,176,176);}
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.LinearFilter;t.minFilter=T.LinearFilter;skyCache.set(slot.id,t);return t;
 }
 const glowMats=[];
 export function applyTimeOfDay(scene,lights,slot,renderer){
   scene.background=skyTexture(slot);
+  scene.environment=envEquirect(slot);
   if(scene.fog){scene.fog.color.setHex(slot.fog);scene.fog.density=slot.fogDensity;}
   lights.sun.color.setHex(slot.sunColor);lights.sun.intensity=slot.sunIntensity;lights.sun.position.fromArray(slot.sunPos);
   lights.hemi.color.setHex(slot.hemiSky);lights.hemi.groundColor.setHex(slot.hemiGround);lights.hemi.intensity=slot.hemiIntensity;
@@ -458,10 +469,22 @@ export function buildWorld(scene){
     B.box(shelterM,x,1.55,z,.13,3.1,.13);
     board(r.no+'  '+st.name,x,2.95,z,ang+Math.PI/2,Math.min(3.5,Math.max(2.2,size)),.65,'#15446a');
     if(size&&(st.median||[-2.7,2.7].every(k=>[-.73,.73].every(o=>{const n=nearestRoad(x+st.dx*k+rx*o,z+st.dz*k+rz*o);return n.edge>.15&&n.edge<st.sw+.15;})))){const sx=x,sz=z;
-      for(const k of [-1,1])B.box(shelterM,sx+st.dx*k*size*.42,1.45,sz+st.dz*k*size*.42,.12,2.9,.12);
-      B.box(roofStop,sx,2.85,sz,1.45,.18,size,ang);
-      B.box(seatStop,sx, .55,sz,.38,.13,size*.65,ang);
-      B.box(shelterM,sx,.28,sz,.25,.5,size*.58,ang);
+      // 쉘터: 4기둥 + 지붕 + 유리 배면 + 벤치 + 노선 안내판
+      for(const k of [-1,1])for(const o of [-1,1])B.box(shelterM,sx+st.dx*k*size*.42+rx*o*.60,1.45,sz+st.dz*k*size*.42+rz*o*.60,.11,2.9,.11);
+      B.box(roofStop,sx,2.90,sz,1.52,.16,size+.10,ang);
+      B.box(shelterM,sx,2.96,sz,1.30,.10,size,ang);
+      // 유리 벽(뒤쪽)·측면 일부
+      const gx=sx-rx*.60,gz=sz-rz*.60;
+      B.box(glass2,gx,1.55,gz,1.16,2.2,size*.86,ang);
+      B.box(shelterM,gx,2.68,gz,1.20,.09,size*.90,ang);B.box(shelterM,gx,1.50,gz,1.20,.06,size*.90,ang);
+      B.box(shelterM,sx+st.dx*size*.42-rx*.30,1.55,sz+st.dz*size*.42-rz*.30,.90,2.2,.09,ang);
+      // 벤치(등받이·좌판·다리)
+      B.box(seatStop,sx,.52,sz,.42,.09,size*.62,ang);
+      B.box(seatStop,sx+rx*.2,.78,sz+rz*.2,.07,.34,size*.62,ang);
+      for(const k of [-1,1])B.box(shelterM,sx+st.dx*k*size*.24,.27,sz+st.dz*k*size*.24,.30,.46,.10,ang);
+      // 노선 안내판(지붕 아래)
+      const sg=new T.Mesh(new T.PlaneGeometry(size*.86,.36),new T.MeshBasicMaterial({map:labelTexture(r.no+'  '+r.name+'  ·  '+st.name,'#123c66','#ffffff',768,128),side:T.DoubleSide}));
+      sg.position.set(sx,2.66,sz);sg.rotation.y=ang;world.add(sg);
     }
   }
   const signed=[];
