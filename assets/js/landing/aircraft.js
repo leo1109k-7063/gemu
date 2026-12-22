@@ -9,7 +9,7 @@
         · 조종실: 보잉 요크(움직임) vs 에어버스 사이드스틱+트레이테이블
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261223jumbo2';
+import * as TX from './textures.js?v=20261223jumbo3';
 
 const D = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,7 +25,7 @@ function paint(o, roughness = 0.32, metalness = 0.08) {
     clearcoatRoughness: 0.27, ...(typeof o === 'string' ? { color: o } : o) });
 }
 function metal(color, opts = {}) { return paint({ color, ...opts }, 0.42, 0.32); }
-import { createExteriorLivery } from './aircraft-livery.js?v=20261223jumbo2';
+import { createExteriorLivery } from './aircraft-livery.js?v=20261223jumbo3';
 
 /* ---------------- 기체별 형상 파라미터 ---------------- */
 /* nose: 레이돔 윤곽 (실기 사진 기준)
@@ -302,9 +302,11 @@ const JUMBO = {
   b747: {
     // main lobe: width 6.50 m (R 3.25), hump top +1.45 R = 동체 높이 7.80 m
     cym: 0.70, RY: 1.0, n: 2.05,
-    noseRound: 1.80, nosePow: 0.70, droop: 0.20,
+    // 레이돔을 조금 더 둥근 달걀형으로 (ogive 뾰족함 완화)
+    noseRound: 2.00, nosePow: 0.66, droop: 0.20,
     // 상부 2층 혹(upper lobe) — yc/ax/ay 는 R 배율. a0..a1 각도에서 매끈하게 주 동체와 합쳐집니다.
-    hump: { yc: 0.50, ax: 0.866, ay: 0.95, a0: 52 * D, a1: 64 * D, x0: 2.4, x1: 5.4, xm: 27.6, xe: 44.8 },
+    // 앞 경사(x0→x1)는 완만한 S자, 꼭대기(x1→xm)는 길게, 꼬리 쪽 페이드(xm→xe)는 짧고 둥근 블렌드
+    hump: { yc: 0.50, ax: 0.866, ay: 0.95, a0: 52 * D, a1: 64 * D, x0: 1.5, x1: 7.3, xm: 25.4, xe: 37.6 },
     tailPow: 1.55, tailRise: 0.34, tailFlat: 0.14,
     belly: { cx: 36.5, w: 8.5, k: 0.085, side: 0.02 },
     topNarrow: 0
@@ -312,7 +314,7 @@ const JUMBO = {
   a380: {
     // 전장 2층 타원(풀더블덱): 폭 7.14 m (R 3.57), 높이 8.41 m (RY 1.178)
     cym: 2.60, RY: 1.178, n: 2.35,
-    noseRound: 1.90, nosePow: 0.68, droop: 0.24,
+    noseRound: 2.02, nosePow: 0.66, droop: 0.24,
     hump: null,
     tailPow: 1.45, tailRise: 0.30, tailFlat: 0.10,
     belly: { cx: 34.0, w: 8.5, k: 0.11, side: 0.018 },
@@ -344,7 +346,7 @@ function jumboAt(spec, x) {
     const H = J.hump;
     if (x >= H.x1 && x <= H.xm) hs = 1;
     else if (x > H.x0 && x < H.x1) hs = smoother((x - H.x0) / (H.x1 - H.x0));
-    else if (x > H.xm && x < H.xe) hs = Math.pow(0.5 + 0.5 * Math.cos(Math.PI * (x - H.xm) / (H.xe - H.xm)), 1.12);
+    else if (x > H.xm && x < H.xe) hs = smoother((H.xe - x) / (H.xe - H.xm));
   }
   return { fm, cy, hs, tf, R, J };
 }

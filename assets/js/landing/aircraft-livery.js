@@ -27,7 +27,8 @@ const jdetail = {
     reg: { x: 65.6, u: 0.225, size: 0.40 },
     door: { w: 1.07, h: 1.92, winH: 0.34, winW: 0.24, offset: 0.18 },
     doorU: { w: 1.07, h: 1.55, winH: 0.32, winW: 0.23, offset: 0.12 },
-    glass: { xb: 3.80, xt: 5.95, slant: 0.16, panes: [[3.0, 11.5], [12.6, 22.4], [23.8, 36.8]], side: [38.2, 49.5, 4.45, 5.85] }
+    // 조종석 창문 6장: 좌우 3장씩 옆으로 넓고 낮은 수평 윈드실드 띠 (a: 정상단 기준 각도°)
+    glass: { xb: 4.66, xt: 5.36, slant: 0.30, panes: [[2.2, 16.2], [17.5, 31.8], [33.1, 47.5]] }
   },
   a380: {
     uMain: 0.259, uUpper: 0.153,
@@ -40,7 +41,7 @@ const jdetail = {
     reg: { x: 63.0, u: 0.232, size: 0.42 },
     door: { w: 1.07, h: 1.92, winH: 0.34, winW: 0.24, offset: 0.18 },
     doorU: { w: 1.07, h: 1.70, winH: 0.32, winW: 0.24, offset: 0.14 },
-    glass: { xb: 2.95, xt: 4.95, slant: 0.14, panes: [[3.0, 12.4], [13.4, 24.4], [25.8, 40.8]], side: [42.2, 54.5, 3.50, 4.75] }
+    glass: { xb: 5.08, xt: 5.78, slant: 0.32, panes: [[2.2, 16.2], [17.5, 31.8], [33.1, 47.5]] }
   }
 };
 
@@ -125,31 +126,23 @@ function drawJumboBody(g,w,h,spec,config,high){
     });
     sideMark(U(J.reg.u),J.reg.x*vPx,side,()=>label(g,config.registration,0,0,du(J.reg.size),'#4a5866'));
 
-    // 조종석 앞유리 — 6장(좌우 3장씩) + 측면 슬라이딩 창 1장
+    // 조종석 앞유리 — 6장(좌우 3장씩): 옆으로 넓고 낮은 수평 윈드실드 띠
+    // (각도 a: 정상단 0° 기준. 좌우 대칭이 되도록 네 모서리를 (a, x)로 직접 그립니다)
     const G=J.glass;
     const drawPane=(a0,a1,xb,xt,sl)=>{
-      const u0=a0/360,u1=a1/360;
-      const c0=side===1?u0*w:(1-u0)*w, c1=side===1?u1*w:(1-u1)*w;
-      const lo=Math.min(c0,c1), hi=Math.max(c0,c1), mid=(lo+hi)/2;
-      const inset=(hi-lo)*0.10;
+      const ia=(a1-a0)*0.055, vin=(xt-xb)*0.06;
+      const P=(a,x)=>[U(a/360), x*vPx];
+      // 안쪽 모서리 xb→xt, 바깥쪽 모서리는 sl만큼 뒤(꼬리 쪽)로 처진 사다리꼴
+      const pts=[P(a0+ia*0.6,xb+vin),P(a1-ia*0.6,xb+sl+vin),P(a1-ia,xt+sl-vin),P(a0+ia,xt-vin)];
       g.beginPath();
-      g.moveTo(lo+inset*0.5+ (side===1?0:0),xb*vPx);
-      g.lineTo(hi-inset*0.5, (xb+sl)*vPx);
-      g.lineTo(hi-inset, xt*vPx);
-      g.lineTo(lo+inset, (xt+sl)*vPx);
-      g.lineTo(lo+inset*0.5, xb*vPx);
+      for(let i=0;i<pts.length;i++) i?g.lineTo(pts[i][0],pts[i][1]):g.moveTo(pts[i][0],pts[i][1]);
       g.closePath();
       const gr=g.createLinearGradient(0,xb*vPx,0,xt*vPx);
       gr.addColorStop(0,'#243441');gr.addColorStop(.45,'#44637c');gr.addColorStop(1,'#8bacC4');
       g.fillStyle=gr;g.fill();
       g.strokeStyle='#c3ccd4';g.lineWidth=Math.max(1.6,du(0.035));g.lineJoin='round';g.stroke();
     };
-    if(side===1){
-      for(const [a0,a1] of G.panes)drawPane(a0,a1,G.xb,G.xt,G.slant);
-    }else{
-      for(const [a0,a1] of G.panes)drawPane(a0,a1,G.xb,G.xt,G.slant);
-    }
-    drawPane(G.side[0],G.side[1],G.side[2],G.side[3],0.10);
+    for(const [a0,a1] of G.panes)drawPane(a0,a1,G.xb,G.xt,G.slant);
   }
 }
 
