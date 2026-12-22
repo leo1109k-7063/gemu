@@ -3,6 +3,7 @@
 --  · game_gambling_pledges : 서명 기록. profile_id UNIQUE → 계정당 평생 1회만 서명·50코인 수령.
 --      casino_blocked_until = signed_at + interval '2 hours' (서명 시점부터 2시간 카지노 이용 제한).
 --  · gemu_gambling_pledge_status(p_token) : signed_ever / signed_today(호환) / blocked / blocked_until / remaining_seconds / coins
+--      + is_tester_or_above (테스터 역할 · 개발자 · 교사 = 테스터 이상: 프론트에서 다크 패턴을 끄는 데 씁니다. 63번 game_tester_roles / 72번 역할 판별과 같은 기준)
 --  · gemu_sign_gambling_pledge(p_token, p_watched_seconds) :
 --      WATCH_NOT_COMPLETE (p_watched_seconds < 31) · ALREADY_SIGNED (이미 서명한 계정) 거부.
 --      통과 시 서명 기록 INSERT + game_profiles.coins += 50 + coin_transactions('도박 근절 서명 보상') INSERT.
@@ -34,6 +35,9 @@ DO $$ BEGIN
   END IF;
   IF to_regclass('public.game_penalty_logs') IS NULL THEN
     RAISE EXCEPTION '84번 교사 페널티 SQL 먼저 실행';
+  END IF;
+  IF to_regclass('public.game_tester_roles') IS NULL THEN
+    RAISE EXCEPTION '63번 테스터 SQL 먼저 실행';
   END IF;
 END $$;
 
@@ -76,9 +80,11 @@ DECLARE u uuid:=public._gemu_bank_user(p_token);
 DECLARE pl public.game_gambling_pledges%ROWTYPE;
 DECLARE v_remaining integer:=0;
 DECLARE v_coins integer;
+DECLARE v_dev boolean:=false; DECLARE v_teacher boolean:=false; DECLARE v_tester boolean:=false;
 BEGIN
  SELECT * INTO pl FROM public.game_gambling_pledges WHERE profile_id=u;
- SELECT coins INTO v_coins FROM public.game_profiles WHERE id=u;
+ SELECT coins, coalesce(is_developer,false), coalesce(is_teacher,false) INTO v_coins, v_dev, v_teacher FROM public.game_profiles WHERE id=u;
+ v_tester := EXISTS(SELECT 1 FROM public.game_tester_roles WHERE profile_id=u);
  IF pl.profile_id IS NOT NULL AND pl.casino_blocked_until > now() THEN
   v_remaining := ceil(extract(epoch FROM (pl.casino_blocked_until - now())))::integer;
  END IF;
@@ -91,7 +97,11 @@ BEGIN
   'blocked_until', pl.casino_blocked_until,
   'remaining_seconds', v_remaining,
   'reward_coins', 50,
-  'coins', v_coins
+  'coins', v_coins,
+  'is_tester_or_above', (v_dev OR v_teacher OR v_tester),
+  'is_developer', v_dev,
+  'is_teacher', v_teacher,
+  'is_tester', v_tester
  );
 END $$;
 REVOKE ALL ON FUNCTION public.gemu_gambling_pledge_status(text) FROM PUBLIC,anon,authenticated;

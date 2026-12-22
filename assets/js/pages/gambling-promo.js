@@ -29,7 +29,9 @@ const state = {
   tickId: null,
   inited: false,
   busy: false,
-  signed: false
+  signed: false,
+  // 테스터 이상(테스터 역할 · 개발자 · 교사)은 다크 패턴 없이 자유롭게 닫고 건너뛸 수 있습니다.
+  privileged: false
 };
 
 let root = null;
@@ -66,7 +68,9 @@ function buildDom() {
       <span class="gambling-promo-badge">도박 근절 캠페인 · 31초 영상</span>
       <h2 class="gambling-promo-title" id="gambling-promo-title">도박은 패가망신의 지름길</h2>
       <p class="gambling-promo-sub">영상이 끝나면 도박 근절 서명 여부를 여쭤봅니다.</p>
+      <p class="gambling-promo-privileged-note" id="gambling-promo-privileged-note" hidden>테스터 이상 계정 · 다크 패턴 없이 자유롭게 닫고 건너뛸 수 있습니다</p>
       <a class="gambling-promo-skip" id="gambling-promo-skip" href="${YT_URL}" target="_blank" rel="noopener noreferrer" aria-label="영상 건너뛰기" title="건너뛰기">×</a>
+      <button type="button" class="gambling-promo-close" id="gambling-promo-close" aria-label="광고 닫기" hidden>닫기 ✕</button>
     </div>
     <div class="gambling-promo-body">
       <div class="gambling-promo-stage">
@@ -115,6 +119,8 @@ function buildDom() {
     watchedBadge: $('gambling-promo-watched'),
     mute: $('gambling-promo-mute'),
     skip: $('gambling-promo-skip'),
+    closeBtn: $('gambling-promo-close'),
+    privNote: $('gambling-promo-privileged-note'),
     sign: $('gambling-promo-sign'),
     yes: $('gambling-promo-yes'),
     no: $('gambling-promo-no'),
@@ -160,6 +166,7 @@ function updateHud() {
 }
 
 function showPlayButton(text) {
+  if (state.privileged) { hidePlayButton(); return; } // 테스터 이상은 기본 컨트롤 바 사용
   refs.play.textContent = text || '▶ 영상 재생';
   refs.play.hidden = false;
 }
@@ -174,6 +181,47 @@ function attemptPlay() {
   if (p && typeof p.then === 'function') {
     p.then(() => hidePlayButton()).catch(() => showPlayButton('▶ 영상 재생'));
   }
+}
+
+/* ---------- 테스터 이상: 다크 패턴 Off ---------- */
+function applyPrivileged() {
+  if (!root) return;
+  root.classList.toggle('gambling-promo--privileged', state.privileged);
+  root.dataset.privileged = state.privileged ? '1' : '0';
+  if (refs.closeBtn) refs.closeBtn.hidden = !state.privileged;
+  if (refs.privNote) refs.privNote.hidden = !state.privileged;
+  if (refs.no) refs.no.textContent = state.privileged ? '아니요 (닫기)' : '아니요, 계속 도박의 위험을 감수할게요';
+  if (video) {
+    video.controls = state.privileged;
+    if (state.privileged) {
+      video.removeAttribute('controlslist');
+      video.removeAttribute('disablepictureinpicture');
+      video.removeAttribute('tabindex');
+    } else {
+      video.setAttribute('controlslist', 'nodownload noplaybackrate noremoteplayback');
+      video.setAttribute('disablepictureinpicture', '');
+      video.setAttribute('tabindex', '-1');
+    }
+  }
+  if (state.privileged && state.confirming) {
+    state.confirming = false;
+    root.dataset.state = 'watch';
+    setPanel('watch');
+  }
+  if (state.privileged) hidePlayButton();
+  if (state.phase === 'watch' && state.front && state.privileged && video && video.paused) attemptPlay();
+}
+
+// 테스터 이상: 어떤 닫기(닫기 버튼·×·배경·Esc·아니요)도 확인창·유튜브 이동 없이 그냥 닫음
+function closeAdCleanly() {
+  if (!root) return;
+  state.confirming = false;
+  state.phase = 'hidden';
+  state.front = false;
+  root.dataset.state = 'hidden';
+  hidePlayButton();
+  if (video) { try { video.pause(); } catch { /* noop */ } }
+  closePromo(PROMO_ID);
 }
 
 function resetVideoToStart() {
@@ -198,6 +246,9 @@ function tick() {
   const playing = !video.paused && !video.ended && !video.seeking;
   if (document.visibilityState === 'visible' && playing && delta > 0 && delta <= 0.6) {
     state.watched = Math.min(WATCH_TOTAL, state.watched + delta);
+    if (cur > state.allowedTime) state.allowedTime = cur;
+  } else if (state.privileged) {
+    // 테스터 이상: 앞으로 건너뛰기 허용
     if (cur > state.allowedTime) state.allowedTime = cur;
   } else if (delta > 0.6 && cur > state.allowedTime + 0.5) {
     // 앞으로 건너뛰기 시도 → 마지막으로 본 위치로 되돌림
@@ -235,6 +286,7 @@ function openYoutube() {
 }
 
 function openConfirm() {
+  if (state.privileged) return; // 테스터 이상은 2차 확인 없음
   if (!root || root.hidden || state.phase === 'done' || state.phase === 'sign') return;
   state.confirming = true;
   try { video.pause(); } catch { /* noop */ }
@@ -337,23 +389,24 @@ async function doSign() {
 /* ---------- 이벤트 연결 ---------- */
 function bindEvents() {
   video.addEventListener('contextmenu', e => e.preventDefault());
-  video.addEventListener('ratechange', () => { if (video.playbackRate !== 1) video.playbackRate = 1; });
+  video.addEventListener('ratechange', () => { if (!state.privileged && video.playbackRate !== 1) video.playbackRate = 1; });
   video.addEventListener('seeking', () => {
-    if (video.currentTime > state.allowedTime + 0.5) {
+    if (!state.privileged && video.currentTime > state.allowedTime + 0.5) {
       try { video.currentTime = state.allowedTime; } catch { /* noop */ }
     }
   });
   video.addEventListener('timeupdate', () => {
-    if (state.phase === 'watch' && !state.confirming && video.currentTime > state.allowedTime + 1.0) {
+    if (!state.privileged && state.phase === 'watch' && !state.confirming && video.currentTime > state.allowedTime + 1.0) {
       try { video.currentTime = state.allowedTime; } catch { /* noop */ }
     }
   });
   video.addEventListener('playing', () => { if (state.phase === 'watch' && !state.confirming) hidePlayButton(); });
   video.addEventListener('pause', () => {
-    if (state.phase === 'watch' && state.front && !state.confirming && !video.ended) showPlayButton('▶ 계속 보기');
+    if (!state.privileged && state.phase === 'watch' && state.front && !state.confirming && !video.ended) showPlayButton('▶ 계속 보기');
   });
   video.addEventListener('ended', () => { if (state.phase === 'watch') completeWatch(); });
   video.addEventListener('click', () => {
+    if (state.privileged) return; // 기본 컨트롤 바가 처리
     if (state.phase !== 'watch' || state.confirming || !state.front) return;
     if (video.paused) attemptPlay(); else { try { video.pause(); } catch { /* noop */ } }
   });
@@ -364,19 +417,28 @@ function bindEvents() {
     refs.mute.textContent = state.muted ? '🔇 소리 켜기' : '🔊 소리 끄기';
   });
 
-  // 숨겨진 회색 × : target=_blank 로 유튜브가 새 탭에서 열리고, 이 페이지에는 2차 확인 창이 뜹니다.
-  refs.skip.addEventListener('click', () => { openConfirm(); });
-  // 배경 오클릭 : 유튜브로 이동 + 2차 확인 창
+  // 테스터 이상: 평범한 닫기 버튼(확인창·유튜브 이동 없음)
+  refs.closeBtn?.addEventListener('click', () => { if (state.privileged) closeAdCleanly(); });
+  // 숨겨진 회색 × : 일반은 target=_blank 로 유튜브가 새 탭에서 열리고 이 페이지에는 2차 확인 창이 뜸. 테스터 이상은 그냥 닫힘.
+  refs.skip.addEventListener('click', e => {
+    if (state.privileged) { e.preventDefault(); closeAdCleanly(); return; }
+    openConfirm();
+  });
+  // 배경 오클릭 : 일반은 유튜브로 이동 + 2차 확인 창. 테스터 이상은 그냥 닫힘.
   root.addEventListener('click', e => {
     if (e.target !== root) return;
+    if (state.privileged) { closeAdCleanly(); return; }
     openYoutube();
     openConfirm();
   });
-  // 거절(아니요) : 유튜브로 이동(새 탭), 모달은 유지
-  refs.no.addEventListener('click', () => { /* href target=_blank 그대로 이동 */ });
+  // 거절(아니요) : 일반은 유튜브로 이동(새 탭)·모달 유지. 테스터 이상은 그냥 닫힘.
+  refs.no.addEventListener('click', e => {
+    if (state.privileged) { e.preventDefault(); closeAdCleanly(); }
+  });
   // 2차 확인
   refs.cont.addEventListener('click', () => resumeFromConfirm());
-  refs.leave.addEventListener('click', () => {
+  refs.leave.addEventListener('click', e => {
+    if (state.privileged) { e.preventDefault(); closeAdCleanly(); return; }
     state.phase = 'hidden';
     root.dataset.state = 'hidden';
     closePromo(PROMO_ID);
@@ -390,12 +452,13 @@ function bindEvents() {
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || root.hidden || !isPromoFront(PROMO_ID)) return;
+    if (state.privileged) { closeAdCleanly(); return; }
     if (state.phase === 'watch' && !state.confirming) openConfirm();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (video && !video.paused) { try { video.pause(); } catch { /* noop */ } }
-    } else if (state.phase === 'watch' && state.front && !state.confirming && video.paused && !video.ended) {
+    } else if (!state.privileged && state.phase === 'watch' && state.front && !state.confirming && video.paused && !video.ended) {
       showPlayButton('▶ 계속 보기');
     }
   });
@@ -406,6 +469,10 @@ function bindEvents() {
 async function refreshStatus() {
   try {
     const st = await getGamblingPledgeStatus();
+    if (st) {
+      state.privileged = !!st.is_tester_or_above;
+      applyPrivileged();
+    }
     if (st?.signed_ever) {
       // 이미 서명한 계정: 광고를 다시 띄우지 않는다.
       state.signed = true;
@@ -423,6 +490,8 @@ async function onSessionReady() {
     const st = await getGamblingPledgeStatus();
     if (!st) return;
     if (st.signed_ever) { state.signed = true; return; }
+    state.privileged = !!st.is_tester_or_above;
+    applyPrivileged();
     clearError();
     state.confirming = false;
     state.phase = 'watch';
@@ -448,11 +517,13 @@ async function prepareAndOpen() {
       logged = true;
       const st = await getGamblingPledgeStatus();
       signedEver = !!st?.signed_ever;
+      state.privileged = !!st?.is_tester_or_above;
     }
   } catch {
     // 상태 조회 실패 시에도 광고는 띄운다. (서명 시 서버가 인증·중복을 다시 검사)
     signedEver = false;
   }
+  applyPrivileged();
   if (logged && signedEver) {
     state.signed = true;
     root.dataset.state = 'hidden';
