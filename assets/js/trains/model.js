@@ -8,9 +8,9 @@
    · 지붕: 냉방기 루버·팬 그릴·덕트·팬터그래프(전차선 접촉 정밀)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains2';
-import * as TX from './textures.js?v=20261223trains2';
-import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains2';
+import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains3';
+import * as TX from './textures.js?v=20261223trains3';
+import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains3';
 
 const TAU = Math.PI * 2;
 export const GAP = 0.62;
@@ -135,25 +135,122 @@ function buildCap(station, front, colorHex) {
   return new T.Mesh(geom, mat);
 }
 
-/* 평면 전면 캡 — 전면 캔버스 텍스처를 (z,y) 정투영으로 그대로 매핑 */
-function buildCapTextured(station, mat, box) {
-  const Nu = 64;
+/* 노즈 끝단 캡 — 정면(+X)에서 본 2D 캔버스(z,y)를 정투영
+   U(z) = (zb − z)/(2zb): 정면에서 볼 때 +z 가 화면 왼쪽 → 글자가 좌우 반전되지 않는다.
+   중심 삼각팬 대신 격자(quad grid)로 만든다 — 팬 꼭짓점 주변의 밉맵 파생값 단절로 생기던 톱니 아티팩트 제거 */
+function buildCapGeo(station, box) {
+  const N = 40;
+  const n = Math.max(2.2, station.n);
   const pos = [], uv = [], idx = [];
-  const U = (z) => clamp((z + box.zb) / (2 * box.zb), 0, 1);
+  const U = (z) => clamp((box.zb - z) / (2 * box.zb), 0, 1);
   const V = (y) => clamp((y - box.y0) / (box.y1 - box.y0), 0, 1);
-  pos.push(station.x, station.cy, 0); uv.push(U(0), V(station.cy));
-  for (let j = 0; j <= Nu; j++) {
-    const [z, y] = ringPoint(j / Nu, station);
-    pos.push(station.x, y, z); uv.push(U(z), V(y));
+  const X0 = station.x;
+  for (let j = 0; j <= N; j++) {
+    const v = -1 + 2 * (j / N);
+    for (let i = 0; i <= N; i++) {
+      const u = -1 + 2 * (i / N);
+      const s = Math.pow(Math.pow(Math.abs(u), n) + Math.pow(Math.abs(v), n), 1 / n);
+      const k = s > 1 ? 1 / s : 1;          // 초타원 밖은 경계로 끌어당긴다
+      const z = u * k * station.w;
+      const y = station.cy + v * k * station.h;
+      pos.push(X0, y, z);
+      uv.push(U(z), V(y));
+    }
   }
-  for (let j = 0; j < Nu; j++) idx.push(0, j + 2, j + 1);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = j * (N + 1) + i, b = a + 1, c = a + (N + 1), d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
   const geom = new T.BufferGeometry();
   geom.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geom.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geom.setIndex(idx);
   geom.computeVertexNormals();
-  return new T.Mesh(geom, mat);
+  return geom;
 }
+
+/* 노즈 로프트 — 바탕 색(버텍스 컬러) 대신 정면 정투영(z,y) UV 를 입힌다 */
+function buildLoftPlanar(stations, box, Nu = 64) {
+  const Nv = stations.length;
+  const pos = [], uv = [], idx = [];
+  const U = (z) => clamp((box.zb - z) / (2 * box.zb), 0, 1);
+  const V = (y) => clamp((y - box.y0) / (box.y1 - box.y0), 0, 1);
+  for (let i = 0; i < Nv; i++) {
+    const s = stations[i];
+    for (let j = 0; j <= Nu; j++) {
+      const [z, y] = ringPoint(j / Nu, s);
+      pos.push(s.x, y, z);
+      uv.push(U(z), V(y));
+    }
+  }
+  for (let i = 0; i < Nv - 1; i++) for (let j = 0; j < Nu; j++) {
+    const a = i * (Nu + 1) + j, b = a + 1, d = (i + 1) * (Nu + 1) + j, cc = d + 1;
+    idx.push(a, d, b, b, d, cc);
+  }
+  const geom = new T.BufferGeometry();
+  geom.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geom.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geom.setIndex(idx);
+  geom.computeVertexNormals();
+  const sample = (u, v) => {
+    const fi = clamp(v, 0, 1) * (Nv - 1);
+    const i0 = Math.min(Math.floor(fi), Nv - 2), t = fi - i0;
+    const s0 = stations[i0], s1 = stations[i0 + 1];
+    const sec = { x: lerp(s0.x, s1.x, t), w: lerp(s0.w, s1.w, t), h: lerp(s0.h, s1.h, t), cy: lerp(s0.cy, s1.cy, t), n: lerp(s0.n, s1.n, t) };
+    const [z, y] = ringPoint(u, sec);
+    return { x: sec.x, y, z };
+  };
+  return { geom, sample, stations };
+}
+
+/* 지오메트리를 법선 방향으로 살짝 띄운다 (반사 유리·발광 오버레이용) */
+function offsetGeometry(geom, dist) {
+  const g2 = geom.clone();
+  const pos = g2.attributes.position, nor = g2.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i, pos.getX(i) + nor.getX(i) * dist, pos.getY(i) + nor.getY(i) * dist, pos.getZ(i) + nor.getZ(i) * dist);
+  }
+  pos.needsUpdate = true;
+  return g2;
+}
+
+/* 정면(z,y) 좌표에 해당하는 노즈 곡면 위 3D 점 (가장 앞쪽 = x 최대) */
+function findNoseSurface(loft, z, y) {
+  let best = null, bd = 1e9;
+  const NV = 110, NU = 48;
+  for (let iv = 0; iv <= NV; iv++) {
+    const v = iv / NV;
+    for (let iu = 0; iu <= NU; iu++) {
+      const p = loft.sample(iu / NU, v);
+      const d = (p.z - z) * (p.z - z) + (p.y - y) * (p.y - y);
+      if (d < bd - 1e-6 || (Math.abs(d - bd) <= 1e-6 && p.x > (best ? best.x : -1e9))) { bd = d; best = p; }
+    }
+  }
+  return best;
+}
+
+/* 와이퍼 기준값 (style 별) — zs: 좌우 피벗 z, y: 유리 하단, len: 블레이드 길이, rot: 초기 기울기 */
+const WIPER_DEF = {
+  _default: { y: 2.40, zs: [-0.52, 0.52], len: 0.62, rot: 0.42 },
+  chojeohang: { y: 2.42, zs: [0.34, 0.34], len: 0.60, rot: 0.50 },
+  'seoul-cho': { y: 2.42, zs: [0.34, 0.34], len: 0.60, rot: 0.50 },
+  jungjeohang: { y: 2.40, zs: [0.36, 0.36], len: 0.64, rot: 0.50 },
+  sinjeohang: { y: 2.36, zs: [-0.52, 0.52], len: 0.66, rot: 0.40 },
+  napjak: { y: 2.38, zs: [-0.56, 0.56], len: 0.66, rot: 0.40 },
+  cube: { y: 2.40, zs: [-0.50, 0.50], len: 0.62, rot: 0.40 },
+  donggeuli: { y: 2.36, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
+  baemnuni: { y: 2.16, zs: [-0.48, 0.48], len: 0.64, rot: 0.42 },
+  judungi: { y: 2.10, zs: [-0.50, 0.50], len: 0.66, rot: 0.42 },
+  'seoul-round': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
+  'seoul-gaej': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
+  'seoul-vvvf': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
+  ktx1: { y: 2.90, zs: [-0.42, 0.42], len: 0.50, rot: 0.32 },
+  sancheon: { y: 2.40, zs: [-0.44, 0.44], len: 0.52, rot: 0.32 },
+  srt: { y: 2.44, zs: [-0.44, 0.44], len: 0.52, rot: 0.32 },
+  'itx-saemaeul': { y: 2.42, zs: [-0.40, 0.40], len: 0.46, rot: 0.32 },
+  'itx-cheongchun': { y: 2.42, zs: [-0.42, 0.42], len: 0.50, rot: 0.32 },
+  'itx-maeum': { y: 2.12, zs: [-0.46, 0.46], len: 0.50, rot: 0.32 },
+};
 
 /* ---------------- 노즈 제어점: [t, wFrac, topFrac, botFrac, n] ---------------- */
 const NOSE_DEFS = {
@@ -163,15 +260,15 @@ const NOSE_DEFS = {
   sloped: { flatCap: true, cap: 0.12, cp: [[0, 1, 1, 0, 4.2], [0.4, 0.998, 0.998, 0, 4.1], [0.7, 0.985, 0.985, 0.004, 4.2], [0.88, 0.955, 0.99, 0.012, 4.5], [1, 0.93, 0.975, 0.02, 4.8]] },
   cube: { flatCap: true, cap: 0.10, cp: [[0, 1, 1, 0, 4.2], [0.5, 0.998, 0.998, 0, 4.3], [0.8, 0.985, 0.985, 0, 4.7], [0.94, 0.956, 0.985, 0.006, 5.1], [1, 0.93, 0.972, 0.014, 5.4]] },
   /* 둥근 1호선 전면 */
-  round:        { cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.25, 0.995, 0.978, 0, 4.0], [0.5, 0.97, 0.915, 0.004, 3.5], [0.72, 0.915, 0.80, 0.012, 3.0], [0.88, 0.80, 0.66, 0.025, 2.7], [0.97, 0.67, 0.54, 0.04, 2.5], [1, 0.60, 0.48, 0.05, 2.45]] },
-  snake:        { cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.28, 0.995, 0.975, 0, 3.9], [0.54, 0.965, 0.89, 0.004, 3.35], [0.75, 0.90, 0.76, 0.014, 2.95], [0.9, 0.78, 0.615, 0.03, 2.65], [0.97, 0.68, 0.525, 0.042, 2.5], [1, 0.62, 0.475, 0.05, 2.45]] },
-  snout:        { cap: 0.16, cp: [[0, 1, 1, 0, 4.4], [0.22, 0.995, 0.978, 0, 4.1], [0.46, 0.97, 0.912, 0, 3.6], [0.68, 0.92, 0.80, 0.006, 3.15], [0.84, 0.83, 0.675, 0.02, 2.8], [0.94, 0.70, 0.555, 0.04, 2.55], [1, 0.58, 0.455, 0.055, 2.45]] },
-  'seoul-round':{ cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.32, 0.995, 0.978, 0, 4.0], [0.6, 0.965, 0.90, 0.004, 3.45], [0.8, 0.90, 0.77, 0.014, 3.0], [0.92, 0.79, 0.635, 0.03, 2.7], [0.98, 0.69, 0.535, 0.042, 2.5], [1, 0.63, 0.485, 0.05, 2.45]] },
+  round:        { cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.25, 0.996, 0.982, 0, 4.1], [0.5, 0.975, 0.930, 0.004, 3.7], [0.72, 0.93, 0.84, 0.010, 3.25], [0.88, 0.84, 0.72, 0.022, 2.9], [0.97, 0.75, 0.63, 0.036, 2.65], [1, 0.71, 0.59, 0.045, 2.55]] },
+  snake:        { flatCap: true, cap: 0.12, cp: [[0, 1, 1, 0, 4.4], [0.40, 0.999, 0.998, 0, 4.35], [0.70, 0.994, 0.988, 0, 4.25], [0.87, 0.975, 0.965, 0.003, 4.0], [0.95, 0.93, 0.93, 0.008, 3.6], [1, 0.86, 0.885, 0.015, 3.15]] },
+  snout:        { cap: 0.16, cp: [[0, 1, 1, 0, 4.4], [0.22, 0.996, 0.982, 0, 4.1], [0.46, 0.976, 0.925, 0, 3.7], [0.68, 0.935, 0.83, 0.006, 3.3], [0.84, 0.86, 0.72, 0.02, 2.95], [0.94, 0.75, 0.605, 0.036, 2.7], [1, 0.68, 0.52, 0.048, 2.55]] },
+  'seoul-round':{ cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.32, 0.996, 0.981, 0, 4.1], [0.6, 0.972, 0.918, 0.004, 3.6], [0.8, 0.92, 0.80, 0.012, 3.15], [0.92, 0.83, 0.68, 0.026, 2.85], [0.98, 0.75, 0.59, 0.038, 2.65], [1, 0.71, 0.555, 0.046, 2.6]] },
   /* 고속철·ITX 유선형 */
-  ktx1:     { cap: 0.22, cp: [[0, 1, 1, 0, 4.4], [0.08, 1, 0.992, 0, 4.3], [0.20, 0.985, 0.955, 0, 4.0], [0.34, 0.955, 0.870, 0, 3.7], [0.48, 0.915, 0.745, 0.005, 3.4], [0.62, 0.86, 0.605, 0.010, 3.1], [0.74, 0.79, 0.475, 0.015, 2.85], [0.85, 0.70, 0.370, 0.025, 2.65], [0.93, 0.61, 0.300, 0.035, 2.5], [0.98, 0.52, 0.255, 0.045, 2.4], [1, 0.455, 0.240, 0.052, 2.35]] },
-  sancheon: { cap: 0.24, cp: [[0, 1, 1, 0, 4.4], [0.08, 1, 0.998, 0, 4.4], [0.18, 0.995, 0.975, 0, 4.3], [0.30, 0.982, 0.918, 0, 4.1], [0.42, 0.962, 0.823, 0, 3.7], [0.54, 0.932, 0.708, 0.005, 3.3], [0.66, 0.882, 0.580, 0.012, 2.9], [0.77, 0.812, 0.462, 0.022, 2.6], [0.87, 0.722, 0.365, 0.035, 2.4], [0.94, 0.63, 0.300, 0.050, 2.25], [0.98, 0.545, 0.262, 0.062, 2.15], [1, 0.49, 0.245, 0.072, 2.1]] },
+  ktx1:     { cap: 0.22, cp: [[0, 1, 1, 0, 4.4], [0.08, 1, 0.994, 0, 4.3], [0.20, 0.985, 0.958, 0, 4.0], [0.34, 0.95, 0.872, 0, 3.7], [0.48, 0.90, 0.748, 0.004, 3.4], [0.62, 0.83, 0.61, 0.010, 3.1], [0.74, 0.74, 0.48, 0.016, 2.85], [0.85, 0.63, 0.372, 0.025, 2.65], [0.93, 0.52, 0.30, 0.035, 2.5], [0.98, 0.42, 0.255, 0.045, 2.4], [1, 0.35, 0.238, 0.052, 2.35]] },
+  sancheon: { cap: 0.24, cp: [[0, 1, 1, 0, 4.4], [0.06, 1, 0.998, 0, 4.4], [0.14, 0.992, 0.975, 0, 4.25], [0.24, 0.968, 0.930, 0, 3.95], [0.36, 0.928, 0.850, 0, 3.6], [0.48, 0.878, 0.740, 0.003, 3.25], [0.60, 0.812, 0.612, 0.010, 2.9], [0.72, 0.722, 0.478, 0.016, 2.6], [0.83, 0.602, 0.330, 0.020, 2.4], [0.92, 0.450, 0.225, 0.022, 2.25], [0.97, 0.320, 0.170, 0.024, 2.15], [1, 0.17, 0.145, 0.026, 2.1]] },
   'itx-v':          { cap: 0.16, cp: [[0, 1, 1, 0, 4.4], [0.14, 0.99, 0.962, 0, 4.1], [0.32, 0.955, 0.845, 0, 3.6], [0.52, 0.885, 0.665, 0.005, 3.1], [0.70, 0.79, 0.505, 0.012, 2.8], [0.86, 0.655, 0.375, 0.028, 2.6], [0.95, 0.545, 0.30, 0.042, 2.45], [1, 0.47, 0.262, 0.052, 2.4]] },
-  'itx-cheongchun': { cap: 0.15, cp: [[0, 1, 1, 0, 4.4], [0.15, 0.995, 0.968, 0, 4.2], [0.34, 0.965, 0.86, 0, 3.7], [0.55, 0.90, 0.68, 0.005, 3.2], [0.74, 0.80, 0.52, 0.015, 2.85], [0.88, 0.675, 0.40, 0.03, 2.6], [0.96, 0.57, 0.32, 0.045, 2.45], [1, 0.50, 0.285, 0.055, 2.4]] },
+  'itx-cheongchun': { cap: 0.15, cp: [[0, 1, 1, 0, 4.4], [0.15, 0.995, 0.968, 0, 4.2], [0.34, 0.96, 0.86, 0, 3.7], [0.55, 0.89, 0.68, 0.005, 3.2], [0.74, 0.77, 0.52, 0.015, 2.85], [0.88, 0.63, 0.40, 0.03, 2.6], [0.96, 0.52, 0.32, 0.045, 2.45], [1, 0.44, 0.285, 0.055, 2.4]] },
   'itx-maeum':      { cap: 0.17, cp: [[0, 1, 1, 0, 4.4], [0.12, 0.995, 0.978, 0, 4.2], [0.28, 0.97, 0.905, 0, 3.9], [0.45, 0.925, 0.77, 0, 3.5], [0.62, 0.86, 0.60, 0.008, 3.15], [0.78, 0.755, 0.45, 0.02, 2.85], [0.90, 0.63, 0.335, 0.038, 2.6], [0.97, 0.53, 0.285, 0.05, 2.45], [1, 0.47, 0.262, 0.06, 2.4]] },
 };
 
@@ -455,190 +552,93 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
   /* --- 노즈 + 전면 --- */
   if (spec.nose !== 'none') {
     const { stations } = buildNoseStations(capKind, bodyX1, L, noseLen, w, roofY, floorY);
-    // 노즈 도색: 단면 높이 비율을 차체 높이에 대응시켜 띠가 자연스럽게 이어지게
-    const noseColorFn = (y, z, x, i, st) => {
-      const f = clamp((y - st.bot) / Math.max(0.05, st.top - st.bot), 0, 1);
-      if (f > 0.992) {
-        // 지붕 높이가 아직 유지되는 구간만 지붕색, 낮아진 노즈 정상부는 도색 바탕색(회색 띠 방지)
-        return st.top >= roofY - 0.08 ? livery.roof : colorAt(livery.roofY - 0.02, livery);
-      }
-      if (f < 0.006) return colorAt(floorY + 0.002, livery);
-      return colorAt(clamp(floorY + f * (roofY - floorY), floorY, livery.roofY - 0.02), livery);
-    };
-    const noseLoft = buildLoft(stations, noseColorFn, 64);
-    g.add(new T.Mesh(noseLoft.geom, mats.bodyMat));
-    const last = stations[stations.length - 1];
-    const F3 = FRONT3D[cfg.front.style] || FRONT3D.chojeohang;
-    const isTail = spec.nose === 'tail';
-    const tipX = L / 2;
-    const lamps = [];
-
-    /* 평면형 전면 캡 (1호선 평면 전면) */
-    if (F3.mode === 'cap') {
+    // 앞차·뒷차가 같은 전면 텍스처를 공유한다 (캔버스 4장 × 2대 → 1대로 메모리 절감, WebGL 컨텍스트 로스트 방지)
+    const fcKey = cfg.front.style + '|' + cfg.dest + '|' + cfg.number;
+    const cache = opts.frontCache || (opts.frontCache = {});
+    let fc = cache[fcKey];
+    if (!fc) {
       const ft = TX.makeFrontTexture(cfg, spec);
-      const ftex = new T.CanvasTexture(ft.cv);
-      ftex.colorSpace = T.SRGBColorSpace; ftex.anisotropy = 4;
-      const capMat = new T.MeshPhysicalMaterial({
-        map: ftex, roughness: 0.34, metalness: 0.08, clearcoat: 0.8, clearcoatRoughness: 0.16, envMapIntensity: 1.0,
-      });
-      g.add(buildCapTextured(last, capMat, ft.box));
-      // 유리 커버(입체) — 캔버스 유리 위에 살짝 띄운 반사 유리
-      const pn = F3.pane;
-      if (pn) {
-        const pw = pn.z1 - pn.z0, ph = pn.y1 - pn.y0;
-        const seal = new T.Mesh(new T.ShapeGeometry(roundedRectShape(pw + 0.12, ph + 0.12, 0.10)), mats.sealMat);
-        seal.rotation.y = Math.PI / 2; seal.position.set(tipX + 0.012, (pn.y0 + pn.y1) / 2, -(pn.z0 + pn.z1) / 2);
-        g.add(seal);
-        const pane = new T.Mesh(new T.ShapeGeometry(roundedRectShape(pw, ph, 0.07)), mats.glassMat);
-        pane.rotation.y = Math.PI / 2; pane.position.set(tipX + 0.022, (pn.y0 + pn.y1) / 2, -(pn.z0 + pn.z1) / 2);
-        g.add(pane);
-      }
-      // 행선 LED 돌출 박스 (평면 캡은 캡 평면에 장착)
-      const ld = F3.led || (ft.meta.led ? { z: ft.meta.led.z, y: ft.meta.led.y, w: ft.meta.led.w, h: ft.meta.led.h, color: ft.meta.led.color } : null);
-      if (ld && !isTail) {
-        const lg = buildLedBox(cfg.dest, ld.color || '#ffb020', ld.w, ld.h, mats, ld.bg || '#0a0705');
-        lg.position.set(tipX + 0.03, ld.y, ld.z || 0);
-        lg.rotation.y = Math.PI / 2;   // 로컬 +Z(전면)가 +X를 향하도록
-        g.add(lg);
-      }
-      // 조명
-      (cfg.front.lamps || []).forEach((l) => {
-        const unit = buildLampUnit(l, isTail, mats, parts, 0);
-        unit.group.position.set(tipX + 0.04, l.y, l.z);
-        unit.group.rotation.y = Math.PI / 2;
-        g.add(unit.group);
-        parts.lampMats.push({ mat: unit.lensMat, tail: isTail });
-        const glow = new T.Sprite(new T.SpriteMaterial({
-          map: mats.glowTex, color: isTail ? 0xff3222 : 0xfff0c0, transparent: true, opacity: 0,
-          depthWrite: false, blending: T.AdditiveBlending,
-        }));
-        glow.position.set(tipX + 0.22, l.y, l.z);
-        const gs = Math.max(1.5, l.w * 3.6);
-        glow.scale.set(gs, gs, 1);
-        g.add(glow);
-        parts.glowSprites.push({ sprite: glow, tail: isTail });
-        lamps.push({ z: l.z, y: l.y });
-      });
-      // 와이퍼 (평면 캡 위, 유리 하단에서 회전)
-      const nw = F3.wiper | 0;
-      if (pn) {
-        for (let i = 0; i < nw; i++) {
-          const wz = nw === 1 ? 0.42 : (i === 0 ? -0.7 : 0.7);
-          const pivot = new T.Group();
-          pivot.position.set(tipX + 0.05, pn.y0 + 0.03, wz);
-          pivot.rotation.y = Math.PI / 2;
-          const blade = new T.Mesh(new T.BoxGeometry(wz === 0.42 ? 0.034 : 0.03, 0.62, 0.024), mats.wiperMat);
-          blade.position.y = 0.3; pivot.add(blade);
-          const baseRot = nw === 1 ? 0.62 : (i === 0 ? -0.95 : 0.95);
-          pivot.rotation.z = baseRot;
-          g.add(pivot);
-          parts.wipers.push({ pivot, base: baseRot, phase: i * 1.3, amp: nw === 1 ? 0.5 : 0.42, sweep: Math.sign(baseRot) });
-        }
-      }
-      // 핸드레일 (관통문 안쪽 손잡이 — 조명과 겹치지 않게 안쪽으로)
-      if (F3.handrail) {
-        for (const hz of [-0.50, 0.50]) {
-          addCyl(tipX + 0.07, 1.78, hz, 0.02, 1.16, 0xcfd4d9);
-          addBox(tipX + 0.03, 2.34, hz, 0.08, 0.04, 0.04, 0x9aa0a6);
-          addBox(tipX + 0.03, 1.22, hz, 0.08, 0.04, 0.04, 0x9aa0a6);
-        }
-      }
-    } else {
-      /* 로프트 곡면 전면 — 유리 패치·마스크·조명·LED 를 곡면에 직접 배치 */
-      const gl = F3.glass;
-      const v0 = noseLoft.vOfT(gl.t0), v1 = noseLoft.vOfT(gl.t1);
-      // 마스크(검정 테두리) 패치
-      if (F3.mask) {
-        const mg = buildPatch(noseLoft, gl.u0 - 0.016, gl.u1 + 0.016, gl.t0 - 0.022, gl.t1 + 0.004, 0.010, 20, 14);
-        g.add(new T.Mesh(mg, mats.sealMat));
-      }
-      // 전면 유리 곡면 패치
-      const gg = buildPatch(noseLoft, gl.u0, gl.u1, gl.t0, gl.t1, 0.022, 22, 16);
-      g.add(new T.Mesh(gg, mats.glassMat));
-      // 노즈 끝단 캡 (구멍 막기 — 차체 바탕색)
-      g.add(buildCap(last, true, livery.base));
-
-      const placeOnLoft = (u, t, lift = 0) => {
-        const v = noseLoft.vOfT(t);
-        const p = noseLoft.sample(u, v), nr = noseLoft.normalAt(u, v);
-        const n = V3(nr.x, nr.y, nr.z).normalize();
-        const pos = V3(p.x, p.y, p.z).addScaledVector(n, lift);
-        return { pos, n };
+      const mkTex = (cv) => { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+      fc = {
+        box: ft.box,
+        frontMat: new T.MeshPhysicalMaterial({
+          map: mkTex(ft.cv), roughness: 0.34, metalness: 0.08, clearcoat: 0.8, clearcoatRoughness: 0.16, envMapIntensity: 1.0,
+        }),
+        glassOverlayMat: new T.MeshPhysicalMaterial({
+          map: mkTex(ft.cvGlass), transparent: true, depthWrite: false, roughness: 0.06, metalness: 0.42,
+          clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5,
+        }),
+        emitMat: new T.MeshBasicMaterial({ map: mkTex(ft.cvEmit), transparent: true, toneMapped: false, fog: false, depthWrite: false }),
+        headTex: mkTex(ft.cvHead),
       };
-      // 유리 가운데 구분 바 — 정중앙선을 따라가는 실제 폭 3cm 막대 (u 공간은 정상부에서 비선형이라 막대로)
-      {
-        const a = placeOnLoft(0.5, gl.t0 + 0.008, 0.030);
-        const b = placeOnLoft(0.5, gl.t1 - 0.006, 0.030);
-        addBar(a.pos, b.pos, 0.028, 0x11151a);
-      }
-      // 행선 LED 돌출 박스
-      if (F3.led && !isTail) {
-        const ld = F3.led;
-        const f = placeOnLoft(0.5, ld.t, -0.028);
-        const lg = buildLedBox(cfg.dest, '#ffb020', ld.w, ld.h, mats);
-        lg.position.copy(f.pos);
-        lg.lookAt(f.pos.clone().add(f.n));
-        g.add(lg);
-      }
-      // 조명
-      (F3.lamps || []).forEach((l) => {
-        const f = placeOnLoft(l.u, l.t, -0.012);
-        const unit = buildLampUnit(l, isTail, mats, parts, 0);
-        unit.group.position.copy(f.pos);
-        unit.group.lookAt(f.pos.clone().add(f.n));
-        g.add(unit.group);
-        parts.lampMats.push({ mat: unit.lensMat, tail: isTail });
-        const glow = new T.Sprite(new T.SpriteMaterial({
-          map: mats.glowTex, color: isTail ? 0xff3222 : 0xfff0c0, transparent: true, opacity: 0,
-          depthWrite: false, blending: T.AdditiveBlending,
-        }));
-        glow.position.copy(f.pos).addScaledVector(f.n, 0.22);
-        const gs = Math.max(1.5, l.w * 3.6);
-        glow.scale.set(gs, gs, 1);
-        g.add(glow);
-        parts.glowSprites.push({ sprite: glow, tail: isTail });
-      });
-      // 와이퍼 — 유리 하단(큰 t 쪽)에 얹는다
-      const nw = F3.wiper | 0;
-      const glassLen = (gl.t1 - gl.t0) * (noseLen - capLen);
-      const bladeLen = clamp(glassLen * 0.44, 0.42, 0.95);
-      for (let i = 0; i < nw; i++) {
-        const du = nw === 1 ? 0.03 : (i === 0 ? -0.055 : 0.055);
-        const f = placeOnLoft(0.5 + du, gl.t1 - 0.02, 0.055);
-        const pivot = new T.Group();
-        pivot.position.copy(f.pos);
-        pivot.lookAt(f.pos.clone().add(f.n));
-        const blade = new T.Mesh(new T.BoxGeometry(0.028, bladeLen, 0.022), mats.wiperMat);
-        blade.position.y = bladeLen / 2; pivot.add(blade);
-        const baseRot = nw === 1 ? 0.55 : (i === 0 ? -0.92 : 0.92);
-        pivot.rotation.z = baseRot;
-        g.add(pivot);
-        parts.wipers.push({ pivot, base: baseRot, phase: i * 1.3, amp: nw === 1 ? 0.5 : 0.42, sweep: Math.sign(baseRot) });
-      }
-      // ITX-마음 빨간 포인트 라인 — 곡면 스트립
-      if (cfg.front.style === 'itx-maeum') {
-        for (const uu of [0.16, 0.84]) {
-          const sg = buildPatch(noseLoft, uu - 0.018, uu + 0.018, 0.34, 0.92, 0.012, 2, 14);
-          g.add(new T.Mesh(sg, mats.redTrimMat));
-        }
-      }
-      if (cfg.front.style === 'itx-saemaeul') {
-        for (const [ua, ub] of [[0.20, 0.42], [0.58, 0.80]]) {
-          const sg = buildPatch(noseLoft, ua, ub, 0.66, 0.70, 0.012, 8, 2);
-          g.add(new T.Mesh(sg, mats.redTrimMat));
-        }
-      }
+      cache[fcKey] = fc;
+    }
+    const box = fc.box;
+    const frontMat = fc.frontMat, glassOverlayMat = fc.glassOverlayMat, emitMat = fc.emitMat;
+    // 노즈 곡면 — 앞에서 본 2D 도색(z,y)을 정투영한 텍스처
+    const noseLoft = buildLoftPlanar(stations, box, 72);
+    g.add(new T.Mesh(noseLoft.geom, frontMat));
+    const last = stations[stations.length - 1];
+    const tipX = L / 2;
+    const isTail = spec.nose === 'tail';
+    const capGeo = buildCapGeo(last, box);
+    g.add(new T.Mesh(capGeo, frontMat));
+
+    // 반사 유리 오버레이 (앞유리 영역만 — 같은 정투영, 곡면을 따라 18mm 띄움)
+    const glassNose = new T.Mesh(offsetGeometry(noseLoft.geom, 0.018), glassOverlayMat); glassNose.renderOrder = 2; g.add(glassNose);
+    const glassCap = new T.Mesh(capGeo.clone().translate(0.018, 0, 0), glassOverlayMat); glassCap.renderOrder = 2; g.add(glassCap);
+
+    // 행선 LED 발광 오버레이
+    const emitNose = new T.Mesh(offsetGeometry(noseLoft.geom, 0.026), emitMat); emitNose.renderOrder = 3; g.add(emitNose);
+    const emitCap = new T.Mesh(capGeo.clone().translate(0.026, 0, 0), emitMat); emitCap.renderOrder = 3; g.add(emitCap);
+
+    // 전조등 점등 오버레이 (전조등 켜면 밝아진다 — 차량별 재질)
+    const headMat = new T.MeshBasicMaterial({ map: fc.headTex, transparent: true, toneMapped: false, fog: false, depthWrite: false, opacity: 0 });
+    const headNose = new T.Mesh(offsetGeometry(noseLoft.geom, 0.030), headMat); headNose.renderOrder = 4; g.add(headNose);
+    const headCap = new T.Mesh(capGeo.clone().translate(0.030, 0, 0), headMat); headCap.renderOrder = 4; g.add(headCap);
+    parts.headOverlays.push({ mat: headMat });
+
+    // 전조등 글로우 스프라이트 — 표면 좌표(z,y)를 노즈 위 3D 점으로 역산
+    const flatFront = !!(NOSE_DEFS[capKind] && NOSE_DEFS[capKind].flatCap);
+    const surfX = (z, y) => {
+      if (flatFront) return tipX;
+      const p = findNoseSurface(noseLoft, z, y);
+      return p ? p.x : tipX;
+    };
+    (cfg.front.lamps || []).forEach((l) => {
+      parts.lampMats.push({ mat: headMat, tail: isTail || !!l.tail });
+      const glow = new T.Sprite(new T.SpriteMaterial({
+        map: mats.glowTex, color: l.tail ? 0xff4a30 : 0xfff0c0, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending,
+      }));
+      glow.position.set(surfX(l.z, l.y) + 0.20, l.y, l.z);
+      const gs = Math.max(0.75, l.w * 3.0);
+      glow.scale.set(gs, gs, 1);
+      g.add(glow);
+      parts.glowSprites.push({ sprite: glow, tail: isTail || !!l.tail });
+    });
+
+    // 와이퍼 — 앞유리 하단에 얹는 얇은 3D 블레이드 (x축 회전으로 와이퍼 동작)
+    const WD = WIPER_DEF[cfg.front.style] || WIPER_DEF._default;
+    const nw = Math.min(2, cfg.front.wipers | 0);
+    const wZs = nw === 1 ? [WD.zs[0]] : [WD.zs[0], WD.zs[1]];
+    for (let i = 0; i < nw; i++) {
+      const wz = wZs[i];
+      const wx = surfX(wz, WD.y);
+      const pivot = new T.Group();
+      pivot.position.set(wx + 0.052, WD.y, wz);
+      const blade = new T.Mesh(new T.BoxGeometry(0.026, WD.len, 0.022), mats.wiperMat);
+      blade.position.y = WD.len / 2; pivot.add(blade);
+      const arm = new T.Mesh(new T.BoxGeometry(0.03, 0.12, 0.03), mats.wiperMat);
+      arm.position.y = -0.03; pivot.add(arm);
+      const baseRot = (i === 0 ? 1 : -1) * WD.rot;
+      pivot.rotation.x = baseRot;
+      g.add(pivot);
+      parts.wipers.push({ pivot, base: baseRot, phase: i * 1.3, amp: 0.30, sweep: 1, axis: 'x' });
     }
 
-    /* 연결기·배장기·스커트 — 노즈 아래 매립 */
-    const tipBotY = last.cy - last.h;
-    addBox(tipX - 0.12, Math.max(0.62, tipBotY - 0.12), 0, 0.46, 0.24, 0.30, 0x1e2226);
-    addBox(tipX + 0.06, Math.max(0.60, tipBotY - 0.12), 0, 0.22, 0.30, 0.40, 0x1e2226);
-    addBox(tipX - 0.05, Math.max(0.46, tipBotY - 0.34), -0.16, 0.045, 0.36, 0.045, 0x15181b);
-    addBox(tipX - 0.05, Math.max(0.46, tipBotY - 0.34), 0.16, 0.045, 0.36, 0.045, 0x15181b);
-    // 범퍼/스커트 — 노즈 하부 라인을 따라
-    addBox(bodyX1 + noseLen * 0.34, 0.65, 0, noseLen * 0.60, 0.20, w * 1.56, 0x23272c);
-    addBox(bodyX1 + noseLen * 0.02, 0.65, 0, 0.26, 0.36, w * 1.94, 0x23272c);
+    /* 하부 스커트 — 노즈 밑으로만 (앞면 밖으로 튀어나오지 않게) */
+    addBox(bodyX1 + noseLen * 0.30, 0.66, 0, noseLen * 0.55, 0.20, w * 1.42, 0x23272c);
+    addBox(bodyX1 + noseLen * 0.02, 0.63, 0, 0.26, 0.40, w * 1.86, 0x23272c);
 
     /* 운전실 (앞차) — 전면 캡 평면 앞으로 튀어나오지 않게 cabEnd 안쪽에만 둔다 */
     if (spec.nose === 'front') {
@@ -648,7 +648,7 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
       const dashMat = new T.MeshPhongMaterial({ map: dashTex, shininess: 20, emissive: 0x223344, emissiveMap: dashTex, emissiveIntensity: 0.55 });
       parts.cabDashMat = dashMat;
       addBox(cabEnd - 0.45, 1.86, 0, 0.9, 0.96, 2.3, 0x262c33);
-      addBox(cabEnd - 0.22, 2.38, 0, 0.78, 0.07, 2.34, 0x1d2228);
+      addBox(cabEnd - 0.32, 2.38, 0, 0.60, 0.07, 2.34, 0x1d2228);   // 천장판 — 평면 캡(x=tipX)과 같은 평면에 닿아 z-파이팅 하지 않게 안쪽으로
       const dashG = new T.Group();
       dashG.position.set(cabEnd - 0.65, 2.9, 0);
       dashG.rotation.y = -Math.PI / 2;
@@ -886,7 +886,7 @@ export function buildTrain(cfg) {
   const boxes = new BoxBatch();
   const cyls = new CylBatch();
   const parts = {
-    boxes, cyls, wheels: [], wheelSpecs: [], doorSets: [], pantos: [], lampMats: [], glowSprites: [],
+    boxes, cyls, wheels: [], wheelSpecs: [], doorSets: [], pantos: [], lampMats: [], glowSprites: [], headOverlays: [],
     sideMats: [], interiorMats: [], wipers: [], winGlass: [], cabLocal: null, interiorLocal: null, cabDashMat: null,
     interiorCarIndex: 1, glowTex,
   };
@@ -916,15 +916,16 @@ export function buildTrain(cfg) {
   let cursor = total / 2;
   const cars = [];
   const interiorIdx = cfg.interiorCar ?? (specs.findIndex((s) => s.index > 0 && !s.double) >= 0 ? specs.findIndex((s) => s.index > 0 && !s.double) : 0);
+  const frontCache = {};
   for (const spec of specs) {
     const cx = cursor - spec.len / 2;
     cursor -= spec.len + GAP;
     if (spec.nose === 'tail') {
-      const carGroup = buildCarAsTail(cfg, spec, cx, parts, mats, { interior: spec.index === interiorIdx });
+      const carGroup = buildCarAsTail(cfg, spec, cx, parts, mats, { interior: spec.index === interiorIdx, frontCache });
       root.add(carGroup);
       cars.push({ cx, spec, group: carGroup });
     } else {
-      const carGroup = buildCar(cfg, spec, cx, parts, mats, { interior: spec.index === interiorIdx });
+      const carGroup = buildCar(cfg, spec, cx, parts, mats, { interior: spec.index === interiorIdx, frontCache });
       root.add(carGroup);
       cars.push({ cx, spec, group: carGroup });
     }
@@ -1025,11 +1026,15 @@ export function buildTrain(cfg) {
       }
       // 와이퍼
       if (runningSpeed > 0.05) {
-        for (const wp of parts.wipers) wp.pivot.rotation.z = wp.base + Math.sin(time * 1.9 + wp.phase) * 0.42;
+        for (const wp of parts.wipers) {
+          const ax = wp.axis || 'z';
+          wp.pivot.rotation[ax] = wp.base + Math.sin(time * 1.9 + wp.phase) * (wp.amp || 0.42) * (wp.sweep || 1);
+        }
       }
       // 조명
       const nightBoost = isNight ? 1 : 0.55;
-      for (const lm of parts.lampMats) lm.mat.emissiveIntensity = state.heads ? (lm.tail ? 1.9 : 2.8) : 0;
+      for (const lm of parts.lampMats) if (lm.mat && lm.mat.emissiveIntensity !== undefined) lm.mat.emissiveIntensity = state.heads ? (lm.tail ? 1.9 : 2.8) : 0;
+      for (const ho of parts.headOverlays) ho.mat.opacity += ((state.heads ? 1 : 0) - ho.mat.opacity) * Math.min(1, dt * 7);
       for (const gs of parts.glowSprites) {
         const want = state.heads ? (gs.tail ? 0.55 : 0.9 * nightBoost) : 0;
         gs.sprite.material.opacity += (want - gs.sprite.material.opacity) * Math.min(1, dt * 6);

@@ -5,8 +5,8 @@
    · 낮/석양/밤 시간대 전환 (하늘·안개·조명·발광)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261223trains2';
-import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains2';
+import * as TX from './textures.js?v=20261223trains3';
+import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains3';
 
 const STATION = { name: '서울역', en: 'Seoul Station' };
 const CONTACT_Y = 5.16;
@@ -111,12 +111,13 @@ export function createWorld(scene, renderer) {
 
   const railMat = new T.MeshPhongMaterial({ color: 0x8b9299, shininess: 70, specular: 0x8899a6 });
   const railTopMat = new T.MeshPhongMaterial({ color: 0xc3cad1, shininess: 120, specular: 0xffffff });
+  const frontHideObjs = [];     // 전면 클로즈업 시 화면을 가로지르는 얇은 원경 요소(가선·레일 상면) 숨김
   for (const cz of [0, TRACK2_Z]) {
     for (const sz of [-0.7175, 0.7175]) {
       const r = new T.Mesh(new T.BoxGeometry(1000, 0.16, 0.075), railMat);
       r.position.set(0, -0.08, cz + sz); root.add(r);
       const top = new T.Mesh(new T.BoxGeometry(1000, 0.025, 0.072), railTopMat);
-      top.position.set(0, 0.002, cz + sz); root.add(top);
+      top.position.set(0, 0.002, cz + sz); root.add(top); frontHideObjs.push(top);
     }
   }
 
@@ -141,9 +142,10 @@ export function createWorld(scene, renderer) {
 
   /* ===================== 전차선 ===================== */
   const wireMat = lam(0x3a3f45);
+  const wireObjs = frontHideObjs; // (같은 목록) 전차선·레일 상면
   for (const cz of [0, TRACK2_Z]) {
     const cw = new T.Mesh(new T.BoxGeometry(1000, 0.028, 0.028), wireMat);
-    cw.position.set(0, CONTACT_Y, cz); root.add(cw);
+    cw.position.set(0, CONTACT_Y, cz); root.add(cw); wireObjs.push(cw);
   }
   const PERIOD_M = 45;
   const mastTiles = [];
@@ -160,7 +162,7 @@ export function createWorld(scene, renderer) {
   const sigGreen = new T.MeshBasicMaterial({ color: 0x39e07a, toneMapped: false });
   const sigRed = new T.MeshBasicMaterial({ color: 0x3a1512, toneMapped: false });
   for (let ti = -2; ti <= 2; ti++) {
-    const bx = new BoxBatch(), cy = new CylBatch();
+    const bx = new BoxBatch(), cy = new CylBatch(), dr = new BoxBatch();
     const mx = -PERIOD_M / 2;
     // H형 강 기둥 + 기초
     bx.add(mx, 3.85, 2.3, 0.3, 8.9, 0.28, 0x6e757c);
@@ -176,7 +178,7 @@ export function createWorld(scene, renderer) {
     for (let i = 1; i < 10; i++) {
       const t = i / 10, x = -PERIOD_M / 2 + t * PERIOD_M;
       const my = 6.25 - 0.62 * 4 * t * (1 - t);
-      for (const cz of [0, TRACK2_Z]) bx.add(x, (my + CONTACT_Y) / 2, cz, 0.018, Math.max(0.05, my - CONTACT_Y), 0.018, 0x3a3f45);
+      for (const cz of [0, TRACK2_Z]) dr.add(x, (my + CONTACT_Y) / 2, cz, 0.018, Math.max(0.05, my - CONTACT_Y), 0.018, 0x3a3f45);
     }
     // 선로변 신호기
     cy.add(mx + 15, 2.0, 2.95, 0.08, 4.6, 0x6e757c);
@@ -184,8 +186,9 @@ export function createWorld(scene, renderer) {
     const g = new T.Group();
     g.add(bx.build(batchMat));
     g.add(cy.build(batchMat));
-    g.add(new T.Mesh(messGeo1, wireMat));
-    g.add(new T.Mesh(messGeo2, wireMat));
+    const mm1 = new T.Mesh(messGeo1, wireMat); g.add(mm1); wireObjs.push(mm1);
+    const mm2 = new T.Mesh(messGeo2, wireMat); g.add(mm2); wireObjs.push(mm2);
+    const drm = dr.build(batchMat); if (drm) { g.add(drm); wireObjs.push(drm); }
     const lampOn = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), sigGreen);
     lampOn.position.set(mx + 15, 4.55, 2.73); lampOn.rotation.y = Math.PI; g.add(lampOn);
     const lampOff = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), sigRed);
@@ -436,6 +439,7 @@ export function createWorld(scene, renderer) {
     ballastTex.offset.x = (P.scroll / 4.5) % 1;
   };
   P.root = root; P.sky = sky; P.sun = sun; P.scroll = 0;
+  P.setWireVisible = (v) => { for (const o of frontHideObjs) o.visible = !!v; };
   P.resetScroll = () => {
     P.scroll = 0;
     wrap(sleeperTiles, TILE_S, 0); wrap(mastTiles, PERIOD_M, 0); wrap(platTiles, TILE_P, 0);

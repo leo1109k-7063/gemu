@@ -4,9 +4,9 @@
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains2';
-import { buildTrain, disposeObject } from './model.js?v=20261223trains2';
-import { createWorld } from './world.js?v=20261223trains2';
+import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains3';
+import { buildTrain, disposeObject } from './model.js?v=20261223trains3';
+import { createWorld } from './world.js?v=20261223trains3';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -366,7 +366,7 @@ async function start() {
         tr.setDoorOpen(S.doorOpen);
         tr.update(dt, S.timeSec, S.speed);
       }
-      if (S.world) S.world.update(dt, S.speed);
+      if (S.world) { S.world.update(dt, S.speed); if (S.world.setWireVisible) S.world.setWireVisible(S.cam !== 'front'); }
       // 카메라
       const want = presetView(S.cam);
       if (!S.camInit) { S.camPos.copy(want.pos); S.camTgt.copy(want.target); S.camFov = want.fov; S.camInit = true; }
