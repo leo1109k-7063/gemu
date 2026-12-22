@@ -434,3 +434,15 @@ export const manageArcadeVersion = (code,action,data={}) => rpc("arcade_version_
 
 export const getPublicSuggestions = () => rpc('get_public_game_suggestions');
 export const teacherSaveSuggestionReply = (code, id, resolved, reply) => rpc('teacher_save_suggestion_reply', {p_code:code,p_suggestion_id:id,p_resolved:resolved,p_reply:reply});
+
+// 92번 SQL: 홈·카지노·증권·은행 동적 팝업 광고
+export const listActivePopupAds = (page, token = getBankToken()) =>
+  rpc('gemu_list_active_popup_ads', { p_page: page, p_token: token || null });
+export const devListPopupAds = () =>
+  rpc('gemu_dev_popup_ads_list', { p_token: getBankToken() });
+export const devSavePopupAd = ad =>
+  rpc('gemu_dev_popup_ad_save', { p_token: getBankToken(), p_ad: ad });
+export const devTogglePopupAd = (id, active) =>
+  rpc('gemu_dev_popup_ad_toggle', { p_token: getBankToken(), p_id: id, p_active: active });
+export const devDeletePopupAd = id =>
+  rpc('gemu_dev_popup_ad_delete', { p_token: getBankToken(), p_id: id });

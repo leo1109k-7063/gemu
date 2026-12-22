@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f7fb">
+  <title>📢 팝업 광고 관리 | 개발자 센터</title>
+  <link rel="stylesheet" href="../assets/css/design.css">
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <link rel="stylesheet" href="../assets/css/game-new.css">
+  <link rel="stylesheet" href="../assets/css/dynamic-promos.css?v=20261222popupads1">
+  <link rel="stylesheet" href="../assets/css/dev-popup-ads.css?v=20261222popupads1">
+  <link rel="stylesheet" href="../assets/css/responsive.css?v=20261221resp2">
+  <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<main class="new-wrap">
+  <header class="new-head">
+    <a href="index.html">← 개발자 센터</a>
+    <h1>📢 팝업 광고 관리</h1>
+    <button id="logout" class="btn btn-line" type="button" hidden>로그아웃</button>
+  </header>
+
+  <!-- 개발자 권한이 없을 때 -->
+  <section id="denied" class="new-card pa-denied" hidden>
+    <h2>권한이 없습니다</h2>
+    <p>이 주소는 개발자 권한이 있는 계정만 이용할 수 있습니다.</p>
+    <a class="btn btn-primary" href="../index.html">홈으로 돌아가기</a>
+  </section>
+
+  <!-- 개발자 전용 콘텐츠 -->
+  <section id="content" hidden>
+    <section id="bankUnlock" class="new-card" hidden aria-labelledby="unlockTitle">
+      <h2 id="unlockTitle">은행 인증이 필요합니다</h2>
+      <p>팝업 광고를 관리하려면 개발자 계정 비밀번호로 다시 인증해 주세요.</p>
+      <form id="unlockForm" class="pa-unlock">
+        <label for="unlockPassword">계정 비밀번호
+          <input id="unlockPassword" type="password" autocomplete="current-password" maxlength="8" required>
+        </label>
+        <button class="btn btn-primary" type="submit">인증하기</button>
+      </form>
+      <p id="unlockStatus" role="status" aria-live="polite" class="muted"></p>
+    </section>
+
+    <div id="workspace" hidden>
+      <p id="status" role="status" aria-live="polite" class="pa-status"></p>
+
+      <section class="new-card" aria-labelledby="listTitle">
+        <div class="pa-list-head">
+          <h2 id="listTitle">등록된 팝업 광고</h2>
+          <button id="reload" class="btn btn-line" type="button">새로고침</button>
+          <button id="newAd" class="btn btn-primary" type="button">＋ 새 광고 등록</button>
+        </div>
+        <div id="adList" class="pa-list"></div>
+        <p id="listEmpty" class="muted" hidden>등록된 팝업 광고가 없습니다. ‘새 광고 등록’으로 첫 광고를 만들어 보세요.</p>
+      </section>
+
+      <section class="new-card" id="formCard" aria-labelledby="formTitle">
+        <h2 id="formTitle">새 광고 등록</h2>
+        <form id="adForm" class="pa-form" novalidate>
+          <input type="hidden" id="adId">
+          <div class="pa-grid">
+            <label class="pa-field pa-span2" for="title">제목 (필수)
+              <input id="title" maxlength="120" required autocomplete="off">
+            </label>
+            <label class="pa-field" for="badge">배지
+              <input id="badge" maxlength="80" autocomplete="off" placeholder="예: NEW · 신규 상장">
+            </label>
+            <label class="pa-field" for="subtitle">부제
+              <input id="subtitle" maxlength="300" autocomplete="off">
+            </label>
+            <label class="pa-field pa-span2" for="bullets">설명 항목 (한 줄에 하나씩)
+              <textarea id="bullets" rows="3" placeholder="첫째 줄&#10;둘째 줄"></textarea>
+            </label>
+            <label class="pa-field" for="theme">테마
+              <select id="theme">
+                <option value="blue">파랑 (blue) — 네이버 지도식</option>
+                <option value="gray">회색 (gray) — 캠페인식</option>
+                <option value="dark">다크 (dark)</option>
+                <option value="green">초록 (green)</option>
+                <option value="amber">노랑 (amber)</option>
+                <option value="red">빨강 (red)</option>
+              </select>
+            </label>
+            <label class="pa-field" for="priority">우선순위 (클수록 위에 표시)
+              <input id="priority" type="number" value="15" min="-1000" max="1000" step="1" inputmode="numeric">
+            </label>
+            <label class="pa-field" for="mediaType">미디어 종류
+              <select id="mediaType">
+                <option value="none">없음</option>
+                <option value="image">이미지</option>
+                <option value="video">영상</option>
+              </select>
+            </label>
+            <label class="pa-field" for="mediaUrl">미디어 URL
+              <input id="mediaUrl" maxlength="2000" autocomplete="off" placeholder="assets/… · ./… · https://…">
+            </label>
+            <label class="pa-field" for="ctaLabel">CTA 버튼 문구
+              <input id="ctaLabel" maxlength="60" autocomplete="off" placeholder="예: 지금 보러 가기">
+            </label>
+            <label class="pa-field" for="ctaUrl">CTA 버튼 링크
+              <input id="ctaUrl" maxlength="2000" autocomplete="off" placeholder="stock.html · assets/… · https://…">
+            </label>
+            <fieldset class="pa-field pa-span2 pa-pages">
+              <legend>노출 페이지</legend>
+              <label><input type="checkbox" id="pageHome" value="home" checked> 홈</label>
+              <label><input type="checkbox" id="pageCasino" value="casino"> 카지노</label>
+              <label><input type="checkbox" id="pageStock" value="stock"> 증권</label>
+              <label><input type="checkbox" id="pageBank" value="bank"> 은행</label>
+            </fieldset>
+            <label class="pa-field" for="hideMode">닫기 모드
+              <select id="hideMode">
+                <option value="none">닫기만 (숨김 버튼 없음)</option>
+                <option value="day" selected>하루 안 보기 (24시간)</option>
+                <option value="always">다시 보지 않기</option>
+              </select>
+            </label>
+            <div class="pa-field">
+              <span class="pa-field-label">활성 상태</span>
+              <label class="pa-check"><input type="checkbox" id="active" checked> 지금 홈페이지에 노출</label>
+            </div>
+            <label class="pa-field" for="startAt">게시 시작 시각 (한국 시간)
+              <input id="startAt" type="datetime-local">
+            </label>
+            <label class="pa-field" for="endAt">게시 종료 시각 (한국 시간)
+              <input id="endAt" type="datetime-local">
+            </label>
+          </div>
+
+          <fieldset class="pa-dark">
+            <legend>다크 패턴</legend>
+            <label class="pa-check"><input type="checkbox" id="isDarkPattern"> 다크 패턴 사용 (작은 회색 × · 배경 오클릭 함정 · 2차 확인)</label>
+            <div class="pa-grid">
+              <label class="pa-field" for="trapUrl">함정 URL (trap_url)
+                <input id="trapUrl" maxlength="2000" autocomplete="off" placeholder="assets/… · https://… · 비우면 이동 없음">
+              </label>
+              <label class="pa-field" for="watchSeconds">시청 시간 (초, 0~600)
+                <input id="watchSeconds" type="number" min="0" max="600" step="1" value="0" inputmode="numeric">
+              </label>
+            </div>
+            <label class="pa-check"><input type="checkbox" id="skipForPrivileged" checked> 테스터 이상 예외 (다크 패턴 없이 닫기·건너뛰기·컨트롤 바 허용)</label>
+            <p class="muted pa-hint">일반·비로그인 사용자는 시청 시간이 0보다 크면 그 시간을 채우기 전까지 건너뛰기·닫기가 막히고(새로고침 시 0초부터), 완료 후 정상 닫기 버튼이 활성화됩니다. 함정 URL은 ×·배경 클릭 시 새 탭으로 열리고 2차 확인을 묻습니다.</p>
+          </fieldset>
+
+          <div class="pa-actions">
+            <button class="btn btn-primary" type="submit" id="saveBtn">광고 저장</button>
+            <button class="btn btn-line" type="button" id="previewNormal">일반 사용자로 미리보기</button>
+            <button class="btn btn-line" type="button" id="previewPrivileged">테스터 이상으로 미리보기</button>
+            <button class="btn btn-line" type="button" id="resetBtn">폼 비우기</button>
+          </div>
+          <p id="formStatus" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </div>
+  </section>
+</main>
+<script type="module" src="../assets/js/pages/dev-popup-ads.js?v=20261222popupads1"></script>
+</body>
+</html>

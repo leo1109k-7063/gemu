@@ -1,0 +1,279 @@
+/* 92번 SQL — 개발자 팝업 광고 관리 페이지(developer/popup-ads.html) 전용
+   · 360px / 390px 모바일·PC 모두 가로 넘침 없이, responsive.css 의 word-break: keep-all 을 그대로 상속합니다. */
+
+body [hidden] { display: none !important; }
+
+.pa-denied { max-width: 680px; margin: 12vh auto; }
+
+.pa-status {
+  min-height: 1.5em;
+  margin: 0 0 10px;
+  font-weight: 700;
+  color: #1d4ed8;
+  overflow-wrap: anywhere;
+}
+
+.pa-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.pa-list-head h2 {
+  flex: 1 1 180px;
+  margin: 0;
+  min-width: 0;
+}
+
+.pa-list {
+  display: grid;
+  gap: 12px;
+}
+.pa-ad {
+  border: 1px solid #dbe3ef;
+  border-radius: 14px;
+  padding: 14px;
+  background: #fff;
+  min-width: 0;
+}
+.pa-ad-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.pa-ad-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.pa-ad-title {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pa-theme-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.pa-theme-blue { background: #e8f1ff; color: #1d4ed8; border-color: #bfdbfe; }
+.pa-theme-gray { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+.pa-theme-dark { background: #1e293b; color: #f8fafc; border-color: #0f172a; }
+.pa-theme-green { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+.pa-theme-amber { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+.pa-theme-red { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+.pa-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .86rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border: 1px solid #dbe3ef;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.pa-toggle input { width: 18px; height: 18px; margin: 0; accent-color: #2457d6; }
+
+.pa-ad-meta {
+  margin: 7px 0 0;
+  font-size: .86rem;
+  line-height: 1.5;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.pa-ad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pa-ad-actions .btn { min-height: 40px; padding: 8px 14px; }
+.pa-danger { color: #b91c1c !important; border-color: #fecaca !important; }
+
+/* ---------- 인증 ---------- */
+.new-card .pa-unlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pa-unlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pa-unlock label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 700;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pa-unlock input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font: inherit;
+}
+
+/* ---------- 폼 ---------- */
+.new-card .pa-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+}
+.pa-form > * { width: 100%; box-sizing: border-box; min-width: 0; }
+.pa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+.new-card .pa-field input:not([type="checkbox"]),
+.new-card .pa-field select,
+.new-card .pa-field textarea {
+  margin: 0;
+  padding: 10px 11px;
+  border-radius: 10px;
+  font-size: 1rem;
+}
+@media (min-width: 660px) {
+  .pa-span2 { grid-column: 1 / -1; }
+}
+.pa-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: .86rem;
+  font-weight: 700;
+  color: #334155;
+  min-width: 0;
+}
+.pa-field-label { font-size: .86rem; font-weight: 700; color: #334155; }
+.pa-field input:not([type="checkbox"]),
+.pa-field select,
+.pa-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 500;
+}
+.pa-field textarea { resize: vertical; line-height: 1.5; }
+
+.pa-pages {
+  border: 1px solid #dbe3ef;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0;
+}
+.pa-pages legend {
+  padding: 0 4px;
+  font-size: .86rem;
+  font-weight: 800;
+  color: #334155;
+}
+.pa-pages label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pa-pages input { width: 18px; height: 18px; margin: 0; accent-color: #2457d6; }
+
+.pa-dark {
+  border: 1px dashed #cbd5e1;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+.pa-dark legend { padding: 0 6px; font-weight: 800; }
+.pa-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #334155;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pa-check input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: #2457d6;
+}
+.pa-hint { margin: 0; font-size: .8rem; line-height: 1.5; }
+
+.pa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pa-actions .btn { min-height: 44px; padding: 10px 16px; }
+
+#formStatus {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: .88rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  overflow-wrap: anywhere;
+}
+#formStatus[data-error="1"] { color: #b91c1c; }
+
+/* ---------- 모바일 ---------- */
+@media (max-width: 640px) {
+  .pa-grid { grid-template-columns: 1fr; }
+  .pa-ad { padding: 12px; }
+  .pa-ad-actions .btn { flex: 1 1 calc(50% - 8px); padding: 9px 8px; }
+  .pa-actions .btn { flex: 1 1 calc(50% - 8px); }
+  .pa-list-head h2 { flex-basis: 100%; }
+  .pa-list-head .btn { flex: 1 1 auto; }
+}
+@media (max-width: 360px) {
+  .pa-ad-actions .btn { flex-basis: 100%; }
+  .pa-actions .btn { flex-basis: 100%; }
+}

@@ -1,0 +1,557 @@
+/* 92번 SQL — 개발자 등록 동적 팝업 광고 (홈·카지노·증권·은행)
+   · 테마 6종(blue·gray·dark·green·amber·red) · 미디어(image/video) · 다크 패턴(작은 회색 ×·함정·카운트다운)
+   · 기존 stock-promo.js · gambling-promo.js 스타일은 건드리지 않고 promo-stack 위에서 함께 겹칩니다. */
+
+/* ---------- 겹침 스택 공통(기존 stock/gambling 카드에 이어 동적 카드도 같은 오프셋) ---------- */
+.promo-back .dyn-promo-card {
+  transform: translate(15px, 17px);
+  filter: brightness(.85) saturate(.9);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 55%);
+}
+.dyn-promo-card {
+  transition: transform .22s ease, filter .22s ease, box-shadow .22s ease;
+}
+@media (max-width: 420px) {
+  .promo-back .dyn-promo-card { transform: translate(10px, 12px); }
+}
+
+/* ---------- 배경·카드·테마 변수 ---------- */
+.dyn-promo-backdrop {
+  --d-head: linear-gradient(135deg, #0b3fae 0%, #1d6ff2 52%, #38bdf8 100%);
+  --d-head-text: #ffffff;
+  --d-head-sub: rgb(255 255 255 / 88%);
+  --d-head-chip: rgb(255 255 255 / 18%);
+  --d-head-chip-border: rgb(255 255 255 / 32%);
+  --d-card-bg: #ffffff;
+  --d-card-text: #111827;
+  --d-muted: #334155;
+  --d-border: #e2e8f0;
+  --d-bullet-bg: #e8f1ff;
+  --d-bullet-fg: #1d6ff2;
+  --d-cta-bg: #1d6ff2;
+  --d-cta-text: #ffffff;
+  --d-btn-bg: #f1f5f9;
+  --d-btn-text: #0f172a;
+  --d-msg-bg: #fff7ed;
+  --d-msg-text: #9a3412;
+  --d-bar-bg: #e2e8f0;
+  --d-accent: #1d6ff2;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  display: grid;
+  place-items: center;
+  padding-top: max(16px, env(safe-area-inset-top, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  background: rgb(15 23 42 / 58%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  font-family: inherit;
+  color: var(--d-card-text);
+}
+.dyn-promo-backdrop[hidden] { display: none; }
+
+.dyn-promo-backdrop.dyn-promo-theme-gray {
+  --d-head: linear-gradient(150deg, #3a3f47 0%, #2a2e34 55%, #1d2024 100%);
+  --d-head-text: #f1f5f9;
+  --d-head-sub: #cbd5e1;
+  --d-head-chip: rgb(255 255 255 / 8%);
+  --d-head-chip-border: #565d68;
+  --d-card-bg: #1d2024;
+  --d-card-text: #e5e7eb;
+  --d-muted: #cbd5e1;
+  --d-border: #3f454e;
+  --d-bullet-bg: rgb(255 255 255 / 8%);
+  --d-bullet-fg: #e2e8f0;
+  --d-cta-bg: #475569;
+  --d-cta-text: #ffffff;
+  --d-btn-bg: #2c3138;
+  --d-btn-text: #e5e7eb;
+  --d-msg-bg: #3a2a1a;
+  --d-msg-text: #fde68a;
+  --d-bar-bg: #3f454e;
+  --d-accent: #94a3b8;
+  background: rgb(12 13 15 / 78%);
+}
+.dyn-promo-backdrop.dyn-promo-theme-dark {
+  --d-head: linear-gradient(150deg, #1e293b 0%, #0f172a 60%, #020617 100%);
+  --d-head-text: #f8fafc;
+  --d-head-sub: #cbd5e1;
+  --d-head-chip: rgb(255 255 255 / 10%);
+  --d-head-chip-border: #334155;
+  --d-card-bg: #0f172a;
+  --d-card-text: #e2e8f0;
+  --d-muted: #cbd5e1;
+  --d-border: #1e293b;
+  --d-bullet-bg: rgb(255 255 255 / 10%);
+  --d-bullet-fg: #f8fafc;
+  --d-cta-bg: #3b82f6;
+  --d-cta-text: #ffffff;
+  --d-btn-bg: #1e293b;
+  --d-btn-text: #e2e8f0;
+  --d-msg-bg: #3b2a12;
+  --d-msg-text: #fde68a;
+  --d-bar-bg: #1e293b;
+  --d-accent: #60a5fa;
+  background: rgb(2 6 23 / 80%);
+}
+.dyn-promo-backdrop.dyn-promo-theme-green {
+  --d-head: linear-gradient(135deg, #065f46 0%, #059669 55%, #34d399 100%);
+  --d-cta-bg: #059669;
+  --d-bullet-bg: #d1fae5;
+  --d-bullet-fg: #047857;
+  --d-accent: #059669;
+}
+.dyn-promo-backdrop.dyn-promo-theme-amber {
+  --d-head: linear-gradient(135deg, #92400e 0%, #d97706 55%, #fbbf24 100%);
+  --d-cta-bg: #d97706;
+  --d-bullet-bg: #fef3c7;
+  --d-bullet-fg: #b45309;
+  --d-accent: #d97706;
+}
+.dyn-promo-backdrop.dyn-promo-theme-red {
+  --d-head: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #f87171 100%);
+  --d-cta-bg: #dc2626;
+  --d-bullet-bg: #fee2e2;
+  --d-bullet-fg: #b91c1c;
+  --d-accent: #dc2626;
+}
+
+.dyn-promo-card {
+  position: relative;
+  width: min(100%, 384px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--d-border);
+  background: var(--d-card-bg);
+  color: var(--d-card-text);
+  box-shadow: 0 24px 64px rgb(15 23 42 / 38%);
+  box-sizing: border-box;
+  animation: dyn-promo-in .24s cubic-bezier(.2, .9, .3, 1.15);
+}
+@keyframes dyn-promo-in {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- 헤드 ---------- */
+.dyn-promo-head {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 20px 18px;
+  background: var(--d-head);
+  color: var(--d-head-text);
+}
+.dyn-promo-head::after {
+  content: "";
+  position: absolute;
+  right: -46px;
+  top: -58px;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  pointer-events: none;
+}
+.dyn-promo-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 48px);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--d-head-chip);
+  border: 1px solid var(--d-head-chip-border);
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+  overflow-wrap: anywhere;
+}
+.dyn-promo-title {
+  position: relative;
+  z-index: 1;
+  margin: 12px 0 4px;
+  padding-right: 8px;
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.dyn-promo-sub {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: .82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--d-head-sub);
+  overflow-wrap: anywhere;
+}
+.dyn-promo-priv-note {
+  position: relative;
+  z-index: 1;
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 16%);
+  border: 1px solid var(--d-head-chip-border);
+  font-size: .76rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* 헤더 닫기 버튼 3종 */
+.dyn-promo-mini-x,
+.dyn-promo-normal-x,
+.dyn-promo-big-close {
+  position: absolute;
+  z-index: 2;
+  cursor: pointer;
+  font-family: inherit;
+}
+.dyn-promo-mini-x {
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 28%);
+  background: rgb(148 163 184 / 38%);
+  color: rgb(255 255 255 / 88%);
+  font-size: 15px;
+  line-height: 24px;
+  opacity: .72;
+}
+.dyn-promo-normal-x {
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--d-head-chip-border);
+  background: var(--d-head-chip);
+  color: var(--d-head-text);
+  font-size: 20px;
+  line-height: 32px;
+}
+.dyn-promo-big-close {
+  top: 12px;
+  right: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: .86rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 28%);
+}
+.dyn-promo-mini-x:hover { opacity: 1; }
+.dyn-promo-big-close:hover { background: #f1f5f9; }
+
+/* ---------- 본문 ---------- */
+.dyn-promo-body {
+  padding: 18px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.dyn-promo-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #eef2ff;
+  border: 1px dashed #93c5fd;
+  color: #1e3a8a;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.dyn-promo-preview-bar[hidden] { display: none; }
+.dyn-promo-preview-close {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #93c5fd;
+  background: #fff;
+  color: #1e3a8a;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dyn-promo-media {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #0f172a;
+}
+.dyn-promo-media[hidden] { display: none; }
+.dyn-promo-img,
+.dyn-promo-video {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  background: #0f172a;
+}
+.dyn-promo-video { object-fit: contain; }
+.dyn-promo-play-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.dyn-promo-play {
+  pointer-events: auto;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 0;
+  background: rgb(15 23 42 / 82%);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 800;
+  font-size: .9rem;
+  cursor: pointer;
+}
+
+.dyn-promo-lock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--d-btn-bg);
+  color: var(--d-card-text);
+}
+.dyn-promo-lock[hidden] { display: none; }
+.dyn-promo-lock-text { display: flex; align-items: baseline; gap: 8px; }
+.dyn-promo-count { font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.dyn-promo-lock small { font-size: .76rem; color: var(--d-muted); }
+.dyn-promo-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--d-bar-bg);
+  overflow: hidden;
+}
+.dyn-promo-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--d-accent);
+  transition: width .12s linear;
+}
+
+.dyn-promo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.dyn-promo-list[hidden] { display: none; }
+.dyn-promo-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: .92rem;
+  line-height: 1.45;
+  color: var(--d-muted);
+  overflow-wrap: anywhere;
+}
+.dyn-promo-list li::before {
+  content: "✓";
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--d-bullet-bg);
+  color: var(--d-bullet-fg);
+  font-size: .72rem;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+
+.dyn-promo-cta {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--d-cta-bg);
+  color: var(--d-cta-text);
+  font-size: .96rem;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.dyn-promo-cta[hidden] { display: none; }
+.dyn-promo-cta:active { transform: translateY(1px); }
+
+.dyn-promo-msg {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--d-msg-bg);
+  color: var(--d-msg-text);
+  font-size: .84rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.dyn-promo-msg[hidden] { display: none; }
+
+.dyn-promo-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dyn-promo-tools[hidden] { display: none; }
+.dyn-promo-sound {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--d-border);
+  background: var(--d-btn-bg);
+  color: var(--d-btn-text);
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dyn-promo-note { font-size: .78rem; color: var(--d-muted); line-height: 1.4; }
+
+.dyn-promo-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--d-border);
+  background: var(--d-btn-bg);
+}
+.dyn-promo-confirm[hidden] { display: none; }
+.dyn-promo-confirm-q { margin: 0 0 2px; font-size: .95rem; font-weight: 800; }
+.dyn-promo-stay,
+.dyn-promo-leave {
+  padding: 11px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dyn-promo-stay { border: 1px solid var(--d-border); background: var(--d-card-bg); color: var(--d-card-text); }
+.dyn-promo-leave { border: 1px solid var(--d-border); background: var(--d-btn-bg); color: var(--d-muted); }
+
+/* ---------- 푸터 ---------- */
+.dyn-promo-footer {
+  display: flex;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--d-border);
+  background: var(--d-card-bg);
+}
+.dyn-promo-footer[hidden] { display: none; }
+.dyn-promo-footer button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--d-border);
+  background: var(--d-btn-bg);
+  color: var(--d-btn-text);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 800;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.dyn-promo-footer button[hidden] { display: none; }
+.dyn-promo-footer .dyn-promo-close-btn {
+  border: 0;
+  background: var(--d-cta-bg);
+  color: var(--d-cta-text);
+}
+
+.dyn-promo-mini-x:focus-visible,
+.dyn-promo-normal-x:focus-visible,
+.dyn-promo-big-close:focus-visible,
+.dyn-promo-play:focus-visible,
+.dyn-promo-cta:focus-visible,
+.dyn-promo-sound:focus-visible,
+.dyn-promo-stay:focus-visible,
+.dyn-promo-leave:focus-visible,
+.dyn-promo-footer button:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+
+/* ---------- 모바일 ---------- */
+@media (max-width: 420px) {
+  .dyn-promo-backdrop {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+  }
+  .dyn-promo-card {
+    width: min(100%, 360px);
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    border-radius: 18px;
+  }
+  .dyn-promo-head { padding: 16px 16px 12px; }
+  .dyn-promo-title { font-size: 1.15rem; margin: 8px 0 2px; }
+  .dyn-promo-sub { font-size: .78rem; }
+  .dyn-promo-body { padding: 12px 16px 12px; gap: 9px; }
+  .dyn-promo-img, .dyn-promo-video { max-height: 190px; }
+  .dyn-promo-list { gap: 5px; }
+  .dyn-promo-list li { font-size: .85rem; line-height: 1.4; }
+  .dyn-promo-cta { padding: 12px 12px; font-size: .92rem; }
+  .dyn-promo-footer { padding: 10px 16px 12px; gap: 6px; }
+  .dyn-promo-footer button { padding: 11px 6px; font-size: .85rem; }
+}
+@media (max-width: 360px) {
+  .dyn-promo-head { padding: 14px 14px 10px; }
+  .dyn-promo-title { font-size: 1.05rem; }
+  .dyn-promo-body { padding: 10px 14px 10px; }
+  .dyn-promo-footer { padding: 8px 14px 10px; }
+  .dyn-promo-footer button { font-size: .8rem; padding: 10px 4px; }
+}
+@media (max-height: 560px) {
+  .dyn-promo-head { padding: 12px 16px 10px; }
+  .dyn-promo-title { font-size: 1.1rem; margin: 6px 0 2px; }
+  .dyn-promo-img, .dyn-promo-video { max-height: 140px; }
+  .dyn-promo-body { padding: 10px 16px; gap: 8px; }
+  .dyn-promo-footer { padding: 8px 16px 10px; }
+}
+
+/* reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .dyn-promo-card { animation: none; transition: none; }
+  .dyn-promo-bar i { transition: none; }
+}
