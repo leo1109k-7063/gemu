@@ -4,8 +4,9 @@
 //  · [확인]을 누르면 지금 보인 항목을 localStorage(gemu-penalty-ack-v1)에 기록해 다시 뜨지 않게 합니다.
 //    새 페널티(새 환수 기록 · 새 정지/금지 시각)가 추가되면 다시 표시됩니다.
 //  · [건의사항 바로가기] → suggestions.html?category=페널티 정정 (카테고리 자동 선택)
-import { getSession, getBankToken } from '../game-api.js?v=20261221penalty1';
-import { getMyPenaltyStatus } from '../game-api.js?v=20261221penalty1';
+import { getSession, getBankToken } from '../game-api.js?v=20261222notif1';
+import { getMyPenaltyStatus } from '../game-api.js?v=20261222notif1';
+import { getInboxBadge } from '../game-api.js?v=20261222notif1';
 
 const ACK_KEY = 'gemu-penalty-ack-v1';
 const $ = id => document.getElementById(id);
@@ -183,14 +184,37 @@ async function check() {
 function attach() {
   $('penalty-notice-confirm')?.addEventListener('click', closeNotice);
   $('penalty-notice-go')?.addEventListener('click', () => acknowledge());
+  $('penalty-notice-more')?.addEventListener('click', () => acknowledge());
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && $('penalty-notice') && !$('penalty-notice').hidden) {
       closeNotice();
     }
   });
   window.addEventListener('gemu-session-ready', () => {
-    if (getSession()?.id && getBankToken()) check();
+    if (getSession()?.id && getBankToken()) {
+      check();
+      refreshBadge();
+    }
   });
+}
+
+// 홈 우상단 원형 알림 버튼 배지 (96번 SQL · gemu_inbox_badge)
+//  · 편지(채팅) 기능이 꺼져 있으면 서버가 알림 수만 합계에 넣어 줍니다.
+async function refreshBadge() {
+  const badge = $('homeNotifBadge');
+  if (!badge) return;
+  if (!getSession()?.id || !getBankToken()) {
+    badge.hidden = true;
+    return;
+  }
+  try {
+    const result = await getInboxBadge();
+    const count = Number(result?.total || 0);
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.hidden = count <= 0;
+  } catch {
+    badge.hidden = true;
+  }
 }
 
 (function boot() {
@@ -198,5 +222,16 @@ function attach() {
   const logged = !!(getSession()?.id && getBankToken());
   root.dataset.penaltyNotice = logged ? 'checking' : 'closed';
   attach();
-  if (logged) check();
+  if (logged) {
+    check();
+    refreshBadge();
+  } else {
+    refreshBadge();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBadge(); });
+  window.addEventListener('pageshow', () => refreshBadge());
+  window.addEventListener('storage', event => {
+    if (!event.key || event.key === 'arcade-profile' || event.key === 'gemu-bank-auth-v1') refreshBadge();
+  });
+  setInterval(() => { if (!document.hidden) refreshBadge(); }, 30000);
 })();

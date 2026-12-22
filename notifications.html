@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>알림 · 채팅</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/notifications.css?v=20261222notif1">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=20261221resp2">
+  <script src="assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<main class="new-wrap notif-wrap">
+  <header class="notif-head">
+    <a class="notif-back" href="index.html">← 홈</a>
+    <h1 class="notif-title">🔔 알림 · 채팅</h1>
+  </header>
+
+  <div id="loginNotice" class="new-card notif-login" hidden>
+    <h2>로그인이 필요해요</h2>
+    <p>알림과 대화를 보려면 홈에서 로그인해 주세요.</p>
+    <a class="btn btn-primary" href="index.html">홈으로 가기</a>
+  </div>
+
+  <div id="notifApp" hidden>
+    <div class="notif-tabs" role="tablist" aria-label="알림함 메뉴">
+      <button type="button" id="tabAlerts" class="notif-tab active" role="tab" aria-selected="true" aria-controls="panelAlerts" data-tab="alerts">
+        🔔 알림 <span id="tabAlertCount" class="notif-tab-count" hidden></span>
+      </button>
+      <button type="button" id="tabChat" class="notif-tab" role="tab" aria-selected="false" aria-controls="panelChat" data-tab="chat">
+        💬 채팅 · 편지 <span id="tabChatCount" class="notif-tab-count" hidden></span>
+      </button>
+    </div>
+
+    <section id="panelAlerts" class="notif-panel" role="tabpanel" aria-labelledby="tabAlerts">
+      <div class="notif-toolbar">
+        <span id="alertSummary" class="notif-summary" role="status"></span>
+        <div class="notif-toolbar-actions">
+          <button type="button" id="alertsRefresh" class="btn btn-line">새로고침</button>
+          <button type="button" id="alertsReadAll" class="btn btn-primary">모두 읽음</button>
+        </div>
+      </div>
+      <div id="alertList" class="alert-list"></div>
+    </section>
+
+    <section id="panelChat" class="notif-panel chat-layout" role="tabpanel" aria-labelledby="tabChat" hidden>
+      <aside class="chat-side" id="chatSide">
+        <div class="chat-side-head">
+          <strong>대화</strong>
+          <button type="button" id="newChatBtn" class="btn btn-primary chat-new-btn">＋ 새 편지</button>
+        </div>
+        <div id="newChatBox" class="new-chat-box" hidden>
+          <input id="newChatSearch" type="search" maxlength="16" placeholder="닉네임 검색" aria-label="편지 보낼 닉네임 검색" autocomplete="off">
+          <div id="newChatResults" class="new-chat-results"></div>
+        </div>
+        <div id="threadList" class="thread-list"></div>
+      </aside>
+
+      <section class="chat-main" id="chatMain" aria-live="off">
+        <div class="chat-empty" id="chatEmpty">왼쪽에서 대화를 고르거나 <strong>＋ 새 편지</strong>로 대화를 시작해 보세요.</div>
+
+        <div class="chat-conv" id="chatConv" hidden>
+          <div class="chat-conv-head">
+            <button type="button" id="chatBack" class="chat-back" aria-label="목록으로">← 목록으로</button>
+            <strong id="chatPeerName"></strong>
+            <span id="chatPeerSub" class="chat-peer-sub"></span>
+            <button type="button" id="chatRefresh" class="chat-refresh" aria-label="대화 새로고침" title="새로고침">↻</button>
+          </div>
+
+          <div id="chatMessages" class="chat-messages" tabindex="0"></div>
+
+          <div id="chatTransferPanel" class="transfer-panel" hidden>
+            <div class="transfer-head">
+              <strong>💸 대화창에서 바로 송금</strong>
+              <button type="button" id="transferClose" class="transfer-close" aria-label="송금 창 닫기">✕</button>
+            </div>
+            <p class="transfer-balance" id="transferBalance" role="status">통장 잔고 확인 중…</p>
+            <label class="transfer-field">
+              <span>보낼 금액 (코인)</span>
+              <input id="transferAmount" type="text" inputmode="decimal" maxlength="15" placeholder="예: 10 또는 0.5" autocomplete="off">
+            </label>
+            <label class="transfer-field">
+              <span>메모 (선택)</span>
+              <input id="transferMemo" type="text" maxlength="200" placeholder="예: 점심값" autocomplete="off">
+            </label>
+            <div class="transfer-actions">
+              <button type="button" id="transferSubmit" class="btn btn-primary">송금하기</button>
+              <button type="button" id="transferCancel" class="btn btn-line">취소</button>
+            </div>
+            <p id="transferStatus" class="transfer-status" role="status"></p>
+          </div>
+
+          <form id="chatComposer" class="chat-composer" autocomplete="off">
+            <button type="button" id="chatTransferBtn" class="chat-transfer-btn">💸 송금</button>
+            <textarea id="chatInput" rows="1" maxlength="1000" placeholder="메시지 입력 (Enter 전송 · Shift+Enter 줄바꿈)" aria-label="메시지 입력"></textarea>
+            <button type="submit" id="chatSendBtn" class="chat-send-btn">전송</button>
+          </form>
+          <p id="chatStatus" class="chat-status" role="status"></p>
+        </div>
+      </section>
+    </section>
+  </div>
+</main>
+
+<script type="module" src="assets/js/pages/notifications.js?v=20261222notif1"></script>
+</body>
+</html>

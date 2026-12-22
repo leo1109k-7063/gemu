@@ -15,7 +15,8 @@ import {
   teacherReclaimXp,
   teacherSetAccountFreeze,
   teacherSetCasinoBan,
-  teacherGetLogs
+  teacherGetLogs,
+  teacherGetLetters
 } from '../game-api.js';
 import { initShopPrices } from './teacher-shop-prices.js?v=20261204t1';
 
@@ -34,6 +35,10 @@ let logLimit = 50;
 let logTotal = 0;
 let logBusy = false;
 let penaltyBusy = false;
+
+/* ---------- 편지 · 대화 기록 (96번 SQL) ---------- */
+let letterKind = '';
+let letterBusy = false;
 
 const PENALTY_ACTION_LABEL = {
   coin_reclaim: '코인 환수',
@@ -290,6 +295,68 @@ async function loadLogs() {
 function show(id, text, error = false) {
   $(id).textContent = text;
   $(id).classList.toggle('error-text', error);
+}
+
+/* ---------- 편지 · 대화 기록 (96번 SQL) ---------- */
+function renderLetterRow(entry) {
+  const row = document.createElement('div');
+  row.className = 'log-row';
+  const main = document.createElement('div');
+  main.className = 'log-main';
+  const title = document.createElement('strong');
+  const meta = document.createElement('small');
+  const value = document.createElement('div');
+  value.className = 'log-value';
+
+  title.textContent = `${entry.sender_nickname || '알 수 없음'} → ${entry.receiver_nickname || '알 수 없음'}`;
+  const isTransfer = entry.kind === 'transfer';
+  const kindLabel = isTransfer ? '💸 송금' : '✉️ 편지';
+  const memo = isTransfer && entry.memo ? ` · 메모: ${entry.memo}` : '';
+  meta.textContent = `${fmtTime(entry.created_at)} · ${kindLabel}${memo}`;
+
+  const content = document.createElement('div');
+  content.className = 'letter-content';
+  content.textContent = entry.body || (isTransfer ? '송금' : '');
+  main.append(title, meta, content);
+
+  if (isTransfer) {
+    const silver = entry.amount_silver != null
+      ? Number(entry.amount_silver)
+      : Math.round(Number(entry.amount || 0) * 1000);
+    value.textContent = fmtSilver(silver);
+    value.classList.add('log-negative');
+  }
+  row.append(main, value);
+  return row;
+}
+
+async function loadLetters() {
+  if (!teacherCode || letterBusy) return;
+  letterBusy = true;
+  const filter = ($('letterFilter')?.value || '').trim();
+  show('letterStatus', '편지 기록을 불러오는 중…');
+  try {
+    const result = await teacherGetLetters(teacherCode, filter, letterKind || null, 120);
+    const entries = result.entries || [];
+    const list = $('letterList');
+    list.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'small-note';
+      empty.textContent = '조건에 맞는 편지·대화 기록이 없습니다.';
+      list.append(empty);
+    } else {
+      entries.forEach(entry => list.append(renderLetterRow(entry)));
+    }
+    $('letterRange').textContent = `총 ${fmtNum(result.total || 0)}건 중 ${fmtNum(entries.length)}건 표시`;
+    show('letterStatus', result.total ? `편지·대화 기록 ${fmtNum(result.total)}건을 찾았어요.` : '편지·대화 기록이 없습니다.');
+  } catch (error) {
+    $('letterList').replaceChildren();
+    $('letterRange').textContent = '';
+    show('letterStatus', error.message || '편지 기록을 불러오지 못했어요.', true);
+  } finally {
+    letterBusy = false;
+  }
 }
 
 async function loadAccounts() {
@@ -743,6 +810,7 @@ $('gateform').addEventListener('submit', async event => {
     await loadAccounts();
     logOffset = 0;
     loadLogs();
+    loadLetters();
 
     // 상점 가격 관리 (50번 SQL 이 없으면 안내 문구만 보입니다)
     initShopPrices(code);
@@ -1085,3 +1153,25 @@ $('logNext').addEventListener('click', () => {
   logOffset = logOffset + logLimit;
   loadLogs();
 });
+
+/* 편지 · 대화 기록 (96번 SQL) 이벤트 */
+document.querySelectorAll('.letter-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    letterKind = tab.dataset.letterKind || '';
+    document.querySelectorAll('.letter-tab').forEach(t => {
+      const active = t === tab;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    loadLetters();
+  });
+});
+
+$('letterSearch')?.addEventListener('click', loadLetters);
+$('letterFilter')?.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    loadLetters();
+  }
+});
+$('letterRefresh')?.addEventListener('click', loadLetters);

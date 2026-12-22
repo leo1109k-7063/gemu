@@ -446,3 +446,30 @@ export const devTogglePopupAd = (id, active) =>
   rpc('gemu_dev_popup_ad_toggle', { p_token: getBankToken(), p_id: id, p_active: active });
 export const devDeletePopupAd = id =>
   rpc('gemu_dev_popup_ad_delete', { p_token: getBankToken(), p_id: id });
+
+/* 96번 SQL: 알림함 · 1:1 편지(채팅) · 대화창 바로 송금 · 교사 편지 기록 */
+export const getInboxBadge = () =>
+  rpc('gemu_inbox_badge', { p_token: getBankToken() });
+export const getNotifications = (limit = 80) =>
+  rpc('gemu_notifications_list', { p_token: getBankToken(), p_limit: limit });
+export const markNotificationsRead = (keys = null) =>
+  rpc('gemu_notification_mark_read', { p_token: getBankToken(), p_keys: keys });
+export const searchLetterRecipients = query =>
+  rpc('gemu_letter_recipients', { p_token: getBankToken(), p_query: query || '' });
+export const getLetterThreads = () =>
+  rpc('gemu_letter_threads', { p_token: getBankToken() });
+export const getLetterMessages = (peerId, limit = 100) =>
+  rpc('gemu_letter_messages', { p_token: getBankToken(), p_peer_id: peerId, p_limit: limit });
+export const sendLetter = (toNickname, body) =>
+  rpc('gemu_letter_send', { p_token: getBankToken(), p_to_nickname: toNickname, p_body: body });
+export const sendLetterTransfer = (toId, amount, memo = '', idemKey = null) =>
+  rpc('gemu_letter_transfer', {
+    p_token: getBankToken(), p_to_id: toId, p_amount: String(amount),
+    p_memo: memo || '', p_idem_key: idemKey
+  });
+export const teacherGetLetters = (code, query = '', kind = null, limit = 120) =>
+  rpc('gemu_teacher_letters_list', {
+    p_code: code, p_query: query || null, p_kind: kind || null, p_limit: limit
+  });
+export const devSetLettersEnabled = enabled =>
+  rpc('gemu_dev_set_letters_enabled', { p_token: getBankToken(), p_enabled: enabled });

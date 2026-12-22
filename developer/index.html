@@ -111,6 +111,21 @@
     .dev-tab{cursor:pointer;background:#f0f3f9;border:1px solid #cbd5e1;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;color:#334155}
     .dev-tab.active{background:#2457d6;color:#fff;border-color:#2457d6}
     @media(max-width:640px){#dev-chess-frame{height:1350px}}
+
+    /* 💬 채팅 · 편지 기능 토글 (96번 SQL) */
+    .dev-toggle-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:10px 0; }
+    .dev-switch { display:inline-flex; align-items:center; gap:10px; cursor:pointer; font-weight:800; }
+    .dev-switch input { position:absolute; opacity:0; width:1px; height:1px; }
+    .dev-switch-track { position:relative; width:52px; height:30px; border-radius:999px; background:#cbd5e1; transition:background .15s; flex:0 0 auto; }
+    .dev-switch-track::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgb(15 23 42 / 30%); transition:transform .15s; }
+    .dev-switch input:checked + .dev-switch-track { background:#2563eb; }
+    .dev-switch input:checked + .dev-switch-track::after { transform:translateX(22px); }
+    .dev-switch input:focus-visible + .dev-switch-track { outline:2px solid #2563eb; outline-offset:2px; }
+    .dev-switch input:disabled + .dev-switch-track { opacity:.6; }
+    #lettersUnlock { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+    #lettersUnlock[hidden] { display:none; }
+    #lettersUnlock label { flex:1 1 100%; font-weight:600; }
+    #lettersUnlock input { width:100%; max-width:320px; padding:10px; margin:0; border:1px solid #cbd5e1; border-radius:10px; }
   </style>
 
   <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
@@ -221,6 +236,29 @@
         <button class="btn btn-primary" type="submit">이자율 저장</button> <button class="btn" type="button" id="bankRateReload">새로고침</button>
       </form>
       <p id="bankRateStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="new-card" id="lettersToggleCard" aria-labelledby="lettersToggleTitle">
+      <h3 id="lettersToggleTitle">💬 채팅 · 편지 기능</h3>
+      <p>
+        홈 알림함의 <strong>💬 채팅 · 편지</strong>(1:1 편지·대화창 바로 송금) 기능을 켜거나 끕니다.
+        끄면 학생 화면에서 <strong>채팅 · 편지 탭과 ＋ 새 편지 · 입력 · 전송 · 송금 버튼이 모두 사라지고</strong>,
+        서버에서도 편지 전송·송금이 차단돼요. 🔔 알림(페널티·송금 알림)과 교사 탭의 편지·대화 기록 조회는 그대로 유지됩니다.
+      </p>
+      <div class="dev-toggle-row">
+        <label class="dev-switch" for="lettersEnabledToggle">
+          <input type="checkbox" id="lettersEnabledToggle" disabled>
+          <span class="dev-switch-track" aria-hidden="true"></span>
+          <span class="dev-switch-label" id="lettersEnabledLabel">상태 확인 중…</span>
+        </label>
+        <span id="lettersToggleCurrent" class="muted" role="status">현재 상태를 불러오는 중…</span>
+      </div>
+      <form id="lettersUnlock" hidden>
+        <label for="lettersUnlockPassword">은행 인증용 계정 비밀번호</label>
+        <input id="lettersUnlockPassword" type="password" autocomplete="current-password" required maxlength="8">
+        <button class="btn btn-primary" type="submit">인증하기</button>
+      </form>
+      <p id="lettersToggleStatus" class="small-note" role="status" aria-live="polite"></p>
     </section>
 
     <section class="new-card" aria-labelledby="devSettingsTitle">
@@ -665,5 +703,6 @@
   src="../assets/js/pages/developer-center.js?v=65"
 ></script>
 <script type="module" src="../assets/js/pages/developer-bank.js?v=65"></script>
+<script type="module" src="../assets/js/pages/developer-letters.js?v=20261222notif1"></script>
 </body>
 </html>
