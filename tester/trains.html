@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1220">
+<title>🚄 철도 3D 쇼케이스 | 테스터 센터</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🚄%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/css/trains.css?v=20261222trains1">
+<link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
+<script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body data-time="day">
+<canvas id="scene" aria-label="철도 3D 쇼케이스 화면"></canvas>
+
+<!-- 권한 게이트 (Tester/Developer 전용) -->
+<section id="gate" role="status" aria-live="polite">
+  <div class="gate-card">
+    <div class="gate-badge">🚄</div>
+    <h1>철도 3D 쇼케이스</h1>
+    <p id="gateStatus">권한 확인 중…</p>
+    <div class="gate-links"><a href="index.html">← 테스터 센터</a><a href="../index.html">홈으로</a></div>
+    <small>테스트 기능 · Tester / Developer 전용</small>
+  </div>
+</section>
+
+<!-- 로딩 -->
+<div id="loading" role="status" aria-live="polite">
+  <div class="load-card">
+    <div class="load-badge">🚄</div>
+    <h1>철도 3D 쇼케이스</h1>
+    <p class="load-sub">1호선 역대 전 열차 · KTX · SRT · ITX</p>
+    <p id="loadText">불러오는 중…</p>
+    <div class="load-track"><i id="loadBar"></i></div>
+    <small>비행기 수준 3D 디테일 · 테스트 기능</small>
+  </div>
+</div>
+
+<!-- 상단 바 -->
+<header id="trTopbar" class="glass">
+  <a href="index.html" class="back" title="테스터 센터로">← <span>테스터 센터</span></a>
+  <div class="tr-brand">
+    <b>🚄 철도 3D 쇼케이스</b>
+    <small>1호선 역대 전 열차 · KTX · SRT · ITX</small>
+  </div>
+  <div id="trHud" class="hud">
+    <span id="hudState" class="pill">정차 중</span>
+    <span id="hudTime" class="pill gold">낮</span>
+  </div>
+</header>
+
+<!-- 열차 선택기 -->
+<aside id="trainPanel" class="glass" aria-label="열차 선택">
+  <div id="catFilter" role="tablist" aria-label="분류 필터"></div>
+  <div id="trainList" role="listbox" aria-label="열차 목록"></div>
+</aside>
+
+<!-- 열차 스펙 카드 -->
+<section id="specCard" class="glass" aria-live="polite">
+  <div class="spec-head">
+    <span id="specBadge" class="tr-badge">저항제어</span>
+    <span id="specNumber" class="number">1011</span>
+  </div>
+  <h1 id="specName">열차 이름</h1>
+  <p id="specEra">연식</p>
+  <dl id="specDl">
+    <div><dt>최고속도</dt><dd id="specSpeed">-</dd></div>
+    <div><dt>제작사</dt><dd id="specMaker">-</dd></div>
+    <div><dt>편성</dt><dd id="specFormation">-</dd></div>
+    <div><dt>행선지</dt><dd id="specDest">-</dd></div>
+  </dl>
+  <p id="specFeatures"></p>
+  <button type="button" id="specToggle" aria-label="스펙 카드 접기/펼치기">▾</button>
+</section>
+
+<!-- 하단 도크: 카메라 프리셋 + 라이브 액션 -->
+<nav id="dock" aria-label="카메라와 동작 제어">
+  <div class="dock-row" id="camPresets" role="group" aria-label="카메라 프리셋">
+    <button type="button" data-cam="orbit" class="cam-btn">🌐 외부 360°</button>
+    <button type="button" data-cam="front" class="cam-btn">🔍 전면 클로즈업</button>
+    <button type="button" data-cam="side" class="cam-btn">📐 측면 전체</button>
+    <button type="button" data-cam="cab" class="cam-btn">🕹️ 운전실 1인칭</button>
+    <button type="button" data-cam="interior" class="cam-btn">🚪 객실 내부</button>
+  </div>
+  <div class="dock-row" id="actions" role="group" aria-label="라이브 액션">
+    <button type="button" id="btnRun" class="act-btn primary">▶ 주행 테스트</button>
+    <button type="button" id="btnDoors" class="act-btn">🚪 출입문 열기</button>
+    <button type="button" id="btnHead" class="act-btn">💡 전조등</button>
+    <button type="button" id="btnInterior" class="act-btn">🔆 실내등</button>
+    <div class="seg" id="timeSeg" role="group" aria-label="시간대">
+      <button type="button" data-time="day" aria-pressed="true">낮</button>
+      <button type="button" data-time="sunset">석양</button>
+      <button type="button" data-time="night">밤</button>
+    </div>
+  </div>
+</nav>
+
+<!-- 키보드 안내 -->
+<div id="trHint" class="glass">드래그: 카메라 회전 · 휠: 줌 · <b>R</b> 주행 · <b>D</b> 출입문 · <b>H</b> 전조등 · <b>L</b> 실내등 · <b>T</b> 시간대 · <b>← →</b> 열차 전환</div>
+<div id="trToast" role="status" aria-live="polite"></div>
+
+<script type="module" src="../assets/js/trains/main.js?v=20261222trains1"></script>
+</body>
+</html>
