@@ -1,5 +1,5 @@
 // 🏇 경마 시뮬레이터 — 화면/캔버스/트랙 스크롤/카지노 칩 연동
-import * as C from '../casino-api.js?v=20261221bjfix1';
+import * as C from '../casino-api.js?v=20261222pledge1';
 import { getSession, saveSession, getBankToken, saveBankToken } from '../game-api.js?v=20261208bank1';
 import {
   HORSES, HORSE_BY_ID, JOCKEYS, JOCKEY_BY_ID, COATS, MANE_COLORS, SILK_PATTERNS, gradeOf, GRADES,

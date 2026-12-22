@@ -1,5 +1,5 @@
 // 카지노 계약 패널 — 게임 화면 위에 이번 판의 칩 계약을 보여 주고 정산 상태를 안내합니다.
-import * as C from '../casino-api.js?v=20261221bjfix1';
+import * as C from '../casino-api.js?v=20261222pledge1';
 
 const game = location.pathname.split('/').pop().replace(/\.html$/, '');
 const id = C.ticketId();

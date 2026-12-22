@@ -1,5 +1,5 @@
 // 오델로(리버시) — 8×8, 유효 위치 표시, AI 3단계 + 로컬 2인
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261221bjfix1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261222pledge1';
 
 const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
 const N = 8;

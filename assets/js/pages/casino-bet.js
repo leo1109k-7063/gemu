@@ -1,7 +1,7 @@
 // 게임 안 베팅 창 — 카지노 게임 5종이 페이지를 열면 먼저 이 창을 띄웁니다.
 //  · 0(일반 플레이)을 고르면 로그인·칩 없이 바로 게임이 시작됩니다.
 //  · 1칩 이상을 고르면 계정 인증 후 칩 계약(ticket)을 만들어 페이지 안에서 이어서 플레이합니다.
-import * as C from '../casino-api.js?v=20261221bjfix1';
+import * as C from '../casino-api.js?v=20261222pledge1';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
 
 const QUICK = [0, 5, 10, 25, 50, 100, 500, 1000, 1500];

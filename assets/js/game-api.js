@@ -204,6 +204,16 @@ export const teacherGetLogs = (code, kind, nickname = '', limit = 50, offset = 0
 export const getMyPenaltyStatus = () =>
   rpc('gemu_my_penalty_status', { p_token: getBankToken() });
 
+/* 도박 근절 서명 상태 · 서명(계정당 1회 50코인 · 2시간 카지노 차단) (90번 SQL) */
+export const getGamblingPledgeStatus = () =>
+  rpc('gemu_gambling_pledge_status', { p_token: getBankToken() });
+
+export const signGamblingPledge = watchedSeconds =>
+  rpc('gemu_sign_gambling_pledge', {
+    p_token: getBankToken(),
+    p_watched_seconds: watchedSeconds
+  });
+
 /* 교사: XP 지급 (52번 SQL) */
 export const teacherGrantXp = (
   code,

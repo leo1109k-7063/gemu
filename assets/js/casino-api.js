@@ -1,5 +1,5 @@
 import { SUPABASE_URL,SUPABASE_ANON_KEY } from './config.js';
-import { getSession,saveSession,getBankToken,saveBankToken,loginAccount } from './game-api.js?v=20261208bank1';
+import { getSession,saveSession,getBankToken,saveBankToken,loginAccount,getGamblingPledgeStatus } from './game-api.js?v=20261222pledge1';
 // 카지노 테이블은 실제 카지노에 있는 게임만 둡니다. 원카드·솔리테어·프리셀은 클래식 게임 센터로 돌아갔습니다(73 SQL 이전 티켓 호환 유지).
 export const games={blackjack:'블랙잭 21',baccarat:'바카라',poker:'카지노 포커',slots:'슬롯머신',roulette:'유럽식 룰렛'};
 export const OLD_GAMES={onecard:'원카드',solitaire:'클론다이크 솔리테어',freecell:'프리셀'};
@@ -7,7 +7,7 @@ export const isCasinoGame=g=>Object.hasOwn(games,g);
 export const num=n=>Number(n).toLocaleString('ko-KR');
 export const requestId=()=>crypto.randomUUID();
 const errors={BANK_AUTH_REQUIRED:'계정 인증이 필요합니다. 다시 로그인하거나 비밀번호를 입력해 주세요.',CASINO_BAD_AMOUNT:'허용 범위의 정수를 입력하세요.',CASINO_BAD_RATE:'구매·판매율은 1~10000이며 판매율은 구매율 이하여야 합니다.',CASINO_BAD_ODDS:'게임별 확률 3개의 합은 100%여야 합니다.',CASINO_NO_COINS:'코인이 부족합니다.',CASINO_NO_CHIPS:'칩이 부족합니다.',CASINO_PENDING:'정산하지 않은 게임이 있습니다.',CASINO_CONFIG_CHANGED:'설정이 변경되었습니다. 새 조건을 확인한 뒤 다시 시도하세요.',CASINO_BAD_TICKET:'유효한 본인 게임 기록이 아닙니다.',CASINO_DEV_ONLY:'개발자 전용 기능입니다.',CASINO_ZERO_EXCHANGE:'판매 금액이 1코인 미만입니다. 칩 수량을 늘려 주세요.',CASINO_LIMIT:'잔액 한도에 도달했습니다.',CASINO_BAD_RESULT:'게임 결과를 확인하지 못해 정산하지 않았습니다.',CASINO_BAD_REQUEST:'같은 요청 번호로 다른 금액을 보냈습니다. 새로고침 후 다시 시도하세요.',CASINO_LOGIN_REQUIRED:'칩을 걸려면 먼저 아케이드 계정으로 로그인해 주세요.'};
-export const errorText=e=>{const m=e?.message||'';if(m.startsWith('CASINO_BANNED')){const r=m.replace(/^CASINO_BANNED:?\s*/,'').trim();return `카지노 배팅이 금지된 계정이에요. 사유: ${r||'부적절한 코인·XP 획득'} — 칩 구매·베팅이 제한됩니다.`;}return errors[m]||(/PGRST202|Could not find the function/i.test(m)?'카지노 SQL(69·70·73번)을 먼저 적용해 주세요.':m||'처리하지 못했습니다.');};
+export const errorText=e=>{const m=e?.message||'';if(m.startsWith('GAMBLING_PLEDGE_BLOCKED')){return '도박 근절 서명 후 2시간 동안 카지노 이용이 제한됩니다. 남은 시간이 지나면 다시 이용할 수 있습니다.';}if(m.startsWith('CASINO_BANNED')){const r=m.replace(/^CASINO_BANNED:?\s*/,'').trim();return `카지노 배팅이 금지된 계정이에요. 사유: ${r||'부적절한 코인·XP 획득'} — 칩 구매·베팅이 제한됩니다.`;}return errors[m]||(/PGRST202|Could not find the function/i.test(m)?'카지노 SQL(69·70·73번)을 먼저 적용해 주세요.':m||'처리하지 못했습니다.');};
 async function call(name,body={},auth=true){
  const token=getBankToken(); if(auth&&!token)throw new Error('BANK_AUTH_REQUIRED');
  const url=`${SUPABASE_URL.replace(/\/$/,'')}/rest/v1/rpc/gemu_casino_${name}`;const opts={method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:`Bearer ${SUPABASE_ANON_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(auth?{p_token:token,...body}:body)};
@@ -52,3 +52,38 @@ export const oddsTextFor=(game,a)=>{if(!a)return '—';if(PUSH_GAMES[game]!==fal
 export const resultText=t=>`${{win:'이익',push:'원금 회수',lose:'손실'}[t.outcome]||'정산'} · 반환 ${num(t.payout)}칩 (순손익 ${t.payout-t.stake>=0?'+':''}${num(t.payout-t.stake)}칩)`;
 /** 베팅 금액(칩)에 따른 정산 금액 — 승리 2배, 무승부 원금, 패배 0. */
 export const payoutFor=(stake,result)=>result==='win'?stake*2:result==='push'?stake:0;
+
+/* ---------- 도박 근절 서명 2시간 카지노 차단 오버레이 (90번 SQL · gemu_gambling_pledge_status) ----------
+   카지노 센터(casino-center.html)와 카지노 게임 6종 페이지가 모두 casino-api.js를 불러오므로,
+   이 모듈이 상태를 확인해 blocked === true 이면 회색 차단 오버레이(남은 시간 HH:MM:SS)를 띄웁니다.
+   서명 완료(signed_ever) 후 2시간이 지나면 오버레이가 사라지고 정상적으로 카지노를 이용할 수 있습니다. */
+let pledgeGateTimer=null;
+function fmtPledgeHMS(sec){const s=Math.max(0,Math.floor(sec));const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;}
+function ensurePledgeOverlay(){
+ let el=document.getElementById('pledge-block');
+ if(el) return el;
+ el=document.createElement('div');el.id='pledge-block';el.className='pledge-block';el.hidden=true;el.setAttribute('role','alertdialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','pledge-block-title');
+ el.innerHTML='<div class="pledge-block-card"><span class="pledge-block-badge">도박 근절 서명 완료</span><h2 class="pledge-block-title" id="pledge-block-title">도박 근절 서명 완료 — 남은 시간<span class="pledge-block-time" id="pledge-block-time">00:00:00</span></h2><p class="pledge-block-desc">서명 보상 <b>50코인</b>이 지급되었습니다.<br>카지노 센터는 서명 시점부터 <b>2시간</b> 동안 이용할 수 없습니다.</p><a class="pledge-block-home" href="index.html">홈으로 돌아가기</a></div>';
+ document.body.appendChild(el);return el;
+}
+function hidePledgeOverlay(){const el=document.getElementById('pledge-block');if(el) el.hidden=true;if(pledgeGateTimer){clearInterval(pledgeGateTimer);pledgeGateTimer=null;}document.documentElement.dataset.pledgeBlocked='0';}
+export function showPledgeBlockOverlay(remainingSeconds){
+ const el=ensurePledgeOverlay();const timeEl=document.getElementById('pledge-block-time');
+ let left0=Math.ceil(Number(remainingSeconds)||0);
+ if(!(left0>0)){hidePledgeOverlay();return;}
+ let end=Date.now()+left0*1000;
+ const paint=()=>{const left=Math.max(0,Math.ceil((end-Date.now())/1000));timeEl.textContent=fmtPledgeHMS(left);el.dataset.remaining=String(left);if(left<=0){hidePledgeOverlay();window.dispatchEvent(new CustomEvent('gemu-pledge-unblocked'));}};
+ paint();el.hidden=false;document.documentElement.dataset.pledgeBlocked='1';
+ if(pledgeGateTimer) clearInterval(pledgeGateTimer);
+ pledgeGateTimer=setInterval(paint,1000);
+}
+export async function refreshPledgeGate(){
+ if(!getSession()?.id||!getBankToken()){hidePledgeOverlay();return null;}
+ try{const st=await getGamblingPledgeStatus();if(st?.blocked&&Number(st.remaining_seconds)>0) showPledgeBlockOverlay(st.remaining_seconds);else hidePledgeOverlay();return st;}catch{return null;}
+}
+if(typeof window!=='undefined'){
+ window.addEventListener('gemu-pledge-signed',()=>{refreshPledgeGate();});
+ window.addEventListener('gemu-session-ready',()=>{refreshPledgeGate();});
+ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>{refreshPledgeGate();});
+ else refreshPledgeGate();
+}
