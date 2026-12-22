@@ -6,16 +6,16 @@ import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airport
 import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
 import { FlightSim } from './physics.js?v=20261211hudfix1';
 import { ATC } from './atc.js?v=20261211flight2';
-import { World } from './world.js?v=20261211scenery3';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261211flight2';
+import { World } from './world.js?v=20261222radar1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261222radar1';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261211hudfix1';
+import { HUD } from './hud.js?v=20261222radar1';
 import { Menu } from './menu.js?v=20261210free1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { fetchHangar, buyAircraft, claimLandingReward, newMatchId, getProfile } from './rewards.js?v=20261204r1';
 import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261211flight2';
-import * as TX from './textures.js?v=20261204r1';
+import * as TX from './textures.js?v=20261222radar1';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;

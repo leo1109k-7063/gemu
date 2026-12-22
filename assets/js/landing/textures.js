@@ -966,23 +966,145 @@ export function drawPFD(g, w, h, s) {
   g.beginPath(); g.moveTo(cx - 34, cy); g.lineTo(cx - 10, cy); g.moveTo(cx + 10, cy); g.lineTo(cx + 34, cy); g.stroke();
 }
 
+/* ---------- 항법 지도(경로 레이더 #route-nd · 계기판 ND 공용) ----------
+   좌표 규약: 활주로 로컬 x(+)는 3D 화면에서 왼쪽, z(+)는 활주로 진행 방향(화면 위).
+   physics.js 의 이동식 (x += V·sin(psi), z += V·cos(psi)) 과
+   main.js 의 기체 회전 (rotation.y = heading + psi) 기준입니다.
+   → 화면 x = cx − (x − s.x)/scale, 화면 y = cy − (z − s.z)/scale
+   → 기수(psi > 0 = 좌선회)는 화면 왼쪽을 향하도록 rotate(−psi)
+   활주로는 항상 화면 위쪽(+z)이 활주로 끝 방향(활주로 기준 상방)입니다. */
+export function drawNavMap(g, w, h, s, r, opt = {}) {
+  const cx = opt.cx ?? w / 2, cy = opt.cy ?? h / 2;
+  const radius = opt.radius ?? Math.min(w, h) * 0.425;
+  const fontPx = opt.fontPx ?? Math.max(9, Math.round(radius / 7.5));
+  const route = Array.isArray(s?.route) ? s.route : [];
+  const idx = Math.max(0, Math.min(route.length, s?.routeIndex || 0));
+  const len = r?.length || 0;
+  const sx = s?.x || 0, sz = s?.z || 0;
+
+  if (opt.rings) {
+    g.strokeStyle = opt.ringsColor || '#354a60'; g.lineWidth = 1;
+    for (const rad of opt.rings) { g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.stroke(); }
+  }
+
+  // 남은 경유점 · 활주로 문턱 · 활주로 끝이 모두 반경 안에 들어오는 배율
+  let far = opt.minRange ?? 2500;
+  for (const q of route.slice(idx)) far = Math.max(far, Math.hypot(q.x - sx, q.z - sz));
+  if (len) far = Math.max(far, Math.hypot(sx, sz), Math.hypot(sx, sz - len));
+  const scale = far / radius;
+  const xy = (x, z) => [cx - (x - sx) / scale, cy - (z - sz) / scale];
+
+  // 활주로: 문턱 (0,0) → 끝 (0,len)
+  if (len) {
+    const a = xy(0, 0), b = xy(0, len);
+    g.strokeStyle = opt.runwayColor || '#ffffff';
+    g.lineWidth = opt.runwayW ?? 3;
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    const hw = Math.max(3, (r.width || 45) / scale / 2);
+    g.lineWidth = Math.max(1, (opt.runwayW ?? 3) - 1.5);
+    g.beginPath(); g.moveTo(a[0] - hw, a[1]); g.lineTo(a[0] + hw, a[1]); g.stroke();
+    g.strokeStyle = opt.runwayCenterColor || '#ffcf40';
+    g.lineWidth = 1; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    g.setLineDash([]);
+  }
+
+  // 항법 경로: 현재 위치 → 남은 경유점 → 활주로 문턱
+  if (opt.route !== false) {
+    g.strokeStyle = opt.routeColor || '#d963f5';
+    g.lineWidth = opt.routeW ?? 1.5;
+    g.beginPath(); g.moveTo(cx, cy);
+    for (const q of route.slice(idx)) g.lineTo(...xy(q.x, q.z));
+    if (len) g.lineTo(...xy(0, 0));
+    g.stroke();
+  }
+
+  // 경유점: 지난 점은 어둡게, 남은 점은 밝게(다음 목표에는 고리)
+  if (opt.waypoints !== false && route.length) {
+    g.font = `${fontPx}px sans-serif`;
+    g.textBaseline = 'alphabetic';
+    const placed = [];
+    const fits = rect => rect.x >= 1 && rect.y >= 1 && rect.x + rect.w <= w - 1 && rect.y + rect.h <= h - 1 &&
+      !placed.some(p => rect.x < p.x + p.w && rect.x + rect.w > p.x && rect.y < p.y + p.h && rect.y + rect.h > p.y);
+    const placeLabel = (q, i, done) => {
+      const [x, y] = xy(q.x, q.z);
+      const half = Math.max(2, Math.round(fontPx * 0.26));
+      const tw = g.measureText(q.name).width, th = fontPx;
+      // 라벨 자리: 오른쪽 → 왼쪽 → 위 → 아래 → 대각선 순으로 겹치지 않는 곳
+      const cands = [
+        { align: 'left', tx: x + half + 2, ty: y + 3 },
+        { align: 'right', tx: x - half - 2, ty: y + 3 },
+        { align: 'center', tx: x, ty: y - half - 2 },
+        { align: 'center', tx: x, ty: y + half + th + 1 },
+        { align: 'left', tx: x + half + 2, ty: y - half - 1 },
+        { align: 'right', tx: x - half - 2, ty: y - half - 1 },
+        { align: 'left', tx: x + half + 2, ty: y + half + th },
+        { align: 'right', tx: x - half - 2, ty: y + half + th },
+      ];
+      let pick = null, rect = null;
+      for (const c of cands) {
+        const rx = c.align === 'left' ? c.tx : c.align === 'right' ? c.tx - tw : c.tx - tw / 2;
+        const r = { x: rx, y: c.ty - th * 0.85, w: tw, h: th };
+        if (fits(r)) { pick = c; rect = r; break; }
+      }
+      if (!pick) { // 자리가 없으면 캔버스 안으로 보정한 기본 자리
+        const rx = x + half + 2 + tw <= w - 1 ? x + half + 2 : Math.max(1, Math.min(w - 1 - tw, x - half - 2 - tw));
+        const ty = Math.max(fontPx, Math.min(h - 2, y + 3));
+        pick = { align: 'left', tx: rx, ty };
+        rect = { x: rx, y: ty - th * 0.85, w: tw, h: th };
+      }
+      placed.push(rect);
+      return { color: done ? (opt.doneColor || '#546b80') : (opt.wpColor || '#e87dff'), half, label: pick };
+    };
+    const places = new Array(route.length);
+    // 남은 경유점(특히 다음 목표)이 먼저 좋은 자리를 잡고, 지난 경유점은 나중에 배치합니다.
+    route.forEach((q, i) => { if (i >= idx) places[i] = placeLabel(q, i, false); });
+    route.forEach((q, i) => { if (i < idx && opt.completed !== false) places[i] = placeLabel(q, i, true); });
+    route.forEach((q, i) => {
+      const pl = places[i]; if (!pl) return;
+      const [x, y] = xy(q.x, q.z);
+      g.fillStyle = pl.color; g.fillRect(x - pl.half, y - pl.half, pl.half * 2, pl.half * 2);
+      if (i === idx && opt.nextRing !== false) {
+        g.strokeStyle = pl.color; g.lineWidth = 1;
+        g.beginPath(); g.arc(x, y, pl.half + 3, 0, 7); g.stroke();
+      }
+      g.textAlign = pl.label.align; g.fillStyle = pl.color;
+      g.fillText(q.name, pl.label.tx, pl.label.ty);
+    });
+    g.textAlign = 'left';
+  }
+
+  // 기수 화살표: psi > 0(좌선회)이면 화면 왼쪽을 가리키도록 −psi 회전
+  if (opt.aircraft !== false) {
+    const a = opt.aircraftSize ?? Math.max(8, Math.round(fontPx * 0.95));
+    g.save(); g.translate(cx, cy); g.rotate(-(s?.psi || 0));
+    g.fillStyle = opt.aircraftColor || '#ffffff';
+    g.beginPath();
+    g.moveTo(0, -a); g.lineTo(a * 0.66, a * 0.66); g.lineTo(0, a * 0.3); g.lineTo(-a * 0.66, a * 0.66);
+    g.closePath(); g.fill();
+    g.restore();
+  }
+  return { cx, cy, scale, xy };
+}
+
 export function drawND(g, w, h, s) {
   g.fillStyle = '#0a2030'; g.fillRect(0, 0, w, h);
   const cx = w / 2, cy = h * 0.62;
-  g.strokeStyle = '#2e586b'; g.lineWidth = 1;
-  for (let i = -2; i <= 2; i++) {
-    g.beginPath(); g.arc(cx, cy, Math.max(4, 40 + i * 34), 0, 7); g.stroke();
-  }
-  // 활주로
-  g.save(); g.translate(cx, cy);
-  g.strokeStyle = '#d8e6ee'; g.lineWidth = 5;
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -h * 0.52); g.stroke();
-  g.strokeStyle = '#ffcf40'; g.lineWidth = 1;
-  g.setLineDash([4, 4]);
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -h * 0.52); g.stroke();
-  g.setLineDash([]);
-  g.restore();
-  // 글라이드/로컬라이저
+  const radius = Math.min(w * 0.34, h * 0.5);
+  const fontPx = Math.max(9, Math.round(radius / 8));
+  const r = s.runway || null;
+  // 활주로·경로·경유점·기수 화살표는 경로 레이더(#route-nd)와 같은 함수로 그려
+  // 3D 시야의 좌/우·진행 방향과 항상 같게 유지합니다.
+  drawNavMap(g, w, h, s, r, {
+    cx, cy, radius,
+    rings: [radius / 3, radius * 2 / 3, radius], ringsColor: '#2e586b',
+    fontPx, route: true, waypoints: true,
+    routeColor: '#d963f5', wpColor: '#e87dff', doneColor: '#4f6478',
+    runwayColor: '#d8e6ee', runwayCenterColor: '#ffcf40',
+    routeW: Math.max(1.5, fontPx / 7), runwayW: Math.max(3, Math.round(fontPx / 3)),
+    aircraftColor: '#f2f6f8', aircraftSize: Math.max(9, Math.round(fontPx * 0.95))
+  });
+  // 글라이드/로컬라이저 — 활주로가 오른쪽(x>0)이면 표시도 오른쪽(그쪽으로 붙으라는 표시)
   const dz = Math.max(1, -s.z || 1);
   const gs = Math.max(-2, Math.min(2, (Math.atan2(s.y || 0, dz) * 180 / Math.PI - 3) / 0.7));
   const loc = Math.max(-2, Math.min(2, (s.x || 0) / Math.max(300, dz) * 12));
@@ -993,8 +1115,19 @@ export function drawND(g, w, h, s) {
   g.beginPath(); g.moveTo(w - 50 + loc * 12, h * 0.5 + gs * 22); g.lineTo(w - 43 + loc * 12, h * 0.5 + gs * 22 + 7); g.lineTo(w - 57 + loc * 12, h * 0.5 + gs * 22 + 7); g.fill();
   pixelText(g, 'GS', w - 50, h * 0.14, 9, '#9fb6c4');
   pixelText(g, 'LOC', w * 0.5, h - 28, 9, '#9fb6c4');
-  pixelText(g, String(Math.round(s.V * 1.944)) + 'KT', cx, h * 0.12, 11, '#7dff9a');
+  pixelText(g, String(Math.round((s.V || 0) * 1.944)) + 'KT', cx, h * 0.12, 11, '#7dff9a');
   pixelText(g, 'WIND ' + Math.round(s.windKt || 0) + 'KT', cx, h * 0.06, 9, '#9fb6c4');
+  // HDG(화면 오른쪽 선회 = 증가, hud.js·drawPFD 와 같은 규칙)와 다음 경유점
+  const hdg = ((((s.magHdg || 0) - (s.psi || 0) * 180 / Math.PI) % 360) + 360) % 360;
+  const hdgText = String(Math.round(hdg) % 360 || 360).padStart(3, '0');
+  pixelText(g, 'HDG ' + hdgText + '°', 8, h * 0.06, fontPx, '#f2f6f8', 'left');
+  const p = s.route?.[s.routeIndex];
+  if (p) {
+    pixelText(g, p.name, 8, h * 0.14, fontPx, '#e87dff', 'left');
+    pixelText(g, (Math.hypot(p.x - (s.x || 0), p.z - (s.z || 0)) / 1852).toFixed(1) + 'NM', 8, h * 0.21, Math.max(8, fontPx - 1), '#9fb6c4', 'left');
+  } else if (r?.designator) {
+    pixelText(g, 'RWY ' + r.designator, 8, h * 0.14, fontPx, '#e87dff', 'left');
+  }
 }
 
 export function drawEICAS(g, w, h, s) {

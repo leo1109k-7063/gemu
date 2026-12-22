@@ -6,16 +6,16 @@ import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airport
 import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
 import { FlightSim } from './physics.js?v=20261211hudfix1';
 import { ATC } from './atc.js?v=20261204r1';
-import { World } from './world.js?v=20261211scenery3';
-import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261210r13';
+import { World } from './world.js?v=20261222radar1';
+import { buildAircraft, updateAircraft, buildTowCar } from './aircraft.js?v=20261222radar1';
 import { ViewController, makeCamera, MenuOrbit } from './view.js?v=20261210r13';
 import { Input } from './input.js?v=20261210r14';
-import { HUD } from './hud.js?v=20261211hudfix1';
+import { HUD } from './hud.js?v=20261222radar1';
 import { Menu } from './menu.js?v=20261204r1';
 import { AudioEngine } from './audio.js?v=20261204r1';
 import { testerStatus } from '../tester-api.js?v=63';
 import { makeFrame, pickGate, buildTaxiPath, buildPushPath, taxiName } from './layout.js?v=20261210r16';
-import * as TX from './textures.js?v=20261204r1';
+import * as TX from './textures.js?v=20261222radar1';
 
 const role = await testerStatus();
 if (!role.allowed) throw new Error('Tester 또는 Developer 권한이 필요합니다.');
@@ -310,6 +310,8 @@ async function startGame(selection = menu.selection()) {
     hud.clearLog();
     app.sim.on('message', m => hud.push(m.text, m.kind));
     app.sim.phase = 'free';
+    // 테스트 자유비행에는 임무 경로가 없으므로 기본 접근 경로(AP01…)를 비웁니다 — 레이더가 실제로 가지 않을 경로를 그리지 않게.
+    app.sim.route = []; app.sim.routeIndex = 0;
     Object.assign(app.sim.state,{x:0,z:app.bench?0:-1500,y:app.bench?0:900,gam:0,th:0.04,ph:0,psi:0,flaps:0,flapTarget:0,V:app.bench?0:100});
     if (app.bench) app.sim.setReverse = on => { app.sim.state.reverse=!!on; };
     app.sim.on('crash', d => {

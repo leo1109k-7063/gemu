@@ -1,7 +1,7 @@
 /* =========================================================
    landing/hud.js — 비행 HUD · 경고 · 관제 로그 · 결과 화면
    ========================================================= */
-import { drawPFD, drawND, drawEICAS } from './textures.js?v=20261204r1';
+import { drawPFD, drawND, drawEICAS, drawNavMap } from './textures.js?v=20261222radar1';
 
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
@@ -178,22 +178,31 @@ export class HUD {
     for(const [key,on] of [['KeyG',s.gearTarget>.5],['KeyX',s.spoiler>.1],['KeyR',s.reverse],['KeyB',s.brake||s.autoBrakeActive]])document.querySelectorAll('[data-key="'+key+'"]').forEach(e=>e.classList.toggle('flight-active',!!on));
     const valid=!s.onGround&&s.z< -30&&Math.abs(s.x)<Math.max(450,-s.z*.32)&&Math.abs(s.psi)<.85&&!s.gaStarted;
     const limit=v=>Math.max(-1,Math.min(1,v));
-    const loc=limit(-Math.atan2(s.x,-s.z)/(.0436));
+    // 3D 화면에서 +x 는 왼쪽 → x>0(비행기가 중심선 왼쪽)이면 활주로는 오른쪽(로컬라이저 막대 오른쪽, fly-to)
+    const loc=limit(Math.atan2(s.x,-s.z)/(.0436));
     // devDeg > 0 이면 글라이드슬로프(3°)보다 높은 상태 → 막대는 아래로(내려가라는 표시)
     const devDeg=3-Math.atan2(s.y,-s.z)*180/Math.PI;
     const gs=limit(devDeg/.7);
     const locMark=$('loc-mark'),gsMark=$('gs-mark');
     if(locMark){locMark.style.left=(50+loc*45)+'%';locMark.hidden=!valid;locMark.classList.toggle('on',!!(valid&&Math.abs(loc)<.2));}
     if(gsMark){gsMark.style.top=(50-gs*45)+'%';gsMark.hidden=!valid;gsMark.classList.toggle('on',!!(valid&&Math.abs(gs)<.35));}
-    // 활주로 중심선 기준 편차: R(오른쪽)/L(왼쪽) — 계기 표기와 같은 방식
-    set('loc-status',valid?`LOC ${s.x>=0?'R':'L'}${Math.round(Math.abs(s.x))}m`:'LOC —');
+    // 활주로 중심선 기준 비행기 편차: L(화면 왼쪽, x>0)/R(화면 오른쪽, x<0) — 3D 시야·중심선 안내와 같은 기준
+    set('loc-status',valid?`LOC ${s.x>=0?'L':'R'}${Math.round(Math.abs(s.x))}m`:'LOC —');
     set('gs-status',valid?'G/S':'G/S —');
     // 지금의 접근 각도(°). 목표는 3.0° — 막대 위치와 함께 보면 높고 낮음이 바로 보입니다.
     set('gs-value',valid?(Math.atan2(s.y,-s.z)*180/Math.PI).toFixed(1)+'°':'--');
     set('mini-alt',Math.round(s.y*3.281)+' ft');set('mini-flap',Math.round(s.flaps)*10+'°');
+    // 자세 표시: 3D 기장 시야와 같이 우뱅크(ph<0)면 지평선 오른쪽이 올라가도록 ph 만큼 회전합니다.
     const c=$('mini-att'),g=c.getContext('2d'),w=c.width,h=c.height,boeing=s.maker==='Boeing';
-    g.clearRect(0,0,w,h);g.save();g.beginPath();if(boeing)g.rect(3,3,w-6,h-6);else g.ellipse(w/2,h/2,w/2-3,h/2-3,0,0,Math.PI*2);g.clip();g.translate(w/2,h/2);g.rotate(-s.ph);g.translate(0,s.th*180/Math.PI*2);g.fillStyle=boeing?'#1974c9':'#259dce';g.fillRect(-500,-500,1000,500);g.fillStyle='#875022';g.fillRect(-500,0,1000,500);g.strokeStyle='white';g.lineWidth=1.5;for(let a=-40;a<=40;a+=5){let len=a===0?300:a%10===0?25:12;g.beginPath();g.moveTo(-len,-a*2);g.lineTo(len,-a*2);g.stroke();if(a&&a%10===0){g.fillStyle='white';g.font='9px sans-serif';g.fillText(Math.abs(a),len+3,-a*2+3);}}g.restore();g.strokeStyle=boeing?'white':'#ffed29';g.lineWidth=2;g.beginPath();g.moveTo(12,h/2);g.lineTo(w/2-12,h/2);g.lineTo(w/2-12,h/2+6);g.moveTo(w-12,h/2);g.lineTo(w/2+12,h/2);g.lineTo(w/2+12,h/2+6);g.stroke();g.strokeRect(w/2-3,h/2-3,6,6);g.strokeStyle='white';for(const a of [-60,-45,-30,-20,-10,0,10,20,30,45,60]){let t=a*D;g.beginPath();g.moveTo(w/2+Math.sin(t)*38,h/2-Math.cos(t)*38);g.lineTo(w/2+Math.sin(t)*43,h/2-Math.cos(t)*43);g.stroke();}
-    const nd=$('route-nd'),n=nd.getContext('2d'),W=nd.width,H=nd.height,p=s.route?.[s.routeIndex];n.fillStyle='#091724';n.fillRect(0,0,W,H);const scale=Math.max(10000,...(s.route||[]).slice(s.routeIndex).map(q=>Math.hypot(q.x-s.x,q.z-s.z)))/68;const xy=(x,z)=>[W/2+(x-s.x)/scale,H/2-(z-s.z)/scale];n.strokeStyle='#354a60';for(const rad of [25,50,70]){n.beginPath();n.arc(W/2,H/2,rad,0,7);n.stroke();}const a=xy(0,0),b=xy(0,r.length);n.strokeStyle='white';n.lineWidth=3;n.beginPath();n.moveTo(...a);n.lineTo(...b);n.stroke();n.lineWidth=1.5;if(pref('route')){n.strokeStyle='#d963f5';n.beginPath();n.moveTo(W/2,H/2);for(const q of (s.route||[]).slice(s.routeIndex))n.lineTo(...xy(q.x,q.z));n.lineTo(...a);n.stroke();}if(pref('waypoints'))for(const q of (s.route||[]).slice(s.routeIndex)){const [x,y]=xy(q.x,q.z);n.fillStyle='#e87dff';n.fillRect(x-2,y-2,4,4);n.font='9px sans-serif';n.fillText(q.name,x+4,y-3);}n.save();n.translate(W/2,H/2);n.rotate(s.psi);n.fillStyle='white';n.beginPath();n.moveTo(0,-9);n.lineTo(6,6);n.lineTo(0,3);n.lineTo(-6,6);n.closePath();n.fill();n.restore();set('route-target',p?`${p.name} · ${Math.round(((r.displayHeading-Math.atan2(p.x-s.x,p.z-s.z)/D)%360+360)%360)}° · ${p.alt}ft · ${(Math.hypot(p.x-s.x,p.z-s.z)/1852).toFixed(1)}NM`:'FINAL · '+r.designator);$('route-box').hidden=!(pref('route')||pref('waypoints'));
+    g.clearRect(0,0,w,h);g.save();g.beginPath();if(boeing)g.rect(3,3,w-6,h-6);else g.ellipse(w/2,h/2,w/2-3,h/2-3,0,0,Math.PI*2);g.clip();g.translate(w/2,h/2);g.rotate(s.ph);g.translate(0,s.th*180/Math.PI*2);g.fillStyle=boeing?'#1974c9':'#259dce';g.fillRect(-500,-500,1000,500);g.fillStyle='#875022';g.fillRect(-500,0,1000,500);g.strokeStyle='white';g.lineWidth=1.5;for(let a=-40;a<=40;a+=5){let len=a===0?300:a%10===0?25:12;g.beginPath();g.moveTo(-len,-a*2);g.lineTo(len,-a*2);g.stroke();if(a&&a%10===0){g.fillStyle='white';g.font='9px sans-serif';g.fillText(Math.abs(a),len+3,-a*2+3);}}g.restore();g.strokeStyle=boeing?'white':'#ffed29';g.lineWidth=2;g.beginPath();g.moveTo(12,h/2);g.lineTo(w/2-12,h/2);g.lineTo(w/2-12,h/2+6);g.moveTo(w-12,h/2);g.lineTo(w/2+12,h/2);g.lineTo(w/2+12,h/2+6);g.stroke();g.strokeRect(w/2-3,h/2-3,6,6);g.strokeStyle='white';for(const a of [-60,-45,-30,-20,-10,0,10,20,30,45,60]){let t=a*D;g.beginPath();g.moveTo(w/2+Math.sin(t)*38,h/2-Math.cos(t)*38);g.lineTo(w/2+Math.sin(t)*43,h/2-Math.cos(t)*43);g.stroke();}
+    // 경로 레이더 — 활주로 기준 상방, 3D 화면과 같은 좌우(+x = 화면 왼쪽, psi>0 = 좌선회 → rotate(-psi))
+    const nd=$('route-nd'),n=nd.getContext('2d'),W=nd.width,H=nd.height,p=s.route?.[s.routeIndex];
+    n.fillStyle='#091724';n.fillRect(0,0,W,H);
+    drawNavMap(n,W,H,s,r,{cx:W/2,cy:H/2,radius:68,rings:[25,50,70],ringsColor:'#354a60',fontPx:9,
+      route:pref('route'),waypoints:pref('waypoints'),completed:true,nextRing:true,minRange:2500});
+    const targetBearing=p?((Math.round(((r.displayHeading-Math.atan2(p.x-s.x,p.z-s.z)/D)%360+360)%360)%360)||360):0;
+    set('route-target',p?`${p.name} · ${targetBearing}° · ${p.alt}ft · ${(Math.hypot(p.x-s.x,p.z-s.z)/1852).toFixed(1)}NM`:'FINAL · '+r.designator);
+    $('route-box').hidden=!(pref('route')||pref('waypoints'));
   }
 
   updatePapi(state) {
