@@ -400,7 +400,7 @@ function bindEvents() {
     }
   });
 
-  window.addEventListener('gemu-session-ready', () => { /* 로그인 후 처음 상태 확인 */ if (!state.signed) refreshStatus(); });
+  window.addEventListener('gemu-session-ready', () => onSessionReady());
 }
 
 async function refreshStatus() {
@@ -408,9 +408,30 @@ async function refreshStatus() {
     const st = await getGamblingPledgeStatus();
     if (st?.signed_ever) {
       // 이미 서명한 계정: 광고를 다시 띄우지 않는다.
+      state.signed = true;
       if (!root.hidden) { state.phase = 'hidden'; root.dataset.state = 'hidden'; closePromo(PROMO_ID); }
     }
   } catch { /* 상태를 모르면 광고를 그대로 둔다 */ }
+}
+
+// 로그인 직후: 이미 서명한 계정이면 숨기고, 미서명 계정이면 홈 화면에 광고를 다시 띄운다
+// (로그인 전에 광고를 닫고 들어온 사용자도 로그인 후 다시 보게 된다).
+async function onSessionReady() {
+  if (state.signed || state.busy) return;
+  if (root && !root.hidden) { refreshStatus(); return; }
+  try {
+    const st = await getGamblingPledgeStatus();
+    if (!st) return;
+    if (st.signed_ever) { state.signed = true; return; }
+    clearError();
+    state.confirming = false;
+    state.phase = 'watch';
+    root.dataset.state = 'watch';
+    setPanel('watch');
+    resetVideoToStart();
+    updateHud();
+    openPromo(PROMO_ID);
+  } catch { /* 상태 확인 실패 시 광고를 다시 띄우지 않는다 */ }
 }
 
 /* ---------- 시작 ---------- */
