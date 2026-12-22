@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101820">
+<title>🌆 구체적 스킨 탐험 | 테스터 센터</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌆%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/css/seoul-realistic.css?v=20261222real1">
+<link rel="stylesheet" href="../assets/css/responsive.css?v=20261221resp2">
+<script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<canvas id="scene" aria-label="구체적 스킨 탐험 서울 3D 화면"></canvas>
+
+<!-- 권한 게이트 (Tester/Developer 전용) -->
+<section id="gate" role="status" aria-live="polite">
+  <div class="gate-card">
+    <div class="gate-badge">🌆</div>
+    <h1>구체적 스킨 탐험</h1>
+    <p id="gateStatus">권한 확인 중…</p>
+    <div class="gate-links"><a href="index.html">← 테스터 센터</a><a href="../index.html">홈으로</a></div>
+    <small>테스트 기능 · Tester / Developer 전용</small>
+  </div>
+</section>
+
+<!-- 로딩 -->
+<div id="loading" role="status" aria-live="polite">
+  <div class="load-card">
+    <div class="load-badge">🌆</div>
+    <h1>구체적 스킨 탐험</h1>
+    <p class="load-sub">GTA6식 서울 3D · 실사람 비율 리얼 아바타 · 7km 실척 서울</p>
+    <p id="loadText">불러오는 중…</p>
+    <div class="load-track"><i id="loadBar"></i></div>
+    <small>서울 실제 지리 압축 · 한강 교량 10개 · 랜드마크 8종 · 테스트 기능</small>
+  </div>
+</div>
+
+<!-- HUD -->
+<header id="hud" class="panel">
+  <div class="hud-line"><strong id="areaName">서울 · 광화문</strong><span id="modeBadge" class="badge">걷기</span><span id="timeBadge" class="badge gold">황금시간대</span></div>
+  <small id="coords">x 0 · z 0 · 고도 0m</small>
+</header>
+
+<nav id="topbar" aria-label="탐험 도구">
+  <label class="sel-wrap" title="시간대"><span>🕰️</span>
+    <select id="timeSel" aria-label="시간대 선택">
+      <option value="golden" selected>황금시간대</option>
+      <option value="noon">정오</option>
+      <option value="sunset">석양</option>
+      <option value="night">밤</option>
+    </select>
+  </label>
+  <button type="button" id="btnAvatar" title="외형 / 의상 선택">🧥 외형</button>
+  <button type="button" id="btnMap" title="M — 전체 지도">🗺️ 지도</button>
+  <button type="button" id="btnSprint" title="R — 질주 40m/s 토글">⚡ 질주</button>
+  <button type="button" id="btnFly" title="F — 자유 비행 토글">🕊️ 비행</button>
+  <button type="button" id="btnQuality" title="그래픽 품질 전환">🎚️ 높음</button>
+  <button type="button" id="btnLock" title="P — 마우스 시점 고정">🔒 시점</button>
+</nav>
+
+<!-- 미니맵 (GTA 스타일 좌측 하단) -->
+<section id="radar" aria-label="미니맵">
+  <canvas id="minimap" width="440" height="440" aria-label="서울 미니맵"></canvas>
+  <div id="radarN">N</div>
+  <div id="radarDist">반경 260m</div>
+</section>
+
+<!-- 빠른 이동 -->
+<aside id="quick" class="panel" aria-label="랜드마크 빠른 이동">
+  <header class="panel-head">
+    <b>📍 빠른 이동</b>
+    <button type="button" id="quickToggle" aria-label="빠른 이동 접기">▾</button>
+  </header>
+  <div id="quickList"></div>
+</aside>
+
+<!-- 외형 패널 -->
+<aside id="avatarPanel" class="panel hidden" aria-label="외형 의상 선택">
+  <header class="panel-head">
+    <b>🧥 외형 / 의상</b>
+    <button type="button" id="avatarClose" aria-label="외형 패널 닫기">✕</button>
+  </header>
+  <div id="avatarList"></div>
+  <small class="panel-note">실사람 비율 1.75m · 계층 관절 애니메이션</small>
+</aside>
+
+<!-- 전체 지도 -->
+<div id="bigmap" class="hidden" role="dialog" aria-label="서울 전체 지도">
+  <div class="bigmap-card">
+    <header><b>🗺️ 서울 전체 지도 · 7,000m × 7,000m</b><button type="button" id="bigmapClose" aria-label="전체 지도 닫기">✕</button></header>
+    <div class="bigmap-body">
+      <canvas id="bigmapCanvas" width="900" height="900" aria-label="서울 전체 지도"></canvas>
+      <div class="bigmap-legend">
+        <p><i class="lg road"></i> 간선·교량 도로</p>
+        <p><i class="lg exp"></i> 강변북로·올림픽대로</p>
+        <p><i class="lg river"></i> 한강 · 샛강 · 호수</p>
+        <p><i class="lg park"></i> 공원 · 녹지</p>
+        <p><i class="lg lm"></i> 랜드마크 (클릭 이동)</p>
+        <div id="bigmapList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="flightHud" class="panel">🕊️ <b>자유 비행 40m/s</b> · Space 상승 · C 하강 · F 종료</div>
+<div id="hint">드래그: 시점 회전 &nbsp;|&nbsp; 휠: 줌 &nbsp;|&nbsp; WASD/방향키: 이동 &nbsp;|&nbsp; Shift: 달리기 &nbsp;|&nbsp; Space: 점프 &nbsp;|&nbsp; R: 질주 40m/s &nbsp;|&nbsp; F: 비행 &nbsp;|&nbsp; M: 전체지도 &nbsp;|&nbsp; P: 시점고정</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- 모바일 조작 -->
+<div id="mobile" aria-label="모바일 조작">
+  <div id="joy" aria-label="이동 조이스틱"><i id="joyKnob"></i></div>
+  <div class="m-buttons">
+    <button type="button" id="btnRun" class="m-btn">달리기</button>
+    <button type="button" id="btnSprintM" class="m-btn">질주</button>
+    <button type="button" id="btnFlyM" class="m-btn">비행</button>
+    <button type="button" id="btnJump" class="m-btn jump">점프</button>
+  </div>
+</div>
+
+<script type="module" src="../assets/js/seoul-realistic/main.js?v=20261222real1"></script>
+</body>
+</html>
