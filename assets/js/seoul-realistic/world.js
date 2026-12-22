@@ -4,13 +4,13 @@ import {
   WORLD_HALF, WORLD_SIZE, WATER_Y, terrainHeight, riverRel, riverHalfWidth, riverSamples, saetSamples,
   SAET_HALF, parks, parkAt, palaceArea, plazaGwang, plazaCity, districts, landmarks, landmarks as LANDMARKS,
   roadSampleLift, clamp, smoothstep, hash2, DECK_Y, EYE_HEIGHT,
-} from './map.js?v=20261222real1';
+} from './map.js?v=20261222seoulreal2';
 import {
   facadeTextures, waterTextures, cloudTexture, glowTexture, grassTexture, roofTexture,
   sidewalkTextures,
-} from './textures.js?v=20261222real1';
-import { buildRoads } from './roads.js?v=20261222real1';
-import { buildLandmarks } from './landmarks.js?v=20261222real1';
+} from './textures.js?v=20261222seoulreal2';
+import { buildRoads } from './roads.js?v=20261222seoulreal2';
+import { buildLandmarks } from './landmarks.js?v=20261222seoulreal2';
 
 export const TIME_PRESETS = {
   golden: {
@@ -602,8 +602,8 @@ export function createWorld(scene, renderer, opts = {}) {
     starMat.opacity = p.starOp;
     // 발광 재질
     for (const n of bStyleNames) {
-      bMats[n].emissiveIntensity = 0.02 + Math.pow(p.nightK, 2.2) * 1.5;
-      bMats[n].color.setScalar(1 - 0.45 * p.nightK);
+      bMats[n].emissiveIntensity = 0.02 + Math.pow(p.nightK, 2.2) * 0.68;
+      bMats[n].color.setScalar(1 - 0.62 * p.nightK);
     }
     roads.setNight(p.nightK);
     landmarksApi.setNight(p.nightK);

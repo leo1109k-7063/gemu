@@ -4,10 +4,10 @@ import { testerStatus, testerError } from '../tester-api.js?v=63';
 import {
   landmarks, landmarkById, districts, riverSamples, riverHalfWidth, saetSamples, SAET_HALF, parks,
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
-} from './map.js?v=20261222real1';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261222real1';
-import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261222real1';
-import { createControls } from './controls.js?v=20261222real1';
+} from './map.js?v=20261222seoulreal2';
+import { createWorld, TIME_PRESETS } from './world.js?v=20261222seoulreal2';
+import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261222seoulreal2';
+import { createControls } from './controls.js?v=20261222seoulreal2';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -138,8 +138,28 @@ async function start() {
     renderer.toneMappingExposure = 1.08;
 
     window.__SEOUL_CONTEXT_LOST__ = false;
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); window.__SEOUL_CONTEXT_LOST__ = true; toast('그래픽 컨텍스트 재설정 중…'); });
-    canvas.addEventListener('webglcontextrestored', () => { window.__SEOUL_CONTEXT_LOST__ = false; toast('3D 화면이 복구되었습니다'); });
+    // 컨텍스트 손실/복구 대비: 잃은 시점에 텍스처 캐시를 비워 새 컨텍스트에 다시 올리게 한다
+    const resetTexturesForContext = (dispose) => {
+      try {
+        const seen = new Set(), seenT = new Set();
+        let nMat = 0, nTex = 0;
+        scene.traverse((o) => {
+          const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
+          if (!ms) return;
+          for (const m of ms) {
+            if (seen.has(m)) continue; seen.add(m); nMat++;
+            for (const key of ['map', 'emissiveMap', 'bumpMap', 'roughnessMap', 'normalMap', 'alphaMap']) {
+              const t = m[key];
+              if (t && t.isTexture && !seenT.has(t)) { seenT.add(t); nTex++; if (dispose) { try { t.dispose(); } catch {} } t.needsUpdate = true; }
+            }
+            m.needsUpdate = true;
+          }
+        });
+        window.__SEOUL_RESTORE_FIX__ = { nMat, nTex, dispose };
+      } catch (err) { window.__SEOUL_RESTORE_FIX__ = { error: String(err) }; }
+    };
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); window.__SEOUL_CONTEXT_LOST__ = true; resetTexturesForContext(true); toast('그래픽 컨텍스트 재설정 중…'); });
+    canvas.addEventListener('webglcontextrestored', () => { window.__SEOUL_CONTEXT_LOST__ = false; resetTexturesForContext(false); toast('3D 화면이 복구되었습니다'); });
 
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 16000);

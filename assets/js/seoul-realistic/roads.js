@@ -3,11 +3,11 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {
   roads as ROAD_DEFS, junctions, LANE_W, terrainHeight, riverRel, roadSampleLift,
   DECK_Y, WATER_Y, WORLD_HALF, clamp, hash2,
-} from './map.js?v=20261222real1';
+} from './map.js?v=20261222seoulreal2';
 import {
   asphaltTextures, sidewalkTextures, arrowTexture, speedSignTexture, roadNumberTexture,
   trafficLightTexture,
-} from './textures.js?v=20261222real1';
+} from './textures.js?v=20261222seoulreal2';
 
 const UP = [0, 1, 0];
 
@@ -180,6 +180,8 @@ export function buildRoads(scene, opts = {}) {
 
   const { map: asphaltMap, rough: asphaltRough } = asphaltTextures();
   const { map: sidewalkMap } = sidewalkTextures();
+  const fnDayCols = [0xdff2ff, 0xe6f6ff, 0xd4efff, 0xeaf8ff, 0xd9f3ff, 0xe2f5ff, 0xcdeaff, 0xe8f7ff].map((c) => new T.Color(c));
+  const fnNightCols = [0xff4f8b, 0xff8a3d, 0xffd84a, 0x4fe08a, 0x35c8ff, 0x4b6bff, 0xa45cff, 0xff5fc8].map((c) => new T.Color(c));
   const mats = {
     asphalt: new T.MeshStandardMaterial({ map: asphaltMap, roughnessMap: asphaltRough, roughness: 0.95, metalness: 0.03, color: 0xd7dadc, side: T.DoubleSide }),
     sidewalk: new T.MeshStandardMaterial({ map: sidewalkMap, roughness: 0.95, color: 0xd0d2d0, side: T.DoubleSide }),
@@ -197,6 +199,8 @@ export function buildRoads(scene, opts = {}) {
     signalGreen: new T.MeshBasicMaterial({ map: trafficLightTexture('green'), side: T.DoubleSide, toneMapped: false }),
     signalRed: new T.MeshBasicMaterial({ map: trafficLightTexture('red'), side: T.DoubleSide, toneMapped: false }),
     fountain: new T.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false }),
+    // 반포대교 무지개분수 — 낮엔 물보라, 밤엔 8색 무지개 조명
+    fn: [0xdff2ff, 0xe6f6ff, 0xd4efff, 0xeaf8ff, 0xd9f3ff, 0xe2f5ff, 0xcdeaff, 0xe8f7ff].map((c) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false })),
     flame: new T.MeshStandardMaterial({ color: 0xffa640, emissive: 0xff7a1a, emissiveIntensity: 0.8, roughness: 0.4 }),
   };
 
@@ -205,6 +209,7 @@ export function buildRoads(scene, opts = {}) {
     concrete: new MeshBuilder(), concreteLight: new MeshBuilder(), steel: new MeshBuilder(), redSteel: new MeshBuilder(),
     archSteel: new MeshBuilder(), white: new MeshBuilder(), yellow: new MeshBuilder(), blue: new MeshBuilder(),
     signalGreen: new MeshBuilder(), signalRed: new MeshBuilder(), fountain: new MeshBuilder(), flame: new MeshBuilder(),
+    fn: Array.from({ length: 8 }, () => new MeshBuilder()), lamp: new MeshBuilder(),
     signs: { 50: new MeshBuilder(), 60: new MeshBuilder(), 70: new MeshBuilder(), 80: new MeshBuilder() },
     numbers: { 50: new MeshBuilder(), 60: new MeshBuilder(), 70: new MeshBuilder(), 80: new MeshBuilder() },
     arrows: { straight: new MeshBuilder(), left: new MeshBuilder(), right: new MeshBuilder() },
@@ -489,6 +494,8 @@ export function buildRoads(scene, opts = {}) {
   add(B.signalGreen, mats.signalGreen, 'signalGreen');
   add(B.signalRed, mats.signalRed, 'signalRed');
   add(B.fountain, mats.fountain, 'fountain');
+  for (let i = 0; i < 8; i++) add(B.fn[i], mats.fn[i], 'fountain-rainbow' + i);
+  add(B.lamp, mats.lamp, 'bridgeLamps');
   add(B.flame, mats.flame, 'flame');
   for (const lv of [50, 60, 70, 80]) {
     add(B.signs[lv], new T.MeshStandardMaterial({ map: speedSignTexture(lv), roughness: 0.6, metalness: 0.1, side: T.DoubleSide }), 'speedSign' + lv);
@@ -539,6 +546,11 @@ export function buildRoads(scene, opts = {}) {
     mats.lamp.color.setHex(k > 0.3 ? 0xfff3cf : 0xfff6de);
     mats.fountain.opacity = 0.35 + kk * 0.35;
     mats.flame.emissiveIntensity = 0.2 + kk * 2.0;
+    // 반포대교 무지개분수: 낮 = 흰 물보라 / 밤 = 무지개 조명
+    mats.fn.forEach((m, i) => {
+      m.color.copy(fnDayCols[i]).lerp(fnNightCols[i], kk);
+      m.opacity = 0.52 + kk * 0.30;
+    });
   }
 
   return {
@@ -607,24 +619,42 @@ function buildBridgeExtras(def, info, B, mats, group) {
     }
     lineRibbon(B.yellow, low, -0.3, 0.15, 0.03); lineRibbon(B.yellow, low, 0.3, 0.15, 0.03);
     lineRibbon(B.white, low, -6.4, 0.16, 0.03); lineRibbon(B.white, low, 6.4, 0.16, 0.03);
-    // 무지개분수: 교량 양옆에서 한강으로 뿜는 아치 물줄기
-    const jetStep = Math.max(3, Math.floor(s.length / 16));
-    for (let i = 3; i < s.length - 3; i += jetStep) {
+    // 무지개분수: 상부 반포대교 양옆 노즐에서 비스듬히 뻗어 한강으로 떨어지는 촘촘한 포물선 물줄기
+    // (실제 반포대교 달빛무지개분수처럼 노즐을 촘촘히 배치 — 낮엔 흰 물보라, 밤엔 8색 무지개 조명)
+    const jetStep = 2; // 표본 간격(~5m) × 2 ≈ 10m
+    for (let i = 2; i < s.length - 2; i += jetStep) {
       const p = s[i];
-      if (riverRel(p.x, p.z) > 60) continue;
+      if (riverRel(p.x, p.z) > 62) continue;
       for (const side of [-1, 1]) {
-        const x0 = p.x + p.nx * side * (hw + 0.3), z0 = p.z + p.nz * side * (hw + 0.3), y0 = p.y - 0.2;
-        const len = 26 + (i % 3) * 6;
-        const x1 = x0 + p.nx * side * len, z1 = z0 + p.nz * side * len;
-        const N = 10;
+        const ex = p.x + p.nx * side * (hw + 0.55), ez = p.z + p.nz * side * (hw + 0.55), ey = p.y + 0.12;
+        // 포물선 비행: y(t) = y0 + vy t − 4.9 t² , 수평거리 = vx t (물면 WATER_Y 에 착수)
+        const Tf = 2.15 + ((i * 3) % 5) * 0.10;
+        const vy = (WATER_Y - ey + 4.9 * Tf * Tf) / Tf;
+        const reach = 16.5 + ((i * 7) % 9) * 1.0; // 16.5~24.5m
+        const vx = reach / Tf;
+        const N = 9;
+        const builder = B.fn[(i + (side > 0 ? 3 : 0)) % 8];
         let prev = null;
         for (let k = 0; k <= N; k++) {
-          const t = k / N;
-          const yy = y0 + Math.sin(t * Math.PI) * 12 - t * (y0 - WATER_Y) * 0.95;
-          const cur = [x0 + (x1 - x0) * t, yy, z0 + (z1 - z0) * t];
-          if (prev) addStrut(B.fountain, prev, cur, 0.45);
+          const t = (k / N) * Tf;
+          const cur = [ex + p.nx * side * vx * t, ey + vy * t - 4.9 * t * t, ez + p.nz * side * vx * t];
+          if (prev) addStrut(builder, prev, cur, k <= 1 ? 0.13 : 0.085);
           prev = cur;
         }
+        // 노즐 피팅 (교량 측면 페이시아 고정)
+        B.concreteLight.box(ex - p.nx * side * 0.15, ey - 0.22, ez - p.nz * side * 0.15, 0.55, 0.42, 0.55, Math.atan2(p.nx, p.nz));
+      }
+    }
+    // 반포대교 조명주 — 난간 안쪽 클래식 램프 포스트 (발광 헤드)
+    for (const side of [-1, 1]) {
+      const off = side * (hw + Math.max(0.55, sw - 0.35));
+      for (let i = 4; i < s.length - 2; i += 8) {
+        const p = s[i];
+        if (riverRel(p.x, p.z) > 80) continue;
+        const lx = p.x + p.nx * off, lz = p.z + p.nz * off;
+        B.steel.cylinder(lx, p.y, p.y + 4.3, lz, 0.06, 0.09, 6);
+        B.steel.box(lx, p.y + 4.32, lz, 0.32, 0.08, 0.32, 0);
+        B.lamp.box(lx, p.y + 4.10, lz, 0.24, 0.30, 0.24, 0);
       }
     }
   } else if (def.bridgeType === 'redarch' || def.bridgeType === 'arch') {

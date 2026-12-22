@@ -1,10 +1,10 @@
 // 🏛️ 서울 대표 랜드마크 — 다층 조합 고디테일 3D (롯데월드타워·N서울타워·광화문·경복궁·63·국회·DDP·시청·COEX)
 import * as T from '../landing/vendor/three.module.min.js';
-import { landmarks, terrainHeight, geo, clamp } from './map.js?v=20261222real1';
+import { landmarks, terrainHeight, geo, clamp } from './map.js?v=20261222seoulreal2';
 import {
   towerCurtainTextures, waveGlassTexture, aluminumPanelTexture, roofTexture,
   glowTexture, neonSignTexture,
-} from './textures.js?v=20261222real1';
+} from './textures.js?v=20261222seoulreal2';
 
 const PI = Math.PI;
 
@@ -482,18 +482,135 @@ export function buildLandmarks(scene) {
     const pg = new T.Mesh(new T.PlaneGeometry(18.4, 258), M(0xc3bfb4, { rough: 0.92 }));
     pg.rotation.x = -PI / 2; pg.position.y = 0.1; pl.add(pg);
     // 잔디 정원 · 꽃화단 · 중앙 석판 산책로
-    const flowerPink = M(0xe86a92, { rough: 0.7 }), flowerYellow = M(0xf2c84a, { rough: 0.7 }), flowerWhite = M(0xf3efe2, { rough: 0.7 });
+    const flowerPink = M(0xe8618c, { rough: 0.7 }), flowerYellow = M(0xf2c84a, { rough: 0.7 }), flowerWhite = M(0xf5f0e4, { rough: 0.7 });
     for (const s of [-1, 1]) {
-      const gr = new T.Mesh(new T.PlaneGeometry(3.0, 244), mats.grass);
-      gr.rotation.x = -PI / 2; gr.position.set(s * 6.0, 0.14, 0); pl.add(gr);
-      for (let k = 0; k < 28; k++) {
-        const fm = [flowerPink, flowerYellow, flowerWhite][k % 3];
-        box(pl, 1.0, 0.32, 2.6, s * 4.3, 0.3, -117 + k * 8.7, fm);
-        box(pl, 1.3, 0.16, 2.9, s * 4.3, 0.16, -117 + k * 8.7, mats.granite);
-      }
+      const gr = new T.Mesh(new T.PlaneGeometry(3.3, 244), mats.grass);
+      gr.rotation.x = -PI / 2; gr.position.set(s * 6.75, 0.14, 0); pl.add(gr);
+      // 잔디 경계석
+      const gl = new T.Mesh(new T.BoxGeometry(0.14, 0.12, 244), mats.granite);
+      gl.position.set(s * 5.06, 0.16, 0); pl.add(gl);
+      const gr2 = new T.Mesh(new T.BoxGeometry(0.14, 0.12, 244), mats.granite);
+      gr2.position.set(s * 8.44, 0.16, 0); pl.add(gr2);
     }
     const walk = new T.Mesh(new T.PlaneGeometry(2.6, 264), M(0xa9a59a, { rough: 0.9 }));
     walk.rotation.x = -PI / 2; walk.position.set(0, 0.13, 0); pl.add(walk);
+    for (const s of [-1, 1]) { // 산책로 경계 화강암 띠
+      const wb = new T.Mesh(new T.BoxGeometry(0.16, 0.11, 264), mats.granite);
+      wb.position.set(s * 1.38, 0.135, 0); pl.add(wb);
+    }
+    // ---- 광장 디테일 인스턴스 헬퍼 ----
+    const hr = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    const dm = new T.Object3D(), dcol = new T.Color();
+    function inst(geo, mat, list, useColor) {
+      if (!list.length) return null;
+      const im = new T.InstancedMesh(geo, mat, list.length);
+      list.forEach((o, i) => {
+        dm.position.set(o.x, o.y, o.z); dm.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
+        dm.scale.set(o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1);
+        dm.updateMatrix(); im.setMatrixAt(i, dm.matrix);
+        if (useColor) im.setColorAt(i, dcol.setHex(o.color));
+      });
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.frustumCulled = false; pl.add(im); return im;
+    }
+    const unitBox = new T.BoxGeometry(1, 1, 1);
+    // ① 산책로 석판 줄눈 (가로 줄눈)
+    const joints = [];
+    for (let k = 0; k < 44; k++) joints.push({ x: 0, y: 0.136, z: -127 + k * 6.0, sx: 2.6, sy: 0.012, sz: 0.055 });
+    inst(unitBox, M(0x8b877c, { rough: 0.94 }), joints);
+
+    // ② 꽃화단 — 화강암 경계석 + 흙 + 관목 + 꽃 (InstancedMesh 4회 드로우)
+    const bedCurb = [], bedSoil = [], bedShrub = [], bedFlower = [];
+    const bedZs = []; for (let k = 0; k < 26; k++) bedZs.push(-118 + k * 9.2);
+    const shrubCols = [0x3c6b38, 0x4b7d41, 0x578a49, 0x35603a, 0x4f7a3c];
+    const fcols = [0xe8618c, 0xf2c84a, 0xf7f2e6, 0xb678d8, 0xff8a5c, 0xf06a5a];
+    bedZs.forEach((bz, k) => {
+      for (const s of [-1, 1]) {
+        const cx = s * 4.48, L = 4.1, Wd = 1.18, h = 0.30, y0 = 0.14;
+        // 경계석 4변
+        bedCurb.push({ x: cx - Wd / 2 + 0.055, y: y0 + h / 2, z: bz, sx: 0.11, sy: h, sz: L });
+        bedCurb.push({ x: cx + Wd / 2 - 0.055, y: y0 + h / 2, z: bz, sx: 0.11, sy: h, sz: L });
+        bedCurb.push({ x: cx, y: y0 + h / 2, z: bz - L / 2 + 0.055, sx: Wd - 0.22, sy: h, sz: 0.11 });
+        bedCurb.push({ x: cx, y: y0 + h / 2, z: bz + L / 2 - 0.055, sx: Wd - 0.22, sy: h, sz: 0.11 });
+        // 흙
+        bedSoil.push({ x: cx, y: y0 + 0.11, z: bz, sx: Wd - 0.22, sy: 0.22, sz: L - 0.22 });
+        // 관목 4개
+        for (let i = 0; i < 4; i++) {
+          const zz = bz - L / 2 + 0.65 + i * (L - 1.3) / 3;
+          const xx = cx + (hr(k * 13 + i + s * 7) - 0.5) * 0.34;
+          bedShrub.push({ x: xx, y: y0 + 0.31, z: zz, sx: 0.27 + hr(k + i * 3 + s) * 0.10, sy: 0.22 + hr(k * 2 + i) * 0.08, sz: 0.34 + hr(i * 5 + k + s) * 0.10, ry: hr(k * 3 + i) * 6.28, color: shrubCols[(i + k + (s > 0 ? 1 : 0)) % shrubCols.length] });
+        }
+        // 꽃 16송이
+        for (let i = 0; i < 16; i++) {
+          const zz = bz - L / 2 + 0.35 + hr(k * 31 + i * 7 + s * 3) * (L - 0.7);
+          const xx = cx + (hr(k * 17 + i * 3 + s * 11) - 0.5) * (Wd - 0.42);
+          bedFlower.push({ x: xx, y: y0 + 0.42 + hr(i * 3 + k + s) * 0.18, z: zz, s: 0.055 + hr(k + i * 5) * 0.032, color: fcols[(i + k + (s > 0 ? 1 : 0)) % fcols.length] });
+        }
+      }
+    });
+    inst(unitBox, M(0xc9c5b9, { rough: 0.86 }), bedCurb);
+    inst(unitBox, M(0x4a382a, { rough: 0.96 }), bedSoil);
+    inst(new T.SphereGeometry(1, 10, 7), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }), bedShrub, true);
+    inst(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, emissive: 0x1a0a10, emissiveIntensity: 0.25 }), bedFlower, true);
+
+    // ③ 벤치 — 나무 슬랫 6 + 금속 프레임 4 (인스턴스)
+    const benchWood = [], benchMetal = [];
+    for (let k = 0; k < 10; k++) {
+      const bz = -112 + k * 25;
+      for (const s of [-1, 1]) {
+        const cx = s * 3.12, y0 = 0.14;
+        // 좌판 슬랫 4 (zx=깊이, z=길이 1.55)
+        for (let i = 0; i < 4; i++) benchWood.push({ x: cx + (-0.19 + i * 0.125), y: y0 + 0.42, z: bz, sx: 0.10, sy: 0.038, sz: 1.55 });
+        // 등받이 슬랫 2
+        benchWood.push({ x: cx + s * 0.275, y: y0 + 0.64, z: bz, sx: 0.045, sy: 0.105, sz: 1.55, rz: -s * 0.16 });
+        benchWood.push({ x: cx + s * 0.315, y: y0 + 0.79, z: bz, sx: 0.045, sy: 0.105, sz: 1.55, rz: -s * 0.16 });
+        // 금속 다리·등받이 기둥 (z=±0.62)
+        for (const zz of [bz - 0.62, bz + 0.62]) {
+          benchMetal.push({ x: cx + s * 0.02, y: y0 + 0.20, z: zz, sx: 0.50, sy: 0.40, sz: 0.055 });
+          benchMetal.push({ x: cx + s * 0.29, y: y0 + 0.60, z: zz, sx: 0.05, sy: 0.52, sz: 0.05, rz: -s * 0.16 });
+        }
+      }
+    }
+    inst(unitBox, M(0x8a5a34, { rough: 0.78 }), benchWood);
+    inst(unitBox, mats.steel, benchMetal);
+
+    // ④ 광장 가로등 — 기둥 + 발광 랜턴 + 상부 캡
+    const lampPoles = [], lampHeads = [], lampCaps = [];
+    for (let k = 0; k < 10; k++) {
+      const lz = -122 + k * 27;
+      for (const s of [-1, 1]) {
+        const lx = s * 8.72, y0 = 0.14;
+        lampPoles.push({ x: lx, y: y0 + 2.15, z: lz, sx: 1, sy: 1, sz: 1 });
+        lampHeads.push({ x: lx, y: y0 + 4.50, z: lz, sx: 1, sy: 1, sz: 1 });
+        lampCaps.push({ x: lx, y: y0 + 4.78, z: lz, sx: 1, sy: 1, sz: 1 });
+      }
+    }
+    const plazaPoleGeo = new T.CylinderGeometry(0.055, 0.085, 4.3, 8); plazaPoleGeo.translate(0, 0, 0);
+    inst(plazaPoleGeo, mats.dark, lampPoles);
+    const plazaLampMat = nm(M(0xfff4d8, { emissive: 0xffe0a0, ei: 0.45, rough: 0.4 }), 1.7);
+    inst(new T.SphereGeometry(0.23, 12, 9), plazaLampMat, lampHeads);
+    const capGeo = new T.ConeGeometry(0.30, 0.22, 10);
+    inst(capGeo, mats.dark, lampCaps);
+    // 랜턴 받침 링
+    const rings = []; lampPoles.forEach((p) => rings.push({ x: p.x, y: p.y + 2.14, z: p.z, sx: 1, sy: 1, sz: 1 }));
+    inst(new T.CylinderGeometry(0.10, 0.13, 0.08, 8), mats.dark, rings);
+
+    // ⑤ 광장 가로수 — 잔디밭 소형 정원수 (줄기 + 잎 2단)
+    const treeTrunks = [], treeFoliage = [];
+    for (let k = 0; k < 16; k++) {
+      const tz = -119 + k * 15.9;
+      for (const s of [-1, 1]) {
+        const tx = s * 6.75 + (hr(k * 7 + s) - 0.5) * 0.5, y0 = 0.14;
+        const sc = 0.82 + hr(k * 3 + s * 5) * 0.35;
+        treeTrunks.push({ x: tx, y: y0 + 1.05 * sc, z: tz, sx: sc, sy: sc, sz: sc });
+        treeFoliage.push({ x: tx, y: y0 + 2.45 * sc, z: tz, sx: 1.15 * sc, sy: 1.05 * sc, sz: 1.15 * sc, ry: hr(k + s) * 6.28, color: shrubCols[(k + (s > 0 ? 1 : 0)) % shrubCols.length] });
+        treeFoliage.push({ x: tx + 0.2 * sc, y: y0 + 3.05 * sc, z: tz - 0.1 * sc, sx: 0.78 * sc, sy: 0.80 * sc, sz: 0.78 * sc, ry: hr(k * 2 + s) * 6.28, color: shrubCols[(k + 2 + (s > 0 ? 1 : 0)) % shrubCols.length] });
+        treeFoliage.push({ x: tx - 0.25 * sc, y: y0 + 2.15 * sc, z: tz + 0.22 * sc, sx: 0.70 * sc, sy: 0.66 * sc, sz: 0.72 * sc, ry: hr(k * 5 + s) * 6.28, color: shrubCols[(k + 3) % shrubCols.length] });
+      }
+    }
+    const trunkGeo = new T.CylinderGeometry(0.075, 0.12, 2.1, 7);
+    inst(trunkGeo, M(0x5b4331, { rough: 0.92 }), treeTrunks);
+    inst(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), treeFoliage, true);
     // 세종대왕 동상 (남쪽 끝?) — 광장 중앙 북쪽(광화문 가까이)
     const sej = new T.Group(); sej.position.set(0, 0.15, -20); pl.add(sej);
     box(sej, 6.2, 2.4, 4.4, 0, 1.2, 0, mats.granite);
@@ -524,10 +641,6 @@ export function buildLandmarks(scene) {
     // 장검 (세로로 꽂은 검)
     box(yi, 0.22, 6.2, 0.12, 1.95, 5.0, 0.6, mats.gold);
     box(yi, 0.9, 0.16, 0.2, 1.95, 8.0, 0.6, mats.gold);
-    // 광장 벤치·화단
-    for (let k = 0; k < 10; k++) {
-      for (const s of [-1, 1]) box(pl, 1.5, 0.45, 0.7, s * 7.9, 0.32, -110 + k * 25, mats.woodBrown);
-    }
     group.add(pl);
     views.gwanghwamun = { pos: [x + 72, y0 + 34, z + 152], target: [x - 2, y0 + 20, z - 20], fov: 58 };
     views.geunjeongjeon = { pos: [px + 52, py + 30, pz + 86], target: [px, py + 22, pz], fov: 58 };

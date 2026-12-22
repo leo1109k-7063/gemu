@@ -164,87 +164,95 @@ function facadeStyle(name, opts) {
     const r = rand(opts.seed || 7);
     ex.fillStyle = '#000'; ex.fillRect(0, 0, W, W);
     const lit = opts.lit ?? 0.34;
-    for (const [ox, oy] of [[0, 0], [S, 0], [0, S], [S, S]]) {
-    x.save(); ex.save(); x.translate(ox, oy); ex.translate(ox, oy);
-    if (opts.kind === 'glass') {
-      // 커튼월 유리
-      const g = x.createLinearGradient(0, 0, S, S);
-      g.addColorStop(0, opts.glass[0]); g.addColorStop(0.55, opts.glass[1]); g.addColorStop(1, opts.glass[2]);
-      x.fillStyle = g; x.fillRect(0, 0, S, S);
-      // 반사 하이라이트
-      x.fillStyle = 'rgba(255,255,255,0.08)';
-      x.beginPath(); x.moveTo(0, S * 0.15); x.lineTo(S * 0.6, 0); x.lineTo(S, 0); x.lineTo(S, S * 0.2); x.lineTo(0, S * 0.9); x.closePath(); x.fill();
-      // 수평 층간 스팬드럴 + 수직 멀리언
-      x.fillStyle = opts.frame || 'rgba(30,42,55,0.85)';
-      x.fillRect(0, 0, S, 7); x.fillRect(0, 0, 5, S); x.fillRect(S - 5, 0, 5, S);
-      x.fillStyle = 'rgba(20,30,42,0.35)'; x.fillRect(0, S / 2 - 1, S, 2);
-      if (opts.fins) {
-        x.fillStyle = 'rgba(220,235,250,0.20)';
-        for (let i = 0; i < 4; i++) x.fillRect(10 + i * 30, 7, 2, S - 7);
+    const warm = opts.warm || '#ffd9a0';
+
+    // 야간에 켜진 실내 창 — 부드러운 그라데이션 + 블라인드 + 커튼 + 멀리언 (과노출 방지)
+    const litWindow = (ox, oy, w, h, cols = 1, rows = 2) => {
+      const cool = r() < 0.22; // 사무실 형광등(차가운 흰빛) 섞기
+      const top = cool ? '#e6f0ff' : warm, bot = cool ? '#7f93b8' : '#7d5229';
+      const g = ex.createLinearGradient(0, oy, 0, oy + h);
+      g.addColorStop(0, top); g.addColorStop(0.55, top); g.addColorStop(1, bot);
+      ex.globalAlpha = 0.40 + r() * 0.24; ex.fillStyle = g; ex.fillRect(ox, oy, w, h); ex.globalAlpha = 1;
+      if (r() < 0.6) { // 블라인드 줄무늬
+        const n = 3 + Math.floor(r() * 4);
+        ex.fillStyle = 'rgba(25,14,6,0.32)';
+        for (let i = 0; i < n; i++) ex.fillRect(ox, oy + 2 + i * ((h - 4) / n), w, 2);
       }
-      // 야간 창문 점등
-      if (r() < lit) {
-        ex.fillStyle = opts.warm || '#ffdda0';
-        ex.globalAlpha = 0.55 + r() * 0.4;
-        ex.fillRect(6, 8, S - 12, S - 10);
-        ex.globalAlpha = 1;
-        ex.fillStyle = 'rgba(0,0,0,0.35)';
-        ex.fillRect(0, S / 2 - 1, S, 2);
+      if (r() < 0.45) { // 커튼
+        const cw = w * (0.12 + r() * 0.18);
+        ex.fillStyle = 'rgba(18,10,5,0.48)';
+        ex.fillRect(ox, oy, cw, h); if (r() < 0.6) ex.fillRect(ox + w - cw, oy, cw, h);
       }
-    } else if (opts.kind === 'concrete') {
-      x.fillStyle = opts.wall || '#b9b3a6'; x.fillRect(0, 0, S, S);
-      // 벽 흉내 얼룩
-      for (let i = 0; i < 30; i++) {
-        x.fillStyle = `rgba(${r() < 0.5 ? 30 : 255},${r() < 0.5 ? 30 : 255},${r() < 0.5 ? 30 : 255},0.03)`;
-        x.fillRect(r() * S, r() * S, 8 + r() * 30, 6 + r() * 26);
-      }
-      // 창틀 + 유리
-      x.fillStyle = opts.frame || '#5e5a52'; x.fillRect(20, 20, S - 40, S - 42);
-      const gg = x.createLinearGradient(0, 20, 0, S - 22);
-      gg.addColorStop(0, '#55708a'); gg.addColorStop(1, '#263241');
-      x.fillStyle = gg; x.fillRect(24, 24, S - 48, S - 50);
-      x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(24, 24, (S - 48) * 0.32, S - 50);
-      x.fillStyle = opts.frame || '#5e5a52'; x.fillRect(S / 2 - 1, 24, 2, S - 50);
-      x.fillStyle = 'rgba(40,40,40,0.5)'; x.fillRect(0, S - 4, S, 4);
-      if (r() < lit) { ex.fillStyle = opts.warm || '#ffcf85'; ex.globalAlpha = 0.5 + r() * 0.45; ex.fillRect(24, 24, S - 48, S - 50); ex.globalAlpha = 1; }
-    } else if (opts.kind === 'brick') {
-      x.fillStyle = opts.wall || '#8a4f3f'; x.fillRect(0, 0, S, S);
-      // 벽돌 줄눈
-      x.strokeStyle = 'rgba(40,22,18,0.35)'; x.lineWidth = 1;
-      for (let row = 0; row < S / 10; row++) {
-        x.beginPath(); x.moveTo(0, row * 10 + 0.5); x.lineTo(S, row * 10 + 0.5); x.stroke();
-        const off = (row % 2) * 13;
-        for (let col = 0; col < S / 26 + 1; col++) {
-          x.beginPath(); x.moveTo(col * 26 + off, row * 10); x.lineTo(col * 26 + off, row * 10 + 10); x.stroke();
+      ex.fillStyle = 'rgba(0,0,0,0.9)';
+      for (let i = 1; i < cols; i++) ex.fillRect(ox + (w * i / cols) - 1, oy, 2, h);
+      for (let j = 1; j < rows; j++) ex.fillRect(ox, oy + (h * j / rows) - 1, w, 2);
+    };
+
+    const paintTile = (ox, oy) => {
+      if (opts.kind === 'glass') {
+        // 커튼월 유리 (bay 4m × floor 3.6m = 2×2 페인)
+        const g = x.createLinearGradient(ox, oy, ox + S, oy + S);
+        g.addColorStop(0, opts.glass[0]); g.addColorStop(0.55, opts.glass[1]); g.addColorStop(1, opts.glass[2]);
+        x.fillStyle = g; x.fillRect(ox, oy, S, S);
+        x.fillStyle = 'rgba(255,255,255,0.08)';
+        x.beginPath(); x.moveTo(ox, oy + S * 0.15); x.lineTo(ox + S * 0.6, oy); x.lineTo(ox + S, oy); x.lineTo(ox + S, oy + S * 0.2); x.lineTo(ox, oy + S * 0.9); x.closePath(); x.fill();
+        // 스팬드럴(층간 띠) + 수직 멀리언
+        x.fillStyle = opts.frame || 'rgba(30,42,55,0.85)';
+        x.fillRect(ox, oy, S, 7); x.fillRect(ox, oy, 5, S); x.fillRect(ox + S - 5, oy, 5, S);
+        x.fillStyle = 'rgba(20,30,42,0.35)'; x.fillRect(ox, oy + S / 2 - 1, S, 2);
+        if (opts.fins) { x.fillStyle = 'rgba(220,235,250,0.20)'; for (let i = 0; i < 4; i++) x.fillRect(ox + 10 + i * 30, oy + 7, 2, S - 7); }
+        // 페인별 조명 (층별로 밝은 층/어두운 층을 섞어 사무실 층 단위 점등처럼)
+        const floorLit = r() < 0.55 ? lit : lit * 0.22;
+        for (let py = 0; py < 2; py++) for (let px = 0; px < 2; px++) {
+          const wx = ox + 7 + px * ((S - 14) / 2), wy = oy + 9 + py * ((S - 14) / 2);
+          const ww = (S - 14) / 2 - 2, wh = (S - 14) / 2 - 2;
+          if (r() < floorLit) litWindow(wx, wy, ww, wh, 1, 2);
+          else { ex.fillStyle = 'rgba(30,58,96,0.10)'; ex.fillRect(wx, wy, ww, wh); }
         }
+        ex.fillStyle = 'rgba(0,0,0,0.85)';
+        ex.fillRect(ox, oy + S / 2 - 1, S, 2); ex.fillRect(ox + S / 2 - 1, oy, 2, S);
+      } else if (opts.kind === 'concrete' || opts.kind === 'brick' || opts.kind === 'apartment') {
+        if (opts.kind === 'concrete') {
+          x.fillStyle = opts.wall || '#b9b3a6'; x.fillRect(ox, oy, S, S);
+          for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(${r() < 0.5 ? 30 : 255},${r() < 0.5 ? 30 : 255},${r() < 0.5 ? 30 : 255},0.03)`; x.fillRect(ox + r() * S, oy + r() * S, 8 + r() * 30, 6 + r() * 26); }
+          x.fillStyle = 'rgba(50,46,40,0.35)'; x.fillRect(ox, oy + S - 3, S, 3);
+        } else if (opts.kind === 'brick') {
+          x.fillStyle = opts.wall || '#8a4f3f'; x.fillRect(ox, oy, S, S);
+          x.strokeStyle = 'rgba(40,22,18,0.35)'; x.lineWidth = 1;
+          for (let row = 0; row < S / 10; row++) {
+            x.beginPath(); x.moveTo(ox, oy + row * 10 + 0.5); x.lineTo(ox + S, oy + row * 10 + 0.5); x.stroke();
+            const offb = (row % 2) * 13;
+            for (let col = 0; col < S / 26 + 1; col++) { x.beginPath(); x.moveTo(ox + col * 26 + offb, oy + row * 10); x.lineTo(ox + col * 26 + offb, oy + row * 10 + 10); x.stroke(); }
+          }
+        } else {
+          x.fillStyle = opts.wall || '#d8cfbe'; x.fillRect(ox, oy, S, S);
+          x.fillStyle = 'rgba(120,110,95,0.25)'; x.fillRect(ox, oy + S - 10, S, 10);
+          x.fillStyle = 'rgba(120,110,95,0.16)'; x.fillRect(ox + S * 0.48, oy, 3, S);
+        }
+        // 창 1~2개
+        const wy0 = opts.kind === 'apartment' ? 22 : 22, wh = opts.kind === 'apartment' ? 56 : 58;
+        const panes = opts.kind === 'apartment' ? [[24, wy0, S - 48, wh, 2]] : [[16, wy0, 42, wh, 1], [70, wy0, 42, wh, 1]];
+        for (const [px, py, pw, ph, pc] of panes) {
+          x.fillStyle = opts.frame || '#5e5a52'; x.fillRect(ox + px - 3, oy + py - 3, pw + 6, ph + 6);
+          const gg = x.createLinearGradient(0, oy + py, 0, oy + py + ph);
+          gg.addColorStop(0, '#5f7d97'); gg.addColorStop(0.5, '#31465a'); gg.addColorStop(1, '#22303e');
+          x.fillStyle = gg; x.fillRect(ox + px, oy + py, pw, ph);
+          x.fillStyle = 'rgba(255,255,255,0.14)'; x.fillRect(ox + px, oy + py, pw * 0.34, ph);
+          x.fillStyle = opts.frame || '#5e5a52'; x.fillRect(ox + px + pw / 2 - 1, oy + py, 2, ph); x.fillRect(ox + px, oy + py + ph * 0.42, pw, 2);
+          if (opts.kind === 'apartment') { x.fillStyle = 'rgba(240,240,240,0.35)'; x.fillRect(ox + px, oy + py + ph - 6, pw, 4); }
+          if (r() < lit) litWindow(ox + px, oy + py, pw, ph, pc, 2);
+          else { ex.fillStyle = 'rgba(40,72,112,0.10)'; ex.fillRect(ox + px, oy + py, pw, ph); }
+        }
+      } else if (opts.kind === 'gold') {
+        const g = x.createLinearGradient(ox, oy, ox + S, oy + S);
+        g.addColorStop(0, '#e8c268'); g.addColorStop(0.4, '#b98a2e'); g.addColorStop(0.7, '#f4d78a'); g.addColorStop(1, '#a4761e');
+        x.fillStyle = g; x.fillRect(ox, oy, S, S);
+        x.fillStyle = 'rgba(70,48,10,0.55)'; x.fillRect(ox, oy, S, 5); x.fillRect(ox, oy, 4, S); x.fillRect(ox + S - 4, oy, 4, S);
+        x.fillStyle = 'rgba(255,245,200,0.18)'; x.fillRect(ox + 8, oy + 6, 26, S - 12);
+        if (r() < lit) litWindow(ox + 6, oy + 6, S - 12, S - 12, 2, 2);
       }
-      x.fillStyle = '#3d3a36'; x.fillRect(24, 22, S - 48, S - 48);
-      x.fillStyle = '#5f7a94'; x.fillRect(28, 26, S - 56, S - 56);
-      x.fillStyle = 'rgba(255,255,255,0.16)'; x.fillRect(28, 26, (S - 56) * 0.4, S - 56);
-      x.fillStyle = '#3d3a36'; x.fillRect(S / 2 - 1, 26, 2, S - 56);
-      if (r() < lit * 0.8) { ex.fillStyle = opts.warm || '#ffc978'; ex.globalAlpha = 0.45 + r() * 0.4; ex.fillRect(28, 26, S - 56, S - 56); ex.globalAlpha = 1; }
-    } else if (opts.kind === 'apartment') {
-      x.fillStyle = opts.wall || '#d8cfbe'; x.fillRect(0, 0, S, S);
-      x.fillStyle = 'rgba(120,110,95,0.25)'; x.fillRect(0, S - 10, S, 10);
-      // 발코니 창
-      x.fillStyle = '#7b7468'; x.fillRect(16, 18, S - 32, 72);
-      const gg = x.createLinearGradient(0, 20, 0, 90);
-      gg.addColorStop(0, '#6f8ba4'); gg.addColorStop(1, '#33424f');
-      x.fillStyle = gg; x.fillRect(20, 22, S - 40, 64);
-      x.fillStyle = 'rgba(240,240,240,0.35)'; x.fillRect(20, 74, S - 40, 4);
-      x.fillStyle = '#7b7468'; x.fillRect(S / 2 - 1, 22, 2, 64);
-      x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(20, 22, 26, 64);
-      if (r() < lit * 0.9) { ex.fillStyle = opts.warm || '#ffe0a8'; ex.globalAlpha = 0.5 + r() * 0.4; ex.fillRect(20, 22, S - 40, 64); ex.globalAlpha = 1; }
-    } else if (opts.kind === 'gold') {
-      const g = x.createLinearGradient(0, 0, S, S);
-      g.addColorStop(0, '#e8c268'); g.addColorStop(0.4, '#b98a2e'); g.addColorStop(0.7, '#f4d78a'); g.addColorStop(1, '#a4761e');
-      x.fillStyle = g; x.fillRect(0, 0, S, S);
-      x.fillStyle = 'rgba(70,48,10,0.55)'; x.fillRect(0, 0, S, 5); x.fillRect(0, 0, 4, S); x.fillRect(S - 4, 0, 4, S);
-      x.fillStyle = 'rgba(255,245,200,0.18)'; x.fillRect(8, 6, 26, S - 12);
-      if (r() < lit) { ex.fillStyle = '#ffd878'; ex.globalAlpha = 0.25 + r() * 0.25; ex.fillRect(5, 5, S - 10, S - 10); ex.globalAlpha = 1; }
-    }
-    x.restore(); ex.restore();
-    }
+    };
+    for (const [ox, oy] of [[0, 0], [S, 0], [0, S], [S, S]]) paintTile(ox, oy);
     return {
       map: canvasTex(c, { aniso: 4 }),
       emissive: canvasTex(e, { aniso: 2 }),
@@ -254,16 +262,16 @@ function facadeStyle(name, opts) {
 
 export function facadeTextures() {
   return {
-    glassBlue: facadeStyle('glassBlue', { kind: 'glass', seed: 11, glass: ['#3e6f9c', '#27496c', '#182f4b'], frame: 'rgba(18,30,45,0.85)', fins: true, lit: 0.36 }),
-    glassTeal: facadeStyle('glassTeal', { kind: 'glass', seed: 23, glass: ['#3f8d96', '#235a66', '#12343e'], frame: 'rgba(16,38,44,0.85)', fins: true, lit: 0.32 }),
-    glassDark: facadeStyle('glassDark', { kind: 'glass', seed: 37, glass: ['#39465a', '#202a3a', '#101824'], frame: 'rgba(10,14,22,0.9)', lit: 0.4, warm: '#ffe6b8' }),
-    concrete: facadeStyle('concrete', { kind: 'concrete', seed: 41, wall: '#b7b0a2', frame: '#5f5a50', lit: 0.3 }),
-    concreteDark: facadeStyle('concreteDark', { kind: 'concrete', seed: 43, wall: '#8d8c88', frame: '#3f4247', lit: 0.34, warm: '#ffd58c' }),
-    brick: facadeStyle('brick', { kind: 'brick', seed: 53, wall: '#8d5343', lit: 0.28 }),
-    brickDark: facadeStyle('brickDark', { kind: 'brick', seed: 59, wall: '#6b4a40', lit: 0.3 }),
-    apartment: facadeStyle('apartment', { kind: 'apartment', seed: 61, wall: '#d6cdbb', lit: 0.3 }),
-    apartmentWarm: facadeStyle('apartmentWarm', { kind: 'apartment', seed: 67, wall: '#c8b8a0', lit: 0.32 }),
-    gold: facadeStyle('gold', { kind: 'gold', seed: 71, lit: 0.22 }),
+    glassBlue: facadeStyle('glassBlue', { kind: 'glass', seed: 11, glass: ['#3e6f9c', '#27496c', '#182f4b'], frame: 'rgba(18,30,45,0.85)', fins: true, lit: 0.30 }),
+    glassTeal: facadeStyle('glassTeal', { kind: 'glass', seed: 23, glass: ['#3f8d96', '#235a66', '#12343e'], frame: 'rgba(16,38,44,0.85)', fins: true, lit: 0.26 }),
+    glassDark: facadeStyle('glassDark', { kind: 'glass', seed: 37, glass: ['#39465a', '#202a3a', '#101824'], frame: 'rgba(10,14,22,0.9)', lit: 0.34, warm: '#ffe6b8' }),
+    concrete: facadeStyle('concrete', { kind: 'concrete', seed: 41, wall: '#b7b0a2', frame: '#5f5a50', lit: 0.20 }),
+    concreteDark: facadeStyle('concreteDark', { kind: 'concrete', seed: 43, wall: '#8d8c88', frame: '#3f4247', lit: 0.22, warm: '#ffd58c' }),
+    brick: facadeStyle('brick', { kind: 'brick', seed: 53, wall: '#8d5343', lit: 0.18 }),
+    brickDark: facadeStyle('brickDark', { kind: 'brick', seed: 59, wall: '#6b4a40', lit: 0.20 }),
+    apartment: facadeStyle('apartment', { kind: 'apartment', seed: 61, wall: '#d6cdbb', lit: 0.22 }),
+    apartmentWarm: facadeStyle('apartmentWarm', { kind: 'apartment', seed: 67, wall: '#c8b8a0', lit: 0.24 }),
+    gold: facadeStyle('gold', { kind: 'gold', seed: 71, lit: 0.18 }),
   };
 }
 
