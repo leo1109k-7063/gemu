@@ -6,10 +6,14 @@ import {
   getSession, clearSession, getBankToken, saveBankToken, loginAccount, saveSession,
   devListPopupAds, devSavePopupAd, devTogglePopupAd, devDeletePopupAd
 } from '../game-api.js?v=20261222popupads1';
-import { isDeveloperAccount } from '../dev-reveal.js?v=65';
 import {
   openAdPreview, closeAdPreview, POPUP_THEMES, safeAdUrl
 } from './dynamic-promos.js?v=20261222popupads1';
+
+// 개발자 센터(developer-center.js)와 같은 기준: authVersion 2 + is_developer === true
+function isDeveloperAccount(profile) {
+  return Boolean(profile && profile.authVersion === 2 && profile.is_developer === true);
+}
 
 const $ = id => document.getElementById(id);
 const PAGE_LABELS = { home: '홈', casino: '카지노', stock: '증권', bank: '은행' };
