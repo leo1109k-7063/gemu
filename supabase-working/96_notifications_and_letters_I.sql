@@ -61,6 +61,46 @@ ALTER TABLE public.game_letters ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.game_notification_reads ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.game_letters, public.game_notification_reads FROM PUBLIC, anon, authenticated;
 
+/* ---------- 1-b. 편지(채팅) 기능 켜기/끄기 설정 (개발자 토글 · 기본 켜짐) ---------- */
+CREATE TABLE IF NOT EXISTS public.game_letter_settings (
+  id integer PRIMARY KEY CHECK (id = 1),
+  letters_enabled boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES public.game_profiles(id) ON DELETE SET NULL
+);
+INSERT INTO public.game_letter_settings(id, letters_enabled) VALUES (1, true) ON CONFLICT (id) DO NOTHING;
+ALTER TABLE public.game_letter_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.game_letter_settings FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public._gemu_letters_enabled() RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+  SELECT coalesce((SELECT letters_enabled FROM public.game_letter_settings WHERE id = 1), true);
+$$;
+REVOKE ALL ON FUNCTION public._gemu_letters_enabled() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public._gemu_assert_letters_enabled() RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF NOT public._gemu_letters_enabled() THEN RAISE EXCEPTION 'LETTERS_DISABLED'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION public._gemu_assert_letters_enabled() FROM PUBLIC, anon, authenticated;
+
+/* 개발자 전용: 편지·채팅 기능 켜기/끄기 (game_profiles.is_developer) */
+CREATE OR REPLACE FUNCTION public.gemu_dev_set_letters_enabled(p_token text, p_enabled boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+DECLARE u uuid := public._gemu_bank_user(p_token); v_dev boolean := false; v_at timestamptz := now();
+BEGIN
+  SELECT coalesce(is_developer, false) INTO v_dev FROM public.game_profiles WHERE id = u;
+  IF v_dev IS NOT TRUE THEN RAISE EXCEPTION 'LETTERS_DEV_ONLY'; END IF;
+  IF p_enabled IS NULL THEN RAISE EXCEPTION 'LETTERS_BAD_REQUEST'; END IF;
+  INSERT INTO public.game_letter_settings(id, letters_enabled, updated_at, updated_by)
+  VALUES (1, p_enabled, v_at, u)
+  ON CONFLICT (id) DO UPDATE SET letters_enabled = excluded.letters_enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by;
+  RETURN jsonb_build_object('ok', true, 'letters_enabled', p_enabled, 'updated_at', v_at, 'updated_by', u);
+END $$;
+REVOKE ALL ON FUNCTION public.gemu_dev_set_letters_enabled(text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gemu_dev_set_letters_enabled(text, boolean) TO anon, authenticated;
+
 /* ---------- 2. 알림 원천 항목(내부) — 페널티 로그 · 송금 원장 · 도박 근절 서명 보상 ---------- */
 CREATE OR REPLACE FUNCTION public._gemu_notification_items(p_uid uuid)
 RETURNS TABLE(notif_key text, ntype text, action text, amount_silver bigint, amount_xp integer,
@@ -107,8 +147,11 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,publi
 DECLARE u uuid := public._gemu_bank_user(p_token);
   vn integer := public._gemu_unread_notifications(u);
   vl integer := public._gemu_unread_letters(u);
+  ve boolean := public._gemu_letters_enabled();
 BEGIN
-  RETURN jsonb_build_object('ok', true, 'unread_notifications', vn, 'unread_letters', vl, 'total', vn + vl);
+  -- 편지(채팅) 기능이 꺼져 있으면 배지 합계에서 안 읽은 편지 수를 제외하고 알림 수만 표시한다.
+  RETURN jsonb_build_object('ok', true, 'unread_notifications', vn, 'unread_letters', vl,
+    'letters_enabled', ve, 'total', vn + CASE WHEN ve THEN vl ELSE 0 END);
 END $$;
 REVOKE ALL ON FUNCTION public.gemu_inbox_badge(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gemu_inbox_badge(text) TO anon, authenticated;
@@ -138,7 +181,8 @@ BEGIN
     FROM it;
   RETURN jsonb_build_object('ok', true, 'items', v_items, 'limit', lim,
     'unread_notifications', public._gemu_unread_notifications(u),
-    'unread_letters', public._gemu_unread_letters(u));
+    'unread_letters', public._gemu_unread_letters(u),
+    'letters_enabled', public._gemu_letters_enabled());
 END $$;
 REVOKE ALL ON FUNCTION public.gemu_notifications_list(text, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gemu_notifications_list(text, integer) TO anon, authenticated;
@@ -228,6 +272,7 @@ BEGIN
     LEFT JOIN unread un ON un.peer_id = l.peer_id;
   RETURN jsonb_build_object('ok', true, 'threads', v_threads,
     'unread_letters', public._gemu_unread_letters(u),
+    'letters_enabled', public._gemu_letters_enabled(),
     'my_nickname', (SELECT nickname FROM public.game_profiles WHERE id = u));
 END $$;
 REVOKE ALL ON FUNCTION public.gemu_letter_threads(text) FROM PUBLIC, anon, authenticated;
@@ -291,6 +336,7 @@ DECLARE
   v_to_id uuid;
   v_row public.game_letters%ROWTYPE;
 BEGIN
+  IF NOT public._gemu_letters_enabled() THEN RAISE EXCEPTION 'LETTERS_DISABLED'; END IF;
   IF char_length(v_body) < 1 OR char_length(v_body) > 1000 THEN RAISE EXCEPTION 'LETTER_BAD_BODY'; END IF;
   IF char_length(v_to_nick) < 1 OR char_length(v_to_nick) > 16 THEN RAISE EXCEPTION 'LETTER_BAD_RECIPIENT'; END IF;
   SELECT id INTO v_to_id FROM public.game_profiles
@@ -326,6 +372,7 @@ DECLARE
   v_msg public.game_letters%ROWTYPE;
   v_snap jsonb;
 BEGIN
+  IF NOT public._gemu_letters_enabled() THEN RAISE EXCEPTION 'LETTERS_DISABLED'; END IF;
   IF p_amount IS NULL OR p_amount <= 0 OR p_amount <> round(p_amount, 3) THEN
     RAISE EXCEPTION 'LETTER_BAD_AMOUNT';
   END IF;
