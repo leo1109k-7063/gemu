@@ -62,9 +62,9 @@ function wheelGeos(r,width){
   const key=r+'|'+width;let v=wheelGeoCache.get(key);if(v)return v;
   const tire=new T.LatheGeometry([[r*.60,-width/2],[r*.90,-width/2],[r,-width*.25],[r,width*.25],[r*.90,width/2],[r*.60,width/2]].map(p=>new T.Vector2(p[0],p[1])),10);
   tire.rotateZ(Math.PI/2);
-  const rimCyl=new T.CylinderGeometry(r*.64,r*.64,width*.7,10);rimCyl.rotateZ(Math.PI/2);
-  const hubCyl=new T.CylinderGeometry(r*.2,r*.2,width*.76,8);hubCyl.rotateZ(Math.PI/2);
-  const spokes=[];for(let i=0;i<5;i++){const a=i*Math.PI*2/5;spokes.push({geo:new T.BoxGeometry(width*.74,r*.14,r*.5),y:Math.cos(a)*r*.34,z:Math.sin(a)*r*.34,rx:a});}
+  const rimCyl=new T.CylinderGeometry(r*.70,r*.70,width*.72,12);rimCyl.rotateZ(Math.PI/2);
+  const hubCyl=new T.CylinderGeometry(r*.17,r*.17,width*.78,8);hubCyl.rotateZ(Math.PI/2);
+  const spokes=[];for(let i=0;i<5;i++){const a=i*Math.PI*2/5;spokes.push({geo:new T.BoxGeometry(width*.76,r*.15,r*.56),y:Math.cos(a)*r*.36,z:Math.sin(a)*r*.36,rx:a});}
   const rim=mergeGeo([{geo:rimCyl},{geo:hubCyl}].concat(spokes.map((s,i)=>({geo:s.geo,y:s.y,z:s.z,rx:s.rx}))));
   v={tire,rim};wheelGeoCache.set(key,v);return v;
 }
@@ -81,13 +81,13 @@ function addWheel(parent,x,z,r,width=.22,front=false){
 
 /* ---------- 실차 기반 차종 정의 ---------- */
 const MODELS={
-  sonata:{L:4.90,W:1.86,H:1.44,belt:.88,bot:.24,r:.33,axF:.90,axR:3.74,hood:.60,cabin:{rz:-1.55,fz:.62,roofF:.18,roofR:-1.10,taper:.82},grille:'sonata'},
-  grandeur:{L:5.00,W:1.90,H:1.47,belt:.90,bot:.24,r:.34,axF:.92,axR:3.80,hood:.62,cabin:{rz:-1.58,fz:.66,roofF:.16,roofR:-1.12,taper:.83},grille:'grandeur'},
-  taxi:{L:4.90,W:1.86,H:1.44,belt:.88,bot:.24,r:.33,axF:.90,axR:3.74,hood:.60,cabin:{rz:-1.55,fz:.62,roofF:.18,roofR:-1.10,taper:.82},grille:'sonata',sign:true},
-  suv:{L:4.82,W:1.92,H:1.73,belt:1.02,bot:.30,r:.36,axF:.95,axR:3.76,hood:.66,cabin:{rz:-2.22,fz:.92,roofF:.48,roofR:-1.86,taper:.86},grille:'suv',cladding:true,rails:true},
-  carnival:{L:5.15,W:1.99,H:1.76,belt:1.04,bot:.30,r:.36,axF:1.00,axR:4.04,hood:.72,cabin:{rz:-2.50,fz:1.05,roofF:.62,roofR:-2.28,taper:.88},grille:'suv',cladding:true,rails:true,sliding:true},
+  sonata:{L:4.90,W:1.86,H:1.44,belt:.84,bot:.23,r:.34,axF:.92,axR:3.78,hood:.86,cabin:{rz:-1.46,fz:1.02,roofF:.36,roofR:-.88,taper:.80},grille:'sonata'},
+  grandeur:{L:5.00,W:1.90,H:1.47,belt:.86,bot:.23,r:.35,axF:.94,axR:3.84,hood:.90,cabin:{rz:-1.50,fz:1.06,roofF:.34,roofR:-.90,taper:.81},grille:'grandeur'},
+  taxi:{L:4.90,W:1.86,H:1.44,belt:.84,bot:.23,r:.34,axF:.92,axR:3.78,hood:.86,cabin:{rz:-1.46,fz:1.02,roofF:.36,roofR:-.88,taper:.80},grille:'sonata',sign:true},
+  suv:{L:4.82,W:1.92,H:1.72,belt:.99,bot:.29,r:.37,axF:.96,axR:3.80,hood:.86,cabin:{rz:-2.20,fz:1.04,roofF:.54,roofR:-1.82,taper:.85},grille:'suv',cladding:true,rails:true},
+  carnival:{L:5.15,W:1.99,H:1.76,belt:1.01,bot:.29,r:.37,axF:1.00,axR:4.08,hood:.92,cabin:{rz:-2.44,fz:1.22,roofF:.70,roofR:-2.20,taper:.87},grille:'suv',cladding:true,rails:true,sliding:true},
   truck:{L:5.10,W:1.74,H:1.98,belt:1.08,bot:.32,r:.32,axF:.85,axR:1.65,hood:.55,cabin:{rz:1.05,fz:2.28,roofF:1.86,roofR:1.22,taper:.90},grille:'truck',truck:true},
-  van:{L:5.25,W:1.99,H:2.20,belt:1.12,bot:.30,r:.36,axF:.98,axR:4.08,hood:.50,cabin:{rz:-2.55,fz:1.72,roofF:1.44,roofR:-2.48,taper:.90},grille:'van',van:true},
+  van:{L:5.25,W:1.99,H:2.05,belt:1.06,bot:.29,r:.37,axF:1.00,axR:4.12,hood:.52,cabin:{rz:-2.50,fz:1.86,roofF:1.60,roofR:-2.40,taper:.90},grille:'van',van:true},
 };
 
 export function makeCar(kind='sonata',color=0xf2f3f4){
@@ -147,7 +147,7 @@ export function makeCar(kind='sonata',color=0xf2f3f4){
     ];
     g.add(new T.Mesh(loftGeo(cab,10),carGlass));
     // 루프 패널(차체색)
-    const roof=[{z:cb.roofR,hw:hw*cb.taper*.96,yb:H-.09,yt:H-.03,p:4},{z:cb.roofR+.22,hw:hw*cb.taper*.985,yb:H-.07,yt:H,p:4},{z:cb.roofF-.22,hw:hw*cb.taper*.985,yb:H-.07,yt:H,p:4},{z:cb.roofF,hw:hw*cb.taper*.94,yb:H-.09,yt:H-.04,p:4}];
+    const roof=[{z:cb.roofR-.06,hw:hw*cb.taper*.90,yb:H-.13,yt:H-.05,p:3.4},{z:cb.roofR+.10,hw:hw*cb.taper*1.0,yb:H-.09,yt:H,p:4},{z:cb.roofF-.10,hw:hw*cb.taper*1.0,yb:H-.09,yt:H,p:4},{z:cb.roofF+.06,hw:hw*cb.taper*.90,yb:H-.13,yt:H-.05,p:3.4}];
     g.add(new T.Mesh(loftGeo(roof,8),m));
     // A·B·C 필러 및 창틀
     for(const s of [-1,1]){
@@ -175,8 +175,8 @@ export function makeCar(kind='sonata',color=0xf2f3f4){
   if(P.cladding){box(g,W*.99,.14,L*.9,0,bot+.10,0,claddingM);}
   // 휠 아치(검은 웰 + 아치 몰딩) — 앞·뒤 바퀴 모두
   for(const s of [-1,1])for(const z of [axFz,axRz]){
-    const well=new T.Mesh(new T.CircleGeometry(r+.022,18,0,Math.PI),mat(0x05070a,{roughness:.95}));well.position.set(s*(hw+.004),r,z);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
-    const a=new T.Mesh(new T.TorusGeometry(r+.028,.024,6,16,Math.PI),P.cladding?claddingM:blackM);a.position.set(s*(hw+.008),r,z);a.rotation.y=Math.PI/2;g.add(a);
+    const well=new T.Mesh(new T.CircleGeometry(r+.016,18,0,Math.PI),mat(0x05070a,{roughness:.95}));well.position.set(s*(hw+.004),r,z);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
+    const a=new T.Mesh(new T.TorusGeometry(r+.022,.018,6,16,Math.PI),P.cladding?claddingM:blackM);a.position.set(s*(hw+.008),r,z);a.rotation.y=Math.PI/2;g.add(a);
   }
   // 헤드램프·그릴
   const grille=P.grille;
@@ -202,12 +202,16 @@ export function makeCar(kind='sonata',color=0xf2f3f4){
   const headMat=new T.MeshStandardMaterial({color:0xf2f5f2,emissive:0xfff4cc,emissiveIntensity:.55,roughness:.2});
   const tailMat=new T.MeshStandardMaterial({color:0xc4241f,emissive:0xff1a10,emissiveIntensity:.35,roughness:.3});
   for(const s of [-1,1]){
-    const hy=(grille==='truck'||grille==='van')?.94:(grille==='suv'?belt-.24:belt-.26);
-    box(g,grille==='suv'?W*.20:W*.22,.085,.05,s*hw*.68,hy,zf+.045,headMat);
-    if(grille==='grandeur')box(g,W*.30,.03,.05,s*hw*.72,hy-.05,zf+.045,headMat);
+    const hy=(grille==='truck'||grille==='van')?.93:(grille==='suv'?belt-.26:belt-.28);
+    const hl=box(g,grille==='suv'?W*.23:W*.26,.062,.05,s*hw*.66,hy,zf+.048,headMat);hl.rotation.z=s*(grille==='suv'?.06:.10);
+    box(g,grille==='suv'?W*.23:W*.26,.016,.052,s*hw*.66,hy-.045,zf+.046,mat(0xf0f4f6,{roughness:.3,metalness:.3}));
     const ty=P.truck?1.0:(P.van?.98:(P.suv?belt+.0:belt-.22));
-    box(g,W*.20,.085,.05,s*hw*.70,ty,zr-.04,tailMat);
+    box(g,W*.24,.06,.05,s*hw*.68,ty,zr-.04,tailMat);
+    box(g,W*.10,.05,.05,s*hw*.88,ty,zr-.04,mat(0x9a1612,{roughness:.35}));
   }
+  // 하부 범퍼 인테이크·포그램프·번호판 주변
+  if(!P.truck){box(g,W*.52,.10,.05,0,bot+.075,zf+.035,blackM);
+    for(const s of [-1,1])box(g,.09,.05,.05,s*hw*.62,bot+.085,zf+.045,mat(0xf3f1e4,{emissive:0xfff2cc,emissiveIntensity:.3,roughness:.3}));}
   if(P.truck)box(g,W*1.02*.9,.02,.02,0,1.34,back-.005,tailMat);
   else box(g,W*.56,.03,.04,0,(P.suv||P.carnival?H-.16:belt+.06),zr+.01,tailMat);
   // 번호판
