@@ -298,6 +298,10 @@ export function createAvatar() {
     pupil: new T.MeshStandardMaterial({ color: 0x0c0a09, roughness: 0.2 }),
     lip: new T.MeshStandardMaterial({ color: 0xb0605a, roughness: 0.55 }),
     lipDark: new T.MeshStandardMaterial({ color: 0x7c403c, roughness: 0.6 }),
+    // 소매 전용 재질 — 팔꿈치를 넘어 그라데이션이 이어지도록 상·하완이 텍스처의 위/아래 절반을 나눠 쓴다
+    armUpper: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02, side: T.DoubleSide }),
+    armLower: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02, side: T.DoubleSide }),
+    delt: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02 }),
   };
 
   const add = (parent, geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
@@ -369,10 +373,10 @@ export function createAvatar() {
   const collar = new T.Mesh(loftGeo(collarSecs, 24), mats.trim); collar.visible = false; spine.add(collar);
   // 밑단 시보리 밴드
   const hemSecs = [
-    { y: -0.078, rx: 0.124, rz: 0.088, z: 0.003 },
-    { y: -0.045, rx: 0.160, rz: 0.110, z: 0.003 },
-    { y: -0.010, rx: 0.163, rz: 0.112, z: 0.004 },
-    { y: 0.010, rx: 0.156, rz: 0.107, z: 0.004 },
+    { y: -0.080, rx: 0.126, rz: 0.090, z: 0.003 },
+    { y: -0.045, rx: 0.164, rz: 0.113, z: 0.003 },
+    { y: -0.010, rx: 0.168, rz: 0.116, z: 0.004 },
+    { y: 0.008, rx: 0.164, rz: 0.114, z: 0.004 },
   ];
   const hemBand = new T.Mesh(loftGeo(hemSecs, 28), mats.trim); hemBand.visible = false; spine.add(hemBand);
   // 속 상의 (봄버 안쪽)
@@ -528,13 +532,13 @@ export function createAvatar() {
     const shoulder = new T.Group();
     shoulder.position.set(side * 0.180, 0.085, 0.0); chest.add(shoulder); // 월드 y 1.435
     // 어깨 델토이드 (몸통 안쪽으로 깊이 겹쳐 이어짐)
-    const delt = S(1, mats.sleeveTop, side * -0.030, -0.026, 0.0, 0.058, 0.056, 0.062, 22, 16); shoulder.add(delt);
-    // 위팔 (어깨→팔꿈치 0.28)
-    const upperArm = new T.Mesh(limbGeo(0.28, 0.062, 0.046, 0.003, 0.45, 16), mats.jacket);
+    const delt = S(1, mats.delt, side * -0.032, -0.028, 0.0, 0.060, 0.056, 0.064, 22, 16); shoulder.add(delt);
+    // 위팔 (어깨→팔꿈치 0.28) — 팔꿈치 반지름을 아래팔과 같게 해 단차 제거
+    const upperArm = new T.Mesh(limbGeo(0.28, 0.062, 0.050, 0.003, 0.45, 16), mats.armUpper);
     upperArm.position.set(side * -0.010, 0.004, 0); shoulder.add(upperArm);
     const elbow = new T.Group(); elbow.position.set(side * -0.008, -0.280, 0); shoulder.add(elbow);
-    // 아래팔 (팔꿈치→손목 0.25) — 팔꿈치 겹침 캡을 살짝 키워 각진 틈 제거
-    const forearm = new T.Mesh(limbGeo(0.252, 0.050, 0.035, 0.004, 0.30, 16), mats.jacket);
+    // 아래팔 (팔꿈치→손목 0.25) — 팔꿈치 겹침 캡으로 각진 틈 제거
+    const forearm = new T.Mesh(limbGeo(0.252, 0.050, 0.035, 0.004, 0.30, 16), mats.armLower);
     forearm.position.y = 0; elbow.add(forearm);
     // 소매 커프스 (시보리/소매 끝)
     const cuff = new T.Mesh(new T.CylinderGeometry(0.0365, 0.0385, 0.048, 16, 1, true), mats.trim);
@@ -560,7 +564,7 @@ export function createAvatar() {
   function makeLeg(side) {
     const hip = new T.Group(); hip.position.set(side * 0.084, -0.040, 0); hips.add(hip); // 월드 0.94
     // 허벅지 (0.42)
-    const thigh = new T.Mesh(limbGeo(0.42, 0.094, 0.072, 0.002, 0.55, 18), mats.pants);
+    const thigh = new T.Mesh(limbGeo(0.450, 0.094, 0.072, 0.002, 0.52, 18), mats.pants);
     thigh.position.set(0, 0.020, 0); hip.add(thigh);
     const knee = new T.Group(); knee.position.y = -0.42; hip.add(knee); // 월드 0.52
     // 정강이 (0.41) — 무릎 겹침 캡을 허벅지보다 살짝 크게 해 틈·각짐 제거 (밑단까지 완만한 일자 통)
@@ -599,6 +603,28 @@ export function createAvatar() {
   let current = 'vice';
   const show = (m, v) => { if (m) m.visible = v; };
 
+  // 소매용 분할 텍스처 (원본 Source 공유 — GPU 추가 메모리 거의 없음)
+  function armMap(tex, kind) {
+    if (!tex) return null;
+    const k = '_arm_' + kind;
+    if (!tex[k]) {
+      const t = tex.clone(); t.needsUpdate = true;
+      if (kind === 'up') { t.repeat.set(1, 0.40); t.offset.set(0, 0.42); }       // 위팔 = 그라데이션 상단
+      else if (kind === 'lo') { t.repeat.set(1, 0.44); t.offset.set(0, 0.02); } // 아래팔 = 하단
+      else { t.repeat.set(1, 0.16); t.offset.set(0, 0.68); }                     // 델토이드 = 어깨 부근 구간
+      tex[k] = t;
+    }
+    return tex[k];
+  }
+  function applyArms(base) {
+    for (const [m, kind] of [[mats.armUpper, 'up'], [mats.armLower, 'lo'], [mats.delt, 'delt']]) {
+      m.color.setHex(0xffffff); m.roughness = base.roughness; m.metalness = base.metalness;
+      m.bumpMap = fabricBumpTex(); m.bumpScale = 0.010; m.roughnessMap = fabricRoughTex();
+      m.map = base.map ? armMap(base.map, kind) : null;
+      m.needsUpdate = true;
+    }
+  }
+
   function applyCloth(set, mat, rough = 0.8, metal = 0.02) {
     mat.map = set.map; mat.bumpMap = fabricBumpTex(); mat.bumpScale = 0.010; mat.roughnessMap = fabricRoughTex(); mat.roughness = rough; mat.metalness = metal;
     mat.needsUpdate = true;
@@ -636,6 +662,7 @@ export function createAvatar() {
       // ① 바이스 선셋 자켓 — 마이애미 선셋 그라데이션(위 청록 → 가운데 주황 → 아래 핑크)
       const j = fabricSet('vice-jacket', { stops: [[0, '#ff6f9c'], [0.30, '#ff9d6e'], [0.58, '#ffbe6b'], [0.80, '#3fc9b8'], [1, '#1f8fb0']], weave: 1.1, folds: 10, seed: 11 });
       applyCloth(j, mats.jacket, 0.76, 0.02);
+      applyArms(mats.jacket);
       mats.jacket.color.setHex(0xffffff);
       mats.jacket.emissive = new T.Color(0xff88aa); mats.jacket.emissiveIntensity = 0.05;
       mats.trim.color.setHex(0x1d8a97);
@@ -651,6 +678,7 @@ export function createAvatar() {
     } else if (id === 'hood') {
       // ② 서울 스트리트 후드 — 차콜 플리스 + 네온 포인트
       applyCloth(fabricSet('hood-jacket', { base: '#3a414c', weave: 1.4, folds: 12, seed: 21 }), mats.jacket, 0.86, 0.01);
+      applyArms(mats.jacket);
       mats.jacket.color.setHex(0xffffff); mats.jacket.emissiveIntensity = 0;
       mats.trim.color.setHex(0x282d36);
       mats.jacketDark.map = fabricSet('hood-jacket', {}).map; mats.jacketDark.color.setHex(0xd0d0d0); mats.jacketDark.needsUpdate = true;
@@ -664,6 +692,7 @@ export function createAvatar() {
     } else if (id === 'suit') {
       // ③ 비즈니스 수트 — 네이비 헤링본 + 흰 셔츠 + 다크 타이
       applyCloth(fabricSet('suit-jacket', { base: '#1c2b48', herringbone: true, folds: 6, seed: 31 }), mats.jacket, 0.64, 0.04);
+      applyArms(mats.jacket);
       mats.jacket.color.setHex(0xffffff); mats.jacket.emissiveIntensity = 0;
       const suitJ = fabricSet('suit-jacket', {});
       mats.lapel.map = suitJ.map; mats.lapel.color.setHex(0xd4d4d4); mats.lapel.needsUpdate = true;
@@ -681,6 +710,7 @@ export function createAvatar() {
     } else {
       // ④ 강남 스트릿 캐주얼 (여성) — 크림 봄버 + 와이드 팬츠 + 롱헤어
       applyCloth(fabricSet('casual-jacket', { base: '#efe6d2', weave: 0.8, folds: 9, seed: 41 }), mats.jacket, 0.52, 0.05);
+      applyArms(mats.jacket);
       mats.jacket.color.setHex(0xffffff); mats.jacket.emissiveIntensity = 0;
       mats.trim.color.setHex(0xd6c9ae);
       mats.jacketDark.map = fabricSet('casual-jacket', {}).map; mats.jacketDark.color.setHex(0xdcdcdc); mats.jacketDark.needsUpdate = true;
