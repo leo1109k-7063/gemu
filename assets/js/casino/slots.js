@@ -1,8 +1,8 @@
 // 슬롯머신 — 3릴 한 줄 페이라인. 같은 그림 3개면 승리(2배), 왼쪽 두 개만 같으면 원금(1배).
 // 설정 확률(target)에 맞춰 릴 결과를 만든 뒤, 실제 결과를 서버에 정산합니다.
-import * as C from '../casino-api.js?v=20261222pledge1';
+import * as C from '../casino-api.js?v=20261222maxbet1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261222pledge1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261222maxbet1';
 
 const GAME = 'slots';
 const $ = id => document.getElementById(id);

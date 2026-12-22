@@ -2,8 +2,8 @@
 import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261222pledge1';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import * as Casino from '../casino-api.js?v=20261222pledge1';
-import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261222pledge1';
+import * as Casino from '../casino-api.js?v=20261222maxbet1';
+import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261222maxbet1';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };

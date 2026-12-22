@@ -1,12 +1,26 @@
 // 게임 안 베팅 창 — 카지노 게임 5종이 페이지를 열면 먼저 이 창을 띄웁니다.
 //  · 0(일반 플레이)을 고르면 로그인·칩 없이 바로 게임이 시작됩니다.
 //  · 1칩 이상을 고르면 계정 인증 후 칩 계약(ticket)을 만들어 페이지 안에서 이어서 플레이합니다.
-import * as C from '../casino-api.js?v=20261222pledge1';
+import * as C from '../casino-api.js?v=20261222maxbet1';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
 
-const QUICK = [0, 5, 10, 25, 50, 100, 500, 1000, 1500];
-const MAX_STAKE = 1500;
+const QUICK_BASE = [0, 5, 10, 25, 50, 100, 500, 1000, 1500, 3000, 5000, 10000, 25000, 50000, 100000];
+const DEFAULT_MAX_STAKE = 1500;
+const MAX_STAKE_LIMIT = 100000;
 const LABEL = { 0: '0 · 일반 플레이' };
+/** 개발자 설정 maxStake(1~100,000)에 맞춘 퀵 프리셋 — 0과 maxStake를 포함해 최대 10개 */
+function quickValuesFor(limit) {
+  const cap = Number.isInteger(limit) && limit >= 1 && limit <= MAX_STAKE_LIMIT ? limit : DEFAULT_MAX_STAKE;
+  const cand = QUICK_BASE.filter(v => v > 0 && v < cap);
+  let mid = cand;
+  if (cand.length > 8) {
+    const head = cand.slice(0, 5);
+    const tail = cand.slice(5);
+    const picks = [0, 1, 2].map(i => tail[Math.round(i * (tail.length - 1) / 2)]);
+    mid = [...head, ...new Set(picks)];
+  }
+  return [...new Set([0, ...mid, cap])].sort((a, b) => a - b);
+}
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -71,6 +85,7 @@ export function openBet({ game, title, note = '' }) {
     let pending = null;
     let odds = null;
     let stake = 0;
+    let maxStake = DEFAULT_MAX_STAKE;
     let busy = false;
     let opened = false;
 
@@ -103,33 +118,51 @@ export function openBet({ game, title, note = '' }) {
     card.append(oddsLine);
 
     const quick = el('div', 'casinob-quick');
-    const quickButtons = QUICK.map(v => {
-      const b = el('button', 'casinob-chip', LABEL[v] ?? `${v}칩`);
-      b.type = 'button';
-      b.dataset.stake = String(v);
-      b.setAttribute('aria-pressed', String(v === stake));
-      b.addEventListener('click', () => { stake = v; input.value = String(v); sync(); });
-      quick.append(b);
-      return b;
-    });
+    let quickButtons = [];
+    function buildQuick() {
+      quick.replaceChildren();
+      quickButtons = quickValuesFor(maxStake).map(v => {
+        const b = el('button', 'casinob-chip', LABEL[v] ?? `${C.num(v)}칩`);
+        b.type = 'button';
+        b.dataset.stake = String(v);
+        b.setAttribute('aria-pressed', String(v === stake));
+        b.addEventListener('click', () => { stake = v; input.value = String(v); sync(); });
+        quick.append(b);
+        return b;
+      });
+    }
+    buildQuick();
     card.append(quick);
 
     const field = el('label', 'casinob-field');
-    field.append(document.createTextNode('직접 입력 (0~1500칩)'));
+    const fieldLabel = document.createTextNode(`직접 입력 (0~${C.num(maxStake)}칩)`);
+    field.append(fieldLabel);
     const input = document.createElement('input');
     input.type = 'number';
     input.min = '0';
-    input.max = String(MAX_STAKE);
+    input.max = String(maxStake);
     input.step = '1';
     input.value = '0';
     input.inputMode = 'numeric';
     input.addEventListener('input', () => {
       const n = Number(input.value);
-      stake = Number.isInteger(n) && n >= 0 && n <= MAX_STAKE ? n : NaN;
+      stake = Number.isInteger(n) && n >= 0 && n <= maxStake ? n : NaN;
       sync();
     });
     field.append(input);
     card.append(field);
+
+    /** gemu_casino_config의 max_stake(개발자 설정, 기본 1,500칩)를 베팅 창에 반영 */
+    function applyConfig(cfg) {
+      const m = Number(cfg?.max_stake);
+      if (!Number.isInteger(m) || m < 1 || m > MAX_STAKE_LIMIT || m === maxStake) return;
+      maxStake = m;
+      buildQuick();
+      input.max = String(maxStake);
+      fieldLabel.nodeValue = `직접 입력 (0~${C.num(maxStake)}칩)`;
+      if (Number.isInteger(stake) && stake > maxStake) stake = NaN;
+      sync();
+    }
 
     const msg = el('p', 'casinob-msg');
     msg.setAttribute('role', 'status');
@@ -172,9 +205,9 @@ export function openBet({ game, title, note = '' }) {
       quickButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.stake) === stake)));
       const needsAuth = stake > 0;
       authForm.hidden = !(needsAuth && loggedIn && !getBankToken());
-      startBtn.disabled = busy || (!Number.isInteger(stake) || stake < 0 || stake > MAX_STAKE);
+      startBtn.disabled = busy || (!Number.isInteger(stake) || stake < 0 || stake > maxStake);
       startBtn.textContent = !Number.isInteger(stake) ? '게임 시작' : stake === 0 ? '일반 플레이 시작' : `${C.num(stake)}칩 걸고 시작`;
-      if (!Number.isInteger(stake)) { say('0~1500 사이 정수를 입력하세요.', 'err'); return; }
+      if (!Number.isInteger(stake)) { say(`0~${C.num(maxStake)} 사이 정수를 입력하세요.`, 'err'); return; }
       if (pending && stake > 0) { say(C.errorText({ message: 'CASINO_PENDING' }) + ' 카지노 센터에서 정산을 끝낸 뒤 새로 베팅할 수 있습니다.', 'err'); startBtn.disabled = true; return; }
       if (stake > 0 && !loggedIn) { say('칩을 걸려면 홈에서 아케이드 계정으로 로그인해 주세요. 지금은 0(일반 플레이)으로 바로 즐길 수 있습니다.', 'err'); return; }
       if (stake > 0 && chips != null && stake > chips) { say(`칩이 ${C.num(stake - chips)}칩 부족합니다. 칩은 카지노 센터에서 코인으로 살 수 있어요.`, 'err'); return; }
@@ -193,6 +226,7 @@ export function openBet({ game, title, note = '' }) {
       if (odds) return;
       try {
         const cfg = await C.config();
+        applyConfig(cfg);
         odds = cfg?.odds?.[game] || null;
         oddsLine.textContent = odds ? C.oddsTextFor(game, odds) : '';
       } catch { /* 확률을 못 읽어도 게임은 진행합니다. */ }
@@ -206,6 +240,7 @@ export function openBet({ game, title, note = '' }) {
         chipVal.textContent = C.num(chips);
         coinVal.textContent = C.num(s.coins ?? 0);
         pending = s.pending || null;
+        applyConfig(s.config);
         odds = s.config?.odds?.[game] || odds;
         oddsLine.textContent = odds ? C.oddsTextFor(game, odds) : '';
         if (pending) say(`정산하지 않은 게임(${C.games[pending.game] || C.OLD_GAMES[pending.game] || pending.game} · ${C.num(pending.stake)}칩)이 있습니다. 카지노 센터에서 정산을 끝낸 뒤 새로 베팅할 수 있습니다.`, 'err');
@@ -237,7 +272,7 @@ export function openBet({ game, title, note = '' }) {
 
     startBtn.addEventListener('click', async () => {
       if (busy) return;
-      if (!Number.isInteger(stake) || stake < 0 || stake > MAX_STAKE) { say('0~1500 사이 정수를 입력하세요.', 'err'); return; }
+      if (!Number.isInteger(stake) || stake < 0 || stake > maxStake) { say(`0~${C.num(maxStake)} 사이 정수를 입력하세요.`, 'err'); return; }
       if (stake === 0) { close({ stake: 0, ticket: null, chips }); return; }
       if (!loggedIn) { say('칩을 걸려면 홈에서 로그인해 주세요.', 'err'); return; }
       if (!getBankToken()) { say('아래에서 계정 비밀번호를 인증하면 바로 시작할 수 있습니다.', 'err'); authForm.hidden = false; pw.focus?.(); return; }

@@ -41,7 +41,7 @@ export function releaseTicket(){casinoStore.active=null;casinoStore.contract=nul
 export const horseBet=(stake,id)=>call('horse_bet',{p_stake:stake,p_request_id:id});
 export const horseSettle=(id,payout)=>call('horse_settle',{p_request_id:id,p_payout:payout});
 export const adminGet=()=>call('admin_get');
-export const adminSet=(revision,buy,sell,odds)=>call('admin_set',{p_revision:revision,p_buy:buy,p_sell:sell,p_odds:odds});
+export const adminSet=(revision,buy,sell,odds,maxStake)=>call('admin_set',{p_revision:revision,p_buy:buy,p_sell:sell,p_odds:odds,p_max_stake:maxStake??null});
 export const ticketId=()=>new URLSearchParams(location.search).get('casino_ticket');
 export const gameUrl=(game,id)=>`${game}.html${id?'?casino_ticket='+encodeURIComponent(id):''}`;
 /** 무승부(원금 회수)가 있는 게임 — 블랙잭·바카라·포커. 슬롯·룰렛은 승/패뿐입니다. */
