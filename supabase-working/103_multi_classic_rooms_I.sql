@@ -704,7 +704,7 @@ BEGIN
       v_hand := v_sec->'hands'->v_pid;
       v_pub := jsonb_set(v_pub, '{pending_draw}', '0'::jsonb, true);
       v_pub := jsonb_set(v_pub, '{drawn_by}', 'null'::jsonb, true);
-      v_text := format('%s님이 공격 %d장을 받았어요.', v_nick, v_draw);
+      v_text := format('%s님이 공격 %s장을 받았어요.', v_nick, v_draw);
       v_newturn := (v_turn + v_dir + v_n) % v_n;
       v_event := jsonb_build_object('type', 'draw', 'actor_seat', v_seat, 'actor_id', v_pid, 'count', v_draw, 'text', v_text);
     ELSIF (v_pub->>'drawn_by') = v_pid THEN
@@ -919,9 +919,9 @@ BEGIN
       'round', v_round,
       'finished_at', now()
     ),
-    'last_event', jsonb_build_object('type', 'finish', 'text', format('경기 종료! %d - %d', p_host_score, p_guest_score))
+    'last_event', jsonb_build_object('type', 'finish', 'text', format('경기 종료! %s - %s', p_host_score, p_guest_score))
   );
-  v_pub := public._gemu_mcl_push_log(v_pub, format('경기 종료! %d - %d', p_host_score, p_guest_score));
+  v_pub := public._gemu_mcl_push_log(v_pub, format('경기 종료! %s - %s', p_host_score, p_guest_score));
   UPDATE public.game_multi_classic_rooms
      SET status = 'finished', players = v_players, public_state = v_pub, updated_at = now()
    WHERE id = r.id;
@@ -951,9 +951,9 @@ BEGIN
   v_pub := coalesce(r.public_state, '{}'::jsonb) || jsonb_build_object(
     'winner_id', NULL,
     'pong', jsonb_build_object('host_score', 0, 'guest_score', 0, 'round', v_round, 'started_at', now()),
-    'last_event', jsonb_build_object('type', 'rematch', 'text', format('%d차 재경기 시작!', v_round), 'round', v_round)
+    'last_event', jsonb_build_object('type', 'rematch', 'text', format('%s차 재경기 시작!', v_round), 'round', v_round)
   );
-  v_pub := public._gemu_mcl_push_log(v_pub, format('%d차 재경기 시작!', v_round));
+  v_pub := public._gemu_mcl_push_log(v_pub, format('%s차 재경기 시작!', v_round));
   UPDATE public.game_multi_classic_rooms
      SET status = 'playing', players = v_players, public_state = v_pub, updated_at = now()
    WHERE id = r.id;
