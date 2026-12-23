@@ -8,9 +8,9 @@
    · 지붕: 냉방기 루버·팬 그릴·덕트·팬터그래프(전차선 접촉 정밀)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains3';
-import * as TX from './textures.js?v=20261223trains3';
-import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains3';
+import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains4';
+import * as TX from './textures.js?v=20261223trains4';
+import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains4';
 
 const TAU = Math.PI * 2;
 export const GAP = 0.62;
@@ -18,7 +18,6 @@ export const CONTACT_Y = 5.16;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const smooth = (t) => t * t * (3 - 2 * t);
 const V3 = (x, y, z) => new T.Vector3(x, y, z);
 const UP = new T.Vector3(0, 1, 0);
 const UNIT_BOX = new T.BoxGeometry(1, 1, 1);
@@ -76,43 +75,7 @@ function buildLoft(stations, colorFn, Nu = 56) {
   geom.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geom.setIndex(idx);
   geom.computeVertexNormals();
-  const sample = (u, v) => {
-    const fi = clamp(v, 0, 1) * (Nv - 1);
-    const i0 = Math.min(Math.floor(fi), Nv - 2), t = fi - i0;
-    const s0 = stations[i0], s1 = stations[i0 + 1];
-    const sec = {
-      x: lerp(s0.x, s1.x, t), w: lerp(s0.w, s1.w, t), h: lerp(s0.h, s1.h, t),
-      cy: lerp(s0.cy, s1.cy, t), n: lerp(s0.n, s1.n, t),
-    };
-    const [z, y] = ringPoint(u, sec);
-    return { x: sec.x, y, z, cy: sec.cy };
-  };
-  const normalAt = (u, v) => {
-    const du = 0.004, dv = 0.02;
-    const v0 = Math.min(Math.max(v, 0), 1 - dv * 0.5), v1 = Math.min(1, v0 + dv);
-    const P = sample(u, v0), Pu = sample(u + du, v0), Pv = sample(u, v1);
-    const ax = Pv.x - P.x, ay = Pv.y - P.y, az = Pv.z - P.z;
-    const bx = Pu.x - P.x, by = Pu.y - P.y, bz = Pu.z - P.z;
-    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    const len = Math.hypot(nx, ny, nz) || 1;
-    nx /= len; ny /= len; nz /= len;
-    if (ny * (P.y - P.cy) + nz * P.z < 0) { nx = -nx; ny = -ny; nz = -nz; }
-    return { x: nx, y: ny, z: nz };
-  };
-  // t(제어점 파라미터) → v(스테이션 인덱스 0..1)
-  const vOfT = (tv) => {
-    if (tv <= stations[0].t) return 0;
-    for (let i = 0; i < Nv - 1; i++) {
-      const a = stations[i], b = stations[i + 1];
-      if (tv <= b.t || i === Nv - 2) {
-        const span = (b.t - a.t) || 1e-6;
-        const f = clamp((tv - a.t) / span, 0, 1);
-        return (i + f) / (Nv - 1);
-      }
-    }
-    return 1;
-  };
-  return { geom, sample, normalAt, vOfT, stations };
+  return { geom, stations };
 }
 
 function buildCap(station, front, colorHex) {
@@ -232,24 +195,24 @@ function findNoseSurface(loft, z, y) {
 /* 와이퍼 기준값 (style 별) — zs: 좌우 피벗 z, y: 유리 하단, len: 블레이드 길이, rot: 초기 기울기 */
 const WIPER_DEF = {
   _default: { y: 2.40, zs: [-0.52, 0.52], len: 0.62, rot: 0.42 },
-  chojeohang: { y: 2.42, zs: [0.34, 0.34], len: 0.60, rot: 0.50 },
-  'seoul-cho': { y: 2.42, zs: [0.34, 0.34], len: 0.60, rot: 0.50 },
-  jungjeohang: { y: 2.40, zs: [0.36, 0.36], len: 0.64, rot: 0.50 },
-  sinjeohang: { y: 2.36, zs: [-0.52, 0.52], len: 0.66, rot: 0.40 },
-  napjak: { y: 2.38, zs: [-0.56, 0.56], len: 0.66, rot: 0.40 },
-  cube: { y: 2.40, zs: [-0.50, 0.50], len: 0.62, rot: 0.40 },
-  donggeuli: { y: 2.36, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
-  baemnuni: { y: 2.16, zs: [-0.48, 0.48], len: 0.64, rot: 0.42 },
-  judungi: { y: 2.10, zs: [-0.50, 0.50], len: 0.66, rot: 0.42 },
-  'seoul-round': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
-  'seoul-gaej': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
-  'seoul-vvvf': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42 },
-  ktx1: { y: 2.90, zs: [-0.42, 0.42], len: 0.50, rot: 0.32 },
-  sancheon: { y: 2.40, zs: [-0.44, 0.44], len: 0.52, rot: 0.32 },
-  srt: { y: 2.44, zs: [-0.44, 0.44], len: 0.52, rot: 0.32 },
-  'itx-saemaeul': { y: 2.42, zs: [-0.40, 0.40], len: 0.46, rot: 0.32 },
-  'itx-cheongchun': { y: 2.42, zs: [-0.42, 0.42], len: 0.50, rot: 0.32 },
-  'itx-maeum': { y: 2.12, zs: [-0.46, 0.46], len: 0.50, rot: 0.32 },
+  chojeohang: { y: 2.42, zs: [0.34, 0.34], len: 0.60, rot: 0.50, glassTop: 3.24 },
+  'seoul-cho': { y: 2.42, zs: [0.34, 0.34], len: 0.60, rot: 0.50, glassTop: 3.24 },
+  jungjeohang: { y: 2.40, zs: [0.36, 0.36], len: 0.64, rot: 0.50, glassTop: 3.26 },
+  sinjeohang: { y: 2.36, zs: [-0.52, 0.52], len: 0.66, rot: 0.40, glassTop: 3.24 },
+  napjak: { y: 2.38, zs: [-0.56, 0.56], len: 0.66, rot: 0.40, glassTop: 3.22 },
+  cube: { y: 2.40, zs: [-0.50, 0.50], len: 0.62, rot: 0.40, glassTop: 3.18 },
+  judungi: { y: 2.28, zs: [-0.50, 0.50], len: 0.62, rot: 0.42, glassTop: 3.34 },
+  donggeuli: { y: 2.36, zs: [-0.50, 0.50], len: 0.62, rot: 0.42, glassTop: 3.22 },
+  baemnuni: { y: 2.16, zs: [-0.48, 0.48], len: 0.64, rot: 0.42, glassTop: 3.00 },
+  'seoul-round': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42, glassTop: 3.22 },
+  'seoul-gaej': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42, glassTop: 3.22 },
+  'seoul-vvvf': { y: 2.30, zs: [-0.50, 0.50], len: 0.62, rot: 0.42, glassTop: 3.22 },
+  ktx1: { y: 2.86, zs: [-0.42, 0.42], len: 0.48, rot: 0.32, glassTop: 3.48 },
+  sancheon: { y: 2.40, zs: [-0.44, 0.44], len: 0.52, rot: 0.32, glassTop: 3.30 },
+  srt: { y: 2.44, zs: [-0.44, 0.44], len: 0.52, rot: 0.32, glassTop: 3.30 },
+  'itx-saemaeul': { y: 2.42, zs: [-0.40, 0.40], len: 0.46, rot: 0.32, glassTop: 3.34 },
+  'itx-cheongchun': { y: 2.42, zs: [-0.42, 0.42], len: 0.50, rot: 0.32, glassTop: 3.22 },
+  'itx-maeum': { y: 2.12, zs: [-0.46, 0.46], len: 0.50, rot: 0.32, glassTop: 3.28 },
 };
 
 /* ---------------- 노즈 제어점: [t, wFrac, topFrac, botFrac, n] ---------------- */
@@ -260,55 +223,18 @@ const NOSE_DEFS = {
   sloped: { flatCap: true, cap: 0.12, cp: [[0, 1, 1, 0, 4.2], [0.4, 0.998, 0.998, 0, 4.1], [0.7, 0.985, 0.985, 0.004, 4.2], [0.88, 0.955, 0.99, 0.012, 4.5], [1, 0.93, 0.975, 0.02, 4.8]] },
   cube: { flatCap: true, cap: 0.10, cp: [[0, 1, 1, 0, 4.2], [0.5, 0.998, 0.998, 0, 4.3], [0.8, 0.985, 0.985, 0, 4.7], [0.94, 0.956, 0.985, 0.006, 5.1], [1, 0.93, 0.972, 0.014, 5.4]] },
   /* 둥근 1호선 전면 */
-  round:        { cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.25, 0.996, 0.982, 0, 4.1], [0.5, 0.975, 0.930, 0.004, 3.7], [0.72, 0.93, 0.84, 0.010, 3.25], [0.88, 0.84, 0.72, 0.022, 2.9], [0.97, 0.75, 0.63, 0.036, 2.65], [1, 0.71, 0.59, 0.045, 2.55]] },
+  round:        { cap: 0.14, tip: { w: [0.99, 0.97, 0.93, 0.86, 0.76, 0.66, 0.56], h: [0.995, 0.975, 0.93, 0.86, 0.77, 0.68, 0.60], n: [0.97, 0.95, 0.92, 0.89, 0.86, 0.83, 0.80], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.25, 0.996, 0.982, 0, 4.1], [0.5, 0.975, 0.930, 0.004, 3.7], [0.72, 0.93, 0.84, 0.010, 3.25], [0.88, 0.84, 0.72, 0.022, 2.9], [0.97, 0.75, 0.63, 0.036, 2.65], [1, 0.71, 0.59, 0.045, 2.55]] },
   snake:        { flatCap: true, cap: 0.12, cp: [[0, 1, 1, 0, 4.4], [0.40, 0.999, 0.998, 0, 4.35], [0.70, 0.994, 0.988, 0, 4.25], [0.87, 0.975, 0.965, 0.003, 4.0], [0.95, 0.93, 0.93, 0.008, 3.6], [1, 0.86, 0.885, 0.015, 3.15]] },
-  snout:        { cap: 0.16, cp: [[0, 1, 1, 0, 4.4], [0.22, 0.996, 0.982, 0, 4.1], [0.46, 0.976, 0.925, 0, 3.7], [0.68, 0.935, 0.83, 0.006, 3.3], [0.84, 0.86, 0.72, 0.02, 2.95], [0.94, 0.75, 0.605, 0.036, 2.7], [1, 0.68, 0.52, 0.048, 2.55]] },
-  'seoul-round':{ cap: 0.14, cp: [[0, 1, 1, 0, 4.4], [0.32, 0.996, 0.981, 0, 4.1], [0.6, 0.972, 0.918, 0.004, 3.6], [0.8, 0.92, 0.80, 0.012, 3.15], [0.92, 0.83, 0.68, 0.026, 2.85], [0.98, 0.75, 0.59, 0.038, 2.65], [1, 0.71, 0.555, 0.046, 2.6]] },
-  /* 고속철·ITX 유선형 */
-  ktx1:     { cap: 0.22, cp: [[0, 1, 1, 0, 4.4], [0.08, 1, 0.994, 0, 4.3], [0.20, 0.985, 0.958, 0, 4.0], [0.34, 0.95, 0.872, 0, 3.7], [0.48, 0.90, 0.748, 0.004, 3.4], [0.62, 0.83, 0.61, 0.010, 3.1], [0.74, 0.74, 0.48, 0.016, 2.85], [0.85, 0.63, 0.372, 0.025, 2.65], [0.93, 0.52, 0.30, 0.035, 2.5], [0.98, 0.42, 0.255, 0.045, 2.4], [1, 0.35, 0.238, 0.052, 2.35]] },
-  sancheon: { cap: 0.24, cp: [[0, 1, 1, 0, 4.4], [0.06, 1, 0.998, 0, 4.4], [0.14, 0.992, 0.975, 0, 4.25], [0.24, 0.968, 0.930, 0, 3.95], [0.36, 0.928, 0.850, 0, 3.6], [0.48, 0.878, 0.740, 0.003, 3.25], [0.60, 0.812, 0.612, 0.010, 2.9], [0.72, 0.722, 0.478, 0.016, 2.6], [0.83, 0.602, 0.330, 0.020, 2.4], [0.92, 0.450, 0.225, 0.022, 2.25], [0.97, 0.320, 0.170, 0.024, 2.15], [1, 0.17, 0.145, 0.026, 2.1]] },
-  'itx-v':          { cap: 0.16, cp: [[0, 1, 1, 0, 4.4], [0.14, 0.99, 0.962, 0, 4.1], [0.32, 0.955, 0.845, 0, 3.6], [0.52, 0.885, 0.665, 0.005, 3.1], [0.70, 0.79, 0.505, 0.012, 2.8], [0.86, 0.655, 0.375, 0.028, 2.6], [0.95, 0.545, 0.30, 0.042, 2.45], [1, 0.47, 0.262, 0.052, 2.4]] },
-  'itx-cheongchun': { cap: 0.15, cp: [[0, 1, 1, 0, 4.4], [0.15, 0.995, 0.968, 0, 4.2], [0.34, 0.96, 0.86, 0, 3.7], [0.55, 0.89, 0.68, 0.005, 3.2], [0.74, 0.77, 0.52, 0.015, 2.85], [0.88, 0.63, 0.40, 0.03, 2.6], [0.96, 0.52, 0.32, 0.045, 2.45], [1, 0.44, 0.285, 0.055, 2.4]] },
-  'itx-maeum':      { cap: 0.17, cp: [[0, 1, 1, 0, 4.4], [0.12, 0.995, 0.978, 0, 4.2], [0.28, 0.97, 0.905, 0, 3.9], [0.45, 0.925, 0.77, 0, 3.5], [0.62, 0.86, 0.60, 0.008, 3.15], [0.78, 0.755, 0.45, 0.02, 2.85], [0.90, 0.63, 0.335, 0.038, 2.6], [0.97, 0.53, 0.285, 0.05, 2.45], [1, 0.47, 0.262, 0.06, 2.4]] },
+  /* 주둥이 — 충돌흡수장치가 돌출된 평면형 4세대 전면 (둥근 네모 캡) */
+  snout:        { flatCap: true, cap: 0.10, cp: [[0, 1, 1, 0, 4.4], [0.30, 0.998, 0.996, 0, 4.35], [0.58, 0.992, 0.985, 0, 4.5], [0.78, 0.972, 0.960, 0.006, 4.75], [0.90, 0.948, 0.938, 0.015, 5.0], [0.97, 0.930, 0.925, 0.022, 5.15], [1, 0.915, 0.915, 0.028, 5.3]] },
+  'seoul-round':{ cap: 0.14, tip: { w: [0.99, 0.97, 0.93, 0.86, 0.76, 0.66, 0.56], h: [0.995, 0.975, 0.93, 0.86, 0.77, 0.68, 0.60], n: [0.97, 0.95, 0.92, 0.89, 0.86, 0.83, 0.80], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.32, 0.996, 0.981, 0, 4.1], [0.6, 0.972, 0.918, 0.004, 3.6], [0.8, 0.92, 0.80, 0.012, 3.15], [0.92, 0.83, 0.68, 0.026, 2.85], [0.98, 0.75, 0.59, 0.038, 2.65], [1, 0.71, 0.555, 0.046, 2.6]] },
+  /* 고속철·ITX 유선형 — 끝단은 작은 점이 아니라 납작한 타원 캡으로 마감 */
+  ktx1:     { cap: 0.22, tip: { w: [0.995, 0.975, 0.945, 0.90, 0.84, 0.76, 0.64], h: [0.995, 0.975, 0.94, 0.89, 0.82, 0.73, 0.62], n: [0.97, 0.95, 0.92, 0.89, 0.86, 0.83, 0.80], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.08, 1, 0.994, 0, 4.3], [0.20, 0.985, 0.958, 0, 4.0], [0.34, 0.95, 0.872, 0, 3.7], [0.48, 0.90, 0.748, 0.004, 3.4], [0.62, 0.83, 0.61, 0.010, 3.1], [0.74, 0.74, 0.48, 0.016, 2.85], [0.85, 0.63, 0.372, 0.025, 2.65], [0.93, 0.52, 0.30, 0.035, 2.5], [0.98, 0.42, 0.255, 0.045, 2.4], [1, 0.35, 0.238, 0.052, 2.35]] },
+  sancheon: { cap: 0.26, tip: { w: [0.995, 0.98, 0.95, 0.90, 0.84, 0.75, 0.64], h: [0.995, 0.98, 0.94, 0.88, 0.80, 0.74, 0.68], n: [0.97, 0.95, 0.92, 0.88, 0.85, 0.82, 0.80], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.06, 1, 0.998, 0, 4.4], [0.14, 0.992, 0.975, 0, 4.25], [0.24, 0.968, 0.930, 0, 3.95], [0.36, 0.928, 0.850, 0, 3.6], [0.48, 0.878, 0.740, 0.003, 3.25], [0.60, 0.812, 0.612, 0.010, 2.9], [0.72, 0.722, 0.478, 0.016, 2.6], [0.83, 0.612, 0.330, 0.020, 2.4], [0.92, 0.500, 0.235, 0.022, 2.25], [0.97, 0.400, 0.195, 0.024, 2.15], [1, 0.300, 0.170, 0.028, 2.1]] },
+  'itx-v':          { cap: 0.16, tip: { w: [0.995, 0.985, 0.965, 0.935, 0.89, 0.83, 0.74], h: [0.995, 0.985, 0.96, 0.93, 0.88, 0.81, 0.72], n: [0.97, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.14, 0.99, 0.962, 0, 4.1], [0.32, 0.955, 0.845, 0, 3.6], [0.52, 0.885, 0.665, 0.005, 3.1], [0.70, 0.79, 0.505, 0.012, 2.9], [0.86, 0.655, 0.375, 0.028, 3.0], [0.95, 0.545, 0.30, 0.042, 3.3], [1, 0.47, 0.262, 0.052, 3.6]] },
+  'itx-cheongchun': { cap: 0.15, tip: { w: [0.995, 0.98, 0.955, 0.92, 0.87, 0.80, 0.68], h: [0.995, 0.98, 0.95, 0.91, 0.85, 0.78, 0.66], n: [0.97, 0.95, 0.93, 0.91, 0.90, 0.89, 0.88], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.15, 0.995, 0.968, 0, 4.2], [0.34, 0.96, 0.86, 0, 3.7], [0.55, 0.89, 0.68, 0.005, 3.2], [0.74, 0.77, 0.52, 0.015, 2.85], [0.88, 0.63, 0.40, 0.03, 2.6], [0.96, 0.52, 0.32, 0.045, 2.45], [1, 0.44, 0.285, 0.055, 2.4]] },
+  'itx-maeum':      { cap: 0.17, tip: { w: [0.995, 0.985, 0.96, 0.925, 0.87, 0.80, 0.70], h: [0.995, 0.985, 0.955, 0.915, 0.86, 0.78, 0.68], n: [0.97, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96], f: [0.18, 0.36, 0.54, 0.70, 0.84, 0.94, 1.0] }, cp: [[0, 1, 1, 0, 4.4], [0.12, 0.995, 0.978, 0, 4.2], [0.28, 0.97, 0.905, 0, 3.9], [0.45, 0.925, 0.77, 0, 3.5], [0.62, 0.86, 0.60, 0.008, 3.15], [0.78, 0.755, 0.45, 0.02, 2.9], [0.90, 0.63, 0.335, 0.038, 3.0], [0.97, 0.53, 0.285, 0.05, 3.3], [1, 0.47, 0.262, 0.06, 3.6]] },
 };
-
-/* 전면 3D 배치 — style 별.
-   mode 'cap'  : 평면 전면 캡에 캔버스 도장 + 그 위 3D 오버레이 (z,y 좌표)
-   mode 'loft' : 로프트 곡면에 3D 유리 패치·전조등·LED (u,t 좌표)                    */
-const FRONT3D = {
-  chojeohang:  { mode: 'cap', pane: { z0: -1.10, z1: 1.10, y0: 2.46, y1: 3.24 }, led: { z: 0, y: 3.42, w: 1.48, h: 0.26, color: '#1b1b1b', bg: '#f3efe2' }, wiper: 1, handrail: true },
-  jungjeohang: { mode: 'cap', pane: { z0: -1.06, z1: 1.06, y0: 2.46, y1: 3.26 }, wiper: 1, handrail: true },
-  sinjeohang:  { mode: 'cap', pane: { z0: -1.00, z1: 1.00, y0: 2.40, y1: 3.24 }, wiper: 2, handrail: true },
-  napjak:      { mode: 'cap', pane: { z0: -1.05, z1: 1.05, y0: 2.42, y1: 3.22 }, wiper: 2, handrail: true },
-  cube:        { mode: 'cap', pane: { z0: -0.93, z1: 0.93, y0: 2.46, y1: 3.18 }, wiper: 2 },
-  /* 둥근 1호선 — 로프트 곡면 */
-  donggeuli:   { mode: 'loft', glass: { u0: 0.355, u1: 0.645, t0: 0.48, t1: 0.945 }, mask: true, led: { t: 0.335, w: 1.02, h: 0.2 }, wiper: 2,
-    lamps: [{ u: 0.355, t: 0.865, w: 0.34, h: 0.20, shape: 'rect' }, { u: 0.645, t: 0.865, w: 0.34, h: 0.20, shape: 'rect' }] },
-  baemnuni:    { mode: 'loft', glass: { u0: 0.355, u1: 0.645, t0: 0.50, t1: 0.93 }, mask: true, led: { t: 0.31, w: 1.42, h: 0.28 }, wiper: 2,
-    lamps: [{ u: 0.385, t: 0.845, w: 0.40, h: 0.15, shape: 'eye', side: 1 }, { u: 0.615, t: 0.845, w: 0.40, h: 0.15, shape: 'eye', side: -1 }] },
-  judungi:     { mode: 'loft', glass: { u0: 0.355, u1: 0.645, t0: 0.50, t1: 0.95 }, mask: true, led: { t: 0.31, w: 1.10, h: 0.22 }, wiper: 2,
-    lamps: [{ u: 0.36, t: 0.86, w: 0.38, h: 0.14, shape: 'rect' }, { u: 0.64, t: 0.86, w: 0.38, h: 0.14, shape: 'rect' }] },
-  'seoul-round': { mode: 'loft', glass: { u0: 0.355, u1: 0.645, t0: 0.50, t1: 0.945 }, mask: false, led: { t: 0.32, w: 1.04, h: 0.2 }, wiper: 2,
-    lamps: [{ u: 0.35, t: 0.87, w: 0.32, h: 0.30, shape: 'round' }, { u: 0.65, t: 0.87, w: 0.32, h: 0.30, shape: 'round' }] },
-  'seoul-gaej': { mode: 'loft', glass: { u0: 0.355, u1: 0.645, t0: 0.5, t1: 0.945 }, mask: false, led: { t: 0.33, w: 1.0, h: 0.2 }, wiper: 2,
-    lamps: [{ u: 0.35, t: 0.87, w: 0.32, h: 0.30, shape: 'round' }, { u: 0.65, t: 0.87, w: 0.32, h: 0.30, shape: 'round' }] },
-  'seoul-vvvf': { mode: 'loft', glass: { u0: 0.355, u1: 0.645, t0: 0.5, t1: 0.945 }, mask: false, led: { t: 0.33, w: 1.0, h: 0.2 }, wiper: 2,
-    lamps: [{ u: 0.35, t: 0.865, w: 0.34, h: 0.20, shape: 'rect' }, { u: 0.65, t: 0.865, w: 0.34, h: 0.20, shape: 'rect' }] },
-  /* 고속철·ITX — 로프트 곡면 */
-  ktx1:     { mode: 'loft', glass: { u0: 0.405, u1: 0.595, t0: 0.22, t1: 0.50 }, mask: true, led: { t: 0.135, w: 0.86, h: 0.17 }, wiper: 2,
-    lamps: [{ u: 0.415, t: 0.945, w: 0.30, h: 0.16, shape: 'rect' }, { u: 0.585, t: 0.945, w: 0.30, h: 0.16, shape: 'rect' }] },
-  sancheon: { mode: 'loft', glass: { u0: 0.375, u1: 0.625, t0: 0.29, t1: 0.615 }, mask: true, led: { t: 0.235, w: 0.92, h: 0.19 }, wiper: 2,
-    lamps: [{ u: 0.345, t: 0.975, w: 0.34, h: 0.12, shape: 'rect' }, { u: 0.655, t: 0.975, w: 0.34, h: 0.12, shape: 'rect' }] },
-  srt:      { mode: 'loft', glass: { u0: 0.378, u1: 0.622, t0: 0.29, t1: 0.615 }, mask: true, led: { t: 0.235, w: 0.92, h: 0.19 }, wiper: 2,
-    lamps: [{ u: 0.345, t: 0.975, w: 0.34, h: 0.12, shape: 'rect' }, { u: 0.655, t: 0.975, w: 0.34, h: 0.12, shape: 'rect' }] },
-  'itx-saemaeul': { mode: 'loft', glass: { u0: 0.385, u1: 0.615, t0: 0.25, t1: 0.56 }, mask: true, led: { t: 0.17, w: 0.86, h: 0.17 }, wiper: 2,
-    lamps: [{ u: 0.355, t: 0.885, w: 0.34, h: 0.12, shape: 'rect' }, { u: 0.645, t: 0.885, w: 0.34, h: 0.12, shape: 'rect' }] },
-  'itx-cheongchun': { mode: 'loft', glass: { u0: 0.375, u1: 0.625, t0: 0.34, t1: 0.67 }, mask: true, led: { t: 0.25, w: 0.90, h: 0.18 }, wiper: 2,
-    lamps: [{ u: 0.345, t: 0.865, w: 0.30, h: 0.16, shape: 'rect' }, { u: 0.655, t: 0.865, w: 0.30, h: 0.16, shape: 'rect' }] },
-  'itx-maeum': { mode: 'loft', glass: { u0: 0.375, u1: 0.625, t0: 0.28, t1: 0.62 }, mask: true, led: { t: 0.215, w: 0.90, h: 0.17 }, wiper: 2,
-    lamps: [{ u: 0.345, t: 0.875, w: 0.34, h: 0.11, shape: 'rect' }, { u: 0.655, t: 0.875, w: 0.34, h: 0.11, shape: 'rect' }] },
-};
-FRONT3D['seoul-cho'] = FRONT3D.chojeohang;
 
 /* =========================================================
    노즈 스테이션 생성 — 제어점 사이를 3차 에르미트로 매끄럽게 보간
@@ -352,12 +278,12 @@ function buildNoseStations(kind, bodyX1, L, noseLen, bodyW, roofY, floorY) {
   }
   const tip = stations[stations.length - 1];
   const tTip = tip.t;
-  // 둥근 끝단 마감: 평면 전면은 넓은 평평한 캡을 남기고, 유선형 노즈는 작고 둥근 돔으로 매끄럽게 모은다
+  // 둥근 끝단 마감: 평면 전면은 넓은 평평한 캡을 남기고, 유선형 노즈는 납작한 타원 캡(def.tip)으로 매끄럽게 모은다
   const flatCap = !!def.flatCap;
-  const W_F = flatCap ? [0.997, 0.985, 0.95, 0.87] : [0.99, 0.96, 0.88, 0.72, 0.46, 0.14, 0.04];
-  const H_F = flatCap ? [0.999, 0.996, 0.985, 0.965] : [0.995, 0.97, 0.91, 0.77, 0.52, 0.20, 0.06];
-  const N_F = flatCap ? [0.98, 0.94, 0.90, 0.85] : [0.97, 0.94, 0.90, 0.87, 0.83, 0.79, 0.75];
-  const fracs = flatCap ? [0.28, 0.58, 0.84, 1.0] : [0.17, 0.35, 0.52, 0.68, 0.82, 0.93, 1.0];
+  const W_F = def.tip ? def.tip.w : (flatCap ? [0.997, 0.985, 0.95, 0.87] : [0.99, 0.96, 0.88, 0.72, 0.46, 0.14, 0.04]);
+  const H_F = def.tip ? def.tip.h : (flatCap ? [0.999, 0.996, 0.985, 0.965] : [0.995, 0.97, 0.91, 0.77, 0.52, 0.20, 0.06]);
+  const N_F = def.tip ? def.tip.n : (flatCap ? [0.98, 0.94, 0.90, 0.85] : [0.97, 0.94, 0.90, 0.87, 0.83, 0.79, 0.75]);
+  const fracs = def.tip ? def.tip.f : (flatCap ? [0.28, 0.58, 0.84, 1.0] : [0.17, 0.35, 0.52, 0.68, 0.82, 0.93, 1.0]);
   const tipTop = tip.cy + tip.h, tipBot = tip.cy - tip.h;
   const tipCy = tip.cy, tipH = tip.h, tipW = tip.w, tipN = tip.n;
   for (let k = 0; k < fracs.length; k++) {
@@ -436,84 +362,6 @@ function buildPantograph(type, roofY, parts, mats) {
   spark.position.set(0, topLocal + 0.06, 0); spark.scale.set(0.9, 0.9, 1);
   g.add(spark);
   parts.pantos.push({ group: g, spark, phase: Math.random() * 10 });
-  return g;
-}
-
-/* =========================================================
-   전면 3D 부품 — 둥근 사각형 지오메트리 · 렌즈 · 베젤
-   ========================================================= */
-function roundedRectShape(w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
-  const s = new T.Shape();
-  const x = -w / 2, y = -h / 2;
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
-  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
-  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
-  return s;
-}
-function eyeShape(w, h, side) {
-  const s = new T.Shape();
-  const sx = side >= 0 ? 1 : -1;
-  s.moveTo(-w / 2 * sx, -h * 0.30);
-  s.lineTo(w / 2 * sx, -h * 0.5);
-  s.lineTo(w / 2 * sx, h * 0.38);
-  s.lineTo(-w / 2 * sx, h * 0.5);
-  s.closePath();
-  return s;
-}
-
-/* 조명 유닛: 베젤(어두운 몸통) + 크롬 링/판 + 발광 렌즈 — group의 +Z가 표면 바깥 */
-function buildLampUnit(lamp, isTail, mats, parts, localZ = 0) {
-  const g = new T.Group();
-  const w = lamp.w, h = lamp.h;
-  const shape = lamp.shape || 'rect';
-  const lensMat = new T.MeshStandardMaterial({
-    color: isTail ? 0x511511 : 0x3d4854,
-    emissive: isTail ? 0xff2414 : 0xffedbe,
-    emissiveIntensity: 0,
-    roughness: 0.12, metalness: 0.25,
-    envMapIntensity: 1.3,
-  });
-  const bezelMat = mats.sealMat;
-  if (shape === 'round') {
-    const r = w / 2;
-    const body = new T.Mesh(new T.CylinderGeometry(r + 0.055, r + 0.065, 0.075, 24), bezelMat);
-    body.rotation.x = Math.PI / 2; body.position.z = localZ + 0.015;
-    g.add(body);
-    const ring = new T.Mesh(new T.TorusGeometry(r + 0.012, 0.014, 8, 26), mats.chromeMat);
-    ring.position.z = localZ + 0.054; g.add(ring);
-    const lens = new T.Mesh(new T.CircleGeometry(r, 24), lensMat);
-    lens.position.z = localZ + 0.053; g.add(lens);
-  } else if (shape === 'eye') {
-    const plate = new T.Mesh(new T.ShapeGeometry(roundedRectShape(w + 0.10, h + 0.09, 0.03)), bezelMat);
-    plate.position.z = localZ + 0.038; g.add(plate);
-    const bez = new T.Mesh(new T.BoxGeometry(w + 0.09, h + 0.08, 0.06), bezelMat);
-    bez.position.z = localZ + 0.008; g.add(bez);
-    const lens = new T.Mesh(new T.ShapeGeometry(eyeShape(w, h, lamp.side || 1)), lensMat);
-    lens.position.z = localZ + 0.041; g.add(lens);
-  } else {
-    const bez = new T.Mesh(new T.BoxGeometry(w + 0.085, h + 0.085, 0.07), bezelMat);
-    bez.position.z = localZ + 0.005; g.add(bez);
-    const rim = new T.Mesh(new T.ShapeGeometry(roundedRectShape(w + 0.022, h + 0.022, 0.03)), mats.chromeMat);
-    rim.position.z = localZ + 0.042; g.add(rim);
-    const lens = new T.Mesh(new T.ShapeGeometry(roundedRectShape(w, h, 0.022)), lensMat);
-    lens.position.z = localZ + 0.044; g.add(lens);
-  }
-  return { group: g, lensMat };
-}
-
-function buildLedBox(text, color, w, h, mats, bg = '#0a0705') {
-  const g = new T.Group();
-  const tex = new T.CanvasTexture(TX.makeLedTexture(text, color, bg));
-  tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
-  const box = new T.Mesh(new T.BoxGeometry(w + 0.05, h + 0.05, 0.085), mats.sealMat);
-  box.position.z = 0.004; g.add(box);
-  const face = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false }));
-  face.position.z = 0.049; g.add(face);
-  const visor = new T.Mesh(new T.BoxGeometry(w + 0.09, 0.022, 0.11), mats.sealMat);
-  visor.position.set(0, h / 2 + 0.04, 0.02); g.add(visor);
   return g;
 }
 
@@ -617,7 +465,7 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
       parts.glowSprites.push({ sprite: glow, tail: isTail || !!l.tail });
     });
 
-    // 와이퍼 — 앞유리 하단에 얹는 얇은 3D 블레이드 (x축 회전으로 와이퍼 동작)
+    // 와이퍼 — 피벗 캡 + 2단 암 + 홀더·블레이드(고무 립·클립)로 구성한 3D 와이퍼 (x축 회전으로 동작)
     const WD = WIPER_DEF[cfg.front.style] || WIPER_DEF._default;
     const nw = Math.min(2, cfg.front.wipers | 0);
     const wZs = nw === 1 ? [WD.zs[0]] : [WD.zs[0], WD.zs[1]];
@@ -625,15 +473,54 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
       const wz = wZs[i];
       const wx = surfX(wz, WD.y);
       const pivot = new T.Group();
-      pivot.position.set(wx + 0.052, WD.y, wz);
-      const blade = new T.Mesh(new T.BoxGeometry(0.026, WD.len, 0.022), mats.wiperMat);
-      blade.position.y = WD.len / 2; pivot.add(blade);
-      const arm = new T.Mesh(new T.BoxGeometry(0.03, 0.12, 0.03), mats.wiperMat);
-      arm.position.y = -0.03; pivot.add(arm);
+      pivot.position.set(wx + 0.050, WD.y, wz);
+      const cap = new T.Mesh(new T.CylinderGeometry(0.040, 0.046, 0.034, 12), mats.wiperMat);
+      cap.rotation.z = Math.PI / 2; cap.position.x = 0.006; pivot.add(cap);
+      const arm = new T.Mesh(new T.BoxGeometry(0.022, 0.20, 0.022), mats.wiperMat);
+      arm.position.set(0.018, 0.075, 0); pivot.add(arm);
+      const joint = new T.Mesh(new T.BoxGeometry(0.030, 0.042, 0.034), mats.wiperMat);
+      joint.position.set(0.022, 0.195, 0); pivot.add(joint);
+      const bMid = 0.13 + WD.len * 0.38;
+      const holder = new T.Mesh(new T.BoxGeometry(0.018, WD.len, 0.016), mats.wiperMat);
+      holder.position.set(0.028, bMid, 0); pivot.add(holder);
+      const blade = new T.Mesh(new T.BoxGeometry(0.014, WD.len, 0.034), mats.wiperMat);
+      blade.position.set(0.041, bMid, 0); pivot.add(blade);
+      const lip = new T.Mesh(new T.BoxGeometry(0.010, WD.len * 0.96, 0.010), mats.wiperMat);
+      lip.position.set(0.050, bMid, 0.022); pivot.add(lip);
+      for (const fy of [-0.30, 0.0, 0.30]) {
+        const clip = new T.Mesh(new T.BoxGeometry(0.030, 0.022, 0.046), mats.wiperMat);
+        clip.position.set(0.030, bMid + WD.len * fy, 0); pivot.add(clip);
+      }
       const baseRot = (i === 0 ? 1 : -1) * WD.rot;
       pivot.rotation.x = baseRot;
       g.add(pivot);
       parts.wipers.push({ pivot, base: baseRot, phase: i * 1.3, amp: 0.30, sweep: 1, axis: 'x' });
+    }
+
+    // 사이드 미러(카메라 포드) — 운전실 앞 모서리 양옆. 평면 전면은 캡 옆면에, 유선형은 앞유리 위 모서리 곡면에 짧게 단다
+    {
+      for (const sd of [-1, 1]) {
+        if (flatFront) {
+          const my = Math.min(roofY - 0.62, WD.y + 0.52);
+          const bx = tipX - 0.02, bz = sd * w * 0.78;
+          const oz = bz + sd * 0.24, ox = bx - 0.07;
+          addBox(bx - 0.02, my, bz + sd * 0.10, 0.036, 0.036, 0.22, 0x23282e);
+          addBox(ox, my + 0.01, oz, 0.085, 0.20, 0.075, 0x1e2329);
+          addBox(ox + 0.045, my + 0.01, oz, 0.012, 0.15, 0.055, 0x8fa3b5);
+        } else {
+          const my = WD.y + 0.48;
+          const bz = sd * w * 0.78, by = my;
+          const bx = surfX(bz, by);
+          const oz = sd * w * 0.90, ox = bx - 0.05;
+          addBar(V3(bx - 0.01, by, bz), V3(ox, by + 0.01, oz), 0.028, 0x23282e);
+          addBox(ox, by + 0.01, oz, 0.065, 0.15, 0.065, 0x1e2329);
+          addBox(ox + 0.036, by + 0.01, oz, 0.012, 0.11, 0.048, 0x8fa3b5);
+        }
+      }
+    }
+    // 앞유리 상단 바이저(챙) — 평면 전면 캡 위로 얇게 튀어나온 챙
+    if (flatFront && WD.glassTop) {
+      addBox(tipX + 0.012, WD.glassTop + 0.036, 0, 0.085, 0.042, 2.24, 0x15191e);
     }
 
     /* 하부 스커트 — 노즈 밑으로만 (앞면 밖으로 튀어나오지 않게) */
@@ -853,33 +740,11 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
   return g;
 }
 
-/* 노즈 곡면 위에 얹는 얇은 곡면 패치 (유리·마스크·스트립) */
-function buildPatch(loft, u0, u1, t0, t1, lift, nu = 16, nt = 12) {
-  const v0 = loft.vOfT(t0), v1 = loft.vOfT(t1);
-  const pos = [], idx = [];
-  for (let iv = 0; iv <= nt; iv++) {
-    const v = v0 + (v1 - v0) * (iv / nt);
-    for (let iu = 0; iu <= nu; iu++) {
-      const u = u0 + (u1 - u0) * (iu / nu);
-      const p = loft.sample(u, v), nr = loft.normalAt(u, v);
-      pos.push(p.x + nr.x * lift, p.y + nr.y * lift, p.z + nr.z * lift);
-    }
-  }
-  for (let iv = 0; iv < nt; iv++) for (let iu = 0; iu < nu; iu++) {
-    const a = iv * (nu + 1) + iu, b = a + 1, d = (iv + 1) * (nu + 1) + iu, c = d + 1;
-    idx.push(a, d, b, b, d, c);
-  }
-  const geom = new T.BufferGeometry();
-  geom.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  geom.setIndex(idx);
-  geom.computeVertexNormals();
-  return geom;
-}
-
 /* =========================================================
    열차 전체 조립
    ========================================================= */
 export function buildTrain(cfg) {
+  TX.resetTexturePools();
   const specs = getCarSpecs(cfg);
   const root = new T.Group();
   const glowTex = new T.CanvasTexture(TX.makeGlowTexture());

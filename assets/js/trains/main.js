@@ -4,9 +4,9 @@
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains3';
-import { buildTrain, disposeObject } from './model.js?v=20261223trains3';
-import { createWorld } from './world.js?v=20261223trains3';
+import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains4';
+import { buildTrain, disposeObject } from './model.js?v=20261223trains4';
+import { createWorld } from './world.js?v=20261223trains4';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -191,6 +191,7 @@ function loadTrain(id) {
   if (S.train) {
     S.scene.remove(S.train.root);
     disposeObject(S.train.root);
+    if (S.renderer && S.renderer.renderLists) S.renderer.renderLists.dispose();
     S.train = null;
   }
   const info = buildTrain(cfg);

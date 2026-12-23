@@ -5,8 +5,8 @@
    · 낮/석양/밤 시간대 전환 (하늘·안개·조명·발광)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import * as TX from './textures.js?v=20261223trains3';
-import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains3';
+import * as TX from './textures.js?v=20261223trains4';
+import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains4';
 
 const STATION = { name: '서울역', en: 'Seoul Station' };
 const CONTACT_Y = 5.16;
