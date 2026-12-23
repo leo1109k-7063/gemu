@@ -30,6 +30,7 @@
   </style>
   <link rel="stylesheet" href="assets/css/casino.css?v=20261217casino1">
 
+  <link rel="stylesheet" href="assets/css/multi-casino.css?v=20261223mc1">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
   <link rel="stylesheet" href="assets/css/gambling-promo.css?v=20261222pledge3">
@@ -38,6 +39,10 @@
   <main class="cg-shell">
     <header class="cg-head">
       <h1>🃏 블랙잭 21</h1>
+      <nav class="mc-mode-tabs" aria-label="플레이 모드">
+        <a class="mc-mode-tab" id="mc-tab-single" href="blackjack.html">싱글</a>
+        <a class="mc-mode-tab" id="mc-tab-multi" href="blackjack.html?mode=multi">멀티 <small>실시간 대전</small></a>
+      </nav>
       <div class="cg-head-actions">
         <a class="btn btn-line" href="casino-center.html">← 그린 센터</a>
         <a class="btn btn-line" href="index.html">← 홈</a>
@@ -101,8 +106,17 @@
     </div>
   </main>
 
-  <script type="module" src="assets/js/card-skins.js?v=20261221xmas3"></script>
-  <script type="module" src="assets/js/classic/blackjack.js?v=20261223green1"></script>
-  <script type="module" src="assets/js/pages/casino-game.js?v=20261223green1"></script>
+  <script type="module" src="assets/js/card-skins.js?v=20261223mc1"></script>
+  <script type="module">
+    // ?mode=multi 이면 멀티(실시간 대전)만, 아니면 기존 싱글 플레이만 불러옵니다.
+    const multi = new URLSearchParams(location.search).get('mode') === 'multi';
+    if (multi) {
+      document.documentElement.dataset.mcMode = 'multi';
+      import('./assets/js/multi-casino.js?v=20261223mc1');
+    } else {
+      import('./assets/js/classic/blackjack.js?v=20261223green1');
+      import('./assets/js/pages/casino-game.js?v=20261223green1');
+    }
+  </script>
 </body>
 </html>
