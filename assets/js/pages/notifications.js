@@ -1,16 +1,42 @@
 // 알림함 · 1:1 편지(채팅) · 대화창 바로 송금 (96번 SQL)
 //  · 🔔 알림 탭: 페널티(환수·복구·정지·금지·해제) · 송금 수신/발신 · 도박 근절 서명 완료
-//  · 💬 채팅 · 편지 탭: 1:1 대화 목록 + 대화 창(Enter 전송 / Shift+Enter 줄바꿈) · 3.5초 폴링
-//  · 개발자가 편지 기능을 끄면(letters_enabled=false) 채팅 탭·새 편지·입력/전송/송금 버튼을 숨기고 알림 탭만 보여 줍니다.
+//  · 💬 채팅 · 편지 탭: 🌐 전체 채팅방(모든 유저 참여 · 3.5초 폴링) + 1:1 대화 목록 + 대화 창(Enter 전송 / Shift+Enter 줄바꿈)
+//  · 카톡식 프로필: 상대방 말풍선 왼쪽에 랭킹과 같은 원형 아바타·닉네임(연속 발신자는 묶어서 표시), 내 말풍선은 오른쪽·프로필 생략
+//  · 이모티콘: kind === 'emoticon' 메시지는 chat-emoticons.js 의 renderEmoticonBubble(meta) 로 자동 렌더 (카탈로그는 비어 있음)
+//  · 개발자가 편지 기능을 끄면(letters_enabled=false) 채팅 탭·새 편지·전체 채팅·입력/전송/송금 버튼을 숨기고 알림 탭만 보여 줍니다.
 import {
   getSession, getBankToken, getInboxBadge, getNotifications, markNotificationsRead,
   searchLetterRecipients, getLetterThreads, getLetterMessages, sendLetter, sendLetterTransfer,
   getBankState
 } from '../game-api.js?v=20261222notif1';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+import { avatarSVG } from '../avatar.js?v=71fix2';
+import { renderEmoticonBubble } from '../chat-emoticons.js?v=20261223gchat1';
 import { coinToSilver, silverToCoin, money } from '../acx-api.js?v=20261222notif1';
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 3500;
+const RPC_BASE = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/`;
+
+// 100번 SQL 의 전체 채팅 RPC (game-api.js 를 건드리지 않기 위해 이 파일에서 직접 호출)
+async function rpcRaw(name, body = {}) {
+  let response;
+  try {
+    response = await fetch(RPC_BASE + name, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch { throw new Error('서버에 연결하지 못했어요.'); }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message || data?.details || data?.hint || '요청에 실패했어요.');
+  if (data?.ok === false) throw new Error(data.message || data?.code || '요청에 실패했어요.');
+  return data;
+}
+const getGlobalChatMessages = (limit = 100) =>
+  rpcRaw('gemu_global_chat_messages', { p_token: getBankToken(), p_limit: limit });
+const sendGlobalChat = body =>
+  rpcRaw('gemu_global_chat_send', { p_token: getBankToken(), p_body: body });
 
 const state = {
   tab: 'alerts',
@@ -19,10 +45,18 @@ const state = {
   unreadLetters: 0,
   alerts: [],
   threads: [],
+  mode: 'dm',
   peer: null,
+  peerProfile: null,
+  myProfile: null,
+  myNickname: '',
   messages: [],
   msgSig: '',
   msgBusy: false,
+  globalMessages: [],
+  globalSig: '',
+  globalBusy: false,
+  globalTotal: 0,
   sendBusy: false,
   transferBusy: false,
   pendingTransfer: null,
@@ -50,7 +84,9 @@ const LETTER_ERRORS = {
   LETTER_SELF: '자기 자신에게는 보낼 수 없어요.',
   LETTERS_DISABLED: '채팅·편지 기능이 꺼져 있어 메시지를 보낼 수 없어요.',
   BANK_AUTH_REQUIRED: '로그인이 만료되었어요. 홈에서 다시 로그인해 주세요.',
-  LETTER_BAD_PEER: '대화 상대를 찾을 수 없어요.'
+  LETTER_BAD_PEER: '대화 상대를 찾을 수 없어요.',
+  EMOTICON_NOT_AVAILABLE: '지금은 보낼 수 있는 이모티콘이 없어요.',
+  EMOTICON_BAD_SCOPE: '이모티콘을 보낼 곳이 올바르지 않아요.'
 };
 
 const TRANSFER_ERRORS = {
@@ -182,15 +218,20 @@ function applyLettersEnabled(enabled) {
   const composer = $('chatComposer');
   const transferBtn = $('chatTransferBtn');
   const transferPanel = $('chatTransferPanel');
+  const globalCard = $('globalChatCard');
   if (tabChat) tabChat.hidden = !on;
   if (newBtn) newBtn.hidden = !on;
   if (composer) composer.hidden = !on;
-  if (transferBtn) transferBtn.hidden = !on;
+  if (globalCard) globalCard.hidden = !on;
+  // 전체 채팅방에서는 송금 버튼을 절대 보여 주지 않는다(1:1 대화에서만 송금).
+  if (transferBtn) transferBtn.hidden = !on || state.mode === 'global';
   if (!on && transferPanel) transferPanel.hidden = true;
   if (!on) {
     const newBox = $('newChatBox');
     if (newBox) newBox.hidden = true;
     state.peer = null;
+    state.peerProfile = null;
+    state.mode = 'dm';
     $('panelChat')?.classList.remove('conv-open');
   }
   if (!on && state.tab === 'chat') setTab('alerts', { silent: true });
@@ -217,7 +258,8 @@ function setTab(tab, { silent = false } = {}) {
   if (panelChat) panelChat.hidden = isAlerts;
   if (!isAlerts) {
     refreshThreads(true);
-    if (state.peer) refreshMessages(false, true);
+    if (state.mode === 'global') refreshGlobal(false, true);
+    else if (state.peer) refreshMessages(false, true);
   }
   if (!silent) {
     try {
@@ -399,12 +441,58 @@ function threadPreview(t) {
     const sil = meta.amount_silver != null ? Number(meta.amount_silver) : Math.round(Number(meta.amount || 0) * 1000);
     return `💸 ${fmtSilver(sil)} 송금${meta.memo ? ' · ' + meta.memo : ''}`;
   }
+  if (t.last_kind === 'emoticon') return `🖼 ${meta.label || meta.alt || t.last_body || '이모티콘'}`;
   return t.last_body || '';
+}
+
+/* ---------- 카톡식 프로필 아바타 (랭킹과 같은 avatarSVG · 장착 아이템·배경·오라 포함) ---------- */
+function profileTitle(profile, fallbackName = '') {
+  if (!profile) return fallbackName || '';
+  const parts = [profile.nickname || fallbackName || ''];
+  if (profile.level != null) parts.push(`Lv. ${profile.level}`);
+  if (profile.account_number) parts.push(`계정 #${String(profile.account_number).padStart(3, '0')}`);
+  if (profile.is_developer) parts.push('Developer');
+  if (profile.is_teacher) parts.push('Teacher');
+  if (profile.is_tester) parts.push('Tester');
+  return parts.filter(Boolean).join(' · ');
+}
+
+function hasAvatarData(profile) {
+  return !!(profile && profile.avatar && typeof profile.avatar === 'object');
+}
+
+// span.thread-avatar 같은 기존 원형 틀을 랭킹과 같은 아바타로 채운다. 아바타 정보가 없으면 첫 글자.
+function fillAvatar(el, profile, nickname) {
+  if (!el) return;
+  el.replaceChildren();
+  if (hasAvatarData(profile)) {
+    el.classList.add('has-avatar');
+    el.innerHTML = avatarSVG(profile.avatar, 38, { label: '계정 아바타', live: false });
+    el.title = profileTitle(profile, nickname);
+  } else {
+    el.classList.remove('has-avatar');
+    el.textContent = String(nickname || profile?.nickname || '?').slice(0, 1);
+  }
+}
+
+// 말풍선 왼쪽 원형 아바타 요소
+function buildAvatarEl(profile, nickname) {
+  const el = document.createElement('div');
+  el.className = 'msg-avatar';
+  if (hasAvatarData(profile)) {
+    el.classList.add('has-avatar');
+    el.innerHTML = avatarSVG(profile.avatar, 40, { label: '계정 아바타', live: false });
+    el.title = profileTitle(profile, nickname);
+  } else {
+    el.textContent = String(nickname || profile?.nickname || '?').slice(0, 1);
+  }
+  return el;
 }
 
 function renderThreads() {
   const list = $('threadList');
   if (!list) return;
+  $('globalChatCard')?.classList.toggle('active', state.mode === 'global' && !state.peer);
   list.replaceChildren();
   if (!state.threads.length) {
     const empty = document.createElement('div');
@@ -416,13 +504,13 @@ function renderThreads() {
   for (const t of state.threads) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'thread-item' + (state.peer && state.peer.id === t.peer_id ? ' active' : '');
+    btn.className = 'thread-item' + (state.mode !== 'global' && state.peer && state.peer.id === t.peer_id ? ' active' : '');
     btn.dataset.peerId = t.peer_id;
 
     const avatar = document.createElement('span');
     avatar.className = 'thread-avatar';
     avatar.setAttribute('aria-hidden', 'true');
-    avatar.textContent = String(t.peer_nickname || '?').slice(0, 1);
+    fillAvatar(avatar, t.peer_profile || null, t.peer_nickname);
 
     const body = document.createElement('div');
     body.className = 'thread-body';
@@ -472,10 +560,14 @@ async function refreshThreads(silent = false) {
 /* ---------- 대화 창 ---------- */
 function openPeer(peerId, nickname) {
   if (!state.lettersEnabled || !peerId) return;
+  state.mode = 'dm';
   state.peer = { id: peerId, nickname: nickname || '' };
+  const known = state.threads.find(t => t.peer_id === peerId);
+  state.peerProfile = known?.peer_profile || null;
   state.messages = [];
   state.msgSig = '';
   state.pendingTransfer = null;
+  $('newChatBox') && ($('newChatBox').hidden = true);
   $('chatEmpty').hidden = true;
   $('chatConv').hidden = false;
   $('panelChat').classList.add('conv-open');
@@ -483,20 +575,49 @@ function openPeer(peerId, nickname) {
   $('chatPeerSub').textContent = '1:1 대화';
   $('chatMessages').replaceChildren();
   $('chatTransferPanel').hidden = true;
+  const transferBtn = $('chatTransferBtn');
+  if (transferBtn) transferBtn.hidden = !state.lettersEnabled;
   setChatStatus('');
   renderThreads();
   refreshMessages(true, false);
   setTimeout(() => $('chatInput')?.focus(), 30);
 }
 
+// 🌐 전체 채팅방 — 모든 유저 참여 · 실시간 · 송금 버튼 없음
+function openGlobal() {
+  if (!state.lettersEnabled) return;
+  state.mode = 'global';
+  state.peer = null;
+  state.peerProfile = null;
+  state.globalSig = '';
+  if (!state.globalMessages.length) $('chatMessages').replaceChildren();
+  $('newChatBox') && ($('newChatBox').hidden = true);
+  $('chatEmpty').hidden = true;
+  $('chatConv').hidden = false;
+  $('panelChat').classList.add('conv-open');
+  $('chatPeerName').textContent = '🌐 전체 채팅방';
+  $('chatPeerSub').textContent = '전체 참여 · 실시간';
+  $('chatTransferPanel').hidden = true;
+  const transferBtn = $('chatTransferBtn');
+  if (transferBtn) transferBtn.hidden = true;
+  setChatStatus('');
+  renderThreads();
+  refreshGlobal(true, false);
+  setTimeout(() => $('chatInput')?.focus(), 30);
+}
+
 function closePeer() {
   state.peer = null;
+  state.peerProfile = null;
+  state.mode = 'dm';
   state.messages = [];
   state.msgSig = '';
   $('panelChat').classList.remove('conv-open');
   $('chatConv').hidden = true;
   $('chatEmpty').hidden = false;
   $('chatTransferPanel').hidden = true;
+  const transferBtn = $('chatTransferBtn');
+  if (transferBtn) transferBtn.hidden = !state.lettersEnabled;
   renderThreads();
 }
 
@@ -518,16 +639,40 @@ function buildTransferBubble(m) {
   return bubble;
 }
 
+function groupGap(a, b) {
+  return !a || !b || a.kind === 'system' || b.kind === 'system' || a.sender_id !== b.sender_id ||
+    Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) > 5 * 60 * 1000;
+}
+
+function buildSenderLine(profile, nickname) {
+  const line = document.createElement('div');
+  line.className = 'msg-sender';
+  const name = document.createElement('span');
+  name.className = 'msg-sender-name';
+  name.textContent = nickname || profile?.nickname || '';
+  line.append(name);
+  if (profile?.level != null) {
+    const lv = document.createElement('span');
+    lv.className = 'msg-sender-lv';
+    lv.textContent = `Lv. ${profile.level}`;
+    line.append(lv);
+  }
+  return line;
+}
+
 function renderMessages({ stick = false } = {}) {
   const box = $('chatMessages');
   if (!box) return;
+  const global = state.mode === 'global';
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   box.replaceChildren();
-  const msgs = state.messages;
+  const msgs = global ? state.globalMessages : state.messages;
   if (!msgs.length) {
     const empty = document.createElement('div');
     empty.className = 'chat-msgs-empty';
-    empty.textContent = (state.peer?.nickname || '상대') + '님과의 첫 대화를 시작해 보세요.\nEnter로 바로 전송돼요.';
+    empty.textContent = global
+      ? '🌐 전체 채팅방에 첫 메시지를 남겨 보세요.\n모든 플레이어가 함께 보는 실시간 채팅방이에요.'
+      : (state.peer?.nickname || '상대') + '님과의 첫 대화를 시작해 보세요.\nEnter로 바로 전송돼요.';
     box.append(empty);
     return;
   }
@@ -537,75 +682,117 @@ function renderMessages({ stick = false } = {}) {
     const prev = msgs[i - 1];
     const next = msgs[i + 1];
     const mine = !!m.is_mine;
-    const gapFrom = (a, b) => !a || !b || a.sender_id !== b.sender_id ||
-      Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) > 5 * 60 * 1000;
-    const groupStart = gapFrom(prev, m);
-    const groupEnd = gapFrom(m, next);
+    const groupStart = groupGap(prev, m);
+    const groupEnd = groupGap(m, next);
+
+    if (m.kind === 'system') {
+      const sys = document.createElement('div');
+      sys.className = 'msg-system';
+      sys.dataset.id = String(m.id);
+      const badge = document.createElement('span');
+      badge.className = 'msg-system-badge';
+      badge.textContent = `⚙️ ${m.body || ''}`;
+      const stime = document.createElement('span');
+      stime.className = 'msg-system-time';
+      stime.textContent = fmtClock(m.created_at);
+      sys.append(badge, stime);
+      frag.append(sys);
+      continue;
+    }
+
+    const profile = m.sender_profile || (mine ? state.myProfile : state.peerProfile) || null;
+    const senderName = mine ? '' : (m.sender_nickname || profile?.nickname || state.peer?.nickname || '');
 
     const row = document.createElement('div');
     row.className = 'msg-row ' + (mine ? 'mine' : 'other') + (groupStart ? ' group-start' : '') + (groupEnd ? ' group-end' : '');
     row.dataset.id = String(m.id);
+    if (m.sender_id) row.dataset.senderId = String(m.sender_id);
 
-    if (!mine && groupStart) {
-      const sender = document.createElement('div');
-      sender.className = 'msg-sender';
-      sender.textContent = state.peer?.nickname || '';
-      row.append(sender);
+    // 카톡식: 상대 말풍선 왼쪽에 원형 프로필(랭킹과 동일) · 연속 발신자는 빈 자리만 유지하고 아바타·닉네임은 묶어서 한 번만
+    if (!mine) {
+      const av = buildAvatarEl(profile, senderName);
+      if (!groupStart) av.classList.add('spacer');
+      row.append(av);
     }
+
+    const content = document.createElement('div');
+    content.className = 'msg-content';
+    if (!mine && groupStart) content.append(buildSenderLine(profile, senderName));
 
     const wrap = document.createElement('div');
     wrap.className = 'msg-bubble-wrap';
-    const bubble = m.kind === 'transfer' ? buildTransferBubble(m) : document.createElement('div');
-    if (m.kind !== 'transfer') {
+    let bubble;
+    if (m.kind === 'transfer') {
+      bubble = buildTransferBubble(m);
+    } else if (m.kind === 'emoticon') {
+      bubble = renderEmoticonBubble(m.meta || {});
+    } else {
+      bubble = document.createElement('div');
       bubble.className = 'msg-bubble';
       bubble.textContent = m.body || '';
     }
     wrap.append(bubble);
 
-    if (groupEnd || (mine && !m.read_at)) {
+    if (!global) {
+      if (groupEnd || (mine && !m.read_at)) {
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        if (groupEnd) {
+          const time = document.createElement('span');
+          time.className = 'msg-time';
+          time.textContent = fmtClock(m.created_at);
+          meta.append(time);
+        }
+        if (mine && (!m.read_at || groupEnd)) {
+          const read = document.createElement('span');
+          if (m.read_at) {
+            read.className = 'msg-read read';
+            read.textContent = '읽음';
+          } else {
+            read.className = 'msg-read unread';
+            read.textContent = '1';
+            read.title = '상대가 아직 읽지 않았어요';
+          }
+          meta.append(read);
+        }
+        wrap.append(meta);
+      }
+    } else if (groupEnd) {
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
-      if (groupEnd) {
-        const time = document.createElement('span');
-        time.className = 'msg-time';
-        time.textContent = fmtClock(m.created_at);
-        meta.append(time);
-      }
-      if (mine && (!m.read_at || groupEnd)) {
-        const read = document.createElement('span');
-        if (m.read_at) {
-          read.className = 'msg-read read';
-          read.textContent = '읽음';
-        } else {
-          read.className = 'msg-read unread';
-          read.textContent = '1';
-          read.title = '상대가 아직 읽지 않았어요';
-        }
-        meta.append(read);
-      }
+      const time = document.createElement('span');
+      time.className = 'msg-time';
+      time.textContent = fmtClock(m.created_at);
+      meta.append(time);
       wrap.append(meta);
     }
-    row.append(wrap);
+    content.append(wrap);
+    row.append(content);
     frag.append(row);
   }
   box.append(frag);
   if (stick || nearBottom) box.scrollTop = box.scrollHeight;
 }
 
+
 async function refreshMessages(stickBottom = false, silent = true) {
-  if (!state.peer || !hasAuth() || state.msgBusy) return;
+  if (!state.peer || state.mode !== 'dm' || !hasAuth() || state.msgBusy) return;
   const peerId = state.peer.id;
   state.msgBusy = true;
   try {
     const res = await getLetterMessages(peerId, 100);
-    if (!state.peer || state.peer.id !== peerId) return;
+    if (!state.peer || state.peer.id !== peerId || state.mode !== 'dm') return;
     if (res.peer_nickname) {
       state.peer.nickname = res.peer_nickname;
       $('chatPeerName').textContent = res.peer_nickname;
     }
+    if (res.peer_profile) state.peerProfile = res.peer_profile;
+    if (res.my_profile) state.myProfile = res.my_profile;
+    if (res.my_nickname) state.myNickname = res.my_nickname;
     if (res.unread_letters != null) state.unreadLetters = Number(res.unread_letters);
     const msgs = Array.isArray(res.messages) ? res.messages : [];
-    const sig = msgs.map(m => `${m.id}:${m.read_at || ''}`).join(',');
+    const profileSig = JSON.stringify(state.peerProfile?.avatar || {});
+    const sig = msgs.map(m => `${m.id}:${m.read_at || ''}`).join(',') + '|' + profileSig;
     if (sig !== state.msgSig || stickBottom) {
       state.msgSig = sig;
       state.messages = msgs;
@@ -627,6 +814,42 @@ async function refreshMessages(stickBottom = false, silent = true) {
   }
 }
 
+// 🌐 전체 채팅방 메시지 (최근 100개 · 오래된 순 · 3.5초 폴링)
+async function refreshGlobal(stickBottom = false, silent = true) {
+  if (state.mode !== 'global' || !hasAuth() || state.globalBusy) return;
+  state.globalBusy = true;
+  try {
+    const res = await getGlobalChatMessages(100);
+    if (state.mode !== 'global') return;
+    if (res.my_profile) state.myProfile = res.my_profile;
+    if (res.my_nickname) state.myNickname = res.my_nickname;
+    const msgs = Array.isArray(res.messages) ? res.messages : [];
+    state.globalTotal = Number(res.total ?? msgs.length);
+    const countEl = $('globalChatCount');
+    if (countEl && state.globalTotal > 0) {
+      countEl.textContent = state.globalTotal > 999 ? '999+' : String(state.globalTotal);
+      countEl.hidden = false;
+    }
+    const sig = msgs.map(m => `${m.id}:${m.kind}:${m.sender_id}:${(m.body || '').length}:${m.sender_profile?.level ?? ''}:${m.sender_profile?.nickname || ''}`).join(',');
+    if (sig !== state.globalSig || stickBottom) {
+      state.globalSig = sig;
+      state.globalMessages = msgs;
+      renderMessages({ stick: stickBottom });
+    }
+  } catch (e) {
+    const msg = e?.message || '';
+    if (msg === 'LETTERS_DISABLED') {
+      state.lettersEnabled = false;
+      applyLettersEnabled(false);
+      setChatStatus(chatErrorText(e), true);
+      return;
+    }
+    if (!silent) setChatStatus(chatErrorText(e), true);
+  } finally {
+    state.globalBusy = false;
+  }
+}
+
 function autosizeInput() {
   const t = $('chatInput');
   if (!t) return;
@@ -635,24 +858,41 @@ function autosizeInput() {
 }
 
 async function submitMessage() {
-  if (state.sendBusy || !state.peer) return;
-  if (!state.lettersEnabled) return;
+  if (state.sendBusy || !state.lettersEnabled) return;
+  if (state.mode !== 'global' && !state.peer) return;
   const input = $('chatInput');
   const body = (input?.value || '').trim();
   if (!body) return;
+  const isGlobal = state.mode === 'global';
   state.sendBusy = true;
   const btn = $('chatSendBtn');
   if (btn) btn.disabled = true;
   setChatStatus('');
   try {
-    await sendLetter(state.peer.nickname, body);
-    input.value = '';
-    input.style.height = '';
-    await refreshMessages(false, true);
-    // 방금 보낸 메시지는 항상 맨 아래로
-    const box = $('chatMessages');
-    if (box) box.scrollTop = box.scrollHeight;
-    await refreshThreads(true);
+    if (isGlobal) {
+      const res = await sendGlobalChat(body);
+      input.value = '';
+      input.style.height = '';
+      if (res?.message && state.mode === 'global') {
+        // 서버가 돌려준 메시지를 먼저 붙여 바로 보이게 하고, 폴링으로 다시 맞춰요.
+        state.globalMessages = [...state.globalMessages, res.message];
+        state.globalSig = '';
+        state.globalTotal = Math.max(state.globalTotal + 1, state.globalMessages.length);
+        renderMessages({ stick: true });
+      }
+      await refreshGlobal(true, true);
+      const gbox = $('chatMessages');
+      if (gbox) gbox.scrollTop = gbox.scrollHeight;
+    } else {
+      await sendLetter(state.peer.nickname, body);
+      input.value = '';
+      input.style.height = '';
+      await refreshMessages(false, true);
+      // 방금 보낸 메시지는 항상 맨 아래로
+      const box = $('chatMessages');
+      if (box) box.scrollTop = box.scrollHeight;
+      await refreshThreads(true);
+    }
   } catch (e) {
     const msg = e?.message || '';
     if (msg === 'LETTERS_DISABLED') await applyLettersEnabled(false);
@@ -798,7 +1038,8 @@ async function pollOnce(fromVisible = false) {
   state.pollTick++;
   if (state.tab === 'chat' && state.lettersEnabled) {
     await refreshThreads(true);
-    if (state.peer) await refreshMessages(false, true);
+    if (state.mode === 'global') await refreshGlobal(false, true);
+    else if (state.peer) await refreshMessages(false, true);
   } else if (state.tab === 'alerts') {
     await loadAlerts({ silent: true });
     if (!state.lettersEnabled && state.pollTick % 4 === 0) await refreshThreads(true);
@@ -819,7 +1060,8 @@ function onVisibilityChange() {
   if (!document.hidden) {
     if (state.tab === 'chat' && state.lettersEnabled) {
       refreshThreads(true);
-      if (state.peer) refreshMessages(false, true);
+      if (state.mode === 'global') refreshGlobal(false, true);
+      else if (state.peer) refreshMessages(false, true);
     } else {
       loadAlerts({ silent: true });
     }
@@ -869,9 +1111,12 @@ function bindEvents() {
     }
   });
 
+  $('globalChatCard')?.addEventListener('click', openGlobal);
+
   $('chatBack')?.addEventListener('click', closePeer);
   $('chatRefresh')?.addEventListener('click', () => {
-    if (state.peer) refreshMessages(true, false);
+    if (state.mode === 'global') refreshGlobal(true, false);
+    else if (state.peer) refreshMessages(true, false);
     refreshThreads(true);
   });
 

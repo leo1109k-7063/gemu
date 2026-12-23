@@ -121,6 +121,58 @@
   align-content: start;
   overscroll-behavior: contain;
 }
+
+/* 🌐 전체 채팅방 — 왼쪽 채팅방 목록 맨 위 고정 카드 */
+.tchat-global-card {
+  appearance: none;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 20px);
+  margin: 8px 10px 2px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eff6ff, #e0f2fe);
+  color: #0f172a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 8%);
+}
+.tchat-global-card:hover { border-color: #93c5fd; background: linear-gradient(135deg, #e0efff, #dbeafe); }
+.tchat-global-card.active { border-color: #2563eb; background: linear-gradient(135deg, #dbeafe, #bfdbfe); box-shadow: 0 0 0 2px rgb(37 99 235 / 18%); }
+.tchat-global-icon {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  font-size: 19px;
+  line-height: 1;
+}
+.tchat-global-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tchat-global-title { font-size: .92rem; font-weight: 900; line-height: 1.3; }
+.tchat-global-sub { color: #1d4ed8; font-size: .74rem; font-weight: 700; line-height: 1.3; }
+.tchat-global-count {
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: .7rem;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+  box-sizing: border-box;
+}
 .tchat-rooms-empty {
   padding: 22px 10px;
   text-align: center;
@@ -330,11 +382,54 @@
   white-space: nowrap;
 }
 
-/* 말풍선 행 — 참여자 A 왼쪽 · 참여자 B 오른쪽 */
-.msg-row { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; }
+/* 말풍선 행 — 참여자 A 왼쪽 · 참여자 B 오른쪽 (전체 채팅방은 모든 발신자 왼쪽) */
+.msg-row { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; max-width: 100%; }
 .msg-row.group-start { margin-top: 10px; }
-.msg-row.side-b { align-items: flex-end; }
-.msg-sender { margin: 0 4px 3px; color: #475569; font-size: .74rem; font-weight: 800; overflow-wrap: anywhere; }
+.msg-row.side-b { flex-direction: row-reverse; }
+/* 발신자 프로필 아바타(랭킹과 동일) — 왼쪽 참여자는 말풍선 왼쪽, 오른쪽 참여자는 말풍선 오른쪽 */
+.msg-avatar {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+  font-weight: 800;
+  font-size: .9rem;
+  box-shadow: 0 0 0 1px #dbe3ef;
+  box-sizing: border-box;
+}
+.msg-avatar.has-avatar { background: #f8fafc; }
+.msg-avatar svg.av { width: 100%; height: 100%; display: block; }
+.msg-avatar.spacer { visibility: hidden; }
+.msg-content { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: calc(100% - 42px); }
+.msg-row.side-b .msg-content { align-items: flex-end; }
+.msg-row .msg-content > .msg-bubble-wrap { max-width: 100%; }
+.msg-sender {
+  margin: 0 4px 3px;
+  color: #475569;
+  font-size: .74rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.msg-sender-lv {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: .62rem;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
 .msg-row.side-a .msg-sender { color: #1d4ed8; }
 .msg-row.side-b .msg-sender { color: #6d28d9; }
 .msg-bubble-wrap {
@@ -394,6 +489,31 @@
   font-weight: 900;
   box-sizing: border-box;
 }
+
+/* 이모티콘 말풍선 (chat-emoticons.js renderEmoticonBubble) */
+.msg-bubble.emoticon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: #0f172a;
+  line-height: 1;
+  white-space: normal;
+}
+.msg-row.side-b .msg-bubble.emoticon { background: transparent; border-color: transparent; color: #0f172a; }
+.emoticon-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(180px, 42vw);
+  max-height: 150px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.emoticon-fallback { display: inline-block; font-size: 1.55rem; line-height: 1.3; padding: 2px 6px; white-space: pre-wrap; }
 
 /* 송금 카드 말풍선 */
 .msg-bubble.transfer {
@@ -526,7 +646,7 @@
   .tchat-layout.room-open .tchat-side { display: none; }
   .tchat-layout.room-open .tchat-main { display: flex; }
   .tchat-back-btn { display: inline-flex; align-items: center; }
-  .msg-bubble-wrap { max-width: 88%; }
+  .msg-row .msg-content > .msg-bubble-wrap { max-width: 100%; }
 }
 
 @media (max-width: 385px) {
@@ -539,7 +659,8 @@
   .tchat-refresh-btn { width: 32px; }
   .tchat-room-tools { margin-left: 0; }
   .msg-bubble { font-size: .9rem; padding: 7px 10px; }
-  .msg-bubble-wrap { max-width: 90%; }
+  .msg-avatar { width: 32px; height: 32px; font-size: .8rem; }
+  .msg-content { max-width: calc(100% - 38px); }
   .msg-bubble.transfer { min-width: 150px; }
   .tchat-rooms { padding: 4px; }
   .tchat-room-card { padding: 8px 9px; }

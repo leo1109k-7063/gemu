@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="../assets/css/design.css">
   <link rel="stylesheet" href="../assets/css/site.css">
   <link rel="stylesheet" href="../assets/css/game-new.css">
-  <link rel="stylesheet" href="../assets/css/teacher-chats.css?v=20261223tchat1">
+  <link rel="stylesheet" href="../assets/css/teacher-chats.css?v=20261223gchat1">
   <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
   <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -43,6 +43,14 @@
         <div class="tchat-search-box">
           <input id="tchatSearch" type="search" maxlength="40" placeholder="닉네임 또는 메시지 내용 검색" aria-label="채팅방 검색" autocomplete="off">
         </div>
+        <button type="button" id="tchatGlobalCard" class="tchat-global-card" aria-label="전체 채팅방 관전">
+          <span class="tchat-global-icon" aria-hidden="true">🌐</span>
+          <span class="tchat-global-body">
+            <span class="tchat-global-title">전체 채팅방</span>
+            <span class="tchat-global-sub">전체 참여 · 실시간 읽기 전용 관전</span>
+          </span>
+          <span id="tchatGlobalCount" class="tchat-global-count" hidden></span>
+        </button>
         <div id="tchatRooms" class="tchat-rooms" role="list" aria-label="생성된 채팅방 목록"></div>
       </aside>
 
@@ -86,6 +94,6 @@
   </div>
 </main>
 
-<script type="module" src="../assets/js/pages/teacher-chats.js?v=20261223tchat1"></script>
+<script type="module" src="../assets/js/pages/teacher-chats.js?v=20261223gchat1"></script>
 </body>
 </html>

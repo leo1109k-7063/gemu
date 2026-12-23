@@ -1,8 +1,13 @@
-// 교사 전용 채팅 관전실 (98번 SQL)
-//  · gemu_teacher_chat_rooms   : game_letters의 모든 1:1 채팅방 목록(닉네임·메시지 본문 검색)
-//  · gemu_teacher_chat_messages: 두 사용자 사이 대화 전체(오래된 순) — 순수 읽기 전용, read_at 미변경
+// 교사 전용 채팅 관전실 (98 · 100번 SQL)
+//  · gemu_teacher_chat_rooms              : game_letters의 모든 1:1 채팅방 목록(닉네임·메시지 본문 검색)
+//  · gemu_teacher_chat_messages           : 두 사용자 사이 대화 전체(오래된 순) — 순수 읽기 전용, read_at 미변경
+//  · gemu_teacher_global_chat_messages    : 🌐 전체 채팅방(모든 유저 참여) 실시간 읽기 전용 관전
+//  · 발신자 프로필: 랭킹과 같은 avatarSVG 아바타(장착 아이템·배경·오라 포함) + 닉네임·Lv.
+//  · kind === 'emoticon' 메시지는 chat-emoticons.js 의 renderEmoticonBubble(meta) 로 렌더
 //  · 학생 채팅(notifications.js)과 같은 말풍선 UI로 관전. 입력창·전송·송금 버튼은 없다.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+import { avatarSVG } from '../avatar.js?v=71fix2';
+import { renderEmoticonBubble } from '../chat-emoticons.js?v=20261223gchat1';
 
 const base = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/`;
 const $ = id => document.getElementById(id);
@@ -20,6 +25,11 @@ const state = {
   messages: [],
   msgTotal: 0,
   msgSig: '',
+  globalActive: false,
+  globalMessages: [],
+  globalTotal: 0,
+  globalSig: '',
+  globalBusy: false,
   auto: true,
   flat: false,
   roomsBusy: false,
@@ -61,6 +71,37 @@ const getRooms = (code, query = '', limit = 200) =>
   rpc('gemu_teacher_chat_rooms', { p_code: code, p_query: query || '', p_limit: limit });
 const getMessages = (code, aId, bId, limit = 300) =>
   rpc('gemu_teacher_chat_messages', { p_code: code, p_a_id: aId, p_b_id: bId, p_limit: limit });
+const getGlobalMessages = (code, limit = 200) =>
+  rpc('gemu_teacher_global_chat_messages', { p_code: code, p_limit: limit });
+
+/* ---------- 랭킹과 같은 프로필 아바타 ---------- */
+function profileTitle(profile, fallbackName = '') {
+  if (!profile) return fallbackName || '';
+  const parts = [profile.nickname || fallbackName || ''];
+  if (profile.level != null) parts.push(`Lv. ${profile.level}`);
+  if (profile.account_number) parts.push(`계정 #${String(profile.account_number).padStart(3, '0')}`);
+  if (profile.is_developer) parts.push('Developer');
+  if (profile.is_teacher) parts.push('Teacher');
+  if (profile.is_tester) parts.push('Tester');
+  return parts.filter(Boolean).join(' · ');
+}
+
+function hasAvatarData(profile) {
+  return !!(profile && profile.avatar && typeof profile.avatar === 'object');
+}
+
+function buildTeacherAvatar(profile, nickname) {
+  const el = document.createElement('div');
+  el.className = 'msg-avatar';
+  if (hasAvatarData(profile)) {
+    el.classList.add('has-avatar');
+    el.innerHTML = avatarSVG(profile.avatar, 40, { label: '계정 아바타', live: false });
+    el.title = profileTitle(profile, nickname);
+  } else {
+    el.textContent = String(nickname || profile?.nickname || '?').slice(0, 1);
+  }
+  return el;
+}
 
 /* ---------- 표시 도우미 ---------- */
 function fmtNum(n) {
@@ -188,6 +229,16 @@ function renderRooms() {
   const list = $('tchatRooms');
   if (!list) return;
   list.replaceChildren();
+  $('tchatGlobalCard')?.classList.toggle('active', !!state.globalActive);
+  const gCount = $('tchatGlobalCount');
+  if (gCount) {
+    if (state.globalTotal > 0) {
+      gCount.textContent = state.globalTotal > 999 ? '999+' : String(state.globalTotal);
+      gCount.hidden = false;
+    } else {
+      gCount.hidden = true;
+    }
+  }
   const summary = $('tchatSummary');
   const transferSum = state.rooms.reduce((acc, r) => acc + Number(r.transfer_count || 0), 0);
   if (summary) {
@@ -210,7 +261,7 @@ function renderRooms() {
   for (const room of state.rooms) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'tchat-room-card' + (roomKey(room) === act ? ' active' : '');
+    btn.className = 'tchat-room-card' + (!state.globalActive && roomKey(room) === act ? ' active' : '');
     btn.dataset.aId = room.a_id;
     btn.dataset.bId = room.b_id;
     btn.setAttribute('role', 'listitem');
@@ -302,6 +353,21 @@ async function loadRooms({ silent = false } = {}) {
 
 /* ---------- 관전 화면 ---------- */
 function renderRoomHead() {
+  if (state.globalActive) {
+    const gtitle = $('tchatRoomTitle');
+    if (gtitle) gtitle.textContent = '🌐 전체 채팅방 (전체 참여)';
+    const gmeta = $('tchatRoomMeta');
+    if (gmeta) {
+      const parts = [`총 메시지 ${fmtNum(state.globalTotal)}개`];
+      if (state.globalMessages.length) {
+        const last = state.globalMessages[state.globalMessages.length - 1];
+        parts.push(`마지막 메시지 ${fmtTime(last.created_at)}`);
+      }
+      parts.push('모든 발신자 왼쪽 · 랭킹 동일 프로필 아바타 표시 · 읽기 전용 관전');
+      gmeta.textContent = parts.join(' · ');
+    }
+    return;
+  }
   const room = state.room;
   if (!room) return;
   const title = $('tchatRoomTitle');
@@ -357,14 +423,15 @@ function buildTransferBubble(m, side) {
 function renderMessages({ stick = false } = {}) {
   const box = $('tchatMessages');
   if (!box) return;
+  const isGlobal = !!state.globalActive;
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   const prevTop = box.scrollTop;
   box.replaceChildren();
-  const msgs = state.messages;
+  const msgs = isGlobal ? state.globalMessages : state.messages;
   if (!msgs.length) {
     const empty = document.createElement('div');
     empty.className = 'tchat-msgs-empty';
-    empty.textContent = '이 채팅방에는 아직 메시지가 없어요.';
+    empty.textContent = isGlobal ? '전체 채팅방에는 아직 메시지가 없어요.' : '이 채팅방에는 아직 메시지가 없어요.';
     box.append(empty);
     return;
   }
@@ -401,7 +468,7 @@ function renderMessages({ stick = false } = {}) {
       continue;
     }
 
-    const side = m.sender_id === state.room?.a_id ? 'a' : 'b';
+    const side = isGlobal ? 'a' : (m.sender_id === state.room?.a_id ? 'a' : 'b');
     const next = msgs[i + 1];
     const gapFrom = (a, b) => !a || !b || a.sender_id !== b.sender_id || a.kind === 'system' || b.kind === 'system' ||
       Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) > 5 * 60 * 1000 ||
@@ -409,16 +476,33 @@ function renderMessages({ stick = false } = {}) {
     const groupStart = gapFrom(prevMsg, m);
     const groupEnd = gapFrom(m, next) || next?.kind === 'system';
 
+    const profile = m.sender_profile || (side === 'a' ? state.room?.a_profile : state.room?.b_profile) || null;
+    const senderName = m.sender_nickname || profile?.nickname || (side === 'a' ? state.room?.a_nickname : state.room?.b_nickname) || '';
+
     const row = document.createElement('div');
     row.className = `msg-row side-${side}` + (groupStart ? ' group-start' : '') + (groupEnd ? ' group-end' : '');
     row.dataset.id = String(m.id);
     row.dataset.side = side;
 
+    // 관전 화면에서도 발신자 프로필 아바타(랭킹과 동일) — 연속 발신자는 자리만 유지
+    const av = buildTeacherAvatar(profile, senderName);
+    if (!groupStart) av.classList.add('spacer');
+    row.append(av);
+
+    const content = document.createElement('div');
+    content.className = 'msg-content';
+
     if (groupStart) {
       const sender = document.createElement('div');
       sender.className = 'msg-sender';
-      sender.textContent = `${m.sender_nickname || ''}${side === 'a' ? ' (A)' : ' (B)'}`;
-      row.append(sender);
+      sender.textContent = isGlobal ? senderName : `${senderName}${side === 'a' ? ' (A)' : ' (B)'}`;
+      if (profile?.level != null) {
+        const lv = document.createElement('span');
+        lv.className = 'msg-sender-lv';
+        lv.textContent = `Lv. ${profile.level}`;
+        sender.append(lv);
+      }
+      content.append(sender);
     }
 
     const wrap = document.createElement('div');
@@ -426,6 +510,9 @@ function renderMessages({ stick = false } = {}) {
     let bubble;
     if (m.kind === 'transfer') {
       bubble = buildTransferBubble(m, side);
+    } else if (m.kind === 'emoticon') {
+      bubble = renderEmoticonBubble(m.meta || {});
+      bubble.dataset.side = side;
     } else {
       bubble = document.createElement('div');
       bubble.className = 'msg-bubble';
@@ -434,32 +521,44 @@ function renderMessages({ stick = false } = {}) {
     }
     wrap.append(bubble);
 
-    if (groupEnd || !m.read_at) {
+    if (!isGlobal) {
+      if (groupEnd || !m.read_at) {
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        if (groupEnd) {
+          const time = document.createElement('span');
+          time.className = 'msg-time';
+          time.textContent = fmtClockCentis(m.created_at);
+          time.title = fmtTime(m.created_at);
+          meta.append(time);
+        }
+        if (m.read_at) {
+          const read = document.createElement('span');
+          read.className = 'msg-read read';
+          read.textContent = '읽음';
+          read.title = `읽은 시각: ${fmtTime(m.read_at)}`;
+          meta.append(read);
+        } else {
+          const unread = document.createElement('span');
+          unread.className = 'msg-read unread';
+          unread.textContent = '안읽음';
+          unread.title = '받는 사람이 아직 읽지 않았어요';
+          meta.append(unread);
+        }
+        wrap.append(meta);
+      }
+    } else if (groupEnd) {
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
-      if (groupEnd) {
-        const time = document.createElement('span');
-        time.className = 'msg-time';
-        time.textContent = fmtClockCentis(m.created_at);
-        time.title = fmtTime(m.created_at);
-        meta.append(time);
-      }
-      if (m.read_at) {
-        const read = document.createElement('span');
-        read.className = 'msg-read read';
-        read.textContent = '읽음';
-        read.title = `읽은 시각: ${fmtTime(m.read_at)}`;
-        meta.append(read);
-      } else {
-        const unread = document.createElement('span');
-        unread.className = 'msg-read unread';
-        unread.textContent = '안읽음';
-        unread.title = '받는 사람이 아직 읽지 않았어요';
-        meta.append(unread);
-      }
+      const time = document.createElement('span');
+      time.className = 'msg-time';
+      time.textContent = fmtClockCentis(m.created_at);
+      time.title = fmtTime(m.created_at);
+      meta.append(time);
       wrap.append(meta);
     }
-    row.append(wrap);
+    content.append(wrap);
+    row.append(content);
     frag.append(row);
     prevMsg = m;
   }
@@ -471,6 +570,7 @@ function renderMessages({ stick = false } = {}) {
 function kindLabel(kind) {
   if (kind === 'transfer') return '송금';
   if (kind === 'system') return '시스템';
+  if (kind === 'emoticon') return '이모티콘';
   return '편지';
 }
 
@@ -478,7 +578,9 @@ function renderFlat() {
   const body = $('tchatFlatBody');
   if (!body) return;
   body.replaceChildren();
-  if (!state.messages.length) {
+  const isGlobal = !!state.globalActive;
+  const msgs = isGlobal ? state.globalMessages : state.messages;
+  if (!msgs.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
     td.colSpan = 6;
@@ -489,7 +591,7 @@ function renderFlat() {
     body.append(tr);
     return;
   }
-  for (const m of state.messages) {
+  for (const m of msgs) {
     const tr = document.createElement('tr');
     tr.className = `kind-${m.kind || 'letter'}`;
     const tdId = document.createElement('td');
@@ -499,7 +601,7 @@ function renderFlat() {
     tdTime.className = 'time';
     tdTime.textContent = fmtTime(m.created_at);
     const tdWho = document.createElement('td');
-    tdWho.textContent = `${m.sender_nickname || ''} → ${m.receiver_nickname || ''}`;
+    tdWho.textContent = `${m.sender_nickname || ''} → ${isGlobal ? '전체' : (m.receiver_nickname || '')}`;
     const tdKind = document.createElement('td');
     const kind = document.createElement('span');
     kind.className = `tchat-flat-kind ${m.kind || ''}`;
@@ -512,14 +614,21 @@ function renderFlat() {
         ? Number(meta.amount_silver)
         : Math.round(Number(meta.amount || 0) * 1000);
       tdBody.textContent = `💸 ${fmtSilver(sil)}${meta.memo ? ' · ' + meta.memo : ''}`;
+    } else if (m.kind === 'emoticon') {
+      const meta = m.meta || {};
+      tdBody.textContent = `🖼 ${meta.label || meta.alt || m.body || '이모티콘'}`;
     } else {
       tdBody.textContent = m.body || '';
     }
     const tdRead = document.createElement('td');
-    const read = document.createElement('span');
-    read.className = 'tchat-flat-read ' + (m.read_at ? 'read' : 'unread');
-    read.textContent = m.read_at ? `읽음 (${fmtTime(m.read_at)})` : '안읽음';
-    tdRead.append(read);
+    if (isGlobal) {
+      tdRead.textContent = '—';
+    } else {
+      const read = document.createElement('span');
+      read.className = 'tchat-flat-read ' + (m.read_at ? 'read' : 'unread');
+      read.textContent = m.read_at ? `읽음 (${fmtTime(m.read_at)})` : '안읽음';
+      tdRead.append(read);
+    }
     tr.append(tdId, tdTime, tdWho, tdKind, tdBody, tdRead);
     body.append(tr);
   }
@@ -540,11 +649,14 @@ function applyFlatView() {
 
 function openRoom(room) {
   if (!room) return;
+  state.globalActive = false;
   state.room = {
     a_id: room.a_id,
     b_id: room.b_id,
     a_nickname: room.a_nickname || '',
     b_nickname: room.b_nickname || '',
+    a_profile: room.a_profile || null,
+    b_profile: room.b_profile || null,
     msg_count: room.msg_count,
     transfer_count: room.transfer_count,
     unread_count: room.unread_count
@@ -562,8 +674,27 @@ function openRoom(room) {
   refreshMessages(true, false);
 }
 
+// 🌐 전체 채팅방 — 모든 유저 참여 · 실시간 읽기 전용 관전(0.01초 시각 · 전체 로그 보기 지원)
+function openGlobalView() {
+  if (!state.code) return;
+  state.room = null;
+  state.globalActive = true;
+  state.globalMessages = [];
+  state.globalSig = '';
+  state.msgSig = '';
+  $('tchatEmpty').hidden = true;
+  $('tchatRoom').hidden = false;
+  $('tchatLayout').classList.add('room-open');
+  applyFlatView();
+  renderRoomHead();
+  renderRooms();
+  $('tchatMessages').replaceChildren();
+  refreshGlobalMessages(true, false);
+}
+
 function closeRoom() {
   state.room = null;
+  state.globalActive = false;
   state.messages = [];
   state.msgSig = '';
   $('tchatLayout').classList.remove('room-open');
@@ -573,6 +704,7 @@ function closeRoom() {
 }
 
 async function refreshMessages(stickBottom = false, silent = true) {
+  if (state.globalActive) return refreshGlobalMessages(stickBottom, silent);
   const room = state.room;
   if (!room || !state.code || state.msgBusy) return;
   const key = `${room.a_id}|${room.b_id}`;
@@ -582,9 +714,12 @@ async function refreshMessages(stickBottom = false, silent = true) {
     if (!state.room || `${state.room.a_id}|${state.room.b_id}` !== key) return;
     if (res.a_nickname) room.a_nickname = res.a_nickname;
     if (res.b_nickname) room.b_nickname = res.b_nickname;
+    if (res.a_profile) room.a_profile = res.a_profile;
+    if (res.b_profile) room.b_profile = res.b_profile;
     const msgs = Array.isArray(res.messages) ? res.messages : [];
     state.msgTotal = Number(res.total ?? msgs.length);
-    const sig = msgs.map(m => `${m.id}:${m.read_at || ''}`).join(',');
+    const profileSig = JSON.stringify([room.a_profile?.avatar || {}, room.b_profile?.avatar || {}]);
+    const sig = msgs.map(m => `${m.id}:${m.read_at || ''}`).join(',') + '|' + profileSig;
     if (sig !== state.msgSig || stickBottom) {
       state.msgSig = sig;
       state.messages = msgs;
@@ -608,6 +743,40 @@ async function refreshMessages(stickBottom = false, silent = true) {
   }
 }
 
+// 🌐 전체 채팅방 관전 (읽기 전용 · 발신자 프로필 포함 · 4.5초 자동 새로고침)
+async function refreshGlobalMessages(stickBottom = false, silent = true) {
+  if (!state.globalActive || !state.code || state.globalBusy) return;
+  state.globalBusy = true;
+  try {
+    const res = await getGlobalMessages(state.code, 200);
+    if (!state.globalActive) return;
+    const msgs = Array.isArray(res.messages) ? res.messages : [];
+    state.globalTotal = Number(res.total ?? msgs.length);
+    const sig = msgs.map(m => `${m.id}:${m.kind}:${m.sender_id}:${(m.body || '').length}:${m.sender_profile?.nickname || ''}:${m.sender_profile?.level ?? ''}`).join(',');
+    if (sig !== state.globalSig || stickBottom) {
+      state.globalSig = sig;
+      state.globalMessages = msgs;
+      renderRoomHead();
+      renderMessages({ stick: stickBottom });
+      renderRooms();
+      if (state.flat) renderFlat();
+    }
+  } catch (e) {
+    if (!silent) {
+      const msg = e?.message || '전체 채팅을 불러오지 못했어요.';
+      if (msg.includes('교사 코드')) {
+        clearStoredCode();
+        showGate(msg);
+      } else {
+        const meta = $('tchatRoomMeta');
+        if (meta) meta.textContent = msg;
+      }
+    }
+  } finally {
+    state.globalBusy = false;
+  }
+}
+
 /* ---------- 자동 새로고침 ---------- */
 function updateAutoButton() {
   const btn = $('tchatAutoToggle');
@@ -627,14 +796,16 @@ function startTimer() {
   state.timer = setInterval(() => {
     if (document.hidden || !state.auto || !state.code) return;
     loadRooms({ silent: true });
-    if (state.room) refreshMessages(false, true);
+    if (state.globalActive) refreshGlobalMessages(false, true);
+    else if (state.room) refreshMessages(false, true);
   }, POLL_MS);
 }
 
 async function refreshAll({ manual = false } = {}) {
   if (!state.code) return;
   await loadRooms({ silent: !manual });
-  if (state.room) await refreshMessages(manual, !manual);
+  if (state.globalActive) await refreshGlobalMessages(manual, !manual);
+  else if (state.room) await refreshMessages(manual, !manual);
 }
 
 /* ---------- 이벤트 연결 ---------- */
@@ -686,6 +857,7 @@ function bindEvents() {
     }
   });
 
+  $('tchatGlobalCard')?.addEventListener('click', openGlobalView);
   $('tchatRoomBack')?.addEventListener('click', closeRoom);
   $('tchatRefreshBtn')?.addEventListener('click', () => refreshAll({ manual: true }));
   $('tchatAutoToggle')?.addEventListener('click', () => {

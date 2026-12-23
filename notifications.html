@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="assets/css/design.css">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
-  <link rel="stylesheet" href="assets/css/notifications.css?v=20261222notif1">
+  <link rel="stylesheet" href="assets/css/notifications.css?v=20261223gchat1">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261221resp2">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -55,6 +55,14 @@
           <input id="newChatSearch" type="search" maxlength="16" placeholder="닉네임 검색" aria-label="편지 보낼 닉네임 검색" autocomplete="off">
           <div id="newChatResults" class="new-chat-results"></div>
         </div>
+        <button type="button" id="globalChatCard" class="global-chat-card" aria-label="전체 채팅방 열기">
+          <span class="global-chat-icon" aria-hidden="true">🌐</span>
+          <span class="global-chat-body">
+            <span class="global-chat-name">전체 채팅방</span>
+            <span class="global-chat-sub">전체 참여 · 실시간</span>
+          </span>
+          <span id="globalChatCount" class="global-chat-count" hidden></span>
+        </button>
         <div id="threadList" class="thread-list"></div>
       </aside>
 
@@ -69,7 +77,7 @@
             <button type="button" id="chatRefresh" class="chat-refresh" aria-label="대화 새로고침" title="새로고침">↻</button>
           </div>
 
-          <div id="chatMessages" class="chat-messages" tabindex="0"></div>
+          <div id="chatMessages" class="chat-messages" tabindex="0" aria-live="off"></div>
 
           <div id="chatTransferPanel" class="transfer-panel" hidden>
             <div class="transfer-head">
@@ -104,6 +112,6 @@
   </div>
 </main>
 
-<script type="module" src="assets/js/pages/notifications.js?v=20261223tchat1"></script>
+<script type="module" src="assets/js/pages/notifications.js?v=20261223gchat1"></script>
 </body>
 </html>
