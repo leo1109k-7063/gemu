@@ -1,0 +1,328 @@
+/* =========================================================
+   원카드 · 퐁 멀티플레이 공용 스타일 (103 SQL)
+   라이트(원카드 페이지) / 다크(.mcl-dark · 퐁 페이지) 공용 변수
+   ========================================================= */
+.mcl-app, .mcl-mode-switch {
+  --mcl-card: #ffffff;
+  --mcl-soft: #f1f5fb;
+  --mcl-text: #0b1220;
+  --mcl-sub: #64748b;
+  --mcl-border: #dbe3ef;
+  --mcl-accent: #2457e6;
+  --mcl-accent-ink: #ffffff;
+  --mcl-danger: #d92d2d;
+  --mcl-warn: #b45309;
+  --mcl-seg-bg: #eef2f9;
+  --mcl-back-a: #2457e6;
+  --mcl-back-b: #3f6ff0;
+}
+.mcl-app.mcl-dark, .mcl-mode-switch.mcl-dark {
+  --mcl-card: #0f111a;
+  --mcl-soft: #161b2b;
+  --mcl-text: #f1f5f9;
+  --mcl-sub: #94a3b8;
+  --mcl-border: #2a3147;
+  --mcl-accent: #00ff66;
+  --mcl-accent-ink: #04120a;
+  --mcl-danger: #ff0055;
+  --mcl-warn: #ffea00;
+  --mcl-seg-bg: #111625;
+  --mcl-back-a: #1c3fb8;
+  --mcl-back-b: #3b6ff0;
+}
+
+.mcl-app, .mcl-app * { box-sizing: border-box; }
+.mcl-app {
+  width: 100%; max-width: 100%; min-width: 0;
+  color: var(--mcl-text);
+  overflow-wrap: anywhere;
+}
+.mcl-app [hidden] { display: none !important; }
+#oc-single-mode[hidden], #pong-single-mode[hidden] { display: none !important; }
+
+/* ---------- 모드 전환 ---------- */
+.mcl-mode-switch {
+  display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px;
+  max-width: 100%; padding: 3px; border-radius: 999px;
+  background: var(--mcl-seg-bg);
+}
+.mcl-mode-switch button {
+  border: 0; background: transparent; border-radius: 999px;
+  padding: 8px 14px; min-height: 38px;
+  font: inherit; font-size: .85rem; font-weight: 800;
+  color: var(--mcl-sub); cursor: pointer; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+.mcl-mode-switch button[aria-pressed="true"], .mcl-mode-switch button.is-active {
+  background: var(--mcl-card); color: var(--mcl-accent);
+  box-shadow: 0 2px 8px #1d35571f;
+}
+.mcl-mode-switch.mcl-dark button.is-active { box-shadow: 0 0 12px #00ff6633; }
+
+/* ---------- 공용 패널·버튼 ---------- */
+.mcl-panel {
+  min-width: 0; max-width: 100%;
+  background: var(--mcl-card);
+  border: 1px solid var(--mcl-border);
+  border-radius: 18px;
+  padding: 16px;
+  margin: 0 0 12px;
+  box-shadow: 0 8px 26px #1d35570f;
+}
+.mcl-app.mcl-dark .mcl-panel { box-shadow: 0 0 24px #00ff660d; }
+
+.mcl-eyebrow {
+  margin: 0 0 4px; font-size: .76rem; font-weight: 800; letter-spacing: .02em;
+  color: var(--mcl-sub);
+}
+.mcl-panel h2 { margin: 0; font-size: 1.15rem; line-height: 1.35; color: var(--mcl-text); }
+.mcl-panel h3 { margin: 0 0 8px; font-size: .95rem; line-height: 1.35; color: var(--mcl-text); }
+
+.mcl-hint { margin: 6px 0 0; font-size: .82rem; line-height: 1.55; color: var(--mcl-sub); }
+.mcl-muted { color: var(--mcl-sub); font-size: .8rem; }
+.mcl-login-note { margin: 8px 0 4px; font-weight: 800; font-size: .95rem; color: var(--mcl-text); }
+
+.mcl-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 14px; max-width: 100%;
+  border: 1px solid var(--mcl-border); border-radius: 12px;
+  background: var(--mcl-soft); color: var(--mcl-text);
+  font: inherit; font-size: .9rem; font-weight: 800; line-height: 1.25;
+  text-align: center; text-decoration: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mcl-btn:hover { border-color: var(--mcl-accent); }
+.mcl-btn:disabled { opacity: .45; cursor: not-allowed; }
+.mcl-btn-primary { background: var(--mcl-accent); color: var(--mcl-accent-ink); border-color: transparent; }
+.mcl-btn-primary:hover { filter: brightness(1.06); }
+.mcl-btn-ghost { background: transparent; }
+.mcl-btn-sm { min-height: 36px; padding: 0 10px; font-size: .8rem; border-radius: 10px; }
+.mcl-app.is-busy .mcl-btn { pointer-events: none; opacity: .7; }
+
+.mcl-field { display: grid; gap: 5px; margin-bottom: 10px; }
+.mcl-field > span { font-size: .8rem; font-weight: 700; color: var(--mcl-sub); }
+.mcl-input, .mcl-select {
+  width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--mcl-border); border-radius: 12px;
+  background: var(--mcl-card); color: var(--mcl-text);
+  font: inherit; font-size: 16px; font-weight: 700;
+}
+.mcl-input:focus, .mcl-select:focus { outline: 2px solid var(--mcl-accent); outline-offset: 1px; }
+.mcl-code-input { text-transform: uppercase; letter-spacing: 2px; font-weight: 900; min-width: 0; }
+
+/* ---------- 로비 ---------- */
+.mcl-lobby-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.mcl-me {
+  flex: 0 0 auto; padding: 5px 10px; border-radius: 999px;
+  background: var(--mcl-soft); border: 1px solid var(--mcl-border);
+  font-size: .78rem; font-weight: 800; color: var(--mcl-sub);
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.mcl-lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.mcl-lobby-actions { display: grid; gap: 10px; min-width: 0; }
+.mcl-action-block {
+  min-width: 0; padding: 12px; border: 1px solid var(--mcl-border);
+  border-radius: 14px; background: var(--mcl-soft);
+}
+.mcl-action-block .mcl-btn { width: 100%; }
+.mcl-join-form { display: flex; gap: 6px; min-width: 0; }
+.mcl-join-form .mcl-input { flex: 1 1 auto; }
+.mcl-join-form .mcl-btn { flex: 0 0 auto; padding: 0 14px; }
+.mcl-room-list-block { min-width: 0; }
+.mcl-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.mcl-list-head h3 { margin: 0; }
+.mcl-room-list {
+  min-width: 0; border: 1px solid var(--mcl-border); border-radius: 14px;
+  background: var(--mcl-soft); overflow: hidden;
+}
+.mcl-empty { margin: 0; padding: 16px 12px; text-align: center; font-size: .84rem; color: var(--mcl-sub); }
+.mcl-room-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; border-bottom: 1px solid var(--mcl-border);
+}
+.mcl-room-item:last-child { border-bottom: 0; }
+.mcl-room-info { min-width: 0; display: grid; gap: 2px; }
+.mcl-room-code { font-size: 1rem; letter-spacing: 2px; font-weight: 900; }
+.mcl-room-meta { font-size: .78rem; color: var(--mcl-sub); overflow-wrap: anywhere; }
+
+/* ---------- 방 공통 ---------- */
+.mcl-room-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 10px 12px; margin-bottom: 10px;
+  border: 1px solid var(--mcl-border); border-radius: 14px; background: var(--mcl-soft);
+}
+.mcl-code-label { font-size: .76rem; font-weight: 800; color: var(--mcl-sub); }
+.mcl-code {
+  display: inline-block; padding: 3px 10px; border-radius: 10px;
+  background: var(--mcl-card); border: 1px solid var(--mcl-border);
+  font-size: 1.15rem; font-weight: 900; letter-spacing: 3px; line-height: 1.3;
+}
+.mcl-code-hint { flex: 1 1 100px; min-width: 0; font-size: .76rem; color: var(--mcl-sub); }
+.mcl-room-head .mcl-btn-sm { margin-left: auto; }
+.mcl-room-head .mcl-btn-sm + .mcl-btn-sm { margin-left: 0; }
+
+.mcl-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; min-width: 0; }
+.mcl-player {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 8px 10px; border: 1px solid var(--mcl-border);
+  border-radius: 12px; background: var(--mcl-card);
+}
+.mcl-player.is-me { border-color: var(--mcl-accent); }
+.mcl-avatar {
+  flex: 0 0 auto; display: inline-flex; width: 38px; height: 38px; border-radius: 50%;
+  overflow: hidden; background: #e9eef7; align-items: center; justify-content: center;
+}
+.mcl-app.mcl-dark .mcl-avatar { background: #1a2233; }
+.mcl-avatar svg { width: 100%; height: 100%; display: block; }
+.mcl-player-meta, .mcl-opp-meta { min-width: 0; }
+.mcl-player-name, .mcl-opp-name { font-size: .86rem; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.mcl-player-sub, .mcl-opp-sub { font-size: .74rem; color: var(--mcl-sub); line-height: 1.4; }
+
+.mcl-badge {
+  display: inline-block; padding: 1px 6px; border-radius: 999px;
+  background: var(--mcl-soft); border: 1px solid var(--mcl-border);
+  font-size: .66rem; font-weight: 800; color: var(--mcl-sub);
+  vertical-align: middle; white-space: nowrap;
+}
+.mcl-badge-me, .mcl-badge-turn { background: var(--mcl-accent); color: var(--mcl-accent-ink); border-color: transparent; }
+.mcl-badge-warn { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+.mcl-app.mcl-dark .mcl-badge-warn { background: #3b2f00; color: #ffea00; border-color: #6b5500; }
+.mcl-badge-muted { opacity: .7; }
+
+.mcl-waiting { text-align: center; }
+.mcl-waiting .mcl-players { text-align: left; margin-bottom: 10px; }
+.mcl-waiting .mcl-btn { width: 100%; margin-top: 10px; }
+
+/* ---------- 원카드 멀티 테이블 ---------- */
+.mcl-table { padding: 14px 12px; }
+.mcl-opponents { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.mcl-opp-card {
+  min-width: 0; padding: 10px; border: 1px solid var(--mcl-border);
+  border-radius: 14px; background: var(--mcl-card);
+}
+.mcl-opp-card.is-turn { border-color: var(--mcl-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mcl-accent) 28%, transparent); }
+.mcl-opp-card.is-left { opacity: .55; }
+.mcl-opp-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mcl-opp-bottom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.mcl-hand-backs { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-height: 20px; }
+.mcl-mini-back {
+  display: inline-block; width: 13px; height: 19px; border-radius: 3px;
+  border: 1px solid #b9c8de;
+  background: repeating-linear-gradient(135deg, var(--mcl-back-a) 0 4px, var(--mcl-back-b) 4px 8px);
+}
+.mcl-more { font-size: .74rem; font-weight: 800; color: var(--mcl-sub); margin-left: 2px; }
+
+.mcl-center { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 8px 0 12px; }
+.mcl-pile { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+.mcl-pile-label { color: var(--mcl-sub); font-size: .74rem; font-weight: 700; }
+.mcl-pending {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  background: var(--mcl-danger); color: #fff; font-size: .8rem; font-weight: 900;
+  animation: mcl-pulse 1s ease-in-out infinite;
+}
+@keyframes mcl-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.mcl-dir {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  background: var(--mcl-soft); border: 1px solid var(--mcl-border);
+  font-size: .78rem; font-weight: 800; color: var(--mcl-text);
+}
+.mcl-hand-label { text-align: center; margin: 4px 0 6px; }
+.mcl-hand { min-height: 74px; }
+.mcl-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+.mcl-actions .mcl-btn { width: 100%; }
+.mcl-status {
+  margin: 10px 0 0; min-height: 1.4em; font-size: .92rem; font-weight: 800;
+  line-height: 1.5; color: var(--mcl-text); overflow-wrap: anywhere;
+}
+.mcl-log {
+  margin: 8px 0 0; padding: 0 0 0 16px; list-style: disc;
+  font-size: .78rem; line-height: 1.6; color: var(--mcl-sub);
+}
+.mcl-log li { overflow-wrap: anywhere; }
+
+.mcl-banner {
+  margin: 0 0 10px; padding: 14px 12px; text-align: center;
+  border: 2px solid var(--mcl-accent); border-radius: 16px; background: var(--mcl-soft);
+}
+.mcl-banner h2 { margin: 0 0 4px; font-size: 1.05rem; color: var(--mcl-text); }
+.mcl-banner p { margin: 0 0 8px; font-size: .84rem; color: var(--mcl-sub); line-height: 1.5; }
+.mcl-banner .mcl-note { margin: 6px 0 0; }
+.mcl-banner-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.mcl-banner-btns .mcl-btn { flex: 1 1 120px; }
+
+/* ---------- 퐁 멀티 ---------- */
+.mcl-pong-room { width: 100%; max-width: 520px; margin: 0 auto; }
+.mcl-pong-scoreboard {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; margin-bottom: 8px;
+  background: var(--mcl-card); border: 1px solid var(--mcl-border); border-radius: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.mcl-pong-side { display: flex; flex-direction: column; min-width: 0; }
+.mcl-pong-side.right { align-items: flex-end; text-align: right; }
+.mcl-pong-name { font-size: .72rem; font-weight: 800; color: var(--mcl-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+.mcl-pong-score { font-size: 1.9rem; font-weight: 900; line-height: 1.1; color: var(--mcl-text); font-variant-numeric: tabular-nums; }
+.mcl-pong-center { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-width: 0; }
+.mcl-pong-round { font-size: .68rem; font-weight: 800; color: var(--mcl-sub); white-space: nowrap; }
+.mcl-pong-rally { font-size: .76rem; font-weight: 900; color: #00c46a; }
+.mcl-app.mcl-dark .mcl-pong-rally { color: #ffea00; }
+
+.mcl-pong-stage {
+  position: relative; width: 100%; max-width: 480px; margin: 0 auto;
+  aspect-ratio: 4 / 3; background: #000;
+  border: 4px solid var(--mcl-border); border-radius: 14px; overflow: hidden;
+  touch-action: none;
+}
+.mcl-pong-stage canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.mcl-pong-conn {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
+  max-width: calc(100% - 16px); padding: 3px 10px; border-radius: 999px;
+  background: rgba(3, 5, 10, .72); border: 1px solid #2a3147;
+  font: 700 .68rem/1.4 ui-monospace, monospace; color: #7dfcc0;
+  text-align: center; pointer-events: none; white-space: nowrap;
+}
+.mcl-pong-conn[data-warn="true"] { color: #ffea00; border-color: #6b5500; }
+
+.mcl-pong-controls { display: flex; gap: 10px; margin-top: 8px; }
+.mcl-pong-controls button {
+  flex: 1 1 0; min-width: 0; min-height: 54px; border-radius: 12px;
+  border: 2px solid var(--mcl-border); background: var(--mcl-card);
+  color: var(--mcl-accent); font: inherit; font-size: .86rem; font-weight: 900;
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.mcl-pong-controls button:active { background: var(--mcl-accent); color: var(--mcl-accent-ink); }
+.mcl-pong-tip { margin: 8px 0 0; font-size: .74rem; color: var(--mcl-sub); text-align: center; line-height: 1.5; }
+
+/* ---------- 토스트 ---------- */
+.mcl-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  z-index: 2147483200; max-width: min(92vw, 420px);
+  padding: 12px 16px; border-radius: 14px;
+  background: #182339; color: #fff;
+  font: 700 13px/1.5 'Noto Sans KR', system-ui, sans-serif;
+  box-shadow: 0 10px 30px #0b122038; text-align: center;
+  border: 2px solid #4ade80; pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.mcl-toast[data-kind="err"] { border-color: #f87171; }
+
+/* ---------- 반응형 (360px 가로 넘침 0) ---------- */
+@media (max-width: 760px) {
+  .mcl-lobby-grid { grid-template-columns: minmax(0, 1fr); }
+  .mcl-panel { padding: 13px; border-radius: 16px; }
+}
+@media (max-width: 420px) {
+  .mcl-code { font-size: 1.02rem; letter-spacing: 2px; }
+  .mcl-mode-switch button { padding: 8px 10px; font-size: .8rem; }
+  .mcl-players { grid-template-columns: minmax(0, 1fr); }
+  .mcl-opponents { grid-template-columns: minmax(0, 1fr); }
+  .mcl-actions { grid-template-columns: minmax(0, 1fr); }
+  .mcl-center { gap: 10px; }
+  .mcl-pong-name { max-width: 96px; }
+  .mcl-pong-score { font-size: 1.55rem; }
+  .mcl-pong-controls button { font-size: .78rem; min-height: 50px; }
+}

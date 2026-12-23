@@ -93,6 +93,7 @@
     </style>
 
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
+  <link rel="stylesheet" href="assets/css/multi-classic.css?v=20261223mcl1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
 <body class="flex flex-col min-h-screen antialiased overflow-x-hidden">
@@ -126,6 +127,12 @@
 
     <!-- Main Game Workspace -->
     <main class="flex-grow max-w-4xl w-full mx-auto p-2 sm:p-4 flex flex-col items-center justify-center gap-2 sm:gap-3">
+        <div class="mcl-mode-switch mcl-dark" role="group" aria-label="플레이 모드">
+            <button type="button" id="mcl-pong-mode-single" data-mode="single" aria-pressed="true">싱글</button>
+            <button type="button" id="mcl-pong-mode-multi" data-mode="multi" aria-pressed="false">멀티 (실시간 대전)</button>
+        </div>
+
+        <div id="pong-single-mode" class="w-full flex flex-col items-center justify-center gap-2 sm:gap-3">
         
         <!-- Scoreboard Dashboard -->
         <div class="w-full max-w-md bg-gemu-card border-2 border-gemu-border rounded-xl p-3 flex justify-between items-center shadow-lg font-mono">
@@ -182,6 +189,67 @@
             <button ontouchstart="handleTouchDown(true)" ontouchend="handleTouchDown(false)" onmousedown="handleTouchDown(true)" onmouseup="handleTouchDown(false)" class="flex-1 btn-arcade bg-gemu-card border-2 border-gemu-border active:bg-gemu-neonGreen active:text-black text-gemu-neonGreen h-14 rounded-lg flex items-center justify-center gap-2 font-bold pixel-font text-sm">
                 <i class="fa-solid fa-chevron-down text-xl"></i> DOWN (S / ↓)
             </button>
+        </div>
+        </div>
+
+        <!-- 멀티 (실시간 1:1) -->
+        <div id="pong-multi-mode" class="mcl-app mcl-dark w-full" hidden>
+            <div id="mcl-pong-lobby-root"></div>
+
+            <section id="mcl-pong-room" class="mcl-panel mcl-room mcl-pong-room" hidden>
+                <div class="mcl-room-head">
+                    <span class="mcl-code-label">방 코드</span>
+                    <b class="mcl-code" id="mcl-pong-code">------</b>
+                    <button type="button" class="mcl-btn mcl-btn-sm mcl-btn-ghost" id="mcl-pong-copy">복사</button>
+                    <span class="mcl-code-hint">친구에게 방 코드를 알려 주세요</span>
+                    <button type="button" class="mcl-btn mcl-btn-sm mcl-btn-ghost" id="mcl-pong-leave">방 나가기</button>
+                </div>
+
+                <div class="mcl-waiting" id="mcl-pong-waiting" hidden>
+                    <div class="mcl-players" id="mcl-pong-wait-players"></div>
+                    <p class="mcl-hint" id="mcl-pong-wait-hint"></p>
+                </div>
+
+                <div id="mcl-pong-game" hidden>
+                    <div class="mcl-banner" id="mcl-pong-banner" hidden>
+                        <h2 id="mcl-pong-banner-title"></h2>
+                        <p id="mcl-pong-banner-sub"></p>
+                        <div class="mcl-banner-btns">
+                            <button type="button" class="mcl-btn mcl-btn-primary" id="mcl-pong-rematch" hidden>재경기</button>
+                            <button type="button" class="mcl-btn" id="mcl-pong-retry" hidden>결과 저장 다시 시도</button>
+                            <button type="button" class="mcl-btn" id="mcl-pong-banner-leave">방 나가기</button>
+                        </div>
+                        <p class="mcl-hint mcl-note" id="mcl-pong-banner-note"></p>
+                    </div>
+
+                    <div class="mcl-pong-scoreboard">
+                        <div class="mcl-pong-side">
+                            <span class="mcl-pong-name" id="mcl-pong-hname">호스트</span>
+                            <span class="mcl-pong-score" id="mcl-pong-hs">0</span>
+                        </div>
+                        <div class="mcl-pong-center">
+                            <span class="mcl-pong-round" id="mcl-pong-round">1차 · 먼저 7점</span>
+                            <span class="mcl-pong-rally" id="mcl-pong-rally">랠리 0</span>
+                        </div>
+                        <div class="mcl-pong-side right">
+                            <span class="mcl-pong-name" id="mcl-pong-gname">게스트</span>
+                            <span class="mcl-pong-score" id="mcl-pong-gs">0</span>
+                        </div>
+                    </div>
+
+                    <div class="mcl-pong-stage">
+                        <canvas id="mcl-pong-canvas" width="480" height="360" aria-label="퐁 멀티 게임 화면"></canvas>
+                        <span class="mcl-pong-conn" id="mcl-pong-conn">● 실시간 연결됨</span>
+                    </div>
+
+                    <div class="mcl-pong-controls" aria-label="터치 조작">
+                        <button type="button" id="mcl-pong-up">▲ UP (W / ↑)</button>
+                        <button type="button" id="mcl-pong-down">▼ DOWN (S / ↓)</button>
+                    </div>
+                    <p class="mcl-pong-tip">키보드 W/S·↑/↓ · 화면을 손가락으로 드래그해도 패들이 움직여요.</p>
+                    <p class="mcl-status" id="mcl-pong-status" role="status" aria-live="polite"></p>
+                </div>
+            </section>
         </div>
     </main>
 
@@ -804,16 +872,25 @@
             container.classList.add('scale-95');
         }
 
+        window.gemuPongSetActive = function (active) {
+            if (!active) {
+                state.isRunning = false;
+                if (animId) cancelAnimationFrame(animId);
+                animId = null;
+            }
+        };
+
         window.addEventListener('load', () => {
             setupControls();
             setDifficulty('medium');
             render();
 
             setTimeout(() => {
-                openHelpModal();
+                if (!document.body.classList.contains('mcl-pong-multi')) openHelpModal();
             }, 300);
         });
     </script>
 <script src="assets/js/xp-loader.js?v=20261110"></script>
+<script type="module" src="assets/js/multi-pong.js?v=20261223mcl1"></script>
 </body>
 </html>

@@ -10,7 +10,10 @@
   <link rel="stylesheet" href="assets/css/game-new.css">
   <link rel="stylesheet" href="assets/css/classic-games.css?v=20261204d1">
   <link rel="stylesheet" href="assets/css/card-skins.css?v=20261221resp1">
+  <link rel="stylesheet" href="assets/css/multi-classic.css?v=20261223mcl1">
   <style>
+    .oc-mode-bar { display: flex; justify-content: center; margin: 0 0 14px; }
+    .mcl-mode-multi #new-game { display: none !important; }
     .oc-table {
       padding: 18px 16px;
       background: linear-gradient(160deg, #eef4ff, #e7eef9);
@@ -94,6 +97,14 @@
       </div>
     </header>
 
+    <div class="oc-mode-bar">
+      <div class="mcl-mode-switch" role="group" aria-label="플레이 모드">
+        <button type="button" id="mcl-mode-single" data-mode="single" aria-pressed="true">싱글</button>
+        <button type="button" id="mcl-mode-multi" data-mode="multi" aria-pressed="false">멀티 (실시간 대전)</button>
+      </div>
+    </div>
+
+    <div id="oc-single-mode">
     <section class="cg-card cg-intro">
       <h2>같은 색이나 같은 숫자를 이어 내세요</h2>
       <p>
@@ -168,6 +179,87 @@
         </section>
       </aside>
     </div>
+    </div>
+
+    <div id="oc-multi-mode" class="mcl-app" hidden>
+      <div id="mcl-oc-lobby-root"></div>
+
+      <section id="mcl-oc-room" class="mcl-panel mcl-room" hidden>
+        <div class="mcl-room-head">
+          <span class="mcl-code-label">방 코드</span>
+          <b class="mcl-code" id="mcl-oc-code">------</b>
+          <button type="button" class="mcl-btn mcl-btn-sm mcl-btn-ghost" id="mcl-oc-copy">복사</button>
+          <span class="mcl-code-hint">친구에게 방 코드를 알려 주세요</span>
+          <button type="button" class="mcl-btn mcl-btn-sm mcl-btn-ghost" id="mcl-oc-leave">방 나가기</button>
+        </div>
+
+        <div class="mcl-waiting" id="mcl-oc-waiting" hidden>
+          <div class="mcl-players" id="mcl-oc-wait-players"></div>
+          <p class="mcl-hint" id="mcl-oc-wait-hint"></p>
+          <button type="button" class="mcl-btn mcl-btn-primary" id="mcl-oc-start" hidden>게임 시작</button>
+        </div>
+
+        <div id="mcl-oc-game" hidden>
+          <div class="mcl-banner" id="mcl-oc-banner" hidden>
+            <h2 id="mcl-oc-banner-title"></h2>
+            <p id="mcl-oc-banner-sub"></p>
+            <div class="mcl-banner-btns">
+              <button type="button" class="mcl-btn mcl-btn-primary" id="mcl-oc-rematch" hidden>다음 판 시작</button>
+              <button type="button" class="mcl-btn" id="mcl-oc-banner-leave">방 나가기</button>
+            </div>
+            <p class="mcl-hint mcl-note" id="mcl-oc-banner-note"></p>
+          </div>
+
+          <div class="mcl-opponents" id="mcl-oc-opponents"></div>
+
+          <div class="oc-table mcl-table">
+            <div class="mcl-center">
+              <div class="mcl-pile">
+                <span class="mcl-pile-label">버린 카드</span>
+                <div id="mcl-oc-discard"></div>
+              </div>
+              <div class="mcl-pile">
+                <span class="mcl-pile-label">현재 색</span>
+                <span class="oc-color-tag oc-bg-red" id="mcl-oc-color">-</span>
+              </div>
+              <div class="mcl-pile">
+                <span class="mcl-pile-label">공격</span>
+                <span class="mcl-pending" id="mcl-oc-pending" hidden></span>
+              </div>
+              <div class="mcl-pile">
+                <span class="mcl-pile-label">방향</span>
+                <span class="mcl-dir" id="mcl-oc-dir">↻ 시계방향</span>
+              </div>
+              <div class="mcl-pile">
+                <span class="mcl-pile-label">남은 카드</span>
+                <b id="mcl-oc-deck" style="font-size:1.2rem">0</b>
+              </div>
+            </div>
+            <p class="mcl-pile-label mcl-hand-label">내 손패 (<span id="mcl-oc-mycount">0</span>장)</p>
+            <div class="oc-hand mcl-hand" id="mcl-oc-hand" role="group" aria-label="내 손패"></div>
+          </div>
+
+          <div class="mcl-actions">
+            <button type="button" class="mcl-btn mcl-btn-primary" id="mcl-oc-draw">카드 한 장 받기</button>
+            <button type="button" class="mcl-btn" id="mcl-oc-declare" disabled>원카드!</button>
+          </div>
+          <p class="mcl-status" id="mcl-oc-status" role="status" aria-live="polite"></p>
+          <ul class="mcl-log" id="mcl-oc-log"></ul>
+        </div>
+      </section>
+
+      <div class="oc-color-picker" id="mcl-color-picker" hidden role="dialog" aria-modal="true" aria-label="무늬 선택">
+        <div class="oc-picker-card">
+          <h2>바꿀 색을 고르세요</h2>
+          <div class="oc-color-btns">
+            <button type="button" data-color="red" style="background:#d92d2d">빨강</button>
+            <button type="button" data-color="yellow" style="background:#c98a05">노랑</button>
+            <button type="button" data-color="green" style="background:#0d7a37">초록</button>
+            <button type="button" data-color="blue" style="background:#2457E6">파랑</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 
   <div class="oc-color-picker" id="color-picker" hidden role="dialog" aria-modal="true" aria-label="무늬 선택">
@@ -184,5 +276,6 @@
 
   <script type="module" src="assets/js/card-skins.js?v=20261221xmas3"></script>
   <script type="module" src="assets/js/classic/onecard.js?v=20261223green1"></script>
+  <script type="module" src="assets/js/multi-onecard.js?v=20261223mcl1"></script>
 </body>
 </html>
