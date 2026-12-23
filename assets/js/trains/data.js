@@ -266,8 +266,8 @@ export const TRAINS = [
   },
   {
     id: 'ktx-sancheon', name: 'KTX-산천', sel: 'KTX-산천', cat: 'highspeed', badge: '고속철 305 km/h',
-    year: '2010~현재', speed: '305 km/h', maker: '현대로템', formation: '10량 동력분산식',
-    features: '산천어를 닮은 유선형 노즈를 가진 국산 고속열차. 청록·하늘색 띠와 흰 차체, 검은 마스크에 싸인 앞유리, 10량 동력분산식으로 2편성 중련도 가능하다.',
+    year: '2010~현재', speed: '305 km/h', maker: '현대로템', formation: '10량 동력집중식',
+    features: '산천어를 닮은 유선형 노즈를 가진 국산 고속열차. 청록·하늘색 띠와 흰 차체, 검은 마스크에 싸인 앞유리, 10량 동력집중식으로 2편성 중련도 가능하다.',
     number: '1101', dest: '부산', destEn: 'Busan',
     body: BODY_STREAM, livery: {
       base: '#eef0f2', roof: '#c6cbd0', roofY: 3.48, skirt: '#7c838a',
@@ -310,8 +310,8 @@ export const TRAINS = [
   /* ==================== (C) ITX ==================== */
   {
     id: 'itx-saemaeul', name: 'ITX-새마을', sel: 'ITX-새마을', cat: 'itx', badge: '간선 준고속 150 km/h',
-    year: '2014~현재', speed: '150 km/h', maker: '현대로템', formation: '6량 디젤 동력분산식',
-    features: '새마을호를 이은 210000호대 디젤 동력분산식 열차. 날카로운 V자 전면과 LED 헤드라이트, 빨강·검정·은색 도색이 특징이며 전차선 없이 달린다.',
+    year: '2014~현재', speed: '150 km/h', maker: '현대로템', formation: '6량 전기동차',
+    features: '새마을호를 이은 210000호대 전기동차. 날카로운 V자 전면과 LED 헤드라이트, 빨강·검정·은색 도색이 특징이며 팬터그래프로 전력을 공급받는다.',
     number: '2101', dest: '서울역', destEn: 'Seoul',
     body: BODY_STREAM, livery: {
       base: '#c9ccd0', roof: '#41454a', roofY: 3.50, skirt: '#26282c',
@@ -325,7 +325,7 @@ export const TRAINS = [
     nose: { kind: 'itx-v', len: 3.2 },
     front: { style: 'itx-saemaeul', wipers: 2, mask: true,
       lamps: [{ z: -0.88, y: 2.08, w: 0.34, h: 0.065, shape: 'rect' }, { z: 0.88, y: 2.08, w: 0.34, h: 0.065, shape: 'rect' }] },
-    panto: { type: 'none', on: [] },
+    panto: { type: 'single', on: [1, 2] },
     sideText: 'ITX 새마을', sideTextColor: '#c9212b', sideTextY: 1.40, lightSeats: '#6a2a2a',
   },
   {

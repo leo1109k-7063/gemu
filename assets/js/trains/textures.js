@@ -4,7 +4,7 @@
    · 전면부(전면 유리·마스크·행선 LED·전조등 하우징)  · 운전실 계기판
    · 승강장 역명판·점자블록·자갈도상·하늘·광고판·건물
    ========================================================= */
-import { getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains5';
+import { getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains6';
 import { getKit } from './front3d.js?v=20261223trains5';
 
 export const KFONT = '"Noto Sans CJK KR","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
@@ -89,6 +89,10 @@ export function getSideWindows(cfg, spec, doorCenters) {
   if (Math.min(spec.len / 2 - 0.3, sideEnd) - cur > 0.9) gaps.push([cur, Math.min(spec.len / 2 - 0.3, sideEnd)]);
   const win = cfg.window;
   const rects = [];
+  if(spec.nose!=='none'&&(spec.carType==='loco'||cfg.cat==='highspeed')){
+    const x1=sideEnd-.10,x0=x1-1.02;
+    return [{x0,x1,y0:2.36,y1:3.05,cab:true}];
+  }
   const drawRow = (y0m, y1m, perMeter = 2.5, minGap = 1.6) => {
     for (const [g0, g1] of gaps) {
       const gw = g1 - g0;
@@ -97,7 +101,7 @@ export function getSideWindows(cfg, spec, doorCenters) {
       const slot = gw / n;
       for (let i = 0; i < n; i++) {
         const cx = g0 + slot * (i + 0.5);
-        const ww = Math.max(0.55, slot - 0.62);
+        const ww = Math.max(0.52,slot-(cfg.cat==='line1'?.42:.29));
         rects.push({ x0: cx - ww / 2, x1: cx + ww / 2, y0: y0m, y1: y1m });
       }
     }
@@ -108,11 +112,15 @@ export function getSideWindows(cfg, spec, doorCenters) {
       drawRow(win.doubleLower[0], win.doubleLower[1], 2.5, 1.5);
       drawRow(win.doubleUpper[0], win.doubleUpper[1], 2.5, 1.5);
     } else {
-      drawRow(win.y0, win.y1, win.style === 'metro' ? 2.1 : 2.55, 1.5);
+      drawRow(win.y0,win.y1,win.style==='metro'?(/^k1000|^s1000-cho/.test(cfg.id)?1.72:2.35):1.72,1.25);
     }
   } else if (win.style === 'double') {
     drawRow(win.doubleLower[0], win.doubleLower[1], 2.5, 1.5);
     drawRow(win.doubleUpper[0], win.doubleUpper[1], 2.5, 1.5);
+  }
+  if(spec.nose!=='none'&&cfg.cat==='line1'){
+    const x1=sideEnd-.08,x0=x1-.65;
+    if(!doorCenters.some(d=>Math.abs(d-(x0+x1)/2)<dw/2+.4))rects.push({x0,x1,y0:2.28,y1:3.08,cab:true});
   }
   return rects;
 }
@@ -212,6 +220,13 @@ export function makeSideTexture(cfg, spec, doorCenters) {
     }
   }
 
+  // Stainless body seams on early commuters; later aluminium stock stays smooth.
+  if(/^k1000|^s1000-cho|^k3110-flat/.test(cfg.id)){
+    for(const y of [1.13,1.22,1.31,2.96,3.05]){
+      c.fillStyle='rgba(24,30,36,.18)';c.fillRect(X(-spec.len/2+.14),Y(y),X(sideEnd)-X(-spec.len/2+.14),Math.max(1,M*.012));
+      c.fillStyle='rgba(255,255,255,.23)';c.fillRect(X(-spec.len/2+.14),Y(y)+1,X(sideEnd)-X(-spec.len/2+.14),1);
+    }
+  }
   /* 3) 측면 로고·차호 */
   const ty = spec.double ? (cfg.sideTextDoubleY ?? 2.3) : (cfg.sideTextY ?? 2.85);
   const tx = X(0), tyPx = Y(ty);

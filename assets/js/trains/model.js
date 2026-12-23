@@ -8,8 +8,8 @@
    · 지붕: 냉방기 루버·팬 그릴·덕트·팬터그래프(전차선 접촉 정밀)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains5';
-import * as TX from './textures.js?v=20261223trains5';
+import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains6';
+import * as TX from './textures.js?v=20261223trains6';
 import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains5';
 import { getKit, makeCutTester, makeSurfX, buildFrontKit } from './front3d.js?v=20261223trains5';
 
@@ -262,8 +262,20 @@ function buildNoseStations(kind, bodyX1, L, noseLen, bodyW, roofY, floorY) {
   const def = NOSE_DEFS[kind] || NOSE_DEFS.boxy;
   const capLen = Math.min(def.cap, noseLen * 0.3);
   const span = noseLen - capLen;
-  const mainN = 30;
+  const mainN = 32;
   const spanH = Math.max(0.2, roofY - floorY);
+  const commuterRound=kind==='round'||kind==='seoul-round';
+  const regional=kind.startsWith('itx-');
+  // A rounded driver's cab is not a train-shaped cone. Keep broad shoulder and
+  // lower mask on commuter/ITX stock; only the high-speed power cars taper deeply.
+  const club=(wf,tf,bf,t)=>{
+    if(commuterRound)return [1-(1-wf)*.42,1-(1-tf)*.38,bf*.50];
+    if(regional){
+      const k=kind==='itx-v'?.52:kind==='itx-cheongchun'?.58:.46;
+      return [1-(1-wf)*k,1-(1-tf)*k,bf*.65];
+    }
+    return [wf,tf,bf];
+  };
   const stations = [];
   const mk = (t, x, wf, tf, bf, nn) => {
     const top = floorY + tf * spanH, bot = floorY + bf * spanH;
@@ -273,7 +285,8 @@ function buildNoseStations(kind, bodyX1, L, noseLen, bodyW, roofY, floorY) {
   for (let i = 0; i <= mainN; i++) {
     const t = i / mainN;
     const [wf, tf, bf, nn] = sampleDef(def.cp, t);
-    stations.push(mk(t, bodyX1 + t * span, wf, tf, bf, nn));
+    const [ww,tt,bb]=club(wf,tf,bf,t);
+    stations.push(mk(t, bodyX1 + t * span, ww, tt, bb, (commuterRound||regional)?Math.max(3.5,nn):nn));
   }
   const tip = stations[stations.length - 1];
   const tTip = tip.t;
@@ -288,8 +301,9 @@ function buildNoseStations(kind, bodyX1, L, noseLen, bodyW, roofY, floorY) {
   for (let k = 0; k < fracs.length; k++) {
     const f = fracs[k];
     const cy = (tipTop + tipBot) / 2;
-    const h = tipH * H_F[k];
-    const w = tipW * W_F[k];
+    const isBroad=commuterRound||regional;
+    const h = tipH * (isBroad ? 1-(1-H_F[k])*.36 : H_F[k]);
+    const w = tipW * (isBroad ? 1-(1-W_F[k])*.35 : flatCap?1-(1-W_F[k])*.45:W_F[k]);
     const n = Math.max(2.2, tipN * N_F[k]);
     stations.push({
       x: bodyX1 + span + capLen * f, w, h, cy: cy + (tipCy - cy) * 0.2,
@@ -391,14 +405,37 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
     { x: bodyX0, w, h, cy, n: bodyN, t: 0 },
     { x: bodyX1, w, h, cy, n: bodyN, t: 1 },
   ];
-  const bodyLoft = buildLoft(bodyStations, colorFnBody, 56);
-  g.add(new T.Mesh(bodyLoft.geom, mats.bodyMat));
+  const sideZ=y=>w*Math.pow(Math.max(0,1-Math.pow(clamp(Math.abs((y-cy)/h),0,1),bodyN)),1/bodyN);
+  // Split at paint edges to prevent the old interpolated rainbow-like stripes.
+  const yLevels=new Set([floorY,roofY]);
+  for(let i=1;i<80;i++)yLevels.add(floorY+(roofY-floorY)*i/80);
+  for(const y of [livery.roofY,...livery.bands.flatMap(b=>[b.y0,b.y1])]){
+    if(y>floorY&&y<roofY){yLevels.add(y-.0005);yLevels.add(y+.0005);}
+  }
+  const ys=[...yLevels].sort((a,b)=>a-b),pos=[],cols=[],idx=[],normals=[];
+  const ccol=new T.Color();
+  for(const sd of [1,-1]){
+    for(let i=0;i<ys.length-1;i++){
+      const y0=ys[i],y1=ys[i+1],z0=sd*sideZ(y0),z1=sd*sideZ(y1),b=pos.length/3;
+      pos.push(bodyX0,y0,z0,bodyX1,y0,z0,bodyX1,y1,z1,bodyX0,y1,z1);
+      for(const y of [y0,y0,y1,y1]){
+        ccol.set(colorFnBody(y));cols.push(ccol.r,ccol.g,ccol.b);
+        const slope=(sideZ(Math.min(roofY,y+.001))-sideZ(Math.max(floorY,y-.001)))/.002;
+        const n=V3(0,-slope,sd).normalize();normals.push(n.x,n.y,n.z);
+      }
+      if(sd===1)idx.push(b,b+1,b+2,b,b+2,b+3);else idx.push(b,b+2,b+1,b,b+3,b+2);
+    }
+  }
+  const shell=new T.BufferGeometry();shell.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  shell.setAttribute('color',new T.Float32BufferAttribute(cols,3));shell.setAttribute('normal',new T.Float32BufferAttribute(normals,3));shell.setIndex(idx);
+  g.add(new T.Mesh(shell,mats.bodyMat));
   g.add(buildCap({ x: bodyX0, w, h, cy, n: bodyN }, false, '#1f2328'));
   if (spec.nose === 'none') g.add(buildCap({ x: bodyX1, w, h, cy, n: bodyN }, true, '#1f2328'));
 
   /* --- 노즈 + 전면 --- */
   if (spec.nose !== 'none') {
     const { stations } = buildNoseStations(capKind, bodyX1, L, noseLen, w, roofY, floorY);
+    stations[0].n=bodyN;
     // 앞차·뒷차가 같은 전면 캔버스·재질을 공유한다
     const fcKey = cfg.front.style + '|' + cfg.dest + '|' + cfg.number;
     const cache = opts.frontCache || (opts.frontCache = {});
@@ -556,13 +593,14 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
   parts.sideMats.push(sideMat);
   const xa = bodyX0, xb = bodyX1;
   for (const sd of [1, -1]) {
-    const z = sd * (w + 0.012);
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute([xa, st.yb, z, xb, st.yb, z, xb, st.yt, z, xa, st.yt, z], 3));
-    const u0 = (xa + L / 2) / L, u1 = (xb + L / 2) / L;
-    geo.setAttribute('uv', new T.Float32BufferAttribute([u0, 0, u1, 0, u1, 1, u0, 1], 2));
-    geo.setIndex(sd === 1 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
-    geo.computeVertexNormals();
+    const geo = new T.BufferGeometry(), ps=[],uv=[],ix=[];
+    const u0=(xa+L/2)/L,u1=(xb+L/2)/L, ya=Math.max(floorY+.025,st.yb),yb=Math.min(roofY-.025,st.yt);
+    for(let i=0;i<=64;i++){
+      const y=lerp(ya,yb,i/64),z=sd*(sideZ(y)+.014),v=(y-st.yb)/(st.yt-st.yb);
+      ps.push(xa,y,z,xb,y,z);uv.push(u0,v,u1,v);
+      if(i){const a=(i-1)*2,b=a+1,c=a+2,d=a+3;if(sd===1)ix.push(a,b,c,b,d,c);else ix.push(a,c,b,b,c,d);}
+    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(ps,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);geo.computeVertexNormals();
     const m = new T.Mesh(geo, sideMat);
     m.renderOrder = 1;
     g.add(m);
@@ -574,12 +612,16 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
     const zFrame = sd * (w + 0.03);
     for (const r of winRects) {
       const ww = r.x1 - r.x0, hh = r.y1 - r.y0, xc = (r.x0 + r.x1) / 2, yc = (r.y0 + r.y1) / 2;
-      addBox(xc, r.y1 + 0.014, zFrame, ww + 0.10, 0.05, 0.06, 0x262c33);
-      addBox(xc, r.y0 - 0.014, zFrame, ww + 0.10, 0.05, 0.06, 0x262c33);
-      addBox(r.x0 - 0.014, yc, zFrame, 0.05, hh + 0.03, 0.06, 0x262c33);
-      addBox(r.x1 + 0.014, yc, zFrame, 0.05, hh + 0.03, 0.06, 0x262c33);
-      if (hh > 1.0) addBox(xc, yc, zFrame, ww + 0.02, 0.035, 0.045, 0x2c333a); // 중간 창틀(2단 창)
-      parts.winGlass.push({ x: xc, y: yc, z: sd * (w + 0.019), w: Math.max(0.2, ww - 0.03), h: Math.max(0.2, hh - 0.03), sd });
+      const metro=cfg.cat==='line1',trim=metro?0x30353a:0x151b21;
+      for(const y of [r.y0,r.y1])addBox(xc,y,sd*(sideZ(y)+.023),ww+.055,.027,.032,trim);
+      // Vertical jambs follow the curved shell in four short sections.
+      for(const x of [r.x0,r.x1])for(let k=0;k<4;k++){
+        const y=lerp(r.y0,r.y1,(k+.5)/4);
+        addBox(x,y,sd*(sideZ(y)+.024),.028,hh/4+.005,.035,trim);
+      }
+      if(metro&&/^k1000|^s1000-cho/.test(cfg.id)){
+        const y=r.y0+hh*.66;addBox(xc,y,sd*(sideZ(y)+.024),ww,.022,.034,0x565e65);
+      }
     }
     // 출입문 프레임
     for (const d of doorCenters) {
@@ -612,8 +654,10 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
 
   /* --- 지붕 설비 --- */
   const isStream = cfg.window.style === 'stream';
-  const acXs = spec.double ? [-4.6, 4.6] : (isStream ? [-4.4, 4.4] : [-4.8, 0.0, 4.8]);
-  const acH = spec.double ? 0.25 : (isStream ? 0.16 : 0.24);
+  const isLoco=spec.carType==='loco'||(cfg.cat==='highspeed'&&spec.nose!=='none');
+  const isOld=/^k1000|^s1000-cho/.test(cfg.id);
+  const acXs=isLoco?[-3.2]:spec.double?[-4.6,4.6]:isStream?[-4.4,1.8]:isOld?[-5,0,5]:[-4.8,4.8];
+  const acH = spec.double ? .18 : isLoco?.12:isStream?.15:isOld?.28:.21;
   const acW = spec.double ? 2.2 : (isStream ? 2.7 : 2.5);
   const acTop = roofY + (spec.double ? 0.18 : (isStream ? 0.13 : 0.20));
   for (const ax of acXs) {
@@ -632,8 +676,16 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
       addCyl(ax + fx, acTop + 0.033, 0, 0.09, 0.014, 0x596067);
     }
   }
-  addBox(0, roofY + 0.025, w * 0.56, L - 2.6, 0.06, 0.32, 0x7d8389);
-  addBox(0, roofY + 0.025, -w * 0.56, L - 2.6, 0.06, 0.32, 0x7d8389);
+  if(!isLoco){
+    const ductLen=Math.min(L-2.6,bodyX1-bodyX0-1.4),ductX=(bodyX0+bodyX1)/2;
+    for(const sd of [-1,1])addBox(ductX,roofY+.015,sd*w*.50,ductLen,.045,.20,0x767d84);
+  }else{
+    for(const sx of [-4.5,-1.4,1.4])for(const sd of [-1,1]){
+      if(sx>bodyX1-.6)continue;
+      addBox(sx,2.46,sd*(sideZ(2.46)+.022),1.5,.66,.035,0x3e454c);
+      for(let k=0;k<10;k++)addBox(sx-.65+k*.145,2.46,sd*(sideZ(2.46)+.044),.055,.57,.025,0x7c838a);
+    }
+  }
   addBox(-L / 2 + 1.6, roofY + 0.16, -w * 0.35, 0.08, 0.32, 0.08, 0x3c4248);
   if (cfg.panto && cfg.panto.type !== 'none' && cfg.panto.on.includes(spec.index)) {
     const px = spec.index % 2 === 1 ? 2.6 : -2.6;
@@ -651,7 +703,12 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
   for (const bxo of [-bx, bx]) {
     addBox(bxo, 0.60, 0, 2.5, 0.22, 1.86, 0x25292e);           // 대차 프레임
     for (const sz of [-0.94, 0.94]) {
-      addBox(bxo, 0.55, sz, 3.0, 0.20, 0.13, 0x20242a);         // 사이드 프레임
+      addBox(bxo,0.55,sz,2.70,.22,.17,0x30353b);
+      // Air springs, secondary suspension, dampers and brake rigging.
+      addCyl(bxo,.80,sz*.84,isOld?.19:.25,.15,0x24292f);
+      addCyl(bxo,.89,sz*.84,isOld?.15:.21,.035,0x626970);
+      addBar(V3(bxo-.35,.81,sz),V3(bxo-.70,.43,sz),.075,0x747b81);
+      addBar(V3(bxo+.35,.81,sz),V3(bxo+.70,.43,sz),.075,0x747b81);         // 사이드 프레임
       for (const sx of [-0.95, 0.95]) {
         addBox(bxo + sx, 0.52, sz, 0.30, 0.28, 0.20, 0x2f343a); // 액슬박스
         // 1차 현수 코일스프링 (링 스택)
@@ -669,8 +726,13 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
     }
     addCyl(bxo + 0.55, 0.80, 0, 0.15, 0.86, 0x3a4046, oX);       // 공기통
   }
-  addBox(0, 0.60, 0, L * 0.52, 0.40, 2.3, 0x24282d);
-  for (const ex of [-2.6, 0.4, 2.6]) addBox(ex, 0.58, 0, 1.3, 0.5, 1.5, 0x272b30);
+  addBox(0,.61,0,L*.50,.32,1.98,0x282d32);
+  for(const ex of [-3.4,-.6,2.2]){
+    addBox(ex,.61,0,1.7,.46,1.78,0x3a4148);
+    for(const sd of [-1,1]){addBox(ex,.63,sd*.91,1.45,.35,.03,0x24292d);
+      for(let j=0;j<6;j++)addBox(ex-.58+j*.23,.64,sd*.93,.075,.26,.022,0x5c646c);}
+  }
+  if(cfg.cat==='highspeed')for(const sd of [-1,1])addBox(0,.79,sd*(w-.16),Math.min(L*.58,bodyX1-bodyX0-1),.27,.12,0x535a61);
 
   /* --- 객실 내부 (지정 차량) --- */
   if (opts.interior) {
@@ -693,10 +755,25 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
       const glass = new T.Mesh(new T.PlaneGeometry(Lc, ceilY - floorIY - 0.98), mats.intGlassMat);
       glass.position.set(ioff, (floorIY + 0.58 + ceilY - 0.45) / 2, zw - sd * 0.02);
       g.add(glass);
-      for (const sx of [-6.9, -2.3, 2.3, 6.9]) {
-        if (Math.abs(sx) > Lc / 2 - 1) continue;
-        addBox(ioff + sx, floorIY + 0.46, sd * (w - 0.38), 2.5, 0.14, 0.5, seatC);
-        addBox(ioff + sx, floorIY + 0.78, sd * (w - 0.16), 2.5, 0.56, 0.09, seatC);
+      if(cfg.cat==='line1'){
+        for(const r of winRects){
+          const sx=(r.x0+r.x1)/2,sw=Math.min(2.6,r.x1-r.x0+.22);
+          if(Math.abs(sx-ioff)>Lc/2-.8)continue;
+          addBox(sx,floorIY+.46,sd*(w-.37),sw,.14,.52,seatC);
+          addBox(sx,floorIY+.76,sd*(w-.14),sw,.55,.13,seatC);
+          for(let k=0;k<Math.floor(sw/.48);k++)addBox(sx-sw/2+.48*(k+1),floorIY+.54,sd*(w-.37),.015,.02,.48,0x737b83);
+        }
+      }else{
+        for(let sx=ioff-Lc/2+1.15;sx<ioff+Lc/2-.8;sx+=.96){
+          if(doorCenters.some(d=>Math.abs(d-sx)<.82))continue;
+          for(const zz of [sd*(w-.40),sd*(w-.89)]){
+            addBox(sx,floorIY+.48,zz,.51,.15,.45,seatC);
+            addBoxQ(sx-.24,floorIY+.91,zz,.13,.83,.45,seatC,new T.Quaternion().setFromEuler(new T.Euler(0,0,.12)));
+            addBox(sx-.25,floorIY+1.34,zz,.15,.16,.40,0xd6d7d3);
+            addBox(sx,floorIY+.68,zz-sd*.22,.44,.06,.075,0x5c6469);
+          }
+        }
+        addBox(ioff,ceilY-.28,sd*(w-.32),Lc-1.2,.07,.47,0x9ea7ac);
       }
       for (const px of [-7.6, -4.6, -1.5, 1.5, 4.6, 7.6]) {
         if (Math.abs(px) > Lc / 2 - 0.4) continue;
@@ -815,9 +892,12 @@ export function buildTrain(cfg) {
   // 차륜 — 병합 지오메트리 1개를 InstancedMesh 로
   const zCyl = (r, h) => { const gg = new T.CylinderGeometry(r, r, h, 20); gg.rotateX(Math.PI / 2); return gg; };
   const wheelGeo = mergeTransformed([
-    { geo: zCyl(0.43, 0.11), matrix: new T.Matrix4(), color: 0x383d43 },
-    { geo: zCyl(0.475, 0.025), matrix: new T.Matrix4().makeTranslation(0, 0, -0.065), color: 0x70777e },
-    { geo: zCyl(0.2, 0.05), matrix: new T.Matrix4().makeTranslation(0, 0, 0.085), color: 0x7c838b },
+    {geo:zCyl(.43,.12),matrix:new T.Matrix4(),color:0x565c63},
+    {geo:zCyl(.43,.045),matrix:new T.Matrix4().makeTranslation(0,0,.055),color:0x929aa0},
+    {geo:zCyl(.43,.045),matrix:new T.Matrix4().makeTranslation(0,0,-.055),color:0x929aa0},
+    {geo:zCyl(.34,.15),matrix:new T.Matrix4(),color:0x393f46},
+    {geo:zCyl(.18,.18),matrix:new T.Matrix4(),color:0x747c84},
+    {geo:zCyl(.457,.022),matrix:new T.Matrix4().makeTranslation(0,0,-.075),color:0x727980},
   ]);
   const wheelInst = new T.InstancedMesh(wheelGeo, mats.wheelMat, Math.max(1, parts.wheelSpecs.length));
   wheelInst.frustumCulled = false;
@@ -849,6 +929,7 @@ export function buildTrain(cfg) {
   const state = { doorOpen: 0, interior: false, heads: false, raise: 0 };
   let isNight = false;
   const _m4 = new T.Matrix4(), _q = new T.Quaternion(), _p = new T.Vector3(), _s = new T.Vector3(1, 1, 1), _rz = new T.Quaternion();
+  const _wheelFlip=new T.Quaternion().setFromAxisAngle(V3(0,1,0),Math.PI);
   const info = {
     cfg, root, total, cars, specs, parts, mats, state, frontX: total / 2,
     wheelAngle: 0, boxCount: boxes.items.length, cylCount: cyls.items.length,
@@ -863,7 +944,9 @@ export function buildTrain(cfg) {
       _rz.setFromAxisAngle(_p.set(0, 0, 1), ang);
       for (let i = 0; i < parts.wheelSpecs.length; i++) {
         const sp = parts.wheelSpecs[i];
-        _m4.compose(_p.set(sp.x, sp.y, sp.z), _rz, _s);
+        _q.copy(_rz);
+        if(sp.z<0)_q.multiply(_wheelFlip);
+        _m4.compose(_p.set(sp.x, sp.y, sp.z),_q,_s);
         wheelInst.setMatrixAt(i, _m4);
       }
       wheelInst.instanceMatrix.needsUpdate = true;
