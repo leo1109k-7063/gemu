@@ -4,9 +4,9 @@
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains6';
-import { buildTrain, disposeObject } from './model.js?v=20261223trains6';
-import { createWorld } from './world.js?v=20261223trains6';
+import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains7';
+import { buildTrain, disposeObject } from './model.js?v=20261223trains7';
+import { createWorld } from './world.js?v=20261223trains7';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -207,7 +207,7 @@ function loadTrain(id) {
     if (S.renderer && S.renderer.renderLists) S.renderer.renderLists.dispose();
     S.train = null;
   }
-  const info = buildTrain(cfg);
+  const info = buildTrain(cfg, {clay: new URLSearchParams(location.search).get("clay") === "1"});
   S.scene.add(info.root);
   S.train = info;
   S.trainId = cfg.id;
@@ -435,12 +435,12 @@ function getState() {
     cam: S.cam,
     camPos: cam ? cam.position.toArray().map((v) => +v.toFixed(3)) : null,
     camFov: cam ? +cam.fov.toFixed(2) : 0,
-    wheels: tr?.parts.wheelSpecs.length || 0, doors: tr ? tr.parts.doorSets.reduce((n, d) => n + d.items.length, 0) : 0,
-    wheelInst: !!tr?.parts.wheelInst, boxCount: tr?.boxCount || 0, cylCount: tr?.cylCount || 0,
-    pantos: tr?.parts.pantos.length || 0, lamps: tr?.parts.lampMats.length || 0,
-    wipers: tr?.parts.wipers.length || 0, sideMats: tr?.parts.sideMats.length || 0,
+    wheels: tr ? tr.parts.wheels.reduce((n, w) => n + w.positions.length, 0) : 0, doors: tr ? tr.parts.doors.reduce((n, d) => n + d.count, 0) : 0,
+    wheelInst: !!tr?.parts.wheels.length, boxCount: tr?.boxCount || 0, cylCount: tr?.cylCount || 0,
+    pantos: tr?.parts.pantos.length || 0, lamps: tr ? 2 : 0,
+    wipers: tr?.parts.wipers.length || 0, sideMats: tr?.cars.length || 0,
     wheelAngle: tr ? +tr.wheelAngle.toFixed(4) : 0,
-    pantoScale: tr ? +(tr.parts.pantos[0]?.group.scale.y || 0).toFixed(4) : 0,
+    pantoScale: tr ? +(tr.parts.pantos.length ? tr.state.raise : 0).toFixed(4) : 0,
     scroll: S.world ? +S.world.scroll.toFixed(3) : 0,
     hasCab: !!S.cabView, hasInterior: !!S.interiorView,
     bounds,
