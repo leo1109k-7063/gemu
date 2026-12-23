@@ -4,7 +4,8 @@
    · 전면부(전면 유리·마스크·행선 LED·전조등 하우징)  · 운전실 계기판
    · 승강장 역명판·점자블록·자갈도상·하늘·광고판·건물
    ========================================================= */
-import { getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains4';
+import { getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains5';
+import { getKit } from './front3d.js?v=20261223trains5';
 
 export const KFONT = '"Noto Sans CJK KR","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 
@@ -37,7 +38,7 @@ function poolCanvas(pool, i, w, h) {
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   return cv;
 }
-export function resetTexturePools() { _sideSlot = 0; _doorSlot = 0; }
+export function resetTexturePools() { _sideSlot = 0; _doorSlot = 0; _ledSlot = 0; }
 function takeSideCanvas(w, h) { return poolCanvas(SIDE_POOL, _sideSlot++, w, h); }
 function takeDoorCanvas(w, h) { return poolCanvas(DOOR_POOL, _doorSlot++, w, h); }
 
@@ -266,30 +267,22 @@ export function makeDoorLeafTexture(cfg, spec, doorW, doorH, doorY0) {
 }
 
 /* =========================================================
-   전면부 텍스처 — 평면 정투영(z,y) 좌표계 (v3)
-   · 차체 바탕 + 실물 도색(띠·아치·마스크)·앞유리·전조등·행선 LED·번호를
-     "앞에서 본 2D 화면(z,y)" 으로 그려 노즈 곡면과 평면 캡에 정투영한다.
-   · base(본체) / glass(반사 유리) / emit(행선 LED) / head(전조등 점등)
-     4장의 캔버스를 같은 좌표계로 만든다.
+   전면부 '순수 도색' 캔버스 — 평면 정투영(z,y) 좌표계 (v5)
+   · 2D 캔버스는 오직 도색(바탕색·띠·마스크·스우시·로고·번호·글자·판넬 이음선)만 담당한다.
+   · 가짜 입체 연출(그라디언트 전조등·베젤·그릴·그림자 해치·유리 반사·관통문 테두리)은
+     전부 제거하고, 실제 형상은 front3d.js 의 Mesh/Extrude/Lathe 부품이 만든다.
    · X(z) = (zb − z)·sx  → 정면(+X)에서 볼 때 +z 가 화면 왼쪽, 글자가 바르게 읽힌다.
    ========================================================= */
 function makeFrontPainter(cfg) {
   const w = cfg.body.w, roofY = cfg.body.cy + cfg.body.h, floorY = cfg.body.cy - cfg.body.h;
   const zb = w * 1.14, y0 = 0.52, y1 = roofY + 0.30;
   const W = 1024, H = Math.max(64, Math.round(W * (y1 - y0) / (zb * 2)));
-  for (let k = 0; k < 4; k++) {
-    const cv = poolCanvas(FRONT_POOL, k, W, H);
-    cv.getContext('2d').clearRect(0, 0, W, H);
-  }
-  const base = { cv: FRONT_POOL[0], c: FRONT_POOL[0].getContext('2d'), w: W, h: H };
-  const glass = { cv: FRONT_POOL[1], c: FRONT_POOL[1].getContext('2d'), w: W, h: H };
-  const emit = { cv: FRONT_POOL[2], c: FRONT_POOL[2].getContext('2d'), w: W, h: H };
-  const head = { cv: FRONT_POOL[3], c: FRONT_POOL[3].getContext('2d'), w: W, h: H };
+  const cv = poolCanvas(FRONT_POOL, 0, W, H);
+  const c = cv.getContext('2d');
+  c.clearRect(0, 0, W, H);
   const sx = W / (zb * 2), sy = H / (y1 - y0);
   const X = (z) => (zb - z) * sx;
   const Y = (y) => (y1 - y) * sy;
-  const meta = {};
-  const c = base.c, gc = glass.c, ec = emit.c, hc = head.c;
 
   const rrp = (ctx, z0, a, z1, b, r) => {
     const x = Math.min(X(z0), X(z1)), yy = Math.min(Y(a), Y(b));
@@ -302,16 +295,11 @@ function makeFrontPainter(cfg) {
   };
   const circle = (ctx, cx, cy, r, fill) => { ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.5, r), 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); };
 
-  const P = { cfg, c, gc, ec, hc, baseCv: base.cv, glassCv: glass.cv, emitCv: emit.cv, headCv: head.cv, X, Y, sx, sy, W, H, zb, y0, y1, w, roofY, floorY, meta };
+  const P = { cfg, c, baseCv: cv, X, Y, sx, sy, W, H, zb, y0, y1, w, roofY, floorY };
   P.liv = () => getLiveryBands(cfg, { double: false });
   P.circle = circle;
-
   P.rect = (z0, a, z1, b, fill) => fillR(c, z0, a, z1, b, fill);
-  P.rr = (z0, a, z1, b, r, fill, stroke, lw) => {
-    rrp(c, z0, a, z1, b, r);
-    if (fill) { c.fillStyle = fill; c.fill(); }
-    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 3; c.stroke(); }
-  };
+  P.rr = (z0, a, z1, b, r, fill) => { rrp(c, z0, a, z1, b, r); if (fill) { c.fillStyle = fill; c.fill(); } };
   P.poly = (pts, fill) => {
     c.beginPath();
     pts.forEach(([z, y], i) => (i ? c.lineTo(X(z), Y(y)) : c.moveTo(X(z), Y(y))));
@@ -344,13 +332,11 @@ function makeFrontPainter(cfg) {
     fillR(c, -zb, liv.roofY, zb, y1 + 1, liv.roof);
     fillR(c, -zb, y0, zb, floorY, liv.skirt || '#23282c');
   };
-  /* 앞면 중앙을 바탕색으로 다시 칠하고 지정한 하단 띠만 직선으로 그린다 */
   P.frontBase = (zface, bandIdx = [0]) => {
     const liv = P.liv();
     fillR(c, -zface, floorY, zface, roofY - 0.02, liv.base);
     bandIdx.forEach((i) => { const b = liv.bands[i]; if (b) fillR(c, -zface, b.y0, zface, b.y1, b.c); });
   };
-  /* |z|>zmin 인 좌우 모서리에만 띠를 그린다 (노즈 숄더로 이어지는 상단 띠) */
   P.cornerBand = (y0b, y1b, color, zmin, zout = 1.6) => {
     fillR(c, zmin, y0b, zout, y1b, color); fillR(c, -zout, y0b, -zmin, y1b, color);
   };
@@ -367,180 +353,24 @@ function makeFrontPainter(cfg) {
       fillR(c, -zs, yS - thick / 2, -zs + thick, armsTopY, color);
     }
   };
-
-  /* 납작한 패널 이음선·해치·유리·점등을 그리는 도우미 (v4) */
+  /* 판넬 이음선 (도장 선 — 단차·그림자 아님) */
   P.seamH = (y, z0, z1, wm = 0.020, color = 'rgba(44,50,58,0.5)', alpha = 1) => {
     c.globalAlpha = alpha; c.fillStyle = color;
     c.fillRect(Math.min(X(z0), X(z1)), Y(y) - Math.max(1, (wm * sy) / 2), Math.abs(X(z1) - X(z0)), Math.max(1.5, wm * sy));
     c.globalAlpha = 1;
   };
-  /* 커플러 해치 — 평탄한 판 + 또렷한 이중 분할선 · 중앙 분할 · 경첩 · 볼트 */
-  P.hatch = (z0, y0, z1, y1, r, o = {}) => {
-    const fill = o.fill || '#98a0a7';
-    const seam = o.seam || 'rgba(52,58,66,0.9)';
-    const lw = o.lw || Math.max(2, 0.014 * sx);
-    rrp(c, z0, y0, z1, y1, r);
-    if (fill) { c.fillStyle = fill; c.fill(); }
-    if (o.shade !== false) {
-      c.save(); rrp(c, z0, y0, z1, y1, r); c.clip();
-      const sh = c.createLinearGradient(0, Y(y1), 0, Y(y0));
-      sh.addColorStop(0, 'rgba(255,255,255,0.15)'); sh.addColorStop(0.20, 'rgba(255,255,255,0.02)');
-      sh.addColorStop(0.80, 'rgba(0,0,0,0.02)'); sh.addColorStop(1, 'rgba(0,0,0,0.20)');
-      c.fillStyle = sh; c.fillRect(Math.min(X(z0), X(z1)) - 2, Math.min(Y(y0), Y(y1)) - 2, Math.abs(X(z1) - X(z0)) + 4, Math.abs(Y(y1) - Y(y0)) + 4);
-      c.restore();
+  /* 해치/커버 도장면 — 평면 색칠 + 경계 도장선만. (실제 단차·간극·경첩·볼트는 3D 부품이 담당) */
+  P.paintPanel = (z0, y0b, z1, y1b, r, fill, stroke = 'rgba(52,58,66,0.9)', lw = 0.016) => {
+    if (fill) { rrp(c, z0, y0b, z1, y1b, r); c.fillStyle = fill; c.fill(); }
+    if (stroke) {
+      c.strokeStyle = stroke; c.lineWidth = Math.max(2, lw * sx);
+      rrp(c, z0 + 0.004, y0b + 0.004, z1 - 0.004, y1b - 0.004, Math.max(0.008, r - 0.004)); c.stroke();
     }
-    if (seam) {
-      c.strokeStyle = seam; c.lineWidth = lw;
-      rrp(c, z0 + 0.012, y0 + 0.012, z1 - 0.012, y1 - 0.012, Math.max(0.008, r - 0.012)); c.stroke();
-      const inner = o.inner === null ? null : (o.inner || 'rgba(128,136,144,0.6)');
-      if (inner) { c.strokeStyle = inner; c.lineWidth = Math.max(1.3, lw * 0.55); rrp(c, z0 + 0.042, y0 + 0.042, z1 - 0.042, y1 - 0.042, Math.max(0.008, r - 0.042)); c.stroke(); }
-    }
-    if (o.split) {
-      c.fillStyle = seam;
-      c.fillRect(X((z0 + z1) / 2) - Math.max(1.2, 0.010 * sx), Y(y1 - 0.02), Math.max(2.4, 0.020 * sx), Math.abs(Y(y1 - 0.02) - Y(y0 + 0.02)));
-    }
-    if (o.hinge) {
-      c.fillStyle = o.hingeColor || 'rgba(58,64,72,0.85)';
-      for (const f of [0.24, 0.76]) {
-        const zz = z0 + (z1 - z0) * f;
-        c.fillRect(X(zz) - 0.034 * sx, Y(y1 - 0.035) - 1, 0.068 * sx, Math.max(2.5, 0.032 * sy));
-      }
-    }
-    if (o.bolts) {
-      c.fillStyle = o.boltColor || 'rgba(68,74,82,0.8)';
-      for (const bz of [z0 + 0.07, z1 - 0.07]) for (const by of [y0 + 0.07, y1 - 0.12]) {
-        c.beginPath(); c.arc(X(bz), Y(by), Math.max(1.1, 0.013 * sx), 0, Math.PI * 2); c.fill();
-      }
-    }
-  };
-  /* 슬림 LED 헤드램프 (점등 오버레이 포함) — 일자 막대 형태 */
-  P.ledBar = (zc, yc, w2, h2, o = {}) => {
-    const col = o.color || '#eef3f8';
-    rrp(c, zc - w2 / 2 - 0.035, yc - h2 / 2 - 0.03, zc + w2 / 2 + 0.035, yc + h2 / 2 + 0.03, 0.03); c.fillStyle = '#0b0e12'; c.fill();
-    rrp(c, zc - w2 / 2 - 0.012, yc - h2 / 2 - 0.012, zc + w2 / 2 + 0.012, yc + h2 / 2 + 0.012, 0.02); c.fillStyle = '#9aa4ae'; c.fill();
-    const lg = c.createLinearGradient(0, Y(yc + h2 / 2), 0, Y(yc - h2 / 2));
-    lg.addColorStop(0, '#cfd9e2'); lg.addColorStop(0.5, '#5d6a78'); lg.addColorStop(1, '#222c36');
-    rrp(c, zc - w2 / 2 + 0.008, yc - h2 / 2 + 0.006, zc + w2 / 2 - 0.008, yc + h2 / 2 - 0.006, 0.014); c.fillStyle = lg; c.fill();
-    rrp(hc, zc - w2 / 2, yc - h2 / 2, zc + w2 / 2, yc + h2 / 2, 0.016);
-    const hg = hc.createLinearGradient(0, Y(yc + h2 / 2), 0, Y(yc - h2 / 2));
-    if (o.tail) { hg.addColorStop(0, '#ffb096'); hg.addColorStop(1, '#e0341e'); }
-    else { hg.addColorStop(0, col); hg.addColorStop(1, '#ffd070'); }
-    hc.fillStyle = hg; hc.fill();
-  };
-  /* 작은 표시등 (후미·측면등) */
-  P.marker = (zc, yc, r, color, glowColor) => {
-    circle(c, X(zc), Y(yc), (r + 0.03) * sx, '#0b0e12');
-    circle(c, X(zc), Y(yc), r * sx, color);
-    if (glowColor) { hc.beginPath(); hc.arc(X(zc), Y(yc), r * 0.85 * sx, 0, Math.PI * 2); hc.fillStyle = glowColor; hc.fill(); }
-  };
-
-  /* 앞유리 (base + glass 반사 오버레이) */
-  P.glass = (z0, a, z1, b, r, o = {}) => {
-    const frame = o.frame ?? 0.055;
-    if (frame > 0) { rrp(c, z0 - frame, a - frame, z1 + frame, b + frame, r + frame); c.fillStyle = o.frameColor || '#0c1015'; c.fill(); }
-    const gy0 = Math.min(Y(a), Y(b)), gh = Math.abs(Y(b) - Y(a));
-    const gx0 = Math.min(X(z0), X(z1)), gw = Math.abs(X(z1) - X(z0));
-    const top = o.top || '#3a546e';
-    const streak = (ctx, alpha) => {
-      ctx.globalAlpha = alpha; ctx.fillStyle = '#e6f4ff';
-      ctx.beginPath(); ctx.moveTo(gx0 + gw * 0.10, gy0); ctx.lineTo(gx0 + gw * 0.27, gy0); ctx.lineTo(gx0 + gw * 0.07, gy0 + gh); ctx.lineTo(gx0 - gw * 0.04, gy0 + gh); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(gx0 + gw * 0.64, gy0); ctx.lineTo(gx0 + gw * 0.72, gy0); ctx.lineTo(gx0 + gw * 0.50, gy0 + gh); ctx.lineTo(gx0 + gw * 0.42, gy0 + gh); ctx.fill();
-      ctx.globalAlpha = 1;
-    };
-    // base
-    c.save(); rrp(c, z0, a, z1, b, r); c.clip();
-    const g = c.createLinearGradient(0, gy0, 0, gy0 + gh);
-    g.addColorStop(0, top); g.addColorStop(0.42, '#0f1b27'); g.addColorStop(1, '#22344a');
-    c.fillStyle = g; c.fillRect(gx0, gy0, gw, gh);
-    streak(c, 0.13);
-    if (o.panes === 2) { c.fillStyle = o.frameColor || '#0c1015'; c.fillRect(X(0) - 0.035 * sx, gy0, 0.07 * sx, gh); }
-    c.restore();
-    // glass 오버레이 (불투명 유리)
-    gc.save(); rrp(gc, z0, a, z1, b, r); gc.clip();
-    const g2 = gc.createLinearGradient(0, gy0, 0, gy0 + gh);
-    g2.addColorStop(0, top); g2.addColorStop(0.42, '#101c29'); g2.addColorStop(1, '#243649');
-    gc.fillStyle = g2; gc.fillRect(gx0, gy0, gw, gh);
-    streak(gc, 0.18);
-    if (o.panes === 2) { gc.fillStyle = '#0c1015'; gc.fillRect(X(0) - 0.035 * sx, gy0, 0.07 * sx, gh); }
-    gc.restore();
-  };
-
-  /* 전조등/후미등 — base 하우징·렌즈 + head 점등 오버레이 (곡면에 밀착) */
-  P.lamp = (l) => {
-    const shape = l.shape || 'rect';
-    const zc = l.z, yc = l.y;
-    const dark = l.tail ? '#3a1010' : '#262f3a';
-    if (shape === 'round' || shape === 'eye') {
-      const r = l.w / 2;
-      circle(c, X(zc), Y(yc), (r + 0.050) * sx, '#0b0e12');
-      if (l.ring) circle(c, X(zc), Y(yc), (r + 0.030) * sx, l.ring);
-      circle(c, X(zc), Y(yc), r * sx, '#cfd4d9');
-      circle(c, X(zc), Y(yc), (r - 0.016) * sx, dark);
-      // 렌즈 내부 반사
-      const lr = Math.max(1, r * sx);
-      const lg = c.createLinearGradient(X(zc) - lr, Y(yc) - lr, X(zc) + lr, Y(yc) + lr);
-      lg.addColorStop(0, l.tail ? '#7a2a22' : '#55697d'); lg.addColorStop(1, l.tail ? '#40120e' : '#1a232d');
-      c.beginPath(); c.arc(X(zc), Y(yc), (r - 0.018) * sx, 0, Math.PI * 2); c.fillStyle = lg; c.fill();
-      // 렌즈 유리 반사 하이라이트 + 크롬 내부 링
-      c.strokeStyle = 'rgba(236,244,252,0.5)'; c.lineWidth = Math.max(1.2, 0.012 * sx);
-      c.beginPath(); c.arc(X(zc), Y(yc), (r - 0.035) * sx, Math.PI * 1.05, Math.PI * 1.75); c.stroke();
-      c.beginPath(); c.arc(X(zc), Y(yc), (r - 0.035) * sx, Math.PI * 0.05, Math.PI * 0.75); c.stroke();
-      c.beginPath(); c.ellipse(X(zc) - r * 0.26 * sx, Y(yc + r * 0.30), r * 0.32 * sx, r * 0.15 * sy, -0.5, 0, Math.PI * 2);
-      c.fillStyle = l.tail ? 'rgba(255,190,170,0.35)' : 'rgba(232,244,255,0.45)'; c.fill();
-      // 점등 오버레이
-      const hx = X(zc), hy = Y(yc), hr = Math.max(1, (r - 0.008) * sx);
-      const gr = hc.createRadialGradient(hx, hy, hr * 0.1, hx, hy, hr);
-      if (l.tail) { gr.addColorStop(0, '#ffe0d4'); gr.addColorStop(0.35, '#ff5a3c'); gr.addColorStop(1, '#c81c10'); }
-      else { gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.4, '#fff0b8'); gr.addColorStop(1, '#ffc860'); }
-      hc.beginPath(); hc.arc(hx, hy, hr, 0, Math.PI * 2); hc.fillStyle = gr; hc.fill();
-    } else {
-      const w2 = l.w, h2 = l.h;
-      rrp(c, zc - w2 / 2 - 0.045, yc - h2 / 2 - 0.04, zc + w2 / 2 + 0.045, yc + h2 / 2 + 0.04, 0.045); c.fillStyle = '#0b0e12'; c.fill();
-      rrp(c, zc - w2 / 2, yc - h2 / 2, zc + w2 / 2, yc + h2 / 2, 0.022); c.fillStyle = '#c9ced3'; c.fill();
-      rrp(c, zc - w2 / 2 + 0.016, yc - h2 / 2 + 0.014, zc + w2 / 2 - 0.016, yc + h2 / 2 - 0.014, 0.018);
-      const lg = c.createLinearGradient(0, Y(yc + h2 / 2), 0, Y(yc - h2 / 2));
-      lg.addColorStop(0, '#4a5a6a'); lg.addColorStop(1, '#1e2832'); c.fillStyle = lg; c.fill();
-      // 유리 표면 반사 막대 (대각선 고광)
-      c.save(); c.globalAlpha = 0.30; c.fillStyle = '#d8e8f6';
-      c.beginPath();
-      c.moveTo(X(zc - w2 * 0.30), Y(yc + h2 / 2 - 0.012)); c.lineTo(X(zc - w2 * 0.14), Y(yc + h2 / 2 - 0.012));
-      c.lineTo(X(zc - w2 * 0.26), Y(yc - h2 / 2 + 0.012)); c.lineTo(X(zc - w2 * 0.42), Y(yc - h2 / 2 + 0.012));
-      c.closePath(); c.fill(); c.restore();
-      // 내부 반사판(2점) — 좌우 대칭
-      for (const sd of [-1, 1]) { c.beginPath(); c.arc(X(zc + sd * w2 * 0.16), Y(yc), h2 * 0.28 * sy, 0, Math.PI * 2); c.fillStyle = 'rgba(120,140,160,0.5)'; c.fill(); }
-      rrp(hc, zc - w2 / 2 + 0.014, yc - h2 / 2 + 0.012, zc + w2 / 2 - 0.014, yc + h2 / 2 - 0.012, 0.018);
-      const hg = hc.createLinearGradient(0, Y(yc + h2 / 2), 0, Y(yc - h2 / 2));
-      if (l.tail) { hg.addColorStop(0, '#ffae90'); hg.addColorStop(1, '#e0321c'); }
-      else { hg.addColorStop(0, '#fffef0'); hg.addColorStop(1, '#ffd070'); }
-      hc.fillStyle = hg; hc.fill();
-    }
-  };
-
-  /* 행선 LED — base 패널 + emit 발광 오버레이 */
-  const drawLed = (ctx, str, z, y, w2, h2, color, glow) => {
-    ctx.save();
-    let px = Math.round(h2 * sy * 0.72);
-    ctx.font = `800 ${px}px ${KFONT}`;
-    while (ctx.measureText(str).width > w2 * sx * 0.92 && px > 8) { px -= 2; ctx.font = `800 ${px}px ${KFONT}`; }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (glow) { ctx.shadowColor = color; ctx.shadowBlur = 9; }
-    ctx.fillStyle = color;
-    ctx.fillText(str, X(z), Y(y) + 1);
-    ctx.restore();
-  };
-  P.led = (str, { y, h, w: w2 = 0.86, z = 0, color = '#ffb020' }) => {
-    rrp(c, z - w2 / 2 - 0.04, y - h / 2 - 0.035, z + w2 / 2 + 0.04, y + h / 2 + 0.035, 0.03);
-    c.fillStyle = '#07080a'; c.fill();
-    drawLed(c, str, z, y, w2, h, '#6b4a14', false);
-    rrp(ec, z - w2 / 2 - 0.02, y - h / 2 - 0.02, z + w2 / 2 + 0.02, y + h / 2 + 0.02, 0.02);
-    ec.fillStyle = 'rgba(8,8,10,0.94)'; ec.fill();
-    drawLed(ec, str, z, y, w2, h, color, true);
-    meta.led = { text: str, z, y, w: w2, h };
   };
   return P;
 }
 
-/* ------------------------ 전면 스타일 17종 (v4 정밀판) ------------------------ */
+/* ------------------------ 전면 도색 17종 (v5 — 순수 도색만) ------------------------ */
 const FRONT_STYLES = {
   /* ===== 1호선 평면 전면 ===== */
   chojeohang(P) {
@@ -550,28 +380,14 @@ const FRONT_STYLES = {
     const liv = P.liv();
     const top = liv.bands[liv.bands.length - 1];
     if (top) P.cornerBand(top.y0, top.y1, top.c, 1.10, 1.5);   // 상단 띠는 앞면 모서리에서 숄더로만
-    // 관통문 (중앙 비상문) — 또렷한 문틀·이음선·손잡이 홈
-    P.rr(-0.42, 0.90, 0.42, 3.30, 0.03, 'rgba(255,255,250,0.16)', 'rgba(30,36,44,0.62)', 3.5);
-    P.vline(-0.42, 0.90, 3.30, 0.032, 'rgba(24,30,38,0.62)');
-    P.vline(0.42, 0.90, 3.30, 0.032, 'rgba(24,30,38,0.62)');
-    P.rr(-0.042, 1.60, 0.042, 1.84, 0.02, '#d6cfb9', 'rgba(96,92,78,0.55)', 2);
-    P.vline(0, 1.63, 1.81, 0.014, 'rgba(60,56,46,0.35)');
-    // 좌우 운전창 + 관통문 창
-    P.glass(-1.18, 2.46, -0.52, 3.24, 0.09, { frame: 0.07 });
-    P.glass(0.52, 2.46, 1.18, 3.24, 0.09, { frame: 0.07 });
-    P.glass(-0.33, 2.44, 0.33, 3.20, 0.07, { frame: 0.06 });
     // 가로 은색 몰딩 라인 + 판넬 이음선
     P.hline(2.36, -1.22, 1.22, 0.045, '#b9bdb6', 0.95);
     P.seamH(2.18, -1.24, 1.24, 0.016, 'rgba(84,84,74,0.35)');
     P.seamH(1.66, -1.24, 1.24, 0.016, 'rgba(84,84,74,0.35)');
-    // 롤지 행선판
-    P.rr(-0.68, 3.32, 0.68, 3.58, 0.04, '#efeadd', '#191d22', 4);
-    P.text(cfg.dest, 0, 3.45, 0.19, '#171717', 800);
     // 편성번호 + KORAIL 레터링
     P.rr(-0.27, 1.14, 0.27, 1.40, 0.03, '#171b20');
     P.text(cfg.number, 0, 1.27, 0.165, '#f2f2f2', 700);
     P.text('KORAIL', 0.80, 1.27, 0.090, 'rgba(232,238,246,0.82)', 800, 1, 0.012);
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
   },
   'seoul-cho'(P) { FRONT_STYLES.chojeohang(P); },
 
@@ -580,9 +396,6 @@ const FRONT_STYLES = {
     P.bg();
     P.frontBase(1.26, [0]);
     P.cornerBand(2.80, 3.12, '#c8202a', 1.10, 1.5);
-    P.glass(-1.06, 2.46, 1.06, 3.26, 0.07, { frame: 0.06, panes: 2 });
-    P.led(cfg.dest, { y: 3.44, w: 1.08, h: 0.18 });
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
     P.seamH(2.22, -1.24, 1.24, 0.016, 'rgba(80,84,88,0.32)');
     P.seamH(1.64, -1.24, 1.24, 0.016, 'rgba(80,84,88,0.32)');
     P.rr(-0.30, 1.16, 0.30, 1.44, 0.03, '#171b20');
@@ -597,9 +410,6 @@ const FRONT_STYLES = {
     const top = liv.bands[liv.bands.length - 1];
     if (top) P.cornerBand(top.y0, top.y1, top.c, 1.06, 1.5);
     P.rect(-1.3, 0.82, 1.3, 1.06, '#1c3a30');
-    P.glass(-1.00, 2.42, 1.00, 3.24, 0.14, { frame: 0.06, panes: 2 });
-    P.led(cfg.dest, { y: 3.44, w: 1.06, h: 0.18 });
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
     P.seamH(2.20, -1.22, 1.22, 0.016, 'rgba(70,84,78,0.4)');
     P.rr(-0.30, 1.20, 0.30, 1.46, 0.03, '#17211e');
     P.text(cfg.number, 0, 1.33, 0.15, '#f2f2f2', 700);
@@ -611,9 +421,6 @@ const FRONT_STYLES = {
     P.frontBase(1.24, [0]);
     P.cornerBand(2.80, 3.12, '#c8202a', 1.08, 1.5);
     P.rect(-1.3, 0.82, 1.3, 1.02, '#2a3038');
-    P.glass(-1.05, 2.44, 1.05, 3.22, 0.05, { frame: 0.06, panes: 2 });
-    P.led(cfg.dest, { y: 3.42, w: 1.24, h: 0.20 });
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
     P.seamH(2.22, -1.22, 1.22, 0.016, 'rgba(80,84,88,0.32)');
     P.seamH(1.60, -1.22, 1.22, 0.016, 'rgba(80,84,88,0.32)');
     P.rr(-0.32, 1.14, 0.32, 1.42, 0.03, '#171b20');
@@ -626,10 +433,8 @@ const FRONT_STYLES = {
     P.bg();
     P.frontBase(1.32, []);                       // 은백색 바탕 — 파랑은 창 주변 대각 마스크로만
     P.rect(-1.32, P.roofY - 0.10, 1.32, P.y1, '#123b8e');   // 지붕 파랑 헬멧 띠
-    // 각진 LED 전면 마스크: 위가 넓고 아래로 좁아지는 사다리꼴 유리 패널
+    // 각진 LED 전면 마스크: 위가 넓고 아래로 좁아지는 사다리꼴
     P.poly([[-1.06, 2.26], [1.06, 2.26], [0.97, 3.26], [-0.97, 3.26]], '#0d1116');
-    P.glass(-0.95, 2.34, 0.95, 3.16, 0.035, { frame: 0, panes: 2, top: '#31475e' });
-    P.led(cfg.dest, { y: 3.335, w: 1.12, h: 0.15 });
     // 비대칭 파랑 'C' 스우시 — 화면 오른쪽(z<0) 위 모서리에서 아래로 휘어 내려온다
     P.shape((cc) => {
       cc.moveTo(X(-1.34), Y(P.roofY + 0.01));
@@ -649,15 +454,11 @@ const FRONT_STYLES = {
       cc.lineTo(X(0.86), Y(P.roofY + 0.01));
       cc.closePath();
     }, '#123b8e');
-    // 각진 LED 라이트바 (일자형) + 수직 LED 주간등
-    (cfg.front.lamps || []).forEach((l) => P.ledBar(l.z, l.y, l.w, l.h));
-    for (const sd of [-1, 1]) P.rr(sd * 1.06 - 0.032, 1.50, sd * 1.06 + 0.032, 1.86, 0.02, '#bfe0ff');
-    // 하부 스커트 + 적색 코너 표시등 + 번호
+    // 하부 스커트 + 번호·로고
     P.rect(-1.3, 0.80, 1.3, 1.00, '#22272d');
     P.rr(-0.30, 1.14, 0.30, 1.40, 0.03, '#151a20');
     P.text(cfg.number, 0, 1.27, 0.145, '#eef3f8', 700);
     P.text('KORAIL', -0.86, 1.28, 0.085, 'rgba(236,242,248,0.9)', 800, 1, 0.012);
-    for (const sd of [-1, 1]) P.marker(sd * 1.16, 1.08, 0.045, '#c8202a', '#ff4a34');
   },
 
   /* ===== 1호선 둥근 전면 (동글이·서울) ===== */
@@ -667,9 +468,6 @@ const FRONT_STYLES = {
     P.frontBase(1.26, [0]);
     P.cornerBand(2.80, 3.12, '#c8202a', 1.08, 1.5);
     P.rr(-1.08, 2.24, 1.08, 3.52, 0.30, '#0e1116');
-    P.glass(-0.95, 2.40, 0.95, 3.22, 0.22, { frame: 0.02, panes: 2, top: '#33475c' });
-    P.led(cfg.dest, { y: 3.37, w: 0.94, h: 0.16 });
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
     P.seamH(1.98, -1.0, 1.0, 0.016, 'rgba(40,46,54,0.28)');
     P.rr(-0.30, 1.24, 0.30, 1.48, 0.03, 'rgba(20,26,34,0.9)');
     P.text(cfg.number, 0, 1.36, 0.15, '#eef2f6', 700);
@@ -686,24 +484,19 @@ const FRONT_STYLES = {
     const top = liv.bands[liv.bands.length - 1];
     if (top) P.cornerBand(top.y0, top.y1, top.c, 1.08, 1.5);
     P.rr(-1.08, 2.20, 1.08, 3.48, 0.28, '#11151a');
-    P.glass(-0.96, 2.34, 0.96, 3.22, 0.22, { frame: 0.02, panes: 2, top: '#33475c' });
-    P.led(cfg.dest, { y: 3.36, w: 0.94, h: 0.16 });
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
     P.seamH(1.96, -1.0, 1.0, 0.016, 'rgba(40,46,54,0.28)');
     P.rr(-0.30, 1.20, 0.30, 1.44, 0.03, '#171b20');
     P.text(cfg.number, 0, 1.32, 0.15, '#f2f2f2', 700);
     P.text('SEOUL METRO', 0.74, 1.38, 0.072, cfg.sideTextColor || '#1a3f8f', 800, 0.95, 0.01);
   },
 
-  /* ===== 311000 뱀눈이 ===== */
+  /* ===== 311000 뱀눈이 — 아치 도색 + 검은 마스크 ===== */
   baemnuni(P) {
     const { cfg, X, Y } = P;
     P.bg();
-    P.frontBase(1.30, []);                               // 앞면은 은회색 바탕, 띠는 아치형으로 다시 그린다
+    P.frontBase(1.30, []);
     const blue = '#1e4fa3', red = '#cf2b45';
-    // 파란 아치 + 양옆 수직 팔 (마스크를 감싼다)
     P.arch(1.20, 1.92, 2.56, 0.25, blue, 2.6, P.roofY - 0.02);
-    // 빨간 아치 (파란 띠 바로 아래)
     P.arch(1.20, 1.72, 2.36, 0.16, red, 2.6);
     // 검은 마스크 (상단 + 앞유리)
     P.shape((cc) => {
@@ -717,46 +510,22 @@ const FRONT_STYLES = {
       cc.quadraticCurveTo(X(1.17), Y(3.26), X(1.06), Y(3.26));
       cc.closePath();
     }, '#0d1015');
-    // 앞유리 + 행선 LED (마스크 안)
-    P.glass(-0.96, 2.16, 0.96, 3.00, 0.15, { frame: 0.03, panes: 2, top: '#2c4055', frameColor: '#080a0e' });
-    P.led(cfg.dest, { y: 3.145, w: 1.06, h: 0.145 });
-    // 전조등 (뱀눈 클러스터)
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
-    // 로고·번호
     P.text('KORAIL', 0, 1.46, 0.16, '#1f54a0', 800, 1, 0.012);
     P.text(cfg.number, 0, 1.29, 0.135, '#1f54a0', 800);
-    // 하부 연결기 수납구 + 통풍구
-    P.hatch(-0.38, 0.905, 0.38, 1.145, 0.04, { fill: '#171c22', seam: 'rgba(10,12,15,0.9)', inner: 'rgba(86,94,104,0.5)', split: false, shade: false });
-    P.rr(-0.82, 0.98, -0.56, 1.10, 0.02, '#4a5058'); P.rr(0.56, 0.98, 0.82, 1.10, 0.02, '#4a5058');
   },
 
-  /* ===== 311000 주둥이 — 돌출형 평면 전면 (파란 프레임 + 검은 마스크 + 사각 쌍등) ===== */
+  /* ===== 311000 주둥이 — 파란 프레임 + 검은 마스크 ===== */
   judungi(P) {
     const { cfg } = P;
     P.bg();
     P.frontBase(1.42, []);                       // 은회색 바탕
-    // 파란 전면 프레임 (둥근 네모 테두리)
-    P.rr(-1.26, 0.94, 1.26, P.roofY - 0.02, 0.30, '#1b5fd0');
+    P.rr(-1.26, 0.94, 1.26, P.roofY - 0.02, 0.30, '#1b5fd0');   // 파란 전면 프레임
     P.rr(-1.07, 1.14, 1.07, 3.28, 0.22, P.liv().base);
-    // 검은 마스크(앞유리 + 행선 LED)
-    P.rr(-1.00, 2.12, 1.00, 3.30, 0.18, '#0e1116');
-    P.glass(-0.93, 2.30, 0.93, 3.14, 0.10, { frame: 0.02, panes: 2, top: '#2e4358', frameColor: '#090c10' });
-    P.led(cfg.dest, { y: 3.235, w: 0.86, h: 0.12 });
-    // 마스크 아래 빨간 얇은 라인
-    P.rect(-1.04, 2.02, 1.04, 2.075, '#c8202a');
-    // 사각 쌍등 (좌우 각 2구)
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
-    // KORAIL 레터링 + 번호판
+    P.rr(-1.00, 2.12, 1.00, 3.30, 0.18, '#0e1116');             // 검은 마스크
+    P.rect(-1.04, 2.02, 1.04, 2.075, '#c8202a');                 // 마스크 아래 빨간 라인
     P.text('KORAIL', 0, 1.49, 0.115, '#16367a', 900, 1, 0.012);
     P.rr(-0.36, 1.24, 0.36, 1.42, 0.025, '#161b21');
     P.text(cfg.number, 0, 1.33, 0.12, '#ffffff', 700);
-    // 하부 그릴 2개 + 연결기 수납구
-    for (const sd of [-1, 1]) {
-      P.rr(sd * 0.44 - 0.20, 1.06, sd * 0.44 + 0.20, 1.19, 0.025, '#2a3038');
-      for (let k = 0; k < 4; k++) P.vline(sd * 0.44 - 0.15 + k * 0.10, 1.075, 1.175, 0.018, '#4d5661');
-    }
-    P.rr(-0.42, 0.86, 0.42, 1.02, 0.03, '#252b31');
-    P.marker(0, 0.79, 0.07, '#2f353c', null);
   },
 
   /* ===== 고속철 ===== */
@@ -764,24 +533,14 @@ const FRONT_STYLES = {
     const { cfg } = P;
     const blue = '#3d5dc0';
     P.bg();
-    P.rect(-1.5, 0.5, 1.5, 0.86, '#3f454c');             // 하부 스커트
-    // 노즈 앞면: 푸른 초승달 마스크 밴드 (앞유리 아래, 가운데가 낮고 양옆이 높다)
+    P.rect(-1.5, 0.5, 1.5, 0.86, '#3f454c');
     P.arch(1.26, 2.50, 2.96, 0.40, blue, 1.9);
-    // 하단 파란 핀스트라이프
     P.arch(1.26, 0.99, 1.16, 0.075, blue, 1.9);
-    // 앞유리 (2분할)
-    P.rr(-0.86, 2.86, 0.86, 3.50, 0.12, '#0c1015');
-    P.glass(-0.80, 2.92, 0.80, 3.44, 0.09, { frame: 0, panes: 2, top: '#2a3a4c' });
-    // 운전실 측면 창 (앞면 모서리)
-    P.glass(-1.32, 2.72, -1.10, 3.30, 0.07, { frame: 0.04, top: '#22303f' });
-    P.glass(1.10, 2.72, 1.32, 3.30, 0.07, { frame: 0.04, top: '#22303f' });
-    // 전조등 (물방울형) + 중앙 그릴
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
-    P.poly([[-0.24, 2.36], [0.24, 2.36], [0.19, 1.92], [-0.19, 1.92]], '#343b43');
-    for (let i = -2; i <= 2; i++) P.vline(i * 0.075, 1.96, 2.32, 0.018, '#b7bdc4', 0.85);
-    // 커플러 해치 — 납작한 판 + 또렷한 이중 분할선 (중앙 분할선은 아래쪽만)
-    P.hatch(-0.56, 0.88, 0.56, 1.84, 0.30, { fill: '#c7ccd1', seam: 'rgba(56,62,70,0.85)', split: false, hinge: false });
-    P.vline(0, 0.95, 1.28, 0.020, 'rgba(56,62,70,0.75)');
+    P.rr(-0.86, 2.86, 0.86, 3.50, 0.12, '#0c1015');     // 앞유리 둘레 검은 마스크 도장
+    P.rr(-1.32, 2.72, -1.10, 3.30, 0.07, '#111821');    // 운전실 측면창 둘레(3D 유리가 위에 얹힘)
+    P.rr(1.10, 2.72, 1.32, 3.30, 0.07, '#111821');
+    // 커플러 해치 도장면 (단차·간극·경첩·볼트는 3D 부품)
+    P.paintPanel(-0.56, 0.88, 0.56, 1.84, 0.30, '#c7ccd1', 'rgba(56,62,70,0.85)', 0.016);
     P.text('KTX', 0, 1.65, 0.17, '#2f4fb5', 800, 1, 0.03);
     P.text(cfg.number, 0, 1.44, 0.115, '#3d434b', 700);
     P.seamH(2.62, -1.16, 1.16, 0.016, 'rgba(90,96,104,0.30)');
@@ -791,9 +550,8 @@ const FRONT_STYLES = {
     const { cfg, X, Y, sx } = P;
     const blue = '#2a55b0', cyan = '#27a9c8', lip = '#7c838a';
     P.bg();
-    // 하부 스커트 (진회색)
     P.rect(-1.6, 0.45, 1.6, 1.04, lip);
-    // 파랑 헬멧 (지붕 위까지 덮어 노즈 상판 중앙도 파랗게 흐른다)
+    // 파랑 헬멧
     P.shape((cc) => {
       cc.moveTo(X(1.40), Y(P.y1));
       cc.lineTo(X(-1.40), Y(P.y1));
@@ -814,7 +572,7 @@ const FRONT_STYLES = {
     };
     P.shape((cc) => vPath(cc, 0.99, 1.50, 3.30), cyan);
     P.shape((cc) => vPath(cc, 0.94, 1.58, 3.30), P.liv().base);
-    // V 내부 도트 매트릭스 (실물 반사 도트)
+    // V 내부 도트 매트릭스 (도장 무늬)
     P.c.save(); P.c.beginPath(); vPath(P.c, 0.92, 1.62, 3.22); P.c.clip();
     for (let yy = 1.72; yy < 3.16; yy += 0.075) {
       for (let zz = -0.92; zz < 0.93; zz += 0.075) {
@@ -823,7 +581,7 @@ const FRONT_STYLES = {
       }
     }
     P.c.restore();
-    // 회색 노즈 팁 판넬 — 끝단까지 평평하게 (둥근 돔 금지)
+    // 회색 노즈 팁 판넬
     P.shape((cc) => {
       cc.moveTo(X(0.44), Y(1.40));
       cc.lineTo(X(-0.44), Y(1.40));
@@ -832,15 +590,11 @@ const FRONT_STYLES = {
       cc.bezierCurveTo(X(0.34), Y(0.86), X(0.42), Y(1.05), X(0.44), Y(1.40));
       cc.closePath();
     }, '#8f979e');
-    // 커플러 해치 — 납작한 판·이중 분할선·중앙 분할·경첩·볼트
-    P.hatch(-0.29, 0.86, 0.29, 1.34, 0.10, { fill: '#969ea5', seam: 'rgba(48,54,62,0.92)', lw: Math.max(2.5, 0.020 * sx), split: true, hinge: true, bolts: true });
-    // 앞유리 (검은 마스크 없이 곧바로 유리)
+    // 커플러 해치 도장면 (3D 분리 쉘·간극·경첩·볼트가 위에 올라간다)
+    P.paintPanel(-0.29, 0.86, 0.29, 1.34, 0.10, '#969ea5', 'rgba(48,54,62,0.92)', 0.020);
+    // 검은 앞유리 둘레 도장
     P.rr(-0.90, 2.38, 0.90, 3.34, 0.16, '#0c1015');
-    P.glass(-0.85, 2.43, 0.85, 3.28, 0.13, { frame: 0, panes: 1, top: '#2e4a66' });
-    P.led(cfg.dest, { y: 3.17, w: 0.74, h: 0.12, color: '#ffb020' });
-    // 전조등 (노즈 옆면 경계에 매끈하게 통합)
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
-    // 경적 그릴 (점선 삼각)
+    // 경적 그릴 (도장 점 무늬)
     for (let r = 0; r < 3; r++) for (let k = 0; k <= r; k++) {
       const zz = 0.36 + k * 0.075 - r * 0.037;
       P.circle(P.c, X(zz), Y(2.02 - r * 0.06), 0.011 * sx, 'rgba(60,74,92,0.45)');
@@ -853,8 +607,7 @@ const FRONT_STYLES = {
     const { cfg, X, Y, sx } = P;
     const wine = '#4a2a44';
     P.bg();
-    P.rect(-1.6, 0.45, 1.6, 1.04, '#7c838a');           // 회색 하부
-    // 와인색 헬멧: 지붕·앞유리 위 + 양옆을 크게 감싸 내려오는 곡선
+    P.rect(-1.6, 0.45, 1.6, 1.04, '#7c838a');
     P.shape((cc) => {
       cc.moveTo(X(1.40), Y(P.y1));
       cc.lineTo(X(-1.40), Y(P.y1));
@@ -864,15 +617,9 @@ const FRONT_STYLES = {
       cc.bezierCurveTo(X(0.84), Y(2.42), X(1.34), Y(2.34), X(1.40), Y(1.86));
       cc.closePath();
     }, wine);
-    // 얇은 와인 핀스트라이프 (앞유리 아래 곡선)
     P.arch(1.26, 1.78, 2.00, 0.055, wine, 2.0);
-    // 앞유리
     P.rr(-0.90, 2.42, 0.90, 3.34, 0.16, '#0c1015');
-    P.glass(-0.85, 2.47, 0.85, 3.28, 0.13, { frame: 0, panes: 1, top: '#2e4a66' });
-    P.led(cfg.dest, { y: 3.17, w: 0.74, h: 0.12, color: '#ffb020' });
-    // SRT 로고
     P.text('SRT', 0, 1.96, 0.26, wine, 900, 1, 0.035);
-    // 크림색 팁 판넬 (약간 밝은 크림)
     P.shape((cc) => {
       cc.moveTo(X(0.44), Y(1.36));
       cc.lineTo(X(-0.44), Y(1.36));
@@ -881,10 +628,7 @@ const FRONT_STYLES = {
       cc.bezierCurveTo(X(0.34), Y(0.84), X(0.42), Y(1.02), X(0.44), Y(1.36));
       cc.closePath();
     }, '#e6e0d2');
-    // 커플러 해치 — 크림 판넬에 또렷한 이음선
-    P.hatch(-0.29, 0.86, 0.29, 1.32, 0.10, { fill: '#e9e4d8', seam: 'rgba(96,86,80,0.8)', inner: 'rgba(150,140,128,0.55)', split: true, hinge: true, bolts: true });
-    // 전조등
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
+    P.paintPanel(-0.29, 0.86, 0.29, 1.32, 0.10, '#e9e4d8', 'rgba(96,86,80,0.8)', 0.020);
     for (let r = 0; r < 3; r++) for (let k = 0; k <= r; k++) {
       const zz = 0.36 + k * 0.075 - r * 0.037;
       P.circle(P.c, X(zz), Y(2.02 - r * 0.06), 0.011 * sx, 'rgba(90,70,84,0.4)');
@@ -899,9 +643,9 @@ const FRONT_STYLES = {
     const red = '#c9212b', dark = '#23262b';
     P.bg();
     P.frontBase(1.34, []);
-    P.rect(-1.34, 0.50, 1.34, 2.06, red);                 // 레드 범퍼·하부
-    P.rect(-1.34, 0.50, 1.34, 0.84, '#33373c');            // 하부 리ップ
-    // 다크 마스크 — 지붕부터 앞유리·등 아래까지 넓게 (실물 검정 마스크)
+    P.rect(-1.34, 0.50, 1.34, 2.06, red);
+    P.rect(-1.34, 0.50, 1.34, 0.84, '#33373c');
+    // 다크 마스크 — 지붕부터 앞유리·등 아래까지
     P.shape((cc) => {
       cc.moveTo(X(1.30), Y(P.y1));
       cc.lineTo(X(-1.30), Y(P.y1));
@@ -911,30 +655,21 @@ const FRONT_STYLES = {
       cc.quadraticCurveTo(X(1.24), Y(2.06), X(1.28), Y(2.56));
       cc.closePath();
     }, dark);
-    // 앞유리 (2분할) + 행선 LED
-    P.glass(-0.86, 2.64, 0.86, 3.32, 0.10, { frame: 0.04, panes: 2, top: '#1c2b3d', frameColor: '#0a0d11' });
-    P.led(cfg.dest, { y: 3.44, w: 0.80, h: 0.14 });
-    // 슬림 LED 전조등 (마스크 하단 양 모서리)
-    for (const sd of [-1, 1]) P.ledBar(sd * 0.90, 2.10, 0.30, 0.055, { color: '#f2f6fa' });
-    // 작은 적색 표시등 (하단 양쪽)
-    for (const sd of [-1, 1]) P.marker(sd * 1.06, 0.94, 0.040, '#b81c22', '#ff3a2c');
-    // 커플러 해치 — 레드 판넬에 납작한 이음선 (은은하게)
-    P.hatch(-0.22, 0.95, 0.22, 1.25, 0.06, { fill: '#c9232c', seam: 'rgba(92,20,24,0.35)', inner: null, split: true, hinge: false, shade: false });
-    // 로고·번호
+    // 커플러 해치 도장면
+    P.paintPanel(-0.22, 0.95, 0.22, 1.25, 0.06, '#c9232c', 'rgba(92,20,24,0.5)', 0.014);
     P.text('itx 새마을', 0, 1.78, 0.135, '#ffffff', 800);
     P.text(cfg.number, 0, 1.58, 0.105, '#ffffff', 700);
   },
   'itx-cheongchun'(P) {
-    const { cfg, X, Y, sx } = P;
+    const { cfg, X, Y } = P;
     const green = '#4fbf3f', dark = '#101418';
     P.bg();
     P.frontBase(1.34, []);
-    // 하부 은색 범퍼 + 어두운 리ップ
     P.rect(-1.6, 0.45, 1.6, 1.46, '#7f858b');
     P.rect(-1.6, 0.45, 1.6, 0.80, '#5b6168');
     // 흰 앞면 판넬
-    P.shape((cc) => rrPath(cc, X(1.34), Y(P.roofY + 0.01), 2.68 * sx, (Y(1.46) - Y(P.roofY + 0.01)), 0.42 * sx), '#e8eaec');
-    // 초록 스우시 (마스크 바깥 나뭇잎 패널) — 양옆
+    P.shape((cc) => rrPath(cc, X(1.34), Y(P.roofY + 0.01), 2.68 * P.sx, (Y(1.46) - Y(P.roofY + 0.01)), 0.42 * P.sx), '#e8eaec');
+    // 초록 스우시 (양옆)
     for (const sd of [1, -1]) {
       P.shape((cc) => {
         cc.moveTo(X(sd * 1.40), Y(P.roofY + 0.01));
@@ -950,28 +685,16 @@ const FRONT_STYLES = {
     P.rect(-1.12, 2.34, 1.12, 3.60, dark);
     P.rr(-1.10, 2.18, 1.10, 3.62, 0.30, dark);
     P.rr(0.84, 1.52, 1.14, 2.60, 0.18, dark); P.rr(-1.14, 1.52, -0.84, 2.60, 0.18, dark);
-    // 앞유리 + 행선 LED
-    P.glass(-0.84, 2.46, 0.84, 3.20, 0.11, { frame: 0.02, panes: 2, top: '#2c4055', frameColor: '#0a0d11' });
-    P.led(cfg.dest, { y: 3.36, w: 0.86, h: 0.15 });
-    // 조명 클러스터 (램프 포드 안)
-    (cfg.front.lamps || []).forEach((l) => P.lamp(l));
-    // 로고·번호
     P.text('itx', 0.26, 2.02, 0.22, '#3fae36', 900);
     P.text('청춘', -0.22, 2.02, 0.20, '#2b5fb8', 800);
     P.text(cfg.number, 0, 1.76, 0.125, '#3a4550', 700);
-    // 연결기 수납구 — 평평한 은색 커버 + 어두운 개구부 + 커플러
-    P.hatch(-0.46, 0.88, 0.46, 1.40, 0.08, { fill: '#9aa0a5', seam: 'rgba(40,46,54,0.8)', split: false, hinge: true });
-    P.rr(-0.20, 0.96, 0.20, 1.26, 0.05, '#15191d');
-    P.marker(0, 1.10, 0.075, '#41474e', null);
-    P.marker(-0.28, 1.02, 0.035, '#2f353c', null); P.marker(0.28, 1.02, 0.035, '#2f353c', null);
   },
   'itx-maeum'(P) {
     const { cfg, X, Y } = P;
     const red = '#c9212b', grey = '#3c4045';
     P.bg();
     P.frontBase(1.34, []);
-    P.rect(-1.34, 0.50, 1.34, 2.10, red);                 // 레드 어깨·범퍼
-    // 다크그레이 중앙 마스크 — 지붕·앞유리·노즈 중앙 기둥까지 한 덩어리
+    P.rect(-1.34, 0.50, 1.34, 2.10, red);
     P.shape((cc) => {
       cc.moveTo(X(1.28), Y(P.y1));
       cc.lineTo(X(-1.28), Y(P.y1));
@@ -987,34 +710,57 @@ const FRONT_STYLES = {
       cc.quadraticCurveTo(X(1.22), Y(2.28), X(1.26), Y(2.74));
       cc.closePath();
     }, grey);
-    // 하부 리ップ
     P.rect(-1.34, 0.50, 1.34, 0.72, '#2f3236');
-    // 앞유리 + 행선 LED
-    P.rr(-0.90, 2.50, 0.90, 3.32, 0.16, '#0e1116');
-    P.glass(-0.86, 2.55, 0.86, 3.26, 0.13, { frame: 0, panes: 2, top: '#22364c' });
-    P.led(cfg.dest, { y: 3.42, w: 0.74, h: 0.12 });
-    // 슬림 경사 LED 전조등 (레드 어깨 안쪽, 마스크 경계)
-    for (const sd of [-1, 1]) P.ledBar(sd * 0.96, 2.22, 0.30, 0.06, { color: '#f2f6fa' });
-    // 로고·번호 (중앙 회색 기둥)
+    // 커플러 해치 도장면
+    P.paintPanel(-0.36, 0.86, 0.36, 1.38, 0.10, '#43474d', 'rgba(14,16,20,0.65)', 0.016);
     P.text('itx 마음', 0, 1.94, 0.14, '#e6e9ec', 800);
     P.text(cfg.number, 0, 1.70, 0.105, '#cfd4d9', 700);
-    // 커플러 해치
-    P.hatch(-0.36, 0.86, 0.36, 1.38, 0.10, { fill: '#43474d', seam: 'rgba(14,16,20,0.9)', split: true, hinge: true, shade: false });
   },
 };
 FRONT_STYLES['seoul-cho'] = FRONT_STYLES.chojeohang;
 
 export function makeFrontTexture(cfg, spec) {
-  cfg._spec = spec;
   const P = makeFrontPainter(cfg);
   const painter = FRONT_STYLES[cfg.front.style] || FRONT_STYLES.chojeohang;
   painter(P);
-  delete cfg._spec;
-  return {
-    cv: P.baseCv, cvGlass: P.glassCv, cvEmit: P.emitCv, cvHead: P.headCv,
-    box: { zb: P.zb, y0: P.y0, y1: P.y1 }, meta: P.meta, W: P.W, H: P.H,
-  };
+  return { cv: P.baseCv, box: { zb: P.zb, y0: P.y0, y1: P.y1 }, W: P.W, H: P.H };
 }
+
+/* 행선 표시창(행선 LED / 롤지) 캔버스 — 표시 내용(글자)만 그린다 */
+const LED_POOL = [];
+let _ledSlot = 0;
+export function makeFrontLedTexture(cfg) {
+  const kit = getKit(cfg.front.style);
+  const mode = (kit.led && kit.led.mode) || 'led';
+  const W = 512, H = 96;
+  const cv = poolCanvas(LED_POOL, _ledSlot++, W, H);
+  const c = cv.getContext('2d');
+  c.clearRect(0, 0, W, H);
+  const text = String(cfg.dest || '');
+  if (mode === 'roll') {
+    c.fillStyle = '#eee9db'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#23282e'; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6);
+    c.fillStyle = '#15171a';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    let px = 64;
+    c.font = `800 ${px}px ${KFONT}`;
+    while (c.measureText(text).width > W * 0.82 && px > 20) { px -= 4; c.font = `800 ${px}px ${KFONT}`; }
+    c.fillText(text, W / 2, H / 2 + 3);
+  } else {
+    c.fillStyle = '#08090b'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(60,66,74,0.9)'; c.lineWidth = 4; c.strokeRect(2, 2, W - 4, H - 4);
+    c.fillStyle = '#ffb020';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    let px = 62;
+    c.font = `800 ${px}px ${KFONT}`;
+    c.shadowColor = '#ffb020'; c.shadowBlur = 10;
+    while (c.measureText(text).width > W * 0.84 && px > 20) { px -= 4; c.font = `800 ${px}px ${KFONT}`; }
+    c.fillText(text, W / 2, H / 2 + 3);
+    c.shadowBlur = 0;
+  }
+  return cv;
+}
+
 
 /* =========================================================
    운전실 계기판

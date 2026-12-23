@@ -8,9 +8,10 @@
    · 지붕: 냉방기 루버·팬 그릴·덕트·팬터그래프(전차선 접촉 정밀)
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
-import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains4';
-import * as TX from './textures.js?v=20261223trains4';
-import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains4';
+import { getCarSpecs, getDoorCenters, getLiveryBands, colorAt } from './data.js?v=20261223trains5';
+import * as TX from './textures.js?v=20261223trains5';
+import { BoxBatch, CylBatch, mergeTransformed } from './batch.js?v=20261223trains5';
+import { getKit, makeCutTester, makeSurfX, buildFrontKit } from './front3d.js?v=20261223trains5';
 
 const TAU = Math.PI * 2;
 export const GAP = 0.62;
@@ -23,6 +24,19 @@ const UP = new T.Vector3(0, 1, 0);
 const UNIT_BOX = new T.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new T.CylinderGeometry(0.5, 0.5, 1, 12);
 const QUAT_Z_TO_Y = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
+
+/* 와이퍼 공유 지오메트리 (차량마다 새로 만들지 않는다 — 지오메트리 수 절감) */
+const _sharedGeo = (g) => { g.userData.shared = true; return g; };
+const WIPER_GEO = {
+  cap: _sharedGeo(new T.CylinderGeometry(0.040, 0.046, 0.034, 12)),
+  arm: _sharedGeo(new T.BoxGeometry(0.022, 0.20, 0.022)),
+  joint: _sharedGeo(new T.BoxGeometry(0.030, 0.042, 0.034)),
+  holder: _sharedGeo(new T.BoxGeometry(0.018, 1, 0.016)),
+  blade: _sharedGeo(new T.BoxGeometry(0.014, 1, 0.034)),
+  lip: _sharedGeo(new T.BoxGeometry(0.010, 0.96, 0.010)),
+  clip: _sharedGeo(new T.BoxGeometry(0.030, 0.022, 0.046)),
+};
+const GLASS_RECESS = 0.062;
 
 function matBar(a, b, t) {
   const len = a.distanceTo(b) || 0.001;
@@ -101,13 +115,13 @@ function buildCap(station, front, colorHex) {
 /* 노즈 끝단 캡 — 정면(+X)에서 본 2D 캔버스(z,y)를 정투영
    U(z) = (zb − z)/(2zb): 정면에서 볼 때 +z 가 화면 왼쪽 → 글자가 좌우 반전되지 않는다.
    중심 삼각팬 대신 격자(quad grid)로 만든다 — 팬 꼭짓점 주변의 밉맵 파생값 단절로 생기던 톱니 아티팩트 제거 */
-function buildCapGeo(station, box) {
-  const N = 40;
+function buildCapGeo(station, box, N = 60, cutTest = null) {
   const n = Math.max(2.2, station.n);
   const pos = [], uv = [], idx = [];
   const U = (z) => clamp((box.zb - z) / (2 * box.zb), 0, 1);
   const V = (y) => clamp((y - box.y0) / (box.y1 - box.y0), 0, 1);
   const X0 = station.x;
+  const zs = new Float32Array((N + 1) * (N + 1)), ys = new Float32Array((N + 1) * (N + 1));
   for (let j = 0; j <= N; j++) {
     const v = -1 + 2 * (j / N);
     for (let i = 0; i <= N; i++) {
@@ -118,10 +132,15 @@ function buildCapGeo(station, box) {
       const y = station.cy + v * k * station.h;
       pos.push(X0, y, z);
       uv.push(U(z), V(y));
+      zs[j * (N + 1) + i] = z; ys[j * (N + 1) + i] = y;
     }
   }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = j * (N + 1) + i, b = a + 1, c = a + (N + 1), d = c + 1;
+    if (cutTest) {
+      const cz = (zs[a] + zs[b] + zs[c] + zs[d]) / 4, cy = (ys[a] + ys[b] + ys[c] + ys[d]) / 4;
+      if (cutTest(cz, cy)) continue;         // 앞유리 등 개구부 — 실제로 도려낸다
+    }
     idx.push(a, c, b, b, c, d);
   }
   const geom = new T.BufferGeometry();
@@ -133,21 +152,27 @@ function buildCapGeo(station, box) {
 }
 
 /* 노즈 로프트 — 바탕 색(버텍스 컬러) 대신 정면 정투영(z,y) UV 를 입힌다 */
-function buildLoftPlanar(stations, box, Nu = 64) {
+function buildLoftPlanar(stations, box, Nu = 84, cutTest = null) {
   const Nv = stations.length;
   const pos = [], uv = [], idx = [];
   const U = (z) => clamp((box.zb - z) / (2 * box.zb), 0, 1);
   const V = (y) => clamp((y - box.y0) / (box.y1 - box.y0), 0, 1);
+  const zs = new Float32Array(Nv * (Nu + 1)), ys = new Float32Array(Nv * (Nu + 1));
   for (let i = 0; i < Nv; i++) {
     const s = stations[i];
     for (let j = 0; j <= Nu; j++) {
       const [z, y] = ringPoint(j / Nu, s);
       pos.push(s.x, y, z);
       uv.push(U(z), V(y));
+      zs[i * (Nu + 1) + j] = z; ys[i * (Nu + 1) + j] = y;
     }
   }
   for (let i = 0; i < Nv - 1; i++) for (let j = 0; j < Nu; j++) {
     const a = i * (Nu + 1) + j, b = a + 1, d = (i + 1) * (Nu + 1) + j, cc = d + 1;
+    if (cutTest) {
+      const cz = (zs[a] + zs[b] + zs[d] + zs[cc]) / 4, cy = (ys[a] + ys[b] + ys[d] + ys[cc]) / 4;
+      if (cutTest(cz, cy)) continue;         // 개구부는 로프트에서도 실제로 도려낸다
+    }
     idx.push(a, d, b, b, d, cc);
   }
   const geom = new T.BufferGeometry();
@@ -164,32 +189,6 @@ function buildLoftPlanar(stations, box, Nu = 64) {
     return { x: sec.x, y, z };
   };
   return { geom, sample, stations };
-}
-
-/* 지오메트리를 법선 방향으로 살짝 띄운다 (반사 유리·발광 오버레이용) */
-function offsetGeometry(geom, dist) {
-  const g2 = geom.clone();
-  const pos = g2.attributes.position, nor = g2.attributes.normal;
-  for (let i = 0; i < pos.count; i++) {
-    pos.setXYZ(i, pos.getX(i) + nor.getX(i) * dist, pos.getY(i) + nor.getY(i) * dist, pos.getZ(i) + nor.getZ(i) * dist);
-  }
-  pos.needsUpdate = true;
-  return g2;
-}
-
-/* 정면(z,y) 좌표에 해당하는 노즈 곡면 위 3D 점 (가장 앞쪽 = x 최대) */
-function findNoseSurface(loft, z, y) {
-  let best = null, bd = 1e9;
-  const NV = 110, NU = 48;
-  for (let iv = 0; iv <= NV; iv++) {
-    const v = iv / NV;
-    for (let iu = 0; iu <= NU; iu++) {
-      const p = loft.sample(iu / NU, v);
-      const d = (p.z - z) * (p.z - z) + (p.y - y) * (p.y - y);
-      if (d < bd - 1e-6 || (Math.abs(d - bd) <= 1e-6 && p.x > (best ? best.x : -1e9))) { bd = d; best = p; }
-    }
-  }
-  return best;
 }
 
 /* 와이퍼 기준값 (style 별) — zs: 좌우 피벗 z, y: 유리 하단, len: 블레이드 길이, rot: 초기 기울기 */
@@ -400,96 +399,79 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
   /* --- 노즈 + 전면 --- */
   if (spec.nose !== 'none') {
     const { stations } = buildNoseStations(capKind, bodyX1, L, noseLen, w, roofY, floorY);
-    // 앞차·뒷차가 같은 전면 텍스처를 공유한다 (캔버스 4장 × 2대 → 1대로 메모리 절감, WebGL 컨텍스트 로스트 방지)
+    // 앞차·뒷차가 같은 전면 캔버스·재질을 공유한다
     const fcKey = cfg.front.style + '|' + cfg.dest + '|' + cfg.number;
     const cache = opts.frontCache || (opts.frontCache = {});
-    let fc = cache[fcKey];
-    if (!fc) {
+    if (!cache[fcKey]) {
       const ft = TX.makeFrontTexture(cfg, spec);
       const mkTex = (cv) => { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
-      fc = {
+      cache[fcKey] = {
         box: ft.box,
         frontMat: new T.MeshPhysicalMaterial({
-          map: mkTex(ft.cv), roughness: 0.34, metalness: 0.08, clearcoat: 0.8, clearcoatRoughness: 0.16, envMapIntensity: 1.0,
+          map: mkTex(ft.cv), roughness: 0.36, metalness: 0.08, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.0,
         }),
-        glassOverlayMat: new T.MeshPhysicalMaterial({
-          map: mkTex(ft.cvGlass), transparent: true, depthWrite: false, roughness: 0.06, metalness: 0.42,
-          clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5,
-        }),
-        emitMat: new T.MeshBasicMaterial({ map: mkTex(ft.cvEmit), transparent: true, toneMapped: false, fog: false, depthWrite: false }),
-        headTex: mkTex(ft.cvHead),
+        ledMat: new T.MeshBasicMaterial({ map: mkTex(TX.makeFrontLedTexture(cfg)), toneMapped: false, fog: false }),
       };
-      cache[fcKey] = fc;
     }
+    const fc = cache[fcKey];
     const box = fc.box;
-    const frontMat = fc.frontMat, glassOverlayMat = fc.glassOverlayMat, emitMat = fc.emitMat;
-    // 노즈 곡면 — 앞에서 본 2D 도색(z,y)을 정투영한 텍스처
-    const noseLoft = buildLoftPlanar(stations, box, 72);
-    g.add(new T.Mesh(noseLoft.geom, frontMat));
-    const last = stations[stations.length - 1];
+    const frontMat = fc.frontMat;
+    const kit = getKit(cfg.front.style);
+    const cutTest = makeCutTester(kit.cuts || []);
+    const flatFront0 = !!(NOSE_DEFS[capKind] && NOSE_DEFS[capKind].flatCap);
+    const surfX = makeSurfX(stations, flatFront0 ? { yMin: floorY - 0.16, hw: w - 0.14 } : null);
     const tipX = L / 2;
     const isTail = spec.nose === 'tail';
-    const capGeo = buildCapGeo(last, box);
+    // 노즈 곡면 — 순수 도색(z,y) 정투영 텍스처. 개구부(앞유리·관통문)는 실제로 도려낸다
+    // 평면 캡 차량은 캡에서만, 유선형 차량은 로프트에서만 개구부를 도려낸다
+    const noseLoft = buildLoftPlanar(stations, box, 84, flatFront0 ? null : cutTest);
+    g.add(new T.Mesh(noseLoft.geom, frontMat));
+    const last = stations[stations.length - 1];
+    const capGeo = buildCapGeo(last, box, 64, flatFront0 ? cutTest : null);
     g.add(new T.Mesh(capGeo, frontMat));
 
-    // 반사 유리 오버레이 (앞유리 영역만 — 같은 정투영, 곡면을 따라 18mm 띄움)
-    const glassNose = new T.Mesh(offsetGeometry(noseLoft.geom, 0.018), glassOverlayMat); glassNose.renderOrder = 2; g.add(glassNose);
-    const glassCap = new T.Mesh(capGeo.clone().translate(0.018, 0, 0), glassOverlayMat); glassCap.renderOrder = 2; g.add(glassCap);
+    // ===== 전면 3D 입체 키트 (프레임·리세스 유리·LED 하우징·전조등·그릴·해치·관통문·범퍼) =====
+    buildFrontKit({ cfg, spec, stations, tipX, box, frontMat, g, surfX, ledMat: kit.led ? fc.ledMat : null, mats, parts });
 
-    // 행선 LED 발광 오버레이
-    const emitNose = new T.Mesh(offsetGeometry(noseLoft.geom, 0.026), emitMat); emitNose.renderOrder = 3; g.add(emitNose);
-    const emitCap = new T.Mesh(capGeo.clone().translate(0.026, 0, 0), emitMat); emitCap.renderOrder = 3; g.add(emitCap);
-
-    // 전조등 점등 오버레이 (전조등 켜면 밝아진다 — 차량별 재질)
-    const headMat = new T.MeshBasicMaterial({ map: fc.headTex, transparent: true, toneMapped: false, fog: false, depthWrite: false, opacity: 0 });
-    const headNose = new T.Mesh(offsetGeometry(noseLoft.geom, 0.030), headMat); headNose.renderOrder = 4; g.add(headNose);
-    const headCap = new T.Mesh(capGeo.clone().translate(0.030, 0, 0), headMat); headCap.renderOrder = 4; g.add(headCap);
-    parts.headOverlays.push({ mat: headMat });
-
-    // 전조등 글로우 스프라이트 — 표면 좌표(z,y)를 노즈 위 3D 점으로 역산
+    // 전조등 글로우 스프라이트 — 3D 렌즈 위에서 퍼지는 실제 발광 헤일로
     const flatFront = !!(NOSE_DEFS[capKind] && NOSE_DEFS[capKind].flatCap);
-    const surfX = (z, y) => {
-      if (flatFront) return tipX;
-      const p = findNoseSurface(noseLoft, z, y);
-      return p ? p.x : tipX;
-    };
     (cfg.front.lamps || []).forEach((l) => {
-      parts.lampMats.push({ mat: headMat, tail: isTail || !!l.tail });
+      parts.lampMats.push({ mat: mats.frontEmitWMat, tail: isTail || !!l.tail });
       const glow = new T.Sprite(new T.SpriteMaterial({
         map: mats.glowTex, color: l.tail ? 0xff4a30 : 0xfff0c0, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending,
       }));
-      glow.position.set(surfX(l.z, l.y) + 0.20, l.y, l.z);
-      const gs = Math.max(0.75, l.w * 3.0);
+      glow.position.set(surfX(l.z, l.y) + 0.24, l.y, l.z);
+      const gs = Math.max(0.75, (l.w || 0.2) * 3.0);
       glow.scale.set(gs, gs, 1);
       g.add(glow);
       parts.glowSprites.push({ sprite: glow, tail: isTail || !!l.tail });
     });
 
-    // 와이퍼 — 피벗 캡 + 2단 암 + 홀더·블레이드(고무 립·클립)로 구성한 3D 와이퍼 (x축 회전으로 동작)
+    // 와이퍼 — 유리 표면(리세스 –6.2cm)에 블레이드가 1~2cm 밀착하는 3D 와이퍼
     const WD = WIPER_DEF[cfg.front.style] || WIPER_DEF._default;
     const nw = Math.min(2, cfg.front.wipers | 0);
     const wZs = nw === 1 ? [WD.zs[0]] : [WD.zs[0], WD.zs[1]];
     for (let i = 0; i < nw; i++) {
       const wz = wZs[i];
-      const wx = surfX(wz, WD.y);
+      const wx = surfX(wz, WD.y) - GLASS_RECESS;      // 유리면 x
       const pivot = new T.Group();
-      pivot.position.set(wx + 0.050, WD.y, wz);
-      const cap = new T.Mesh(new T.CylinderGeometry(0.040, 0.046, 0.034, 12), mats.wiperMat);
+      pivot.position.set(wx + 0.006, WD.y, wz);
+      const cap = new T.Mesh(WIPER_GEO.cap, mats.wiperMat);
       cap.rotation.z = Math.PI / 2; cap.position.x = 0.006; pivot.add(cap);
-      const arm = new T.Mesh(new T.BoxGeometry(0.022, 0.20, 0.022), mats.wiperMat);
-      arm.position.set(0.018, 0.075, 0); pivot.add(arm);
-      const joint = new T.Mesh(new T.BoxGeometry(0.030, 0.042, 0.034), mats.wiperMat);
-      joint.position.set(0.022, 0.195, 0); pivot.add(joint);
+      const arm = new T.Mesh(WIPER_GEO.arm, mats.wiperMat);
+      arm.position.set(0.012, 0.075, 0); pivot.add(arm);
+      const joint = new T.Mesh(WIPER_GEO.joint, mats.wiperMat);
+      joint.position.set(0.014, 0.195, 0); pivot.add(joint);
       const bMid = 0.13 + WD.len * 0.38;
-      const holder = new T.Mesh(new T.BoxGeometry(0.018, WD.len, 0.016), mats.wiperMat);
-      holder.position.set(0.028, bMid, 0); pivot.add(holder);
-      const blade = new T.Mesh(new T.BoxGeometry(0.014, WD.len, 0.034), mats.wiperMat);
-      blade.position.set(0.041, bMid, 0); pivot.add(blade);
-      const lip = new T.Mesh(new T.BoxGeometry(0.010, WD.len * 0.96, 0.010), mats.wiperMat);
-      lip.position.set(0.050, bMid, 0.022); pivot.add(lip);
+      const holder = new T.Mesh(WIPER_GEO.holder, mats.wiperMat);
+      holder.position.set(0.016, bMid, 0); holder.scale.y = WD.len; pivot.add(holder);
+      const blade = new T.Mesh(WIPER_GEO.blade, mats.wiperMat);
+      blade.position.set(0.022, bMid, 0); blade.scale.y = WD.len; pivot.add(blade);
+      const lip = new T.Mesh(WIPER_GEO.lip, mats.wiperMat);
+      lip.position.set(0.026, bMid, 0.022); lip.scale.y = WD.len; pivot.add(lip);
       for (const fy of [-0.30, 0.0, 0.30]) {
-        const clip = new T.Mesh(new T.BoxGeometry(0.030, 0.022, 0.046), mats.wiperMat);
-        clip.position.set(0.030, bMid + WD.len * fy, 0); pivot.add(clip);
+        const clip = new T.Mesh(WIPER_GEO.clip, mats.wiperMat);
+        clip.position.set(0.016, bMid + WD.len * fy, 0); pivot.add(clip);
       }
       const baseRot = (i === 0 ? 1 : -1) * WD.rot;
       pivot.rotation.x = baseRot;
@@ -497,7 +479,7 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
       parts.wipers.push({ pivot, base: baseRot, phase: i * 1.3, amp: 0.30, sweep: 1, axis: 'x' });
     }
 
-    // 사이드 미러(카메라 포드) — 운전실 앞 모서리 양옆. 평면 전면은 캡 옆면에, 유선형은 앞유리 위 모서리 곡면에 짧게 단다
+    // 사이드 미러(카메라 포드) — 운전실 앞 모서리 양옆
     {
       for (const sd of [-1, 1]) {
         if (flatFront) {
@@ -518,12 +500,12 @@ function buildCar(cfg, spec, cx, parts, mats, opts) {
         }
       }
     }
-    // 앞유리 상단 바이저(챙) — 평면 전면 캡 위로 얇게 튀어나온 챙
+    // 앞유리 상단 바이저(챙)
     if (flatFront && WD.glassTop) {
       addBox(tipX + 0.012, WD.glassTop + 0.036, 0, 0.085, 0.042, 2.24, 0x15191e);
     }
 
-    /* 하부 스커트 — 노즈 밑으로만 (앞면 밖으로 튀어나오지 않게) */
+    /* 하부 스커트 — 노즈 밑으로만 */
     addBox(bodyX1 + noseLen * 0.30, 0.66, 0, noseLen * 0.55, 0.20, w * 1.42, 0x23272c);
     addBox(bodyX1 + noseLen * 0.02, 0.63, 0, 0.26, 0.40, w * 1.86, 0x23272c);
 
@@ -774,6 +756,20 @@ export function buildTrain(cfg) {
     sealMat: new T.MeshStandardMaterial({ color: 0x080a0d, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.22 }),
     chromeMat: new T.MeshStandardMaterial({ color: 0xc9cfd5, roughness: 0.18, metalness: 0.92, envMapIntensity: 1.25 }),
     redTrimMat: new T.MeshStandardMaterial({ color: 0xc8202b, roughness: 0.35, metalness: 0.1, envMapIntensity: 0.9 }),
+    /* ---- 전면 3D 입체 키트 재질 (버텍스 컬러 병합 메시용) ---- */
+    frontSolidMat: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.28, envMapIntensity: 0.9, side: T.DoubleSide }),
+    frontMetalMat: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.9, envMapIntensity: 1.3, side: T.DoubleSide }),
+    frontRubberMat: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.22, side: T.DoubleSide }),
+    frontLensMat: new T.MeshPhysicalMaterial({
+      vertexColors: true, transparent: true, opacity: 0.24, roughness: 0.03, metalness: 0.45,
+      clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.35, depthWrite: false, side: T.DoubleSide,
+    }),
+    frontEmitWMat: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.4, emissive: 0xffe6b0, emissiveIntensity: 0, side: T.DoubleSide }),
+    frontEmitRMat: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.35, emissive: 0xff2e18, emissiveIntensity: 0, side: T.DoubleSide }),
+    windshieldMat: new T.MeshPhysicalMaterial({
+      color: 0x0b1626, roughness: 0.05, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.9,
+    }),
+    doorSideMat: new T.MeshStandardMaterial({ color: 0x1a1f25, roughness: 0.7, metalness: 0.2 }),
   };
 
   let total = specs.reduce((s, c) => s + c.len, 0) + GAP * (specs.length - 1);
@@ -923,7 +919,7 @@ function buildCarAsTail(cfg, spec, cx, parts, mats, opts) {
 export function disposeObject(root) {
   if (!root) return;
   root.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
     const m = o.material;
     if (m) {
       const arr = Array.isArray(m) ? m : [m];

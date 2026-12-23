@@ -4,9 +4,9 @@
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains4';
-import { buildTrain, disposeObject } from './model.js?v=20261223trains4';
-import { createWorld } from './world.js?v=20261223trains4';
+import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains5';
+import { buildTrain, disposeObject } from './model.js?v=20261223trains5';
+import { createWorld } from './world.js?v=20261223trains5';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -130,6 +130,19 @@ function presetView(name) {
     const dist = (total / 2 + 5) / halfH + 3;
     return { pos: new T.Vector3(0, 5.4, dist), target: new T.Vector3(0, 2.0, 0), fov: 45 };
   }
+  if (name === 'angle34') {
+    // 약 40° 빗각 클로즈업 — 실제 3D 단차·베젤·해치 돌출을 비스듬히 증명하는 검수용 카메라
+    const fx = total / 2;
+    return { pos: new T.Vector3(fx + 2.56, 2.9, -2.12), target: new T.Vector3(fx - 0.35, 2.05, 0.0), fov: 48 };
+  }
+  if (name === 'closeup') {
+    // 전면 초근접 클로즈업
+    const fx = total / 2;
+    return { pos: new T.Vector3(fx + 4.05, 2.32, -0.45), target: new T.Vector3(fx - 0.2, 2.12, 0.0), fov: 45 };
+  }
+  if (name === 'free' && S.freeCam) {
+    return { pos: S.freeCam.pos.clone(), target: S.freeCam.target.clone(), fov: S.freeCam.fov || 40 };
+  }
   if (name === 'cab' && S.cabView) {
     return { pos: S.cabView.eye.clone(), target: S.cabView.look.clone(), fov: 62 };
   }
@@ -149,7 +162,7 @@ function markCamera() {
   }
 }
 function setCamera(name) {
-  if (!['orbit', 'front', 'side', 'cab', 'interior'].includes(name)) return;
+  if (!['orbit', 'front', 'side', 'cab', 'interior', 'angle34', 'closeup', 'free'].includes(name)) return;
   if (name === 'cab' && !S.cabView) { toast('이 열차에는 운전실이 없습니다'); return; }
   if (name === 'interior' && !S.interiorView) { toast('객실 내부를 찾을 수 없습니다'); return; }
   S.cam = name;
@@ -367,7 +380,7 @@ async function start() {
         tr.setDoorOpen(S.doorOpen);
         tr.update(dt, S.timeSec, S.speed);
       }
-      if (S.world) { S.world.update(dt, S.speed); if (S.world.setWireVisible) S.world.setWireVisible(S.cam !== 'front'); }
+      if (S.world) { S.world.update(dt, S.speed); if (S.world.setWireVisible) S.world.setWireVisible(!['front', 'angle34', 'closeup', 'free'].includes(S.cam)); }
       // 카메라
       const want = presetView(S.cam);
       if (!S.camInit) { S.camPos.copy(want.pos); S.camTgt.copy(want.target); S.camFov = want.fov; S.camInit = true; }
@@ -441,6 +454,7 @@ function installHook() {
   get trainId() { return S.trainId; },
   trains: TRAINS.map((t) => ({ id: t.id, name: t.name, cat: t.cat })),
   selectTrain, setCamera, setTime, setRunning, setDoors, setHeadlights, setInterior,
+  setFreeCam(pos, target, fov) { S.freeCam = { pos: new T.Vector3(...pos), target: new T.Vector3(...target), fov: fov || 40 }; },
   getState,
   get scene() { return S.scene; },
   get world() { return S.world; },
