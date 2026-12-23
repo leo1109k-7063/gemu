@@ -698,6 +698,10 @@
         초 소수점 둘째 자리(YYYY-MM-DD HH:MM:SS.SS)까지 표시합니다.
       </p>
 
+      <p>
+        <a class="btn btn-primary" href="chats.html">💬 채팅 관전실 열기 (생성된 모든 채팅방 · 말풍선 관전)</a>
+      </p>
+
       <div class="log-tabs" role="tablist" aria-label="편지 기록 종류">
         <button type="button" class="letter-tab active" data-letter-kind="" role="tab" aria-selected="true">전체</button>
         <button type="button" class="letter-tab" data-letter-kind="letter" role="tab" aria-selected="false">✉️ 편지</button>
@@ -721,6 +725,19 @@
       <div class="log-pager">
         <span id="letterRange" class="small-note"></span>
       </div>
+    </div>
+
+    <!-- 채팅 관전실 (98번 SQL) -->
+    <div class="new-card" id="chatObserverCard">
+      <h2>💬 채팅 관전실</h2>
+
+      <p class="small-note">
+        생성된 모든 1:1 채팅방 목록을 보고, 방을 누르면 학생 채팅 화면과 같은 말풍선으로
+        대화 전체를 읽기 전용(관전 모드)으로 볼 수 있습니다. 닉네임·메시지 내용 검색과
+        송금 카드·읽음/안읽음·0.01초 시각, 전체 로그 보기를 지원합니다.
+      </p>
+
+      <a class="btn btn-primary" href="chats.html">💬 채팅 관전실 열기</a>
     </div>
 
     <!-- 상점 가격 관리 -->
@@ -969,6 +986,6 @@
   </section>
 </div>
 
-<script type="module" src="../assets/js/pages/new-teacher.js?v=20261222notif1"></script>
+<script type="module" src="../assets/js/pages/new-teacher.js?v=20261223tchat1"></script>
 </body>
 </html>

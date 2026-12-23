@@ -94,8 +94,8 @@
 
           <form id="chatComposer" class="chat-composer" autocomplete="off">
             <button type="button" id="chatTransferBtn" class="chat-transfer-btn">💸 송금</button>
-            <textarea id="chatInput" rows="1" maxlength="1000" placeholder="메시지 입력 (Enter 전송 · Shift+Enter 줄바꿈)" aria-label="메시지 입력"></textarea>
-            <button type="submit" id="chatSendBtn" class="chat-send-btn">전송</button>
+            <textarea id="chatInput" rows="1" maxlength="1000" enterkeyhint="send" placeholder="메시지 입력" aria-label="메시지 입력"></textarea>
+            <button type="submit" id="chatSendBtn" class="chat-send-btn" aria-label="전송">전송</button>
           </form>
           <p id="chatStatus" class="chat-status" role="status"></p>
         </div>
@@ -104,6 +104,6 @@
   </div>
 </main>
 
-<script type="module" src="assets/js/pages/notifications.js?v=20261222notif1"></script>
+<script type="module" src="assets/js/pages/notifications.js?v=20261223tchat1"></script>
 </body>
 </html>

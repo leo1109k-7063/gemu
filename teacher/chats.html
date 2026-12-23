@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>채팅 관전실 · 교사</title>
+  <link rel="stylesheet" href="../assets/css/design.css">
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <link rel="stylesheet" href="../assets/css/game-new.css">
+  <link rel="stylesheet" href="../assets/css/teacher-chats.css?v=20261223tchat1">
+  <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
+  <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<main class="new-wrap tchat-wrap">
+  <header class="tchat-head">
+    <a class="tchat-back" href="index.html">← 교사 센터</a>
+    <h1 class="tchat-title">💬 채팅 관전실</h1>
+    <span class="tchat-sub">생성된 모든 1:1 채팅방 · 읽기 전용 관전</span>
+  </header>
+
+  <section id="tchatGate" class="new-card tchat-gate">
+    <h2>교사 코드 확인</h2>
+    <p class="tchat-gate-desc">
+      채팅 관전실은 교사 코드를 확인한 뒤에 열려요.
+      교사 센터에서 코드를 한 번 확인했다면 이 페이지에서도 바로 열립니다.
+    </p>
+    <form id="tchatGateForm" class="tchat-gate-form">
+      <input id="tchatCode" type="password" inputmode="numeric" maxlength="6" placeholder="교사 코드" aria-label="교사 코드" autocomplete="off" required>
+      <button id="tchatGateBtn" type="submit" class="btn btn-primary">확인</button>
+    </form>
+    <p id="tchatGateStatus" class="tchat-status" role="status"></p>
+    <a class="btn btn-line" href="index.html">← 교사 센터로 돌아가기</a>
+  </section>
+
+  <div id="tchatApp" hidden>
+    <section class="tchat-layout" id="tchatLayout" aria-label="채팅 관전">
+      <aside class="tchat-side" id="tchatSide">
+        <div class="tchat-side-head">
+          <strong class="tchat-side-title">💬 채팅방 목록</strong>
+          <span id="tchatSummary" class="tchat-summary" role="status">불러오는 중…</span>
+        </div>
+        <div class="tchat-search-box">
+          <input id="tchatSearch" type="search" maxlength="40" placeholder="닉네임 또는 메시지 내용 검색" aria-label="채팅방 검색" autocomplete="off">
+        </div>
+        <div id="tchatRooms" class="tchat-rooms" role="list" aria-label="생성된 채팅방 목록"></div>
+      </aside>
+
+      <section class="tchat-main" id="tchatMain">
+        <div id="tchatEmpty" class="tchat-empty">
+          왼쪽에서 채팅방을 고르면<br>그 대화를 학생 채팅 화면과 같은 말풍선으로 관전할 수 있어요.
+        </div>
+
+        <div id="tchatRoom" class="tchat-room" hidden>
+          <div class="tchat-room-head">
+            <button type="button" id="tchatRoomBack" class="tchat-back-btn" aria-label="채팅방 목록으로">← 목록으로</button>
+            <strong id="tchatRoomTitle" class="tchat-room-title"></strong>
+            <span class="tchat-observe-badge">👁️ 관전 모드 (읽기 전용)</span>
+            <div class="tchat-room-tools">
+              <button type="button" id="tchatAutoToggle" class="tchat-tool-btn on" aria-pressed="true">🔄 자동 새로고침 ON</button>
+              <button type="button" id="tchatRefreshBtn" class="tchat-tool-btn tchat-refresh-btn" aria-label="대화 새로고침" title="새로고침">↻</button>
+              <button type="button" id="tchatFlatToggle" class="tchat-tool-btn" aria-pressed="false">📋 전체 로그 보기</button>
+            </div>
+          </div>
+          <div id="tchatRoomMeta" class="tchat-room-meta" role="status"></div>
+          <div id="tchatMessages" class="tchat-messages" tabindex="0" aria-label="대화 내용"></div>
+          <div id="tchatFlat" class="tchat-flat" hidden>
+            <table class="tchat-flat-table">
+              <thead>
+                <tr>
+                  <th>번호</th>
+                  <th>시각 (KST · 0.01초)</th>
+                  <th>보낸 사람 → 받는 사람</th>
+                  <th>종류</th>
+                  <th>내용</th>
+                  <th>읽음</th>
+                </tr>
+              </thead>
+              <tbody id="tchatFlatBody"></tbody>
+            </table>
+          </div>
+          <p class="tchat-readonly-note">👁️ 관전 전용 화면입니다 — 메시지 전송·송금은 이 페이지에서 할 수 없어요.</p>
+        </div>
+      </section>
+    </section>
+  </div>
+</main>
+
+<script type="module" src="../assets/js/pages/teacher-chats.js?v=20261223tchat1"></script>
+</body>
+</html>

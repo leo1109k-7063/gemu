@@ -70,6 +70,32 @@ function hasAuth() {
   return !!(getSession()?.id && getBankToken());
 }
 
+/* ---------- 입력 방식: PC=Enter 전송, 모바일(터치 기기)=Enter 줄바꿈 · ➤ 버튼 전송 ---------- */
+function isMobileInput() {
+  try {
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+  } catch { /* matchMedia 미지원 무시 */ }
+  if (Number(navigator.maxTouchPoints || 0) > 0 && window.innerWidth <= 900) return true;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+}
+
+function applyInputMode() {
+  const mobile = isMobileInput();
+  const input = $('chatInput');
+  const sendBtn = $('chatSendBtn');
+  if (input) {
+    input.placeholder = mobile ? '메시지 입력' : '메시지 입력 (Enter 전송 · Shift+Enter 줄바꿈)';
+    input.setAttribute('enterkeyhint', mobile ? 'enter' : 'send');
+    input.setAttribute('inputmode', 'text');
+  }
+  if (sendBtn) {
+    sendBtn.textContent = mobile ? '➤' : '전송';
+    sendBtn.setAttribute('aria-label', '전송');
+    sendBtn.title = mobile ? '눌러서 전송' : '전송 (Enter)';
+  }
+  document.body?.classList?.toggle('chat-mobile-input', mobile);
+}
+
 /* ---------- 표시 도우미 ---------- */
 function fmtNum(n) {
   return Number(n || 0).toLocaleString('ko-KR');
@@ -854,12 +880,17 @@ function bindEvents() {
     submitMessage();
   });
   $('chatInput')?.addEventListener('keydown', ev => {
-    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
-      ev.preventDefault();
-      submitMessage();
-    }
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+    // 모바일(터치 기기)에서는 Enter가 보내지 않고 기본 줄바꿈만 하도록 그대로 둔다. 전송은 ➤ 버튼으로만.
+    if (isMobileInput()) return;
+    ev.preventDefault();
+    submitMessage();
   });
   $('chatInput')?.addEventListener('input', autosizeInput);
+  window.addEventListener('resize', () => {
+    applyInputMode();
+    autosizeInput();
+  });
 
   $('chatTransferBtn')?.addEventListener('click', () => {
     const panel = $('chatTransferPanel');
@@ -888,6 +919,7 @@ async function init() {
   }
   $('loginNotice').hidden = true;
   $('notifApp').hidden = false;
+  applyInputMode();
   bindEvents();
   await loadAlerts();
   await refreshThreads(true);

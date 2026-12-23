@@ -765,6 +765,62 @@ $('xpGrantForm').addEventListener('submit', async event => {
   }
 });
 
+/* 교사 코드 세션 키 — 채팅 관전실(teacher/chats.html)과 같은 키를 써서 한 번 확인하면 이어서 열린다. */
+const TEACHER_CODE_KEY = 'gemu_teacher_code';
+
+function storeTeacherCode(code) {
+  try { sessionStorage.setItem(TEACHER_CODE_KEY, code); } catch { /* 저장 못 하면 현재 페이지에서만 사용 */ }
+}
+
+function clearTeacherCode() {
+  try { sessionStorage.removeItem(TEACHER_CODE_KEY); } catch { /* 무시 */ }
+}
+
+async function enterTeacher(code) {
+  await teacherGetAccounts(code);
+  teacherCode = code;
+  storeTeacherCode(code);
+
+  $('gate').classList.add('hidden');
+  $('panel').classList.remove('hidden');
+
+  const settings = await getSettings();
+
+  $('omokToggle').checked = !!settings.omok_enabled;
+  $('rkToggle').checked = !!settings.rummikub_enabled;
+
+  // 기존에 저장된 공지사항을 설정 화면에 불러옵니다.
+  try {
+    const announcement = await getAnnouncement();
+
+    $('announcementEnabled').checked =
+      !!announcement.enabled;
+
+    $('announcementText').value =
+      announcement.message || '';
+
+    show(
+      'announcementStatus',
+      '현재 공지사항을 불러왔어요.'
+    );
+  } catch (announcementError) {
+    show(
+      'announcementStatus',
+      announcementError.message ||
+        '공지사항을 불러오지 못했어요.',
+      true
+    );
+  }
+
+  await loadAccounts();
+  logOffset = 0;
+  loadLogs();
+  loadLetters();
+
+  // 상점 가격 관리 (50번 SQL 이 없으면 안내 문구만 보입니다)
+  initShopPrices(code);
+}
+
 $('gateform').addEventListener('submit', async event => {
   event.preventDefault();
 
@@ -773,47 +829,8 @@ $('gateform').addEventListener('submit', async event => {
   show('gateStatus', '확인 중…');
 
   try {
-    await teacherGetAccounts(code);
-    teacherCode = code;
-
-    $('gate').classList.add('hidden');
-    $('panel').classList.remove('hidden');
-
-    const settings = await getSettings();
-
-    $('omokToggle').checked = !!settings.omok_enabled;
-    $('rkToggle').checked = !!settings.rummikub_enabled;
-
-    // 기존에 저장된 공지사항을 설정 화면에 불러옵니다.
-    try {
-      const announcement = await getAnnouncement();
-
-      $('announcementEnabled').checked =
-        !!announcement.enabled;
-
-      $('announcementText').value =
-        announcement.message || '';
-
-      show(
-        'announcementStatus',
-        '현재 공지사항을 불러왔어요.'
-      );
-    } catch (announcementError) {
-      show(
-        'announcementStatus',
-        announcementError.message ||
-          '공지사항을 불러오지 못했어요.',
-        true
-      );
-    }
-
-    await loadAccounts();
-    logOffset = 0;
-    loadLogs();
-    loadLetters();
-
-    // 상점 가격 관리 (50번 SQL 이 없으면 안내 문구만 보입니다)
-    initShopPrices(code);
+    await enterTeacher(code);
+    show('gateStatus', '');
   } catch (error) {
     show(
       'gateStatus',
@@ -822,6 +839,20 @@ $('gateform').addEventListener('submit', async event => {
     );
   }
 });
+
+// 채팅 관전실에서 '← 교사 센터'로 돌아왔을 때 같은 세션의 교사 코드로 바로 이어서 연다.
+(function restoreTeacherSession() {
+  let saved = '';
+  try { saved = sessionStorage.getItem(TEACHER_CODE_KEY) || ''; } catch { saved = ''; }
+  if (!saved) return;
+  show('gateStatus', '저장된 교사 코드로 확인 중…');
+  enterTeacher(saved)
+    .then(() => show('gateStatus', ''))
+    .catch(() => {
+      clearTeacherCode();
+      show('gateStatus', '');
+    });
+})();
 
 $('refreshAccounts').addEventListener('click', loadAccounts);
 
