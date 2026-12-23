@@ -5,6 +5,7 @@
 //  · 시청 타이머는 메모리 변수로만 관리 → 새로고침하면 0초부터 다시 시청합니다.
 //  · 영상은 31.2초(표시 00:31→00:00)이며, 끝까지 재생(서버 최소 31초) 후 '도박 근절 서명을 하시겠습니까?'를 묻습니다.
 //  · 잘못된 선택(숨겨진 ×·배경 오클릭·그래도 나가기·아니요)은 유튜브 https://youtu.be/SU6uRik1jdE?si=7hLJbsvXFIZCgTzA 로 연결됩니다.
+//  · '하루 안 보기': 일반·비로그인·테스터 이상 모두 유튜브 링크로 보내지 않고 24시간 숨김 타임스탬프를 localStorage(HIDE_KEY)에 저장한 뒤 팝업을 닫습니다.
 //  · 이미 서명한 계정(signed_ever)에게는 광고를 다시 띄우지 않습니다. (2시간 차단 중 카지노 화면은 casino-api.js의 차단 오버레이)
 import { getSession, getBankToken, getGamblingPledgeStatus, signGamblingPledge } from '../game-api.js?v=20261222pledge1';
 import { registerPromo, openPromo, closePromo, isPromoFront } from './promo-stack.js?v=20261222promo1';
@@ -15,8 +16,18 @@ const WATCH_TOTAL = 31.2;   // 영상 길이(초)
 const WATCH_REQUIRED = 31;  // 서버(gemu_sign_gambling_pledge) 최소 시청 초
 const YES_LABEL = '예, 서명하고 50코인 받기';
 const PROMO_ID = 'gambling-promo';
+const HIDE_KEY = 'gemu-gambling-promo-hide-until';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const $ = id => document.getElementById(id);
+
+function hideUntil() {
+  try { return Number(localStorage.getItem(HIDE_KEY) || 0) || 0; } catch { return 0; }
+}
+
+function isHiddenForDay() {
+  return hideUntil() > Date.now();
+}
 
 const state = {
   phase: 'hidden', // hidden | watch | sign | done
@@ -106,6 +117,9 @@ function buildDom() {
       </div>
       <p class="gambling-promo-error" id="gambling-promo-error" role="status" hidden></p>
     </div>
+    <div class="gambling-promo-foot">
+      <button type="button" class="gambling-promo-hide-day" id="gambling-promo-hide">하루 안 보기</button>
+    </div>
   </div>`;
   document.body.appendChild(root);
   video = $('gambling-promo-video');
@@ -131,7 +145,8 @@ function buildDom() {
     done: $('gambling-promo-done'),
     doneText: $('gambling-promo-done-text'),
     doneOk: $('gambling-promo-done-ok'),
-    error: $('gambling-promo-error')
+    error: $('gambling-promo-error'),
+    hideDay: $('gambling-promo-hide')
   };
 }
 
@@ -212,7 +227,7 @@ function applyPrivileged() {
   if (state.phase === 'watch' && state.front && state.privileged && video && video.paused) attemptPlay();
 }
 
-// 테스터 이상: 어떤 닫기(닫기 버튼·×·배경·Esc·아니요)도 확인창·유튜브 이동 없이 그냥 닫음
+// 확인창·유튜브 이동 없이 바로 닫음 (테스터 이상의 모든 닫기 + 모두의 '하루 안 보기')
 function closeAdCleanly() {
   if (!root) return;
   state.confirming = false;
@@ -222,6 +237,13 @@ function closeAdCleanly() {
   hidePlayButton();
   if (video) { try { video.pause(); } catch { /* noop */ } }
   closePromo(PROMO_ID);
+}
+
+// '하루 안 보기' — 일반·비로그인·테스터 이상 모두: 유튜브 링크로 보내지 않고
+// 24시간 숨김 타임스탬프를 저장한 뒤 영상을 멈추고 팝업을 닫습니다.
+function hideAdForDay() {
+  try { localStorage.setItem(HIDE_KEY, String(Date.now() + DAY_MS)); } catch { /* 저장 불가 시에도 닫기 */ }
+  closeAdCleanly();
 }
 
 function resetVideoToStart() {
@@ -419,6 +441,8 @@ function bindEvents() {
 
   // 테스터 이상: 평범한 닫기 버튼(확인창·유튜브 이동 없음)
   refs.closeBtn?.addEventListener('click', () => { if (state.privileged) closeAdCleanly(); });
+  // 하루 안 보기: 일반·비로그인·테스터 이상 모두 유튜브 이동 없이 24시간 숨김
+  refs.hideDay?.addEventListener('click', e => { e.preventDefault(); hideAdForDay(); });
   // 숨겨진 회색 × : 일반은 target=_blank 로 유튜브가 새 탭에서 열리고 이 페이지에는 2차 확인 창이 뜸. 테스터 이상은 그냥 닫힘.
   refs.skip.addEventListener('click', e => {
     if (state.privileged) { e.preventDefault(); closeAdCleanly(); return; }
@@ -485,6 +509,7 @@ async function refreshStatus() {
 // (로그인 전에 광고를 닫고 들어온 사용자도 로그인 후 다시 보게 된다).
 async function onSessionReady() {
   if (state.signed || state.busy) return;
+  if (isHiddenForDay()) { closePromo(PROMO_ID); return; }
   if (root && !root.hidden) { refreshStatus(); return; }
   try {
     const st = await getGamblingPledgeStatus();
@@ -510,6 +535,14 @@ function penaltyBusy() {
 }
 
 async function prepareAndOpen() {
+  if (isHiddenForDay()) {
+    // 하루 안 보기: 오늘은 이 광고를 열지 않고 스택에서 빼서 뒤에 겹친 다른 팝업이 정상적으로 보이게 합니다.
+    state.phase = 'hidden';
+    root.dataset.state = 'hidden';
+    root.hidden = true;
+    closePromo(PROMO_ID);
+    return;
+  }
   let signedEver = false;
   let logged = false;
   try {

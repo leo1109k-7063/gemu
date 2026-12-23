@@ -221,6 +221,46 @@
   word-break: keep-all;
 }
 
+/* ---------- 하단 '하루 안 보기' 푸터 (일반·테스터 이상 공통) ---------- */
+.gambling-promo-foot {
+  flex: none;
+  display: flex;
+  padding: 10px 14px 12px;
+  border-top: 1px solid #3a3f47;
+  background: #1a1d21;
+}
+.gambling-promo-hide-day {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 10px;
+  border: 1px solid #4b525c;
+  border-radius: 12px;
+  background: #262a30;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: .9rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  word-break: keep-all;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.gambling-promo-hide-day:hover { background: #2e333a; border-color: #5b6370; color: #f1f5f9; }
+.gambling-promo-hide-day:active { transform: translateY(1px); }
+.gambling-promo-hide-day:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+@media (max-width: 420px) {
+  .gambling-promo-foot { padding: 9px 12px 10px; }
+  .gambling-promo-hide-day { min-height: 42px; padding: 10px 8px; font-size: .86rem; }
+}
+@media (max-width: 360px) {
+  .gambling-promo-foot { padding: 8px 12px 10px; }
+  .gambling-promo-hide-day { padding: 10px 6px; font-size: .82rem; }
+}
+
 /* ---------- 테스터 이상: 다크 패턴 없음 (닫기 버튼 정상 크기·컨트롤 바 허용·아니요 정상 버튼) ---------- */
 .gambling-promo-close {
   position: absolute;
