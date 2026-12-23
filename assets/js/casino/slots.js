@@ -1,8 +1,8 @@
 // 슬롯머신 — 3릴 한 줄 페이라인. 같은 그림 3개면 승리(2배), 왼쪽 두 개만 같으면 원금(1배).
 // 설정 확률(target)에 맞춰 릴 결과를 만든 뒤, 실제 결과를 서버에 정산합니다.
-import * as C from '../casino-api.js?v=20261222maxbet1';
+import * as C from '../casino-api.js?v=20261223green1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261222maxbet1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261223green1';
 
 const GAME = 'slots';
 const $ = id => document.getElementById(id);
@@ -75,7 +75,7 @@ function render() {
   $('stake-info').textContent = state.stake ? `${C.num(state.stake)}칩` : '0 · 일반 플레이';
   $('chips').textContent = state.chips == null ? '—' : C.num(state.chips);
   $('spin').disabled = state.busy;
-  $('spin').textContent = state.busy ? '돌리는 중…' : state.stake ? `${C.num(state.stake)}칩 걸고 돌리기` : '일반 플레이로 돌리기';
+  $('spin').textContent = state.busy ? '돌리는 중…' : state.stake ? `${C.num(state.stake)}칩 내고 돌리기` : '일반 플레이로 돌리기';
   $('rebet').disabled = state.busy;
   $('spins').textContent = C.num(state.spins);
   const strip = $('history-strip');
@@ -177,11 +177,11 @@ async function spin() {
 async function beginBetting() {
   state.busy = true;
   render();
-  setStatus('베팅 금액을 고르는 중…');
+  setStatus('참가비를 고르는 중…');
   const res = await openBet({
     game: GAME,
     title: '슬롯머신',
-    note: '돌릴 때마다 베팅합니다. 0을 고르면 칩 없이 계속 돌릴 수 있어요.'
+    note: '돌릴 때마다 참가비를 냅니다. 0을 고르면 칩 없이 계속 돌릴 수 있어요.'
   });
   state.busy = false;
   state.stake = res.stake || 0;
@@ -191,7 +191,7 @@ async function beginBetting() {
   else C.releaseTicket();
   syncPanel();
   render();
-  setStatus(state.stake ? `${C.num(state.stake)}칩씩 걸고 돌립니다. 「돌리기」를 누르세요.` : '일반 플레이 · 「돌리기」를 누르세요.');
+  setStatus(state.stake ? `${C.num(state.stake)}칩 참가비로 돌립니다. 「돌리기」를 누르세요.` : '일반 플레이 · 「돌리기」를 누르세요.');
 }
 
 async function init() {

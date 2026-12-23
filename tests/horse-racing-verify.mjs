@@ -483,7 +483,7 @@ const preMs = Date.now() - preTime0;
   check('파리뮤추얼: 7두 경주 연승 2착 기준 검증 케이스 존재', hasSeven || Object.keys(pm.placeCounts).some((n) => Number(n) < 8), JSON.stringify(pm.placeCounts));
 }
 
-// ───────────────────────── 5. 일반 플레이(무료 마권 모의 배팅) 검증 ─────────────────────────
+// ───────────────────────── 5. 일반 플레이(무료 마권 모의 참가) 검증 ─────────────────────────
 {
   const rec = clone(records);
   const setup = createRaceSetup({ records: rec, raceIndex: pre.nextRaceIndex, rng: mulberry32(4242) });
@@ -551,7 +551,7 @@ const preMs = Date.now() - preTime0;
       if (st.payout !== exp) { payoutOk = false; console.error('free win payout', st.payout, exp); }
     }
   }
-  check('일반 플레이: 경주 후 모의 환급 = floor(모의 배팅액 × 확정 배당)', payoutOk, JSON.stringify(settled.tickets));
+  check('일반 플레이: 경주 후 모의 상금 = floor(모의 참가비 × 확정 배당)', payoutOk, JSON.stringify(settled.tickets));
   check('일반 플레이: 모의 정산 합계·순수익 계산', settled.totalPayout === settled.tickets.reduce((s, x) => s + x.payout, 0) && settled.net === settled.totalPayout - settled.totalStake,
     `stake=${settled.totalStake}, payout=${settled.totalPayout}, net=${settled.net}`);
   check('일반 플레이: 정산 후에도 잔액 필드 없음(실제 재화 미지급)', !('funds' in free), JSON.stringify(Object.keys(free)));

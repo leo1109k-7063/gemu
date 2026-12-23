@@ -1,9 +1,9 @@
 // 바카라 — 실제 바카라 드로우 룰(내추럴 8·9, 플레이어 0~5, 뱅커 세 번째 카드 규칙)로 승패를 가립니다.
 // 칩 정산은 서버 계약(gemu_casino_settle)을 그대로 쓰며 2배 / 원금 / 0칩입니다.
-import * as C from '../casino-api.js?v=20261222maxbet1';
+import * as C from '../casino-api.js?v=20261223green1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
 import { makeShoe, baccaratTotal, cardEl } from './cards.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261222maxbet1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261223green1';
 
 const GAME = 'baccarat';
 const $ = id => document.getElementById(id);
@@ -116,7 +116,7 @@ function prepareRound() {
   $('result').dataset.tone = '';
   render();
   if (state.stake) {
-    setStatus(`베팅 ${C.num(state.stake)}칩 · 플레이어·뱅커·타이 중 한 곳을 고르고 「딜」을 누르세요.`);
+    setStatus(`참가비 ${C.num(state.stake)}칩 · 플레이어·뱅커·타이 중 한 곳을 고르고 「딜」을 누르세요.`);
   } else {
     setStatus('일반 플레이 · 플레이어·뱅커·타이 중 한 곳을 골라 보세요.');
   }
@@ -161,7 +161,7 @@ async function deal() {
       }
       render();
     } else {
-      setStatus('일반 플레이 · 칩 정산 없음. 「다시 베팅」으로 칩을 걸 수 있어요.');
+      setStatus('일반 플레이 · 칩 정산 없음. 「다시 참가」로 참가비를 낼 수 있어요.');
     }
   }, 520);
 }
@@ -170,11 +170,11 @@ async function beginBetting() {
   state.busy = true;
   state.dealt = false;
   render();
-  setStatus('베팅 금액을 고르는 중…');
+  setStatus('참가비를 고르는 중…');
   const res = await openBet({
     game: GAME,
     title: '바카라',
-    note: '한 판마다 베팅합니다. 플레이어·뱅커·타이 중 한 곳에 겁니다.'
+    note: '한 판마다 참가비를 냅니다. 플레이어·뱅커·타이 중 한 곳을 고릅니다.'
   });
   state.busy = false;
   state.stake = res.stake || 0;
@@ -200,7 +200,7 @@ function init() {
       if (state.busy || state.dealt) return;
       state.side = btn.dataset.side;
       render();
-      setStatus(`${SIDE_LABEL[state.side]}에 걸었습니다. 「딜 · 카드 받기」를 누르세요.`);
+      setStatus(`${SIDE_LABEL[state.side]} 선택 완료. 「딜 · 카드 받기」를 누르세요.`);
     });
   });
   $('deal').addEventListener('click', deal);

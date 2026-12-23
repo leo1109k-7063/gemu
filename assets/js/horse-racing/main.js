@@ -1,5 +1,5 @@
 // 🏇 경마 시뮬레이터 — 화면/캔버스/트랙 스크롤/카지노 칩 연동
-import * as C from '../casino-api.js?v=20261222maxbet1';
+import * as C from '../casino-api.js?v=20261223green1';
 import { getSession, saveSession, getBankToken, saveBankToken } from '../game-api.js?v=20261208bank1';
 import {
   HORSES, HORSE_BY_ID, JOCKEYS, JOCKEY_BY_ID, COATS, MANE_COLORS, SILK_PATTERNS, gradeOf, GRADES,
@@ -17,7 +17,7 @@ import {
   loadData, saveData, initPreseasonIfNeeded,
 } from './storage.js?v=20261221horse3';
 
-// 일반 플레이(무료 마권 모의 배팅) 프리셋 — 기본 1,000 모의
+// 일반 플레이(무료 마권 모의 참가) 프리셋 — 기본 1,000 모의
 const GENERAL_STAKE_PRESETS = [1000, 5000, 10000, 50000];
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,7 @@ const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 const fmtOdds = (o) => (Number.isFinite(Number(o)) ? Number(o).toFixed(2) : '—');
 const fmtPct = (r) => `${((Number(r) || 0) * 100).toFixed(1)}%`;
 
-// 카지노 칩 베팅 상한 — 개발자 설정(gemu_casino_config.max_stake, 기본 1,500칩)을 따릅니다. 정산 1장당 최대 50배 상한(SQL 82번과 동일)
+// 카지노 칩 참가 상한 — 개발자 설정(gemu_casino_config.max_stake, 기본 1,500칩)을 따릅니다. 정산 1장당 최대 50배 상한(SQL 82번과 동일)
 const CASINO_DEFAULT_MAX_STAKE = 1500;
 const CASINO_MAX_ODDS = 50;
 const casinoMaxStake = () => { const m = Number(S.casinoLedger.maxStake); return Number.isInteger(m) && m >= 1 && m <= 100000 ? m : CASINO_DEFAULT_MAX_STAKE; };
@@ -173,7 +173,7 @@ function buyTicket() {
     const def = BET_BY_KEY[S.betType];
     if (S.picks.length !== def.picks) throw new Error(`${def.label}은(는) ${def.picks}두를 선택해야 합니다.`);
     const amount = Math.floor(Number(S.stake) / STAKE_STEP) * STAKE_STEP;
-    if (!Number.isFinite(amount) || amount < MIN_STAKE) throw new Error(`모의 배팅액은 ${STAKE_STEP} 단위, 최소 ${MIN_STAKE} 이상이어야 합니다.`);
+    if (!Number.isFinite(amount) || amount < MIN_STAKE) throw new Error(`모의 참가비는 ${STAKE_STEP} 단위, 최소 ${MIN_STAKE} 이상이어야 합니다.`);
     // 일반 플레이: 잔액 차감 없이 무료 마권 발급(모의 풀에만 반영)
     const t = addTicket(S.ledger, S.market, { betType: S.betType, picks: S.picks, amount }, { free: true });
     S.odds = computeOdds(S.market);
@@ -187,7 +187,7 @@ function buyTicket() {
 }
 
 
-// ─────────────────────────── 재화 모드: 일반 플레이(무료 마권) ↔ 카지노 칩 베팅 ───────────────────────────
+// ─────────────────────────── 재화 모드: 일반 플레이(무료 마권) ↔ 카지노 칩 참가 ───────────────────────────
 const isCasino = () => S.mode === 'casino';
 const unit = () => (isCasino() ? '칩' : '모의');
 function activeBalance() {
@@ -247,7 +247,7 @@ function setMode(mode) {
     loadCasinoConfig().then(renderAll);
     refreshCasinoWallet(true);
   } else {
-    setStatus('일반 플레이 — 칩 없이 무료 마권으로 모의 배팅을 합니다.');
+    setStatus('일반 플레이 — 칩 없이 무료 마권으로 모의 참가를 합니다.');
   }
   if (S.finished) { createNewRace(true); return; }
   renderAll();
@@ -260,7 +260,7 @@ async function buyCasinoTicket() {
     if (S.picks.length !== def.picks) throw new Error(`${def.label}은(는) ${def.picks}두를 선택해야 합니다.`);
     const amount = Math.floor(Number(S.stake));
     if (!Number.isInteger(amount) || amount < 1 || amount > casinoMaxStake()) {
-      throw new Error(`카지노 칩 베팅은 1~${fmt(casinoMaxStake())}칩 사이 정수로 입력하세요.`);
+      throw new Error(`카지노 칩 참가는 1~${fmt(casinoMaxStake())}칩 사이 정수로 입력하세요.`);
     }
     if (S.casinoLedger.auth === 'need-login') throw new Error('CASINO_LOGIN_REQUIRED');
     if (S.casinoLedger.auth !== 'ready') throw new Error('BANK_AUTH_REQUIRED');
@@ -628,13 +628,13 @@ function renderCasinoPanel() {
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   if (L.auth === 'need-login') {
-    box.innerHTML = `<h3>🎰 카지노 칩 베팅</h3>
-      <p>실제 카지노 칩으로 마권을 구매·정산하려면 먼저 아케이드 계정으로 로그인해 주세요. 로그인 전에도 <b>일반 플레이</b>(무료 마권 모의 배팅)에서는 칩 없이 바로 즐길 수 있습니다.</p>
+    box.innerHTML = `<h3>🎰 카지노 칩 참가</h3>
+      <p>실제 카지노 칩으로 마권을 구매·정산하려면 먼저 아케이드 계정으로 로그인해 주세요. 로그인 전에도 <b>일반 플레이</b>(무료 마권 모의 참가)에서는 칩 없이 바로 즐길 수 있습니다.</p>
       <div class="casino-gate-actions"><a class="btn btn-primary" href="index.html">홈에서 로그인</a><button type="button" class="btn" data-mode="general">일반 플레이로 플레이</button></div>`;
     return;
   }
   if (L.auth === 'need-auth') {
-    box.innerHTML = `<h3>🎰 카지노 칩 베팅 <small>${esc(p?.nickname || '')} 계정</small></h3>
+    box.innerHTML = `<h3>🎰 카지노 칩 참가 <small>${esc(p?.nickname || '')} 계정</small></h3>
       <p>보유 칩을 불러오고 마권을 구매하려면 계정 비밀번호로 한 번 인증하세요.</p>
       <form id="casinoUnlockForm" class="casino-unlock">
         <label for="casinoPassword">계정 비밀번호<input id="casinoPassword" type="password" autocomplete="current-password" maxlength="8" required></label>
@@ -660,9 +660,9 @@ function renderCasinoPanel() {
     });
     return;
   }
-  box.innerHTML = `<h3>🎰 카지노 칩 베팅 <small>${esc(p?.nickname || '')} 계정 · 인증됨</small></h3>
-    <p>보유 칩 <b>${L.chips == null ? '…' : fmt(L.chips)}</b>칩 · 마권 1장당 1~${fmt(casinoMaxStake())}칩 · 구매 즉시 차감, 경주 종료 후 적중금 자동 입금(최대 ${CASINO_MAX_ODDS}배 상한)</p>
-    <p class="mini">카지노 칩 마권은 구매 후 취소·수정·환불되지 않습니다. 경주 도중 페이지를 떠나면 그 경주 마권은 정산되지 않습니다. 칩은 카지노 센터에서 코인으로 구매할 수 있습니다.</p>
+  box.innerHTML = `<h3>🎰 카지노 칩 참가 <small>${esc(p?.nickname || '')} 계정 · 인증됨</small></h3>
+    <p>보유 칩 <b>${L.chips == null ? '…' : fmt(L.chips)}</b>칩 · 마권 1장당 1~${fmt(casinoMaxStake())}칩 · 구매 즉시 차감, 경주 종료 후 상금 자동 입금(최대 ${CASINO_MAX_ODDS}배 상한)</p>
+    <p class="mini">카지노 칩 마권은 구매 후 취소·수정·환불되지 않습니다. 경주 도중 페이지를 떠나면 그 경주 마권은 정산되지 않습니다. 칩은 그린 센터에서 코인으로 구매할 수 있습니다.</p>
     ${L.error ? `<p class="status-line error">${esc(L.error)}</p>` : ''}`;
 }
 
@@ -952,7 +952,7 @@ function renderBetPanel() {
     </div>
     <div class="pick-grid">${pickButtons}</div>
     <div class="stake-row">
-      <label for="stakeInput">${casino ? '구매 금액 (칩)' : '모의 배팅액'}</label>
+      <label for="stakeInput">${casino ? '구매 금액 (칩)' : '모의 참가비'}</label>
       <input id="stakeInput" type="number" min="${minStake}" ${casino ? `max="${casinoMaxStake()}"` : ''} step="${stakeStep}" inputmode="numeric" value="${Number(S.stake) || ''}" ${locked ? 'disabled' : ''}>
       <div class="quick-stakes">${quickHtml}</div>
     </div>
@@ -1018,17 +1018,17 @@ function updateBetPreview() {
   let hint = '';
   if (casino) {
     const auth = refreshCasinoAuth();
-    if (auth === 'need-login') hint = '카지노 칩 베팅은 홈에서 아케이드 계정으로 로그인한 뒤 이용할 수 있습니다.';
-    else if (auth === 'need-auth') hint = '위 카지노 칩 패널에서 계정 비밀번호로 인증하면 베팅할 수 있습니다.';
+    if (auth === 'need-login') hint = '카지노 칩 참가는 홈에서 아케이드 계정으로 로그인한 뒤 이용할 수 있습니다.';
+    else if (auth === 'need-auth') hint = '위 카지노 칩 패널에서 계정 비밀번호로 인증하면 참가할 수 있습니다.';
   }
   if (picksValid && odds) {
     el.innerHTML = casino
-      ? `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 환급 <b>${fmt(potential)} 칩</b> <span class="mini">(최대 ${CASINO_MAX_ODDS}배 상한 적용 · 풀 변동에 따라 바뀜)</span>`
-      : `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 모의 환급 <b>${fmt(potential)} 모의</b> <span class="mini">(실제 재화 차감·지급 없음 · 풀 변동에 따라 바뀜)</span>`;
+      ? `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 상금 <b>${fmt(potential)} 칩</b> <span class="mini">(최대 ${CASINO_MAX_ODDS}배 상한 적용 · 풀 변동에 따라 바뀜)</span>`
+      : `선택: <b>${esc(comboKeyToText(S.betType, key))}</b> · 현재 배당 <b>${fmtOdds(odds)}배</b> · 예상 모의 상금 <b>${fmt(potential)} 모의</b> <span class="mini">(실제 재화 차감·지급 없음 · 풀 변동에 따라 바뀜)</span>`;
   } else {
     el.innerHTML = casino
-      ? `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 환급이 표시됩니다.</span>`
-      : `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 모의 환급이 표시됩니다. (무료 마권 · 실제 재화 차감 없음)</span>`;
+      ? `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 상금이 표시됩니다.</span>`
+      : `<span class="mini">${esc(def.desc)} 선택을 완료하면 현재 배당과 예상 모의 상금이 표시됩니다. (무료 마권 · 실제 재화 차감 없음)</span>`;
   }
   if (hint) extra += `<div class="mini">${esc(hint)}</div>`;
   if (locked) {
@@ -1038,7 +1038,7 @@ function updateBetPreview() {
     const bal = Number(S.casinoLedger.chips) || 0;
     const validAmt = Number.isInteger(rawAmount) && rawAmount >= 1 && rawAmount <= casinoMaxStake();
     if (!validAmt && rawAmount !== 0) extra += `<div class="mini neg">1~${fmt(casinoMaxStake())}칩 사이 정수를 입력하세요.</div>`;
-    if (validAmt && rawAmount > bal) extra += `<div class="mini neg">보유 칩이 ${fmt(rawAmount - bal)}칩 부족합니다. 칩은 카지노 센터에서 코인으로 구매할 수 있어요.</div>`;
+    if (validAmt && rawAmount > bal) extra += `<div class="mini neg">보유 칩이 ${fmt(rawAmount - bal)}칩 부족합니다. 칩은 그린 센터에서 코인으로 구매할 수 있어요.</div>`;
     if (extra) el.innerHTML += extra;
     const disabled = !picksValid || !validAmt || rawAmount > bal || S.casinoLedger.auth !== 'ready' || S.casinoLedger.busy || S.casinoLedger.chips == null;
     buy.disabled = disabled;
@@ -1082,7 +1082,7 @@ function renderTicketPanel() {
         <div class="ticket-meta">
           <span>구매 배당 ${fmtOdds(t.oddsAtPurchase)}배</span>
           <span>현재 배당 <b>${fmtOdds(curOdds)}배</b></span>
-          <span>${casino ? '예상 환급' : '예상 모의 환급'} <b>${fmt(potential)} ${unit()}</b></span>
+          <span>${casino ? '예상 상금' : '예상 모의 상금'} <b>${fmt(potential)} ${unit()}</b></span>
           ${actions}
         </div>
       </div>`;
@@ -1091,11 +1091,11 @@ function renderTicketPanel() {
     <h3>🧾 보유 마권 <small>${tickets.length}건${casino ? ' · 카지노 칩' : ' · 무료 마권'}</small></h3>
     <div class="ticket-list">${rows || '<p class="no-record">아직 구매한 마권이 없습니다. 마권 없이 관전만 할 수도 있습니다.</p>'}</div>
     <div class="ticket-summary">
-      <span>${casino ? '총 투자' : '총 모의 배팅'} <b>${fmt(totalStake)}</b> ${unit()}</span>
-      <span>${casino ? '예상 환급 합계' : '예상 모의 환급 합계'} <b>${fmt(totalPotential)}</b> ${unit()}</span>
+      <span>${casino ? '총 투자' : '총 모의 참가비'} <b>${fmt(totalStake)}</b> ${unit()}</span>
+      <span>${casino ? '예상 상금 합계' : '예상 모의 상금 합계'} <b>${fmt(totalPotential)}</b> ${unit()}</span>
     </div>
     <p class="mini">${casino
-      ? `카지노 칩 마권은 구매 즉시 칩이 차감되며 취소·수정·환불되지 않습니다. 경주 종료 후 적중 마권의 당첨금이 자동 입금됩니다(마권 1장당 1~${fmt(casinoMaxStake())}칩 · 최대 50배 상한).`
+      ? `카지노 칩 마권은 구매 즉시 칩이 차감되며 취소·수정·환불되지 않습니다. 경주 종료 후 적중 마권의 상금이 자동 입금됩니다(마권 1장당 1~${fmt(casinoMaxStake())}칩 · 최대 50배 상한).`
       : '무료 마권(일반 플레이)은 실제 칩·코인이 차감되지 않으며, 경주 시작 전에는 취소·수정이 가능합니다. 마권을 사면 모의 풀과 배당이 즉시 변동합니다. 경주 중·종료 후에는 취소할 수 없습니다.'}</p>
   `;
   for (const b of $('ticketPanel').querySelectorAll('[data-cancel-ticket]')) b.addEventListener('click', () => cancelTicketById(Number(b.dataset.cancelTicket)));
@@ -1192,21 +1192,21 @@ function renderResultPanel() {
     ${dnfHtml}
     <div class="settle-box">
       <h4>${casino ? '💳 마권 정산 결과' : '💳 모의 마권 정산 결과'}</h4>
-      ${casino ? '' : '<p class="mini mock-note">일반 플레이(무료 마권 모의 배팅) 결과입니다. 모의 환급·순수익은 실제 재화로 차감되거나 지급되지 않습니다.</p>'}
+      ${casino ? '' : '<p class="mini mock-note">일반 플레이(무료 마권 모의 참가) 결과입니다. 모의 상금·순수익은 실제 재화로 차감되거나 지급되지 않습니다.</p>'}
       ${t.tickets.length ? `
         <div class="table-scroll"><table class="result-table">
-          <thead><tr><th>마권</th><th>${casino ? '구매금' : '모의 배팅액'}</th><th>확정 배당</th><th>결과</th><th>${casino ? '환급금' : '모의 환급'}</th><th>${casino ? '손익' : '순수익'}</th></tr></thead>
+          <thead><tr><th>마권</th><th>${casino ? '구매금' : '모의 참가비'}</th><th>확정 배당</th><th>결과</th><th>${casino ? '상금' : '모의 상금'}</th><th>${casino ? '손익' : '순수익'}</th></tr></thead>
           <tbody>${ticketRows}</tbody>
         </table></div>` : '<p class="no-record">구매한 마권이 없어 정산할 마권이 없습니다. (관전 기록은 히스토리에 저장됩니다.)</p>'}
       <div class="settle-summary">${casino
         ? `
         <span>총 투자 <b>${fmt(t.totalStake)}</b></span>
-        <span>총 환급 <b>${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
+        <span>총 상금 <b>${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
         <span>손익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> 칩</span>
         <span>보유 칩 <b>${fmt(Number(S.casinoLedger.chips) || 0)}</b> 칩</span>`
         : `
-        <span>총 모의 배팅 <b>${fmt(t.totalStake)}</b></span>
-        <span>총 모의 환급 <b class="${t.totalPayout > 0 ? 'pos' : ''}">${t.totalPayout > 0 ? '+' : ''}${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(모의 환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
+        <span>총 모의 참가비 <b>${fmt(t.totalStake)}</b></span>
+        <span>총 모의 상금 <b class="${t.totalPayout > 0 ? 'pos' : ''}">${t.totalPayout > 0 ? '+' : ''}${fmt(t.totalPayout)}</b>${t.totalRefund ? ` <small>(모의 환불 ${fmt(t.totalRefund)} 포함)</small>` : ''}</span>
         <span>순수익 <b class="${netCls}">${t.net > 0 ? '+' : ''}${fmt(t.net)}</b> 모의</span>
         <span class="mini">실제 재화 미지급</span>`}
       </div>
@@ -1274,13 +1274,13 @@ function renderHistoryPanel() {
     const hu = casinoHist ? '칩' : '모의';
     const top = (r.top3 || []).map((o) => `<li><span class="gate-badge tiny">${o.gate}</span> <b>${esc(o.name)}</b> <small>${o.timeText || ''} ${o.marginLabel ? '· ' + esc(o.marginLabel) : ''}</small></li>`).join('');
     const tickets = (r.tickets || []).map((t) => (
-      `<li class="${t.refunded ? 'refund' : t.won ? 'won' : 'lost'}">${esc(t.text)} · ${fmt(t.amount)} ${hu} · ${esc(t.statusText)}${t.payout ? (casinoHist ? ' · 환급 ' : ' · 모의 환급 +') + fmt(t.payout) : ''}</li>`
+      `<li class="${t.refunded ? 'refund' : t.won ? 'won' : 'lost'}">${esc(t.text)} · ${fmt(t.amount)} ${hu} · ${esc(t.statusText)}${t.payout ? (casinoHist ? ' · 상금 ' : ' · 모의 상금 +') + fmt(t.payout) : ''}</li>`
     )).join('');
     return `
       <article class="history-item">
         <div class="history-head">
           <b>제${r.raceIndex}경주</b>
-          <span class="chip">${casinoHist ? '카지노 칩 베팅' : '일반 플레이 · 무료 마권'}</span>
+          <span class="chip">${casinoHist ? '카지노 칩 참가' : '일반 플레이 · 무료 마권'}</span>
           <span class="chip">${esc(r.gradeLabel)} · ${r.distance}m · ${esc(r.weightRule)} · ${r.fieldSize}두</span>
           <span class="chip">주로 ${esc(r.going)} · ${esc(r.weather)}</span>
           ${r.photoFinish ? '<span class="photo-tag">📸 사진판정</span>' : ''}

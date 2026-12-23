@@ -4,7 +4,7 @@
 //  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
 //  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
 // =========================================================
-import * as Casino from './casino-api.js?v=20261222pledge1';
+import * as Casino from './casino-api.js?v=20261223green1';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
 import { isTesterDebugGame } from './dev-reveal.js?v=65';
@@ -168,7 +168,7 @@ export function showResult(opts) {
 
   removeResult();
   const casinoGame = Casino.isCasinoGame(game);
-  // 주소에 티켓이 있으면(카지노 센터에서 이어서 연 판) 그 티켓, 게임 안 베팅 창에서 막 시작했으면 메모리 티켓을 씁니다.
+  // 주소에 티켓이 있으면(그린 센터에서 이어서 연 판) 그 티켓, 게임 안 참가 창에서 막 시작했으면 메모리 티켓을 씁니다.
   const urlTicket = casinoGame ? Casino.ticketId() : null;
   const activeTicket = casinoGame ? Casino.getActiveTicket() : null;
   const casinoTicket = urlTicket || activeTicket?.id || null;
@@ -193,13 +193,13 @@ export function showResult(opts) {
   overlay.querySelector('.cg-result-icon').textContent = icon;
   if (casinoGame) {
     const link=overlay.querySelector('a[href="classic-game-center.html"]');
-    link.href='casino-center.html'; link.textContent='← 카지노 센터';
+    link.href='casino-center.html'; link.textContent='← 그린 센터';
   }
   overlay.querySelector('h2').textContent = title;
   overlay.querySelector('.cg-result-sub').textContent = sub;
   const rewardLine = overlay.querySelector('.cg-reward-line');
   const restartBtn = overlay.querySelector('[data-act="restart"]');
-  restartBtn.textContent = !casinoTicket ? restartLabel : urlTicket ? '카지노 센터로' : '다시 베팅 · 새 판';
+  restartBtn.textContent = !casinoTicket ? restartLabel : urlTicket ? '그린 센터로' : '다시 참가 · 새 판';
   restartBtn.addEventListener('click', () => {
     if(urlTicket){location.href='casino-center.html';return;}
     if(activeTicket) Casino.releaseTicket();

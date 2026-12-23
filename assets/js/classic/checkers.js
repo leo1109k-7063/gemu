@@ -1,5 +1,5 @@
 // 체커 — 8×8, 연속 점프와 킹 승급, AI 3단계 + 로컬 2인
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261222pledge1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261223green1';
 
 const P1 = 1; // 아래쪽 검은 말(나)
 const P2 = 2; // 위쪽 흰 말(AI)

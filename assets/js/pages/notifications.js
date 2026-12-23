@@ -90,8 +90,8 @@ const PENALTY_INFO = {
   xp_reclaim: { icon: '⭐', title: 'XP가 환수됐어요' },
   account_freeze: { icon: '🚫', title: '계좌가 정지됐어요' },
   account_unfreeze: { icon: '✅', title: '계좌 정지가 해제됐어요' },
-  casino_ban: { icon: '🎰', title: '카지노 배팅이 금지됐어요' },
-  casino_unban: { icon: '✅', title: '카지노 배팅 금지가 해제됐어요' },
+  casino_ban: { icon: '🎰', title: '그린 센터 참가가 금지됐어요' },
+  casino_unban: { icon: '✅', title: '그린 센터 참가 금지가 해제됐어요' },
   coin_restore: { icon: '💚', title: '몰수된 코인이 복구됐어요' }
 };
 
@@ -329,7 +329,7 @@ function alertInfo(item) {
     return { cls: 'transfer_out', icon: '↗️', title: '송금을 보냈어요', desc: `${item.counterparty || '상대'}님에게 ${fmtSilver(item.amount_silver)}` };
   }
   if (item.type === 'pledge') {
-    return { cls: 'pledge', icon: '🛡️', title: '도박 근절 서명을 완료했어요', desc: '보상 50코인 지급 · 서명 후 2시간 동안 카지노 이용이 제한돼요.' };
+    return { cls: 'pledge', icon: '🛡️', title: '도박 근절 서명을 완료했어요', desc: '보상 50코인 지급 · 서명 후 2시간 동안 그린 센터 이용이 제한돼요.' };
   }
   return { cls: '', icon: '🔔', title: '알림', desc: item.reason || '' };
 }

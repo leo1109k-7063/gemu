@@ -1,9 +1,9 @@
 // 카지노 포커 — 5장을 받아 원하는 카드를 바꾼 뒤(최대 3장) 딜러 패와 족보를 비교합니다.
 // 딜러는 카드를 바꾸지 않고, 족보가 높은 쪽이 이깁니다. 같은 족보·같은 숫자면 무승부(원금).
-import * as C from '../casino-api.js?v=20261222maxbet1';
+import * as C from '../casino-api.js?v=20261223green1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
 import { makeShoe, cardEl, pokerHand, compareHands, HAND_NAMES } from './cards.js?v=20261217casino1';
-import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261222maxbet1';
+import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261223green1';
 
 const GAME = 'poker';
 const $ = id => document.getElementById(id);
@@ -202,11 +202,11 @@ async function beginBetting() {
   state.busy = true;
   state.phase = 'idle';
   render();
-  setStatus('베팅 금액을 고르는 중…');
+  setStatus('참가비를 고르는 중…');
   const res = await openBet({
     game: GAME,
     title: '카지노 포커',
-    note: '5장을 받아 최대 3장을 바꾼 뒤 딜러 패와 족보를 겁니다. 한 판마다 베팅합니다.'
+    note: '5장을 받아 최대 3장을 바꾼 뒤 딜러 패와 족보를 겁니다. 한 판마다 참가비를 냅니다.'
   });
   state.busy = false;
   state.stake = res.stake || 0;

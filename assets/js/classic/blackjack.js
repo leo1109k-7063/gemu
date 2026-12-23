@@ -1,9 +1,9 @@
 // 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261222pledge1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261223green1';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import * as Casino from '../casino-api.js?v=20261222maxbet1';
-import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261222maxbet1';
+import * as Casino from '../casino-api.js?v=20261223green1';
+import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261223green1';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -253,7 +253,7 @@ function resolve() {
         win: `승리! ${game.bet}칩을 땄어요.`,
         blackjack: `블랙잭! ${settle.payout}칩을 받았어요.`,
         lose: '패배… 이번 판은 딜러가 이겼어요.',
-        push: '비겼어요. 판돈을 돌려받았어요.'
+        push: '비겼어요. 참가비를 돌려받았어요.'
       }[settle.result];
       setStatus(`${text} (내 ${settle.player} · 딜러 ${settle.dealer})`, settle.result === 'lose' ? 'err' : 'ok');
       if (game.chips >= GOAL_CHIPS) {
@@ -317,15 +317,15 @@ function adoptContract(ticket) {
   setStatus(`칩 계약 · ${Casino.oddsTextFor('blackjack', ticket.odds)} · 5라운드 안에 ${GOAL_CHIPS}칩을 모으면 이익으로 정산합니다.`, 'ok');
 }
 
-/** 게임 안 베팅 창 → 0이면 일반 플레이, 1칩 이상이면 칩 계약으로 시작합니다. */
+/** 게임 안 참가 창 → 0이면 일반 플레이, 1칩 이상이면 칩 계약으로 시작합니다. */
 async function startFlow() {
   ui.needContract = true;
   render();
-  setStatus('베팅 금액을 고르는 중…');
+  setStatus('참가비를 고르는 중…');
   const res = await openBet({
     game: 'blackjack',
     title: '블랙잭 21',
-    note: '한 판(최대 5라운드)에 한 번 베팅합니다. 0을 고르면 칩 없이 일반 플레이입니다.'
+    note: '한 판(최대 5라운드)에 한 번 참가비를 냅니다. 0을 고르면 칩 없이 일반 플레이입니다.'
   });
   ui.needContract = false;
   if (res.ticket) { adoptContract(res.ticket); return; }
@@ -344,7 +344,7 @@ async function loadContract() {
     const t = await Casino.contract('blackjack');
     if (!t) { ui.needContract = false; newMatch(); return; }
     if (t.settled_at) {
-      ui.contractError = '이미 정산한 게임입니다. 카지노 센터에서 새 게임을 시작하세요.';
+      ui.contractError = '이미 정산한 게임입니다. 그린 센터에서 새 게임을 시작하세요.';
       setStatus(ui.contractError, 'err');
       render();
       return;
@@ -367,8 +367,8 @@ function init() {
   $('double').addEventListener('click', doubleDown);
   $('new-game').addEventListener('click', () => {
     if (ui.contractError) { loadContract(); return; }
-    if (Casino.ticketId()) { toast('칩 계약은 한 판으로 끝납니다. 카지노 센터에서 새로 시작하세요.', 'err'); return; }
-    if (ui.contract?.ticket && !game.over) { toast('칩 계약은 한 판으로 끝납니다. 이번 판을 마친 뒤 「다시 베팅」으로 새로 걸 수 있어요.', 'err'); return; }
+    if (Casino.ticketId()) { toast('칩 계약은 한 판으로 끝납니다. 그린 센터에서 새로 시작하세요.', 'err'); return; }
+    if (ui.contract?.ticket && !game.over) { toast('칩 계약은 한 판으로 끝납니다. 이번 판을 마친 뒤 「다시 참가」로 새 참가비를 낼 수 있어요.', 'err'); return; }
     if (ui.contract?.ticket) { startFlow(); return; }
     newMatch();
   });

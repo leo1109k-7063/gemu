@@ -1,5 +1,5 @@
 // 홈 화면 페널티 안내 팝업 (84번 SQL · gemu_my_penalty_status)
-//  · 로그인한 계정에 활성 페널티(계좌 정지 / 카지노 배팅 금지)나 최근 코인·XP 환수 이력이 있으면
+//  · 로그인한 계정에 활성 페널티(계좌 정지 / 그린 센터 참가 금지)나 최근 코인·XP 환수 이력이 있으면
 //    주식 홍보 팝업보다 먼저 중앙 모달로 안내합니다.
 //  · [확인]을 누르면 지금 보인 항목을 localStorage(gemu-penalty-ack-v1)에 기록해 다시 뜨지 않게 합니다.
 //    새 페널티(새 환수 기록 · 새 정지/금지 시각)가 추가되면 다시 표시됩니다.
@@ -79,7 +79,7 @@ function buildItems(status) {
     if (!ack.dismissed[key]) {
       items.push({
         ackType: 'dismissed', ackId: key,
-        sentence: '해당 계정의 카지노 배팅이 정지됐어요.',
+        sentence: '해당 계정의 그린 센터 참가가 금지됐어요.',
         amount: '', reason: status.casino_banned_reason || '', at: status.casino_banned_at
       });
     }

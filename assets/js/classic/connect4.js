@@ -1,5 +1,5 @@
 // 사목 (Connect Four) — 7×6, 중력 낙하, AI 3단계 + 로컬 2인
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261221devlock1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261223green1';
 import { isConnect4Developer, CONNECT4_DEV_ONLY_MESSAGE } from './connect4-access.js?v=20261221devlock1';
 
 const ROWS = 6;

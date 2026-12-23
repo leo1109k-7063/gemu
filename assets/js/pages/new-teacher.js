@@ -45,8 +45,8 @@ const PENALTY_ACTION_LABEL = {
   xp_reclaim: 'XP 환수',
   account_freeze: '계좌 정지',
   account_unfreeze: '계좌 정지 해제',
-  casino_ban: '카지노 배팅 금지',
-  casino_unban: '카지노 금지 해제'
+  casino_ban: '그린 센터 참가 금지',
+  casino_unban: '그린 센터 참가 금지 해제'
 };
 
 function fmtNum(n) {
@@ -98,7 +98,7 @@ function refreshPenaltyUserSelect() {
     option.value = account.nickname;
     const flags = [
       account.account_frozen ? '계좌 정지' : '',
-      account.casino_banned ? '카지노 금지' : ''
+      account.casino_banned ? '그린 센터 참가 금지' : ''
     ].filter(Boolean).join(' · ');
     option.textContent = `${account.nickname} (순번 ${String(account.account_number || 0).padStart(3, '0')})${flags ? ' — ' + flags : ''}`;
     select.append(option);
@@ -123,8 +123,8 @@ function renderPenaltyTarget() {
       ? `🚫 계좌 정지됨 — 사유: ${account.account_frozen_reason || '—'} (${fmtTime(account.account_frozen_at)})`
       : '✅ 계좌 정상 (은행 · 주식 이용 가능)',
     account.casino_banned
-      ? `🎰 카지노 배팅 금지됨 — 사유: ${account.casino_banned_reason || '—'} (${fmtTime(account.casino_banned_at)})`
-      : '✅ 카지노 이용 가능'
+      ? `🎰 그린 센터 참가 금지됨 — 사유: ${account.casino_banned_reason || '—'} (${fmtTime(account.casino_banned_at)})`
+      : '✅ 그린 센터 참가 가능'
   ];
   lines.forEach(line => {
     const div = document.createElement('div');
@@ -414,7 +414,7 @@ async function loadAccounts() {
       if (account.casino_banned) {
         const badge = document.createElement('span');
         badge.className = 'status-badge casino';
-        badge.textContent = '카지노 금지됨';
+        badge.textContent = '그린 센터 참가 금지됨';
         info.append(badge);
       }
 
@@ -1119,11 +1119,11 @@ $('penaltyCasinoBan').addEventListener('click', () => {
   const reason = requirePenaltyReason();
   if (!reason) return;
   if (!confirm(
-    `${account.nickname} 계정의 카지노 베팅을 금지할까요?\n\n사유: ${reason}\n\n카지노 칩 구매·게임 베팅·경마 마권 베팅이 차단됩니다.`
+    `${account.nickname} 계정의 그린 센터 참가를 금지할까요?\n\n사유: ${reason}\n\n그린 센터 칩 구매·게임 참가·경마 마권 구매가 차단됩니다.`
   )) return;
   runPenalty(async () => {
     const result = await teacherSetCasinoBan(teacherCode, account.nickname, true, reason);
-    const message = `${result.nickname} 계정의 카지노 베팅을 금지했어요.`;
+    const message = `${result.nickname} 계정의 그린 센터 참가를 금지했어요.`;
     await afterPenaltyChange();
     setPenaltyStatus(message);
     alert(message);
@@ -1135,10 +1135,10 @@ $('penaltyCasinoUnban').addEventListener('click', () => {
   if (!account) return;
   const reason = requirePenaltyReason();
   if (!reason) return;
-  if (!confirm(`${account.nickname} 계정의 카지노 베팅 금지를 해제할까요?\n\n사유: ${reason}`)) return;
+  if (!confirm(`${account.nickname} 계정의 그린 센터 참가 금지를 해제할까요?\n\n사유: ${reason}`)) return;
   runPenalty(async () => {
     const result = await teacherSetCasinoBan(teacherCode, account.nickname, false, reason);
-    const message = `${result.nickname} 계정의 카지노 베팅 금지를 해제했어요.`;
+    const message = `${result.nickname} 계정의 그린 센터 참가 금지를 해제했어요.`;
     await afterPenaltyChange();
     setPenaltyStatus(message);
     alert(message);

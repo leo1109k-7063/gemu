@@ -1,5 +1,5 @@
 // 배틀쉽 — 10×10, 함대 자동/수동 배치, AI와 교대 포격, 침몰 판정
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261222pledge1';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261223green1';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
 
 const SIZE = 10;

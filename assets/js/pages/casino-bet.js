@@ -1,7 +1,7 @@
-// 게임 안 베팅 창 — 카지노 게임 5종이 페이지를 열면 먼저 이 창을 띄웁니다.
+// 게임 안 참가 창 — 카지노 게임 5종이 페이지를 열면 먼저 이 창을 띄웁니다.
 //  · 0(일반 플레이)을 고르면 로그인·칩 없이 바로 게임이 시작됩니다.
 //  · 1칩 이상을 고르면 계정 인증 후 칩 계약(ticket)을 만들어 페이지 안에서 이어서 플레이합니다.
-import * as C from '../casino-api.js?v=20261222maxbet1';
+import * as C from '../casino-api.js?v=20261223green1';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
 
 const QUICK_BASE = [0, 5, 10, 25, 50, 100, 500, 1000, 1500, 3000, 5000, 10000, 25000, 50000, 100000];
@@ -49,20 +49,20 @@ export function showContract(game, ticket) {
   box.dataset.stake = String(ticket?.stake ?? 0);
   if (!ticket || !ticket.stake) {
     box.dataset.free = 'true';
-    box.append(el('p', null, '일반 플레이 · 칩을 걸지 않아 칩 정산이 없습니다.'));
-    box.append(el('p', null, '다음 판부터는 「다시 베팅」으로 칩을 걸 수 있어요.'));
+    box.append(el('p', null, '일반 플레이 · 참가비를 내지 않아 칩 정산이 없습니다.'));
+    box.append(el('p', null, '다음 판부터는 「다시 참가」로 참가비를 낼 수 있어요.'));
     return box;
   }
   box.dataset.free = 'false';
-  box.append(el('p', null, `베팅 ${C.num(ticket.stake)}칩 · ${C.oddsTextFor(game, ticket.odds)}`));
+  box.append(el('p', null, `참가비 ${C.num(ticket.stake)}칩 · ${C.oddsTextFor(game, ticket.odds)}`));
   box.append(el('p', null, pushNote(game)));
   return box;
 }
 
 export function pushNote(game) {
   return C.PUSH_GAMES[game] === false
-    ? '승리하면 베팅의 2배, 지면 0칩으로 정산합니다(무승부 없음).'
-    : '승리하면 베팅의 2배, 무승부면 원금, 지면 0칩으로 정산합니다.';
+    ? '승리하면 참가비의 2배, 지면 0칩으로 정산합니다(무승부 없음).'
+    : '승리하면 참가비의 2배, 무승부면 원금, 지면 0칩으로 정산합니다.';
 }
 
 /** 정산 결과를 패널 아래에 덧붙입니다. */
@@ -73,7 +73,7 @@ export function showSettle(ticket) {
 }
 
 /**
- * 베팅 창을 띄웁니다.
+ * 참가 창을 띄웁니다.
  * @param {{game:string,title:string,note?:string}} opts
  * @returns {Promise<{stake:number,ticket:object|null,chips:number|null}>}
  */
@@ -96,8 +96,8 @@ export function openBet({ game, title, note = '' }) {
     const card = el('section', 'casinob-card');
     wrap.append(card);
 
-    card.append(el('p', 'casinob-kicker', 'CASINO TABLE · BET'));
-    const h2 = el('h2', null, `${title} · 베팅`);
+    card.append(el('p', 'casinob-kicker', 'GREEN TABLE · ENTRY'));
+    const h2 = el('h2', null, `${title} · 참가비`);
     h2.id = 'casinob-title';
     card.append(h2);
     if (note) card.append(el('p', 'casinob-note', note));
@@ -152,7 +152,7 @@ export function openBet({ game, title, note = '' }) {
     field.append(input);
     card.append(field);
 
-    /** gemu_casino_config의 max_stake(개발자 설정, 기본 1,500칩)를 베팅 창에 반영 */
+    /** gemu_casino_config의 max_stake(개발자 설정, 기본 1,500칩)를 참가 창에 반영 */
     function applyConfig(cfg) {
       const m = Number(cfg?.max_stake);
       if (!Number.isInteger(m) || m < 1 || m > MAX_STAKE_LIMIT || m === maxStake) return;
@@ -187,7 +187,7 @@ export function openBet({ game, title, note = '' }) {
     const actions = el('div', 'casinob-actions');
     const startBtn = el('button', 'btn btn-primary', '게임 시작');
     startBtn.type = 'button';
-    const centerLink = el('a', 'btn btn-line', '카지노 센터');
+    const centerLink = el('a', 'btn btn-line', '그린 센터');
     centerLink.href = 'casino-center.html';
     actions.append(startBtn, centerLink);
     card.append(actions);
@@ -206,13 +206,13 @@ export function openBet({ game, title, note = '' }) {
       const needsAuth = stake > 0;
       authForm.hidden = !(needsAuth && loggedIn && !getBankToken());
       startBtn.disabled = busy || (!Number.isInteger(stake) || stake < 0 || stake > maxStake);
-      startBtn.textContent = !Number.isInteger(stake) ? '게임 시작' : stake === 0 ? '일반 플레이 시작' : `${C.num(stake)}칩 걸고 시작`;
+      startBtn.textContent = !Number.isInteger(stake) ? '게임 시작' : stake === 0 ? '일반 플레이 시작' : `${C.num(stake)}칩 참가비 내고 시작`;
       if (!Number.isInteger(stake)) { say(`0~${C.num(maxStake)} 사이 정수를 입력하세요.`, 'err'); return; }
-      if (pending && stake > 0) { say(C.errorText({ message: 'CASINO_PENDING' }) + ' 카지노 센터에서 정산을 끝낸 뒤 새로 베팅할 수 있습니다.', 'err'); startBtn.disabled = true; return; }
-      if (stake > 0 && !loggedIn) { say('칩을 걸려면 홈에서 아케이드 계정으로 로그인해 주세요. 지금은 0(일반 플레이)으로 바로 즐길 수 있습니다.', 'err'); return; }
-      if (stake > 0 && chips != null && stake > chips) { say(`칩이 ${C.num(stake - chips)}칩 부족합니다. 칩은 카지노 센터에서 코인으로 살 수 있어요.`, 'err'); return; }
-      if (stake > 0 && !getBankToken()) { say('칩을 걸려면 계정 비밀번호로 한 번 인증하세요. 아래에서 바로 인증할 수 있습니다.', 'err'); return; }
-      say(stake === 0 ? '칩을 걸지 않고 일반 플레이로 시작합니다.' : `${C.num(stake)}칩을 걸고 시작합니다.`, 'ok');
+      if (pending && stake > 0) { say(C.errorText({ message: 'CASINO_PENDING' }) + ' 그린 센터에서 정산을 끝낸 뒤 새로 참가할 수 있습니다.', 'err'); startBtn.disabled = true; return; }
+      if (stake > 0 && !loggedIn) { say('참가비를 내려면 홈에서 아케이드 계정으로 로그인해 주세요. 지금은 0(일반 플레이)으로 바로 즐길 수 있습니다.', 'err'); return; }
+      if (stake > 0 && chips != null && stake > chips) { say(`칩이 ${C.num(stake - chips)}칩 부족합니다. 칩은 그린 센터에서 코인으로 살 수 있어요.`, 'err'); return; }
+      if (stake > 0 && !getBankToken()) { say('참가비를 내려면 계정 비밀번호로 한 번 인증하세요. 아래에서 바로 인증할 수 있습니다.', 'err'); return; }
+      say(stake === 0 ? '참가비 없이 일반 플레이로 시작합니다.' : `${C.num(stake)}칩을 참가비로 내고 시작합니다.`, 'ok');
     }
 
     function close(result) {
@@ -243,7 +243,7 @@ export function openBet({ game, title, note = '' }) {
         applyConfig(s.config);
         odds = s.config?.odds?.[game] || odds;
         oddsLine.textContent = odds ? C.oddsTextFor(game, odds) : '';
-        if (pending) say(`정산하지 않은 게임(${C.games[pending.game] || C.OLD_GAMES[pending.game] || pending.game} · ${C.num(pending.stake)}칩)이 있습니다. 카지노 센터에서 정산을 끝낸 뒤 새로 베팅할 수 있습니다.`, 'err');
+        if (pending) say(`정산하지 않은 게임(${C.games[pending.game] || C.OLD_GAMES[pending.game] || pending.game} · ${C.num(pending.stake)}칩)이 있습니다. 그린 센터에서 정산을 끝낸 뒤 새로 참가할 수 있습니다.`, 'err');
       } catch (e) {
         if (e.message === 'BANK_AUTH_REQUIRED') { chipVal.textContent = '인증 필요'; say('칩 지갑을 보려면 아래 비밀번호 인증이 필요합니다.', 'err'); }
         else say(C.errorText(e), 'err');
@@ -274,9 +274,9 @@ export function openBet({ game, title, note = '' }) {
       if (busy) return;
       if (!Number.isInteger(stake) || stake < 0 || stake > maxStake) { say(`0~${C.num(maxStake)} 사이 정수를 입력하세요.`, 'err'); return; }
       if (stake === 0) { close({ stake: 0, ticket: null, chips }); return; }
-      if (!loggedIn) { say('칩을 걸려면 홈에서 로그인해 주세요.', 'err'); return; }
+      if (!loggedIn) { say('참가비를 내려면 홈에서 로그인해 주세요.', 'err'); return; }
       if (!getBankToken()) { say('아래에서 계정 비밀번호를 인증하면 바로 시작할 수 있습니다.', 'err'); authForm.hidden = false; pw.focus?.(); return; }
-      busy = true; startBtn.disabled = true; startBtn.textContent = '칩을 거는 중…';
+      busy = true; startBtn.disabled = true; startBtn.textContent = '참가비 처리 중…';
       try {
         let cfg = await C.config();
         let r;

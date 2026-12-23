@@ -1,5 +1,5 @@
 // 🏇 경마 데이터 저장 (localStorage) — 운영 은행/코인 DB와 완전히 분리
-// 일반 플레이는 잔액 개념이 없는 무료 마권 모의 배팅이므로 자금(funds)을 저장하지 않는다.
+// 일반 플레이는 잔액 개념이 없는 무료 마권 모의 참가이므로 자금(funds)을 저장하지 않는다.
 import { HORSES } from './horses.js';
 import { ensureRecords, runPreseason } from './engine.js';
 

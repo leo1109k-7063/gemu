@@ -1,7 +1,7 @@
 // 유럽식 룰렛(0~36) — 휠이 실제 순서로 돌고, 빨강·검정·홀·짝·대·소·0·단일 번호에 겁니다.
-import * as C from '../casino-api.js?v=20261222maxbet1';
+import * as C from '../casino-api.js?v=20261223green1';
 import * as Bias from '../casino-bias.js?v=20261217casino1';
-import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261222maxbet1';
+import { openBet, showContract, showSettle, pushNote } from '../pages/casino-bet.js?v=20261223green1';
 
 const GAME = 'roulette';
 const $ = id => document.getElementById(id);
@@ -105,7 +105,7 @@ function render() {
   $('spins').textContent = C.num(state.spins);
   $('bet-info').textContent = state.bet ? `${BET_LABEL[state.bet.type]}${state.bet.type === 'number' ? ` ${state.bet.number}` : ''}` : '아직 없음';
   $('spin').disabled = state.busy || !state.bet;
-  $('spin').textContent = state.busy ? '휠이 도는 중…' : state.stake ? `${C.num(state.stake)}칩 걸고 돌리기` : '일반 플레이로 돌리기';
+  $('spin').textContent = state.busy ? '휠이 도는 중…' : state.stake ? `${C.num(state.stake)}칩 내고 돌리기` : '일반 플레이로 돌리기';
   $('rebet').disabled = state.busy;
   document.querySelectorAll('[data-bet]').forEach(b => {
     const type = b.dataset.bet;
@@ -183,7 +183,7 @@ async function spin() {
   const color = win === 0 ? '그린(0)' : RED.has(win) ? '빨강' : '검정';
   $('wheel-number').textContent = `${win} · ${color}`;
   $('result').textContent = result === 'win'
-    ? `당첨! ${win}(${color}) · ${BET_LABEL[state.bet.type]} 적중`
+    ? `축하해요! ${win}(${color}) · ${BET_LABEL[state.bet.type]} 적중`
     : `아쉬워요. 나온 번호는 ${win}(${color})`;
   $('result').dataset.tone = result === 'win' ? 'win' : 'lose';
 
@@ -206,11 +206,11 @@ async function spin() {
 async function beginBetting() {
   state.busy = true;
   render();
-  setStatus('베팅 금액을 고르는 중…');
+  setStatus('참가비를 고르는 중…');
   const res = await openBet({
     game: GAME,
     title: '유럽식 룰렛',
-    note: '돌릴 때마다 베팅합니다. 0을 고르면 칩 없이 계속 돌릴 수 있어요.'
+    note: '돌릴 때마다 참가비를 냅니다. 0을 고르면 칩 없이 계속 돌릴 수 있어요.'
   });
   state.busy = false;
   state.stake = res.stake || 0;
@@ -220,7 +220,7 @@ async function beginBetting() {
   else C.releaseTicket();
   syncPanel();
   render();
-  setStatus(state.stake ? `${C.num(state.stake)}칩씩 겁니다. 걸 곳을 고르고 「돌리기」를 누르세요.` : '일반 플레이 · 걸 곳을 고르고 「돌리기」를 누르세요.');
+  setStatus(state.stake ? `${C.num(state.stake)}칩 참가비로 진행합니다. 참가할 곳을 고르고 「돌리기」를 누르세요.` : '일반 플레이 · 참가할 곳을 고르고 「돌리기」를 누르세요.');
 }
 
 async function init() {
@@ -236,7 +236,7 @@ async function init() {
         ? { type: 'number', number: Number(num) }
         : { type: btn.dataset.bet };
       render();
-      setStatus(`${BET_LABEL[state.bet.type]}${state.bet.type === 'number' ? ` ${state.bet.number}` : ''}에 걸었습니다. 「돌리기」를 누르세요.`);
+      setStatus(`${BET_LABEL[state.bet.type]}${state.bet.type === 'number' ? ` ${state.bet.number}` : ''} 선택 완료. 「돌리기」를 누르세요.`);
     });
   });
   $('spin').addEventListener('click', spin);
