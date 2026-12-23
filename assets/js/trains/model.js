@@ -6,8 +6,8 @@
  * Only lettering & electronic display characters use canvas textures.
  */
 import * as T from '../landing/vendor/three.module.min.js';
-import {getCarSpecs,getLiveryBands,colorAt} from './data.js?v=20261223trains11';
-import {profileFor} from './sculpt-profiles.js?v=20261223trains11';
+import {getCarSpecs,getLiveryBands,colorAt} from './data.js?v=20261223trains13';
+import {profileFor} from './sculpt-profiles.js?v=20261223trains13';
 import {BoxBatch,CylBatch,mergeTransformed} from './batch.js?v=20261223trains5';
 export const GAP=.62,CONTACT_Y=5.16;
 const v3=(x,y,z)=>new T.Vector3(x,y,z), clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
@@ -214,7 +214,7 @@ function sculpture(spec,p){
     for(let i=1;i<64;i++){const u=lerp(fw(t),-fw(t),i/64);const q=faceMap(u,t);front.push([q.x,q.z]);}
     return [...right,...front,...right.slice().reverse().map(([x,z])=>[x,-z])];
   };
-  return {bottom,height,w,tip,rear,start,y,width,edgeX,faceY,faceMap,sideMap,sideY,sideT,capY,drop,frontOutline,sideOutline,rearMap,rearOutline,lead,capOutline,outlineYs};
+  return {bottom,height,w,tip,rear,start,y,width,edgeX,faceY,faceMap,sideMap,sideY,sideT,capY,planScale,drop,frontOutline,sideOutline,rearMap,rearOutline,lead,capOutline,outlineYs};
 
 }
 /* Door/window locations are geometric openings, not stripes. */
@@ -233,7 +233,7 @@ function sideLayout(cfg,s,p,sc){
     door(-L/2+1.72,dw,1.85,s.double?sc.bottom+.38:p.floorY??(sc.bottom+.08));
     if((!lead||!p.frontStyle)&&last>-L/2+3.2)door(last,dw,1.85,s.double?sc.bottom+.38:p.floorY??(sc.bottom+.08));
   }
-  const frontBound=lead?(p.frontStyle?sc.tip-p.cabDoorDist-p.cabDoorWidth/2-1.0:Math.min(sc.start-.45,sc.edgeX(.66)-1.16)):sc.tip-.50;
+  const frontBound=lead?((p.frontStyle||p.metroCab)?sc.tip-p.cabDoorDist-p.cabDoorWidth/2-1.0:Math.min(sc.start-.45,sc.edgeX(.66)-1.16)):sc.tip-.50;
   const blocks=doors.map(d=>[d.x-d.w/2-.23,d.x+d.w/2+.23]).sort((a,b)=>a[0]-b[0]);
   let cur=sc.rear+.48;const gaps=[];
   for(const [a,b] of blocks){if(a>cur)gaps.push([cur,Math.min(a,frontBound)]);cur=Math.max(cur,b);}
@@ -251,7 +251,7 @@ function sideLayout(cfg,s,p,sc){
       }
     }
   }
-  if(lead&&p.frontStyle){
+  if(lead&&(p.frontStyle||p.metroCab)){
     // Each control-car side is measured in x-distance behind the actual prow.
     // Clip only the slightly slanted upper corner to the actual outer boundary.
     const point=(dist,Y)=>{
@@ -268,7 +268,7 @@ function sideLayout(cfg,s,p,sc){
       cabDoors.push({poly:outline,window:win,x:sc.tip-d,t0:sc.sideT(sc.tip-d,lo),t1:sc.sideT(sc.tip-d,hi)});
     }else console.warn(cfg.id,"cab door clipped",contained(outline,sc.sideOutline),contained(win,outline),JSON.stringify(bbox(outline)),JSON.stringify(bbox(win)));
     const cd=p.cabSideDist,cw=p.cabSideWidth,cy=p.cabSideY,ch=p.cabSideH;
-    const sidepts=p.frontStyle==='cheongchun'?
+    const sidepts=(p.frontStyle==='cheongchun'||p.metroCab)?
       [point(cd+cw/2,cy-ch/2),point(cd-cw/2,cy-ch/2),point(cd-cw/2+.06,cy+ch/2),point(cd+cw/2,cy+ch/2)]:
       [point(cd+cw/2,cy-ch/2),point(cd-cw/2,cy-ch*.36),point(cd+cw*.25,cy+ch/2),point(cd+cw/2,cy+ch/2)];
     const poly=roundedPoly(sidepts,.027),b=bbox(poly);
@@ -305,14 +305,19 @@ function overlaps(a,b){
 function makeTrainCar(cfg,s,p,parts,mats,clay){
   const g=new T.Group();g.name=cfg.id+'-car-'+s.index;
   const sc=sculpture(s,p),layout=sideLayout(cfg,s,p,sc),stat=new Collector(g),box=new BoxBatch(),cyl=new CylBatch();
-  const livery=getLiveryBands(cfg,s),paint=t=>clay?0xf1f0ed:colorAt(sc.y(t),livery);
-  const frontPaint=p.frontStyle?((t,u)=>{
+  const livery=p.bodyPaint||getLiveryBands(cfg,s),paint=t=>clay?0xf1f0ed:colorAt(sc.y(t),livery);
+  const frontPaint=p.facePaint?((t,u=0)=>{
+    if(clay)return 0xf1f0ed;
+    let c=p.facePaint.base;
+    for(const shape of p.facePaint.zones)if(insidePolygon([u,t],shape.poly))c=shape.color;
+    return c;
+  }):p.frontStyle?((t,u)=>{
     if(clay)return 0xf1f0ed;u=Math.abs(u);
     if(p.frontStyle==='saemaeul')return t<.30?'#bc1928':'#41454b';
     if(p.frontStyle==='cheongchun')return t>.60?(u>.73?'#58b747':'#25272b'):'#cdd1d3';
     return t>.85?'#4b5057':(u<(.39+.08*t)?'#273b4b':'#c51e2e');
   }):(t=>clay?0xf1f0ed:p.frontColors?(p.frontColors.find(q=>t<q[0])?.[1]??p.frontColors.at(-1)[1]):paint(t));
-  const sidePaint=sc.lead&&p.frontStyle?((t,x)=>{
+  const sidePaint=sc.lead&&p.sideCheek?((t,x)=>clay?0xf1f0ed:sc.tip-x<smooth(p.sideCheek.distance,t)?p.sideCheek.c:paint(t)):sc.lead&&p.frontStyle?((t,x)=>{
     if(clay)return 0xf1f0ed;const dist=sc.tip-x,Y=sc.sideY(x,t);
     if(dist>p.noseLen+.35)return paint(t);
     if(p.frontStyle==='saemaeul'){
@@ -329,6 +334,16 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
   }):paint;
   const bands=[livery.roofY,...livery.bands.flatMap(b=>[b.y0,b.y1])].map(y=>(y-sc.bottom)/sc.height);
   const sideSplits=[],frontSplits=[];
+  const faceRows=p.facePaint?.zones.flatMap(q=>q.poly.map(v=>v[1]))||[];
+  if(sc.lead&&!clay&&p.facePaint){
+    for(const shape of p.facePaint.zones)for(let i=0;i<shape.poly.length;i++){
+      const [a,b]=[shape.poly[i],shape.poly[(i+1)%shape.poly.length]];
+      if(Math.abs(a[1]-b[1])>1e-7)frontSplits.push(t=>t>=Math.min(a[1],b[1])-1e-8&&t<=Math.max(a[1],b[1])+1e-8?lerp(a[0],b[0],(t-a[1])/(b[1]-a[1])):NaN);
+    }
+  }
+  if(sc.lead&&!clay&&p.sideCheek)sideSplits.push(t=>sc.tip-smooth(p.sideCheek.distance,t));
+  const doorPaint=(t)=>clay?0xf1f0ed:(p.doorColors?p.doorColors.find(q=>t<q.t)?.c||p.doorColors.at(-1).c:paint(t));
+  const doorBands=p.doorColors?[...bands,...p.doorColors.map(q=>q.t)]:bands;
   if(sc.lead&&p.frontStyle&&!clay){
     const edge=sc.tip-p.noseLen-.35;
     const root=threshold=>t=>{
@@ -352,8 +367,9 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
   const skin=mats.shell;skin.vertexColors=true;
   const doorGroups=new Map(),wheelPositions=new Map([[-1,[]],[1,[]]]);
   const frontLoops=sc.lead?[...p.windows.map(loop),...p.lamps.map(lampLoop),...(p.led?[loop(p.led)]:[]),...(p.gangway?[loop(p.gangway.outer)]:[]),...(p.hatch?[loop(p.hatch)]:[]),...(p.fascia?[loop(p.fascia)]:[]),...(p.pods||[]).map(loop),...(p.intake?[loop(p.intake)]:[])]:[];
-  const sharedRows=[...bands,...(p.frontStyle?[.30,.60,.85]:[]),...(sc.lead&&p.frontColors?p.frontColors.map(q=>q[0]):[]),...sc.outlineYs,...frontLoops.flatMap(q=>q.map(v=>v[1])),...layout.doors.flatMap(q=>q.poly.map(v=>v[1])),...layout.windows.flatMap(q=>q.poly.map(v=>v[1])),...layout.cabDoors.flatMap(q=>[...q.poly,...q.window].map(v=>v[1]))];
-  const noseSamples=p.frontStyle?49:15;
+  const sharedRows=[...bands,...faceRows,...(p.sideCheek?p.sideCheek.distance.map(q=>q[0]):[]),...(p.frontStyle?[.30,.60,.85]:[]),...(sc.lead&&p.frontColors?p.frontColors.map(q=>q[0]):[]),...sc.outlineYs,...frontLoops.flatMap(q=>q.map(v=>v[1])),...layout.doors.flatMap(q=>q.poly.map(v=>v[1])),...layout.windows.flatMap(q=>q.poly.map(v=>v[1])),...layout.cabDoors.flatMap(q=>[...q.poly,...q.window].map(v=>v[1]))];
+  // Keep the ITX resolution unchanged; sample short commuter cabs more economically.
+  const noseSamples=p.frontStyle?49:sc.lead&&p.planTaper?(p.noseTaper>=.5?41:p.noseTaper>=.12?27:19):15;
   const noseBreaks=sc.lead?Array.from({length:noseSamples},(_,i)=>sc.start+(sc.tip-sc.start)*i/(noseSamples-1)):[];
   for(const t of [0,1]){
     const plane=(x,z,d=0)=>v3(x,sc.capY(t,x)+d,z);
@@ -379,7 +395,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     for(const d of layout.cabDoors){
       const panel=shrink(d.poly,.975,.985),win=d.window;
       stat.add(reveal(d.poly,panel,map,0,-.022),mats.rubber);
-      stat.add(surface(panel,[win],map,{flip,color:sidePaint,paintSplits:sideSplits,depth:-.014,steps:.075,yStep:.022}),skin);
+      stat.add(surface(panel,[win],map,{flip,color:sidePaint,paintSplits:sideSplits,...(p.sideCheek?{bands:sharedRows}:{}),depth:-.014,steps:.075,yStep:.022}),skin);
       const glass=shrink(win,.92,.94);stat.add(reveal(win,glass,map,-.014,-.045),mats.rubber);
       stat.add(surface(glass,[],map,{flip,depth:-.045,steps:.08}),mats.glass);
       const b=bbox(panel);
@@ -402,7 +418,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
         const key=[side,sign,w].join(':');let entry=doorGroups.get(key);
         if(!entry){const panel=new T.Group();entry={panel,pc:new Collector(panel),side,sign,travel:(single?w:w/2)+.035,count:0};doorGroups.set(key,entry);g.add(panel);parts.doors.push(entry);}
         const {panel,pc}=entry;entry.count++;
-        pc.add(surface(leaf,[win],map,{flip,depth:-.016,color:paint,bands,steps:.16}),skin);
+        pc.add(surface(leaf,[win],map,{flip,depth:-.016,color:p.doorColors?doorPaint:paint,bands:p.doorColors?doorBands:bands,steps:.16}),skin);
         pc.add(reveal(leaf,shrink(leaf,.985,.985),map,-.016,-.053),mats.metal);
         const wp=shrink(win,.87,.91);pc.add(reveal(win,wp,map,-.016,-.058),mats.rubber);
         pc.add(surface(wp,[],map,{flip,depth:-.058,steps:.15}),mats.glass);
@@ -469,7 +485,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       };
       mask=mask.map(([u,t])=>[clamp(u,-maxAt(t)*.986,maxAt(t)*.986),t]);
       if(!contained(mask,sc.frontOutline)||valid.some(q=>overlaps(q,mask)&&!contained(q,mask))||regions.some(q=>overlaps(q.mask,mask))){
-        if(p.frontStyle)console.warn(cfg.id,'region overlap',body?'body':'dark',desc.poly?.[0],JSON.stringify({boundary:contained(mask,sc.frontOutline),partial:valid.filter(q=>overlaps(q,mask)&&!contained(q,mask)).map(bbox),other:regions.filter(q=>overlaps(q.mask,mask)).map(q=>bbox(q.mask))}));return;
+        if(p.frontStyle||p.facePaint)console.warn(cfg.id,'region overlap',body?'body':'dark',desc.poly?.[0],JSON.stringify({boundary:contained(mask,sc.frontOutline),partial:valid.filter(q=>overlaps(q,mask)&&!contained(q,mask)).map(bbox),other:regions.filter(q=>overlaps(q.mask,mask)).map(q=>bbox(q.mask))}));return;
       }
       regions.push({mask,depth,body,inside:valid.filter(q=>contained(q,mask))});
     }
@@ -493,10 +509,10 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
         const b=bbox(inner);stat.add(surface(rr(-.012,b[1],.012,b[3],.005),[],map,{flip:true,depth:base+windowDepth+.012}),mats.frame);
       }
     }
-    if(gang){
+    if(gang&&valid.includes(gang)){
       const panel=shrink(gang,.965,.98),win=loop(p.gangway.win);
       stat.add(reveal(gang,panel,map,0,-.052),mats.rubber);
-      stat.add(surface(panel,[win],map,{flip:true,depth:-.040,color:paint,bands}),skin);
+      stat.add(surface(panel,[win],map,{flip:true,depth:-.040,color:p.facePaint?frontPaint:paint,paintSplits:frontSplits,bands:p.facePaint?sharedRows:bands}),skin);
       const gw=shrink(win,.88,.88);stat.add(reveal(win,gw,map,-.040,-.115),mats.rubber);
       stat.add(surface(gw,[],map,{flip:true,depth:-.115}),mats.glass);
       const hh=map(.20,.43,.006);B(hh.x,hh.y,hh.z,.047,.17,.035,0xb8bfc4);
@@ -505,7 +521,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     if(led&&valid.includes(led)){
       const base=baseDepth(led),inner=shrink(led,.91,.84);stat.add(reveal(led,inner,map,base,base-.035),mats.rubber);
       const t=rectDisplay(cfg.dest,clay);const m=t||mats.dark;
-      stat.add(surface(inner,[],map,{flip:true,depth:base-.034,uvBox:t?bbox(inner):null,steps:.12}),m);
+      stat.add(surface(inner,[],map,{flip:true,depth:base-.034,uvBox:t?(p.facePaint?(()=>{const b=bbox(inner);return [b[2],b[1],b[0],b[3]]})():bbox(inner)):null,steps:.12}),m);
     }
     for(let i=0;i<lamps.length;i++){
       const outer=lamps[i],l=p.lamps[i];if(!valid.includes(outer))continue;
@@ -520,7 +536,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     if(hatch&&valid.includes(hatch)){
       const panel=shrink(hatch,p.openCoupler?.94:.97,.96),base=baseDepth(hatch);
       stat.add(reveal(hatch,panel,map,base,base-(p.openCoupler?.33:.028)),mats.rubber);
-      stat.add(surface(panel,[],map,{flip:true,depth:base-(p.openCoupler?.33:.016),...(p.openCoupler?{}:{color:frontPaint,paintSplits:frontSplits,bands})}),p.openCoupler?mats.dark:skin);
+      stat.add(surface(panel,[],map,{flip:true,depth:base-(p.openCoupler?.33:.016),...(p.openCoupler?{}:{color:frontPaint,paintSplits:frontSplits,bands:p.facePaint?sharedRows:bands})}),p.openCoupler?mats.dark:skin);
       const b=bbox(panel);
       if(p.openCoupler){
         const q=map(0,(b[1]+b[3])/2,-.24);
@@ -530,7 +546,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
           const a=map(sd*.24,b[1]+.055,-.13),z=map(sd*.37,b[3]-.06,-.08);
           bar(a,z,.050,0x1f2224);
           const x=map(sd*.55,b[3]-.028,.017);
-          for(let j=0;j<4;j++)B(x.x+.014,x.y-j*.060,x.z,.065,.042,.19,0x9fa6aa);
+          for(let j=0;j<(p.frontStyle?4:0);j++)B(x.x+.014,x.y-j*.060,x.z,.065,.042,.19,0x9fa6aa);
         }
       }else if(cfg.id!=='ktx-1'){
         stat.add(surface(rr(-.005,b[1]+.005,.005,b[3]-.005,.002),[],map,{flip:true,depth:base-.008}),mats.frame);
@@ -554,6 +570,20 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       for(let i=0;i<5;i++){const t=lerp(bb[1]+.003,bb[3]-.003,i/4),span=lerp(.32,.39,i/4);
         stat.add(surface(rr(-span,t-.0016,span,t+.0016,.001),[],map,{flip:true,depth:base-.024,steps:.08}),mats.frame);}
     }
+    // Stock-specific printed fleet number and lettering on the molded skin.
+    for(const mark of [p.frontMark,p.secondMark].filter(Boolean)){
+      const q=loop(mark.rect);
+      if(!contained(q,sc.frontOutline)||valid.some(h=>overlaps(q,h)))continue;
+      const txt=mark.text==='number'?cfg.number:mark.text==='short'?cfg.number.slice(-2):mark.text;
+      const mat=rectDisplay(txt,clay,512,128,mark.color,false);
+      if(mat)stat.add(surface(q,[],map,{flip:true,depth:.012,uvBox:(()=>{const b=bbox(q);return [b[2],b[1],b[0],b[3]]})(),steps:.045}),mat);
+    }
+    for(const desc of p.grilles||[]){
+      const q=loop(desc);if(!contained(q,sc.frontOutline))continue;
+      stat.add(surface(q,[],map,{flip:true,depth:.012,steps:.035}),mats.dark);
+      const b=bbox(q);
+      for(let j=1;j<5;j++){const t=lerp(b[1],b[3],j/5);stat.add(surface(rr(b[0]+.02,t-.0015,b[2]-.02,t+.0015,.001),[],map,{flip:true,depth:.020}),mats.frame);}
+    }
     // Wipers are car-specific hinged bars attached to the real windshield.
     for(let i=0;i<(p.cabWiper==='single'?1:Math.min(cfg.front.wipers||1,2));i++){
       const sign=i===0?-1:1,win=windows.length===1?windows[0]:windows[i%windows.length],b=bbox(win);
@@ -569,8 +599,8 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     // Distinct solid pilots and pocket geometry, below the shell.
     const tip=sc.tip;const skirt=p.skirtShape;
     if(p.noseDrop){ /* full lower fairing is part of the continuous outer shell */ }else if(skirt==='beam'||skirt==='flat'){
-      B(tip-.19,sc.bottom-.12,0,.34,.25,s.w*1.93,0x32383d);
-      for(const sd of [-1,1])B(tip-.04,sc.bottom-.14,sd*.99,.17,.17,.28,0x35383c);
+      B(tip-.19,sc.bottom-.12,0,.34,.25,s.w*1.93*sc.planScale(tip-.19),0x32383d);
+      for(const sd of [-1,1])B(tip-.04,sc.bottom-.14,sd*.99*sc.planScale(tip-.04),.17,.17,.28,0x35383c);
     }else{
       const aero=skirt==='aero',itx=cfg.cat==='itx',high=cfg.cat==='highspeed';
       const wide=high?.62:itx?.88:skirt==='crash'?.92:.90;
@@ -578,14 +608,14 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       const outline=roundedPoly([[-wide,.34],[-wide*.95,1],[wide*.95,1],[wide,.34],[wide*.72,0],[-wide*.72,0]],.09);
       const mold=(u,t,d=0)=>{
         const x=sc.faceMap(u,.04).x-(high?.32:itx?.14:.10)-(.34*(1-t))-.10*Math.abs(u)**2;
-        return v3(x+d,lerp(low,top,t),u*s.w);
+        return v3(x+d,lerp(low,top,t),u*s.w*sc.planScale(x));
       };
       const inner=shrink(outline,.95,.95);
       stat.add(reveal(outline,inner,mold,-.62,0),mats.dark);
       stat.add(surface(inner,[],mold,{flip:true,steps:.067,yStep:.05}),mats.dark);
       if(!aero&&!itx)B(tip-.24,sc.bottom-.115,0,.24,.17,.43,0x25292c);
     }
-    if(cfg.cat==='line1'){
+    if(cfg.cat==='line1'&&!p.openCoupler){
       const cx=sc.faceMap(0,.025).x;B(cx-.21,sc.bottom-.14,0,.50,.22,.35,0x202328);B(cx+.045,sc.bottom-.14,0,.14,.20,.23,0x41464b);
       for(const sd of [-1,1])bar(v3(cx-.35,sc.bottom-.085,sd*.23),v3(cx-.12,sc.bottom-.20,sd*.40),.035,0x262a30);
     }

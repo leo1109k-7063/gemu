@@ -4,8 +4,8 @@
    ========================================================= */
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains11';
-import { buildTrain, disposeObject } from './model.js?v=20261223trains11';
+import { TRAINS, TRAIN_MAP, CATS } from './data.js?v=20261223trains13';
+import { buildTrain, disposeObject } from './model.js?v=20261223trains13';
 import { createWorld } from './world.js?v=20261223trains11';
 
 const $ = (id) => document.getElementById(id);

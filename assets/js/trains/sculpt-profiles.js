@@ -184,6 +184,138 @@ const photoProfiles={
    frontColors:[[1.01,'#bd1828']],
  },
 };
-export const profileFor=id=>PROFILES[id]&&({...PROFILES[id],...refinement[id],...photoProfiles[id]});
+/*
+ * R12 plan-view profiles for the 14 non-ITX types.
+ * Each station describes width relative to the original transverse section,
+ * from the cab/body transition (0) to the foremost nose point (1).
+ * Photo-informed estimates, not factory measurement data.
+ * Older flat-faced stock retains nearly parallel sides and broad corners.
+ * The high-speed power cars have a much longer, progressive taper, and a
+ * continuous lower nose instead of a separate full-width pilot.
+ */
+const planProfiles={
+ 'k1000-cho':{
+   noseLen:1.15,noseTaper:.035,planTaper:[[0,1],[.32,1],[.58,.997],[.78,.99],[.91,.98],[1,.965]],
+   edge:.085,corner:5.8,planBlend:.18,
+   spine:[[0,.14],[.10,.045],[.28,0],[.70,.005],[.83,.02],[.94,.065],[1,.21]],
+ },
+ 'k1000-jung':{
+   noseLen:1.02,noseTaper:.045,planTaper:[[0,1],[.30,1],[.55,.997],[.75,.987],[.9,.975],[1,.955]],
+   edge:.105,corner:5.2,planBlend:.20,
+ },
+ 'k1000-sin':{
+   noseLen:1.60,noseTaper:.135,planTaper:[[0,1],[.18,1],[.36,.99],[.55,.97],[.72,.94],[.88,.9],[1,.865]],
+   edge:.26,corner:2.65,planBlend:.48,
+   spine:[[0,.20],[.12,.04],[.33,0],[.52,.02],[.73,.17],[.88,.32],[.96,.52],[1,.73]],
+ },
+ 'k3110-flat':{
+   noseLen:1.03,noseTaper:.04,planTaper:[[0,1],[.30,1],[.60,.996],[.80,.986],[.92,.973],[1,.96]],
+   edge:.105,corner:5.6,planBlend:.16,
+ },
+ 'k3110-round':{
+   noseLen:1.83,noseTaper:.24,planTaper:[[0,1],[.12,1],[.28,.985],[.44,.955],[.60,.91],[.77,.848],[.91,.79],[1,.76]],
+   edge:.43,corner:1.95,planBlend:.68,
+   spine:[[0,.34],[.08,.16],[.16,.06],[.31,0],[.50,.05],[.65,.17],[.78,.32],[.89,.60],[.96,.93],[1,1.35]],
+ },
+ 'k3110-snake':{
+   noseLen:1.62,noseTaper:.17,planTaper:[[0,1],[.16,1],[.34,.99],[.52,.963],[.68,.925],[.84,.87],[1,.83]],
+   edge:.33,corner:2.8,planBlend:.42,
+   spine:[[0,.27],[.12,.045],[.30,0],[.47,.08],[.70,.22],[.86,.40],[.95,.65],[1,.98]],
+ },
+ 'k3110-snout':{
+   noseLen:1.92,noseTaper:.29,planTaper:[[0,1],[.12,1],[.28,.985],[.44,.95],[.60,.895],[.76,.83],[.90,.76],[1,.71]],
+   edge:.40,corner:2.15,planBlend:.55,
+   edgeByHeight:[[0,.9],[.35,1],[.58,.79],[1,.50]],
+   spine:[[0,.28],[.08,.10],[.19,.022],[.27,0],[.36,.04],[.44,.23],[.55,.45],[.73,.64],[.87,.84],[.96,1.12],[1,1.52]],
+ },
+ 'k3110-cube':{
+   noseLen:1.34,noseTaper:.085,planTaper:[[0,1],[.22,1],[.42,.994],[.61,.98],[.80,.951],[1,.915]],
+   edge:.15,corner:5.7,planBlend:.19,
+   spine:[[0,.20],[.10,.03],[.32,0],[.62,.070],[.85,.12],[.96,.24],[1,.39]],
+ },
+ 's1000-cho':{
+   noseLen:1.15,noseTaper:.035,planTaper:[[0,1],[.35,1],[.62,.997],[.82,.987],[.94,.974],[1,.965]],
+   edge:.09,corner:5.6,planBlend:.18,
+ },
+ 's1000-gaej':{
+   noseLen:1.72,noseTaper:.18,planTaper:[[0,1],[.15,1],[.32,.989],[.50,.963],[.66,.925],[.83,.865],[1,.82]],
+   edge:.36,corner:2.25,planBlend:.52,
+   spine:[[0,.30],[.11,.06],[.30,0],[.51,.025],[.68,.14],[.81,.29],[.91,.51],[.97,.78],[1,1.08]],
+ },
+ 's1000-vvvf':{
+   noseLen:1.73,noseTaper:.195,planTaper:[[0,1],[.15,1],[.32,.986],[.50,.957],[.67,.912],[.84,.852],[1,.805]],
+   edge:.35,corner:2.45,planBlend:.54,
+   spine:[[0,.23],[.13,.045],[.32,0],[.56,.06],[.78,.22],[.90,.41],[.97,.74],[1,1.13]],
+ },
+ 'ktx-1':{
+   noseLen:5.8,noseDrop:.49,noseTaper:.60,
+   planTaper:[[0,1],[.10,1],[.24,.98],[.38,.93],[.51,.84],[.64,.72],[.77,.59],[.90,.46],[1,.40]],
+   edge:2.05,corner:1.88,planBlend:.52,
+   edgeByHeight:[[0,.75],[.24,1],[.50,.90],[.75,.48],[1,.25]],
+   noseSection:[[0,.49],[.035,.58],[.11,.64],[.22,.76],[.42,.87],[.58,.91],[.72,.93],[.86,.86],[.95,.68],[1,.44]],
+   lamps:pair(.52,.42,.37,.072,'rect'),
+   frontBogie:4.45,
+ },
+ 'ktx-sancheon':{
+   noseLen:6.2,noseDrop:.48,noseTaper:.51,
+   planTaper:[[0,1],[.12,1],[.26,.985],[.40,.94],[.54,.86],[.68,.73],[.81,.61],[.93,.52],[1,.49]],
+   edge:1.93,corner:2.15,planBlend:.72,
+   edgeByHeight:[[0,.74],[.25,1],[.48,.95],[.70,.58],[1,.30]],
+   noseSection:[[0,.50],[.035,.61],[.10,.72],[.20,.84],[.35,.94],[.50,.96],[.67,.95],[.81,.85],[.92,.69],[1,.44]],
+   lamps:pair(.64,.43,.32,.061,'snake',.18),
+   frontBogie:4.45,
+ },
+ // SRT is derived from the Sancheon power car: the same structural envelope,
+ // with its own original paint and front light configuration.
+ 'srt':{
+   noseLen:6.2,noseDrop:.48,noseTaper:.51,
+   planTaper:[[0,1],[.12,1],[.26,.985],[.40,.94],[.54,.86],[.68,.73],[.81,.61],[.93,.52],[1,.49]],
+   edge:1.93,corner:2.15,planBlend:.72,
+   edgeByHeight:[[0,.74],[.25,1],[.48,.95],[.70,.58],[1,.30]],
+   noseSection:[[0,.50],[.035,.61],[.10,.72],[.20,.84],[.35,.94],[.50,.96],[.67,.95],[.81,.85],[.92,.69],[1,.44]],
+   lamps:pair(.64,.43,.32,.068,'snake',.18),
+   frontBogie:4.45,
+ },
+};
+// R13 — independently painted front surfaces and stock-specific headlight clusters.
+// Shapes are reconstructed from front and three-quarter reference photographs.
+const silver='#d1d5d8',cream='#ece3cd',blue='#17468e',redPaint='#c62631',pink='#e75178',dark='#252a30',white='#f1f2f1';
+const band=(a,b,color)=>({poly:[[-1.3,a],[1.3,a],[1.3,b],[-1.3,b]],color});
+const zone=(color,poly)=>({color,poly});
+const panel=(a,b,wa,wb,color)=>zone(color,[[-wa,a],[wa,a],[wb,b],[-wb,b]]);
+const bodyPaint=(base=silver,bands=[])=>({base,roof:'#a0a5a8',roofY:3.49,skirt:'#373c40',bands});
+const stripe=(y0,y1,c)=>({y0,y1,c});
+const magnet=[{t:.47,c:blue},{t:1.01,c:redPaint}];
+const flatSect=[[0,.84],[.06,.96],[.18,.995],[.65,1],[.84,.99],[.91,.94],[.96,.83],[1,.60]];
+const curveSect=[[0,.72],[.05,.84],[.17,.96],[.35,1],[.65,1],[.82,.97],[.91,.88],[.97,.72],[1,.50]];
+const oldMetro={width:3.12,roofY:3.75,shellBottom:.92,floorY:1.18,noseDrop:.31,noseLen:1.05,noseTaper:.015,planTaper:[[0,1],[.6,.998],[1,.985]],edge:.09,edgeByHeight:[[0,1],[1,1]],corner:5.8,planBlend:.16,noseSection:flatSect,fascia:null,pods:[],glassDepth:.044,windowTrim:.95,bodyPaint:bodyPaint(),doorColors:magnet,metroCab:true,cabDoorDist:1.48,cabDoorWidth:.58,cabDoorTop:3.13,cabSideDist:.57,cabSideWidth:.45,cabSideY:2.66,cabSideH:.61,hatch:r(-.47,.023,.47,.18,.05),openCoupler:true,frontMark:{rect:r(-.22,.24,.22,.32,.01),text:'KORAIL',color:white},wind:null};
+const curvedMetro={...oldMetro,noseLen:1.55,noseTaper:.055,planTaper:[[0,1],[.35,1],[.65,.985],[1,.945]],noseSection:curveSect,edge:.36,corner:2.5,planBlend:.63,glassDepth:.035,spine:[[0,.34],[.09,.15],[.23,0],[.40,.01],[.57,.10],[.75,.24],[.89,.49],[1,1.22]],cabDoorDist:1.62,cabSideDist:.75,cabSideWidth:.49};
+const magnetFront=[band(.15,.49,redPaint),band(.49,.97,blue),band(.54,.84,dark)];
+const blueFrame=[band(.17,.47,redPaint),panel(.47,.97,.91,.65,blue),panel(.53,.84,.86,.81,dark)];
+const oldGang={outer:r(-.275,.16,.275,.88,.013),win:r(-.205,.55,.205,.80,.026)};
+const slitPods=(u=.70,t=.32)=>twinPod([[u-.19,t-.066],[u+.18,t-.066],[u+.18,t+.066],[u-.19,t+.066]]);
+const twoRound=(z,y)=>[...pair(z-.086,y,.135,.065,'round'),...pair(z+.077,y,.105,.056,'round').map(l=>({...l,tail:true}))];
+const newMask=zone(dark,[[-.54,.19],[.54,.19],[.76,.30],[.78,.78],[.63,.94],[-.63,.94],[-.78,.78],[-.76,.30]]);
+const highBase={noseLen:4.95,noseTaper:.19,planTaper:[[0,1],[.18,1],[.40,.985],[.62,.95],[.82,.88],[1,.81]],noseDrop:.55,edge:1.06,edgeByHeight:[[0,.8],[.22,1],[.48,.96],[.74,.67],[1,.25]],corner:2.25,planBlend:.86,noseSection:[[0,.62],[.035,.77],[.10,.89],[.20,.97],[.37,1],[.56,.98],[.72,.94],[.86,.83],[.96,.66],[1,.47]],spine:[[0,.83],[.035,.44],[.10,.12],[.22,0],[.34,.13],[.46,.53],[.58,1.22],[.70,2.07],[.82,3.04],[.93,4.09],[1,4.92]],fascia:null,glassDepth:.025,bodyPaint:bodyPaint('#e1e3e4',[stripe(1.03,1.22,blue)]),hatch:r(-.57,.04,.57,.32,.10),frontBogie:4.45,frontMark:null};
+const ktxPods=twinPod([[.29,.352],[.46,.328],[.66,.33],[.77,.355],[.81,.383],[.75,.43],[.63,.467],[.45,.464],[.31,.419]]);
+const sanPods=twinPod([[.55,.34],[.76,.35],[.85,.56],[.70,.54],[.56,.46]]);
+const sanZones=c=>[panel(.51,.97,.91,.66,c),panel(.56,.91,.73,.66,dark)];
+const realProfiles={
+ 'k1000-cho':{...oldMetro,bodyPaint:bodyPaint(cream,[stripe(1.00,1.64,blue),stripe(2.91,3.39,blue)]),doorColors:null,frontMark:{rect:r(-.20,.28,.20,.36),text:'number',color:white},facePaint:{base:cream,zones:[band(0,.48,blue),band(.87,1.02,blue)]},gangway:oldGang,windows:dual(.34,.83,.55,.81,.035),led:r(-.22,.89,.22,.947,.009),lamps:[...pair(.72,.38,.16,.081,'round'),...red(.50,.38,.09,.043)],rib:false},
+ 'k1000-jung':{...oldMetro,facePaint:{base:silver,zones:magnetFront},gangway:null,windows:[r(-.84,.55,-.40,.83,.015),r(-.36,.55,.36,.83,.015),r(.40,.55,.84,.83,.015)],led:r(-.29,.88,.29,.947,.010),lamps:pair(.72,.34,.29,.075),pods:slitPods(.72,.34),rib:true},
+ 'k1000-sin':{...oldMetro,noseLen:1.25,edge:.13,corner:4.4,noseTaper:.026,planTaper:[[0,1],[.65,.997],[1,.974]],spine:[[0,.16],[.11,.025],[.36,0],[.71,.015],[.85,.08],[.96,.26],[1,.47]],facePaint:{base:silver,zones:blueFrame},windows:[r(-.84,.55,.44,.84,.023),r(.48,.55,.83,.84,.023)],led:r(-.23,.886,.34,.945,.009),lamps:pair(.72,.34,.27,.073),pods:slitPods(.72,.34),rib:true},
+ 'k3110-flat':{...oldMetro,facePaint:{base:silver,zones:blueFrame},windows:dual(.025,.83,.55,.84,.033),led:r(-.37,.88,.37,.946,.012),lamps:pair(.72,.34,.29,.085),pods:slitPods(.72,.34),rib:true},
+ 'k3110-round':{...curvedMetro,facePaint:{base:silver,zones:[panel(.17,.48,.89,.92,redPaint),panel(.48,.55,.92,.91,blue),zone(dark,[[-.84,.55],[.84,.55],[.83,.81],[.62,.94],[-.62,.94],[-.83,.81]])]},windows:broad(.565,.84,.79,.096),led:r(-.32,.875,.32,.925,.025),pods:twinPod([[.49,.353],[.54,.298],[.69,.283],[.86,.30],[.89,.35],[.84,.40],[.69,.416],[.54,.404]]),lamps:twoRound(.69,.35),rib:true},
+ 'k3110-snake':{...curvedMetro,noseLen:1.43,edge:.32,corner:2.9,facePaint:{base:silver,zones:[zone(redPaint,[[-.89,.53],[-.85,.40],[-.72,.31],[-.40,.265],[0,.25],[.40,.265],[.72,.31],[.85,.40],[.89,.53],[.83,.70],[-.83,.70]]),zone(blue,[[-.82,.58],[-.77,.45],[-.61,.36],[-.34,.31],[0,.30],[.34,.31],[.61,.36],[.77,.45],[.82,.58],[.81,.78],[-.81,.78]]),zone(dark,[[-.80,.52],[-.72,.43],[-.55,.39],[-.30,.365],[0,.355],[.30,.365],[.55,.39],[.72,.43],[.80,.52],[.85,.75],[.70,.88],[.56,.95],[-.56,.95],[-.70,.88],[-.85,.75]])]},windows:[{poly:[[-.73,.60],[-.67,.50],[-.43,.442],[0,.421],[.43,.442],[.67,.50],[.73,.60],[.76,.79],[.65,.84],[-.65,.84],[-.76,.79]],rad:.055}],led:r(-.38,.866,.38,.93,.023),pods:twinPod([[.70,.27],[.88,.28],[.91,.48],[.75,.49]]),lamps:[...pair(.80,.33,.13,.073,'round'),...red(.805,.437,.106,.050)],rib:true,frontMark:{rect:r(-.23,.265,.23,.318),text:'KORAIL',color:white}},
+ 'k3110-snout':{...curvedMetro,noseLen:1.85,noseTaper:.10,planTaper:[[0,1],[.35,.997],[.65,.97],[1,.90]],edge:.42,corner:2.05,spine:[[0,.36],[.09,.18],[.22,.025],[.32,0],[.43,.10],[.54,.31],[.72,.52],[.88,.73],[1,1.52]],facePaint:{base:'#2561a7',zones:[zone(dark,[[-.72,.84],[-.67,.98],[.67,.98],[.72,.84]]),newMask,band(.0,.17,'#24292e'),panel(.478,.512,.76,.77,pink),zone('#62666b',[[.54,.215],[.79,.215],[.82,.466],[.57,.478]]),zone('#62666b',[[-.79,.215],[-.54,.215],[-.57,.478],[-.82,.466]])]},windows:broad(.54,.835,.73,.054),led:r(-.43,.865,.43,.93,.024),pods:twinPod([[.55,.215],[.77,.215],[.81,.46],[.58,.47]]),lamps:[...pair(.679,.393,.16,.080,'round'),...red(.665,.285,.13,.065)],doorColors:[{t:1.01,c:'#194d94'}],bodyPaint:bodyPaint('#e5e7e8',[stripe(1.14,1.23,'#2d5b9e')]),sideCheek:{c:'#2561a7',distance:[[0,.58],[.22,.93],[.54,1.25],[.80,1.33],[1,.8]]},frontMark:{rect:r(-.30,.30,.30,.42),text:'KORAIL',color:white},grilles:[r(-.83,.10,-.47,.174,.018),r(.47,.10,.83,.174,.018)],rib:false,hatch:r(-.40,.025,.40,.193,.035)},
+ 'k3110-cube':{...oldMetro,noseLen:1.30,noseTaper:.035,planTaper:[[0,1],[.6,.998],[1,.965]],edge:.14,corner:6.5,noseSection:[[0,.66],[.05,.74],[.16,.91],[.25,.99],[.79,1],[.88,.97],[.95,.84],[1,.61]],spine:[[0,.30],[.08,.145],[.22,.03],[.39,0],[.62,.075],[.84,.12],[.95,.25],[1,.42]],facePaint:{base:white,zones:[zone('#2362a5',[[-1.1,.36],[-.94,.27],[-.63,.30],[-.50,.43],[-.49,.94],[-.82,.99],[-1.1,.84]]),zone('#2362a5',[[.68,.44],[.81,.32],[.89,.35],[.94,.83],[.67,.95],[.55,.90]]),zone(dark,[[-.59,.25],[.59,.25],[.75,.39],[.72,.82],[.58,.94],[-.58,.94],[-.72,.82],[-.75,.39]]),panel(.47,.493,.66,.68,pink)]},windows:[{poly:[[-.64,.52],[.64,.52],[.66,.82],[.57,.86],[-.57,.86],[-.66,.82]],rad:.025}],led:r(-.43,.875,.43,.929,.009),lamps:pair(.58,.302,.205,.044),pods:[],doorColors:[{t:1.01,c:'#235a9c'}],bodyPaint:bodyPaint('#e4e7e9'),frontMark:{rect:r(-.91,.45,-.75,.57,.008),text:'short',color:white},secondMark:{rect:r(-.22,.315,.22,.375,.01),text:'number',color:white},sideCheek:{c:white,distance:[[0,.5],[.25,1.10],[.80,1.10],[1,.55]]},hatch:{poly:[[-.53,.016],[.53,.016],[.48,.17],[.36,.22],[-.36,.22],[-.48,.17]],rad:.030},rib:false},
+ 's1000-cho':{...oldMetro,bodyPaint:bodyPaint(cream,[stripe(1.98,3.06,'#b62229')]),doorColors:null,facePaint:{base:cream,zones:[band(.49,.86,'#b62229')]},gangway:oldGang,windows:dual(.34,.83,.55,.81,.035),led:r(-.28,.89,.28,.948,.01),lamps:[...pair(.72,.345,.185,.089,'round'),...red(.49,.345,.083,.042)],frontMark:{rect:r(-.19,.28,.19,.35),text:'number',color:'#33383b'},rib:false},
+ 's1000-gaej':{...oldMetro,noseLen:1.28,edge:.14,corner:4.5,spine:[[0,.18],[.12,.03],[.34,0],[.70,.025],[.88,.12],[1,.44]],facePaint:{base:cream,zones:[band(.18,.34,'#ce2933'),band(.48,.51,'#50a89f'),panel(.55,.95,.90,.70,'#c52b36'),band(.55,.83,cream)]},windows:[r(-.84,.55,.41,.83,.025),r(.47,.55,.84,.83,.025)],led:r(-.24,.88,.36,.94,.01),lamps:pair(.73,.265,.27,.065),pods:slitPods(.73,.265),bodyPaint:bodyPaint(cream,[stripe(1.2,1.65,'#c52b36'),stripe(2.57,2.66,'#50a89f')]),doorColors:null,frontMark:{rect:r(-.31,.37,.31,.45),text:'서울교통공사',color:'#3d4549'},rib:false},
+ 's1000-vvvf':{...oldMetro,noseLen:1.28,edge:.20,corner:3.9,noseTaper:.03,planTaper:[[0,1],[.7,.99],[1,.97]],spine:[[0,.24],[.13,.04],[.32,0],[.70,.025],[.87,.15],[1,.58]],facePaint:{base:silver,zones:[band(.17,.35,'#b92230'),band(.47,.51,'#389f9a'),panel(.55,.96,.89,.68,'#b92230'),band(.55,.83,silver)]},windows:[r(-.84,.55,.41,.83,.026),r(.47,.55,.84,.83,.026)],led:r(-.24,.88,.36,.945,.013),lamps:pair(.72,.272,.27,.07),pods:slitPods(.72,.272),bodyPaint:bodyPaint(silver,[stripe(1.23,1.57,'#bc2936'),stripe(2.61,2.68,'#389f9a')]),doorColors:null,frontMark:{rect:r(-.31,.37,.31,.445),text:'서울교통공사',color:'#383f45'},rib:true},
+ 'ktx-1':{...highBase,noseLen:5.08,spine:[[0,.87],[.035,.50],[.10,.13],[.22,0],[.35,.14],[.46,.50],[.60,1.30],[.72,2.28],[.84,3.26],[.94,4.27],[1,5.05]],facePaint:{base:'#dce0e3',zones:[zone(blue,[[-.98,.63],[-.59,.59],[0,.42],[.59,.59],[.98,.63],[.82,.72],[-.82,.72]]),panel(.675,.964,.78,.55,dark)]},windows:dual(.016,.65,.695,.882,.026),wind:null,pods:ktxPods,lamps:[...pair(.56,.39,.16,.067,'round'),...red(.407,.394,.118,.055)],hatch:r(-.54,.035,.54,.31,.10),sideCheek:{c:blue,distance:[[0,0],[.60,0],[.63,1.4],[.71,1.75],[.74,0],[1,0]]},frontMark:{rect:r(-.22,.31,.22,.37),text:'KTX',color:'#1e4a89'}},
+ 'ktx-sancheon':{...highBase,facePaint:{base:'#e0e2e4',zones:sanZones(blue)},windows:[{poly:[[-.60,.58],[.60,.58],[.65,.84],[-.65,.84]],rad:.046}],pods:sanPods,lamps:[...pair(.693,.417,.14,.079,'round'),...red(.755,.51,.087,.049),...pair(0,.906,.115,.04,'round').slice(0,1)],hatch:r(-.61,.045,.61,.335,.11),sideCheek:{c:blue,distance:[[0,0],[.51,0],[.56,1.3],[.82,2.0],[.97,2.2],[1,.8]]},frontMark:{rect:r(-.26,.36,.26,.415),text:'KTX',color:'#1b4a87'}},
+ 'srt':{...highBase,noseLen:5.12,spine:[[0,.86],[.04,.43],[.11,.12],[.22,0],[.35,.13],[.47,.57],[.59,1.27],[.72,2.24],[.84,3.23],[.93,4.12],[1,5.09]],facePaint:{base:'#e5e3e2',zones:sanZones('#843451')},windows:[{poly:[[-.60,.58],[.60,.58],[.65,.84],[-.65,.84]],rad:.046}],pods:sanPods,lamps:[...pair(.693,.417,.14,.079,'round'),...red(.755,.51,.087,.049),lens(0,.906,.115,.04,'round')],hatch:r(-.61,.045,.61,.335,.11),bodyPaint:bodyPaint('#e5e3e2',[stripe(1.04,1.25,'#843451')]),sideCheek:{c:'#843451',distance:[[0,0],[.51,0],[.56,1.3],[.82,2.0],[.97,2.2],[1,.8]]},frontMark:{rect:r(-.24,.36,.24,.435),text:'SR',color:'#843451'}},
+};
+export const profileFor=id=>PROFILES[id]&&({...PROFILES[id],...refinement[id],...photoProfiles[id],...planProfiles[id],...realProfiles[id]});
 
 

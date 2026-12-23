@@ -116,15 +116,15 @@ export const TRAINS = [
   {
     id: 'k1000-sin', name: '코레일 1000호대 신저항', sel: '1000 신저항', cat: 'line1', badge: '저항제어',
     year: '1994~2020', speed: '110 km/h', maker: '대우중공업 · 현대정공', formation: '10량',
-    features: '341000호대 외형을 기초로 한 후기 저항제어 차량. 위가 둥근 경사진 전면 유리와 역삼각 CI의 노랑·초록 도색, LED 행선기가 특징.',
-    number: '1078', dest: '의정부',
+    features: '341000호대 외형을 기초로 한 후기 저항제어 차량. 비대칭 분할 전면 유리와 LED 행선기, 후기의 청색·적색 자석 도색을 재현했다.',
+    number: '1076', dest: '의정부',
     body: BODY_METRO, livery: YEOKSAMGAK, door: METRO_DOOR,
     window: { style: 'metro', y0: 1.52, y1: 2.62 },
     nose: { kind: 'sloped', len: 1.5, panelV0: 0.36 },
     front: { style: 'sinjeohang', wipers: 2,
       lamps: [{ z: -1.0, y: 1.72, w: 0.36, h: 0.20, shape: 'rect' }, { z: 1.0, y: 1.72, w: 0.36, h: 0.20, shape: 'rect' }] },
     panto: { type: 'diamond', on: [1, 2] },
-    sideText: 'KORAIL', sideTextColor: '#127a52', sideTextY: 2.98, lightSeats: '#2b5c8f',
+    sideText: 'KORAIL', sideTextColor: '#17468e', sideTextY: 2.98, lightSeats: '#2b5c8f',
   },
   {
     id: 'k3110-flat', name: '코레일 311000호대 납작이', sel: '311000 납작이', cat: 'line1', badge: 'VVVF 1세대',
@@ -155,7 +155,7 @@ export const TRAINS = [
   {
     id: 'k3110-snake', name: '코레일 311000호대 뱀눈이', sel: '311000 뱀눈이', cat: 'line1', badge: 'VVVF 3세대',
     year: '2005~현재', speed: '110 km/h', maker: '로템 · 현대로템', formation: '10량',
-    features: '현대적인 사양으로 새로 설계된 3세대 VVVF. 날카로운 눈매의 헤드라이트와 블랙 마스크 전면, 커진 LED 행선기가 "뱀눈이"라는 별명의 유래.',
+    features: '현대적인 사양으로 새로 설계된 3세대 VVVF. 둥글게 내려오는 검은 전면 유리와 청색·적색 U자 도색, 세로형 원형 전조등이 특징.',
     number: '31178', dest: '용산',
     body: BODY_STREAM, livery: JASEK, door: METRO_DOOR,
     window: { style: 'metro', y0: 1.50, y1: 2.60 },
@@ -170,7 +170,7 @@ export const TRAINS = [
   {
     id: 'k3110-snout', name: '코레일 311000호대 주둥이', sel: '311000 주둥이', cat: 'line1', badge: 'VVVF 4세대',
     year: '2019~현재', speed: '110 km/h', maker: '현대로템', formation: '10량 (31204~31215)',
-    features: '충돌에너지 흡수장치가 의무화되면서 전면부가 앞으로 돌출된 4세대 신조 차량. LED 라이트와 2021년부터 적용된 남색 강조 신도색이 특징.',
+    features: '충돌에너지 흡수장치가 의무화되면서 전면부가 앞으로 돌출된 4세대 신조 차량. 검은 전면 마스크와 둥근 청색 측면, 분홍빛 가로 선, 세로형 원형 전조등의 신도색을 재현했다.',
     number: '31209', dest: '연천',
     body: BODY_STREAM, livery: NEW_LIVERY, door: METRO_DOOR,
     window: { style: 'metro', y0: 1.50, y1: 2.60 },
@@ -184,7 +184,7 @@ export const TRAINS = [
   {
     id: 'k3110-cube', name: '코레일 311000호대 신형(큐브)', sel: '311000 신형(큐브)', cat: 'line1', badge: 'VVVF 5세대',
     year: '2022~현재', speed: '110 km/h', maker: '우진산전', formation: '10량 (31216~31256)',
-    features: '우진산전이 만든 5세대 전동차. 유선형에서 다시 각진 디자인으로 돌아간 개선형 LED 전면과 신도색, 강체가선 압상력 대비 더블암(다이아몬드) 팬터그래프를 채용.',
+    features: '우진산전이 만든 5세대 전동차. 유선형에서 다시 각진 디자인으로 돌아간 검은 사다리꼴 전면 마스크와 비대칭 청색 도색, 얇은 전조등, 강체가선 압상력 대비 더블암(다이아몬드) 팬터그래프를 채용.',
     number: '31216', dest: '인천',
     body: { ...BODY_METRO, len: 20 }, livery: {
       base: '#e6e9ec', roof: '#9aa0a5', roofY: 3.42, skirt: '#2a2f35',
@@ -216,7 +216,7 @@ export const TRAINS = [
   {
     id: 's1000-gaej', name: '서울교통공사 1000호대 개조저항', sel: '서울 1000 개조저항', cat: 'line1', badge: '개조 저항제어',
     year: '1999~현재', speed: '110 km/h', maker: '현대정공 · 현대로템', formation: '10량 (111~116편성)',
-    features: '1989년 10량화 증결 객차에 운전실을 달아 개조한 차량. 4000호대 VVVF식으로 둥글게 바뀐 전면과 흰 차체의 청색·적색 띠가 특징.',
+    features: '1989년 10량화 증결 객차에 운전실을 달아 개조한 차량. 상아색 차체, 적색 전면 띠, 비대칭 전면 창이 특징.',
     number: '1115', dest: '광운대',
     body: BODY_STREAM, livery: SEOUL_METRO, door: METRO_DOOR,
     window: { style: 'metro', y0: 1.50, y1: 2.60 },
@@ -229,7 +229,7 @@ export const TRAINS = [
   {
     id: 's1000-vvvf', name: '서울교통공사 1000호대 VVVF', sel: '서울 1000 VVVF', cat: 'line1', badge: 'VVVF',
     year: '1998~현재', speed: '110 km/h', maker: '현대정공 · 로템', formation: '10량 (101~110편성)',
-    features: '서울교통공사 최초의 VVVF 전동차. 4000호대와 같은 둥근 신형 전면에 짙은 파랑·빨강 서울교통공사 도장, 1호선이지만 지금도 빨간 띠를 고수한다.',
+    features: '서울교통공사 최초의 VVVF 전동차. 은색 차체와 적색 전면 띠, 얇은 청록 띠, 비대칭 전면 창을 재현했다.',
     number: '1015', dest: '서동탄',
     body: BODY_STREAM, livery: SEOUL_VVVF, door: METRO_DOOR,
     window: { style: 'metro', y0: 1.50, y1: 2.60 },
@@ -244,7 +244,7 @@ export const TRAINS = [
   {
     id: 'ktx-1', name: 'KTX-1 (KTX)', sel: 'KTX-1 (KTX)', cat: 'highspeed', badge: '고속철 305 km/h',
     year: '2004~현재', speed: '305 km/h', maker: '알스톰 · 현대로템', formation: '20량 (동력차 2 + 객차 18)',
-    features: '대한민국 최초의 고속열차. TGV를 바탕으로 한 동력집중식으로, 뾰족한 상어 코끝의 동력차와 동력객차·일반객차가 이어진다. 은색 차체에 파랑 띠, TGV식 관절 대차.',
+    features: '대한민국 최초의 고속열차. TGV를 바탕으로 한 동력집중식으로, 둥글게 테이퍼되는 노즈의 동력차와 동력객차·일반객차가 이어진다. 은색 차체에 파랑 띠, TGV식 관절 대차.',
     number: '1011', dest: '부산', destEn: 'Busan',
     body: { w: 1.45, h: 1.5, cy: 2.32, n: 4.4, len: 18.7, cars: 4 },
     carLens: [22.5, 21.8, 18.7, 22.5],
@@ -267,7 +267,7 @@ export const TRAINS = [
   {
     id: 'ktx-sancheon', name: 'KTX-산천', sel: 'KTX-산천', cat: 'highspeed', badge: '고속철 305 km/h',
     year: '2010~현재', speed: '305 km/h', maker: '현대로템', formation: '10량 동력집중식',
-    features: '산천어를 닮은 유선형 노즈를 가진 국산 고속열차. 청록·하늘색 띠와 흰 차체, 검은 마스크에 싸인 앞유리, 10량 동력집중식으로 2편성 중련도 가능하다.',
+    features: '산천어를 닮은 유선형 노즈를 가진 국산 고속열차. 청색 포인트와 은백색 차체, 검은 마스크에 싸인 앞유리, 10량 동력집중식으로 2편성 중련도 가능하다.',
     number: '1101', dest: '부산', destEn: 'Busan',
     body: BODY_STREAM, livery: {
       base: '#eef0f2', roof: '#c6cbd0', roofY: 3.48, skirt: '#7c838a',
