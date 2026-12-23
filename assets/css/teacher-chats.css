@@ -538,6 +538,34 @@
 .transfer-memo { font-size: .85rem; line-height: 1.4; opacity: .95; white-space: pre-wrap; overflow-wrap: anywhere; }
 .transfer-memo.empty { display: none; }
 
+/* 💸 전체 채팅방 선착순 1명 송금 봉투 — 관전 전용 카드 (101번 SQL) */
+.msg-bubble.lucky-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 190px;
+  max-width: 100%;
+  padding: 11px 13px;
+  border: 1px solid #f59e0b;
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  color: #78350f;
+  white-space: normal;
+}
+.msg-bubble.lucky-card.claimed {
+  background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+  border-color: #86efac;
+  color: #166534;
+}
+.lucky-tag { font-size: .7rem; font-weight: 800; letter-spacing: .01em; opacity: .85; overflow-wrap: anywhere; }
+.lucky-amount { font-size: 1.14rem; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
+.lucky-memo { font-size: .85rem; line-height: 1.4; opacity: .95; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lucky-memo.empty { display: none; }
+.lucky-status { font-size: .84rem; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.lucky-status.waiting { color: #92400e; }
+.lucky-status.claimed { color: #166534; }
+.lucky-time { font-size: .7rem; font-weight: 800; font-variant-numeric: tabular-nums; opacity: .9; }
+.lucky-readonly { font-size: .66rem; font-weight: 700; opacity: .65; }
+
 /* 시스템 메시지 — 중앙 배지 */
 .msg-system {
   display: flex;
@@ -662,6 +690,7 @@
   .msg-avatar { width: 32px; height: 32px; font-size: .8rem; }
   .msg-content { max-width: calc(100% - 38px); }
   .msg-bubble.transfer { min-width: 150px; }
+  .msg-bubble.lucky-card { min-width: 0; }
   .tchat-rooms { padding: 4px; }
   .tchat-room-card { padding: 8px 9px; }
 }

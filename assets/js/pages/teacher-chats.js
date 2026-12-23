@@ -4,6 +4,7 @@
 //  · gemu_teacher_global_chat_messages    : 🌐 전체 채팅방(모든 유저 참여) 실시간 읽기 전용 관전
 //  · 발신자 프로필: 랭킹과 같은 avatarSVG 아바타(장착 아이템·배경·오라 포함) + 닉네임·Lv.
 //  · kind === 'emoticon' 메시지는 chat-emoticons.js 의 renderEmoticonBubble(meta) 로 렌더
+//  · kind === 'transfer'(전체 채팅방 선착순 1명 송금 봉투 · 101번 SQL): 발신자·금액·메모·대기 중/수령자·0.01초 수령 시각을 읽기 전용 카드로 표시
 //  · 학생 채팅(notifications.js)과 같은 말풍선 UI로 관전. 입력창·전송·송금 버튼은 없다.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { avatarSVG } from '../avatar.js?v=71fix2';
@@ -420,6 +421,57 @@ function buildTransferBubble(m, side) {
   return bubble;
 }
 
+/* ---------- 💸 전체 채팅방 선착순 1명 송금 봉투 — 교사 관전실 읽기 전용 카드 ---------- */
+function luckySilverOf(m) {
+  const t = m.transfer || {};
+  const meta = m.meta || {};
+  if (t.amount_silver != null) return Number(t.amount_silver);
+  if (meta.amount_silver != null) return Number(meta.amount_silver);
+  return Math.round(Number(t.amount ?? meta.amount ?? 0) * 1000);
+}
+
+function buildLuckyReadOnlyBubble(m, side) {
+  const meta = m.meta || {};
+  const t = m.transfer || {};
+  const amtSilver = luckySilverOf(m);
+  const memoText = t.memo ?? meta.memo ?? '';
+  const claimedBy = t.claimed_by || meta.claimed_by || null;
+  const claimedNick = t.claimed_nickname || meta.claimed_nickname || '';
+  const claimedAt = t.claimed_at || meta.claimed_at || null;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble lucky-card ' + (claimedBy ? 'claimed' : 'waiting');
+  bubble.dataset.messageId = String(m.id);
+  bubble.dataset.side = side;
+
+  const tag = document.createElement('span');
+  tag.className = 'lucky-tag';
+  tag.textContent = `💸 ${m.sender_nickname || ''} → 전체 선착순 송금 봉투`;
+  const amt = document.createElement('span');
+  amt.className = 'lucky-amount';
+  amt.textContent = fmtSilver(amtSilver);
+  const memo = document.createElement('span');
+  memo.className = 'lucky-memo' + (memoText ? '' : ' empty');
+  memo.textContent = memoText;
+  const status = document.createElement('span');
+  status.className = 'lucky-status ' + (claimedBy ? 'claimed' : 'waiting');
+  status.textContent = claimedBy
+    ? `✅ ${claimedNick || '누군가'}님 수령 완료`
+    : '⏳ 대기 중 (아직 아무도 받지 않았어요)';
+  bubble.append(tag, amt, memo, status);
+  if (claimedBy) {
+    const at = document.createElement('span');
+    at.className = 'lucky-time';
+    at.textContent = `수령 시각 ${fmtTime(claimedAt)}`;
+    bubble.append(at);
+  }
+  const ro = document.createElement('span');
+  ro.className = 'lucky-readonly';
+  ro.textContent = '👁️ 관전 전용 · 클릭 수령 없음';
+  bubble.append(ro);
+  return bubble;
+}
+
 function renderMessages({ stick = false } = {}) {
   const box = $('tchatMessages');
   if (!box) return;
@@ -509,7 +561,7 @@ function renderMessages({ stick = false } = {}) {
     wrap.className = 'msg-bubble-wrap';
     let bubble;
     if (m.kind === 'transfer') {
-      bubble = buildTransferBubble(m, side);
+      bubble = isGlobal ? buildLuckyReadOnlyBubble(m, side) : buildTransferBubble(m, side);
     } else if (m.kind === 'emoticon') {
       bubble = renderEmoticonBubble(m.meta || {});
       bubble.dataset.side = side;
@@ -605,15 +657,20 @@ function renderFlat() {
     const tdKind = document.createElement('td');
     const kind = document.createElement('span');
     kind.className = `tchat-flat-kind ${m.kind || ''}`;
-    kind.textContent = kindLabel(m.kind);
+    kind.textContent = (isGlobal && m.kind === 'transfer') ? '선착순 송금' : kindLabel(m.kind);
     tdKind.append(kind);
     const tdBody = document.createElement('td');
     if (m.kind === 'transfer') {
       const meta = m.meta || {};
-      const sil = meta.amount_silver != null
-        ? Number(meta.amount_silver)
-        : Math.round(Number(meta.amount || 0) * 1000);
-      tdBody.textContent = `💸 ${fmtSilver(sil)}${meta.memo ? ' · ' + meta.memo : ''}`;
+      const t = m.transfer || null;
+      const sil = luckySilverOf(m);
+      let line = `💸 ${fmtSilver(sil)}${meta.memo ? ' · ' + meta.memo : ''}`;
+      if (t) {
+        line += t.claimed_by
+          ? ` · 수령자: ${t.claimed_nickname || '누군가'} (${fmtTime(t.claimed_at)})`
+          : ' · 대기 중 (미수령)';
+      }
+      tdBody.textContent = line;
     } else if (m.kind === 'emoticon') {
       const meta = m.meta || {};
       tdBody.textContent = `🖼 ${meta.label || meta.alt || m.body || '이모티콘'}`;
@@ -752,7 +809,7 @@ async function refreshGlobalMessages(stickBottom = false, silent = true) {
     if (!state.globalActive) return;
     const msgs = Array.isArray(res.messages) ? res.messages : [];
     state.globalTotal = Number(res.total ?? msgs.length);
-    const sig = msgs.map(m => `${m.id}:${m.kind}:${m.sender_id}:${(m.body || '').length}:${m.sender_profile?.nickname || ''}:${m.sender_profile?.level ?? ''}`).join(',');
+    const sig = msgs.map(m => `${m.id}:${m.kind}:${m.sender_id}:${(m.body || '').length}:${m.sender_profile?.nickname || ''}:${m.sender_profile?.level ?? ''}:${m.transfer?.claimed_by || ''}:${m.transfer?.claimed_at || ''}:${m.transfer?.claimed_nickname || ''}`).join(',');
     if (sig !== state.globalSig || stickBottom) {
       state.globalSig = sig;
       state.globalMessages = msgs;

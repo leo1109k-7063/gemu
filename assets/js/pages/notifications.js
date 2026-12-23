@@ -1,6 +1,7 @@
 // 알림함 · 1:1 편지(채팅) · 대화창 바로 송금 (96번 SQL)
 //  · 🔔 알림 탭: 페널티(환수·복구·정지·금지·해제) · 송금 수신/발신 · 도박 근절 서명 완료
-//  · 💬 채팅 · 편지 탭: 🌐 전체 채팅방(모든 유저 참여 · 3.5초 폴링) + 1:1 대화 목록 + 대화 창(Enter 전송 / Shift+Enter 줄바꿈)
+//  · 💬 채팅 · 편지 탭: 🌐 전체 채팅방(모든 유저 참여 · 3.5초 폴링 · 선착순 1명 송금 봉투) + 1:1 대화 목록 + 대화 창(Enter 전송 / Shift+Enter 줄바꿈)
+//  · 💸 전체 채팅방 선착순 송금 봉투(101번 SQL): 보낸 송금 메시지를 먼저 클릭한 1명이 수령 — 미수령 타인 카드에 '선착순 받기' 버튼, 발신자는 '⏳ 선착순 대기 중...', 수령 완료 카드
 //  · 카톡식 프로필: 상대방 말풍선 왼쪽에 랭킹과 같은 원형 아바타·닉네임(연속 발신자는 묶어서 표시), 내 말풍선은 오른쪽·프로필 생략
 //  · 이모티콘: kind === 'emoticon' 메시지는 chat-emoticons.js 의 renderEmoticonBubble(meta) 로 자동 렌더 (카탈로그는 비어 있음)
 //  · 개발자가 편지 기능을 끄면(letters_enabled=false) 채팅 탭·새 편지·전체 채팅·입력/전송/송금 버튼을 숨기고 알림 탭만 보여 줍니다.
@@ -30,13 +31,25 @@ async function rpcRaw(name, body = {}) {
   } catch { throw new Error('서버에 연결하지 못했어요.'); }
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.message || data?.details || data?.hint || '요청에 실패했어요.');
-  if (data?.ok === false) throw new Error(data.message || data?.code || '요청에 실패했어요.');
+  if (data?.ok === false) {
+    const err = new Error(data.message || data?.code || '요청에 실패했어요.');
+    err.code = data.code || data.message || '';
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 const getGlobalChatMessages = (limit = 100) =>
   rpcRaw('gemu_global_chat_messages', { p_token: getBankToken(), p_limit: limit });
 const sendGlobalChat = body =>
   rpcRaw('gemu_global_chat_send', { p_token: getBankToken(), p_body: body });
+// 101번 SQL: 전체 채팅 선착순 송금 봉투 보내기 / 받기
+const sendGlobalLuckyTransfer = (amount, memo, idemKey) =>
+  rpcRaw('gemu_global_chat_send_transfer', {
+    p_token: getBankToken(), p_amount: amount, p_memo: memo || '', p_idem_key: idemKey
+  });
+const claimGlobalLuckyTransfer = messageId =>
+  rpcRaw('gemu_global_chat_claim_transfer', { p_token: getBankToken(), p_message_id: messageId });
 
 const state = {
   tab: 'alerts',
@@ -60,6 +73,10 @@ const state = {
   sendBusy: false,
   transferBusy: false,
   pendingTransfer: null,
+  globalTransferBusy: false,
+  pendingGlobalTransfer: null,
+  claimBusyId: null,
+  toastTimer: null,
   alertsBusy: false,
   threadsBusy: false,
   searchSeq: 0,
@@ -99,7 +116,14 @@ const TRANSFER_ERRORS = {
   BANK_CASH_LIMIT: '보유 한도를 넘을 수 없어요.',
   BANK_REQUEST_MISMATCH: '이미 처리된 거래와 내용이 달라요.',
   LETTER_BAD_AMOUNT: '금액은 0.001코인(1실버) 이상, 소수점 셋째 자리까지 입력해 주세요.',
-  LETTER_BAD_RECIPIENT: '받는 사람을 찾을 수 없어요.'
+  LETTER_BAD_RECIPIENT: '받는 사람을 찾을 수 없어요.',
+  LETTER_BAD_REQUEST: '요청이 올바르지 않아요. 다시 시도해 주세요.'
+};
+
+const LUCKY_CLAIM_ERRORS = {
+  SELF_CLAIM_NOT_ALLOWED: '내가 보낸 봉투는 내가 받을 수 없어요.',
+  TRANSFER_NOT_FOUND: '봉투를 찾을 수 없어요. 이미 사라졌어요.',
+  LETTERS_DISABLED: '채팅·편지 기능이 꺼져 있어 지금은 받을 수 없어요.'
 };
 
 function hasAuth() {
@@ -223,8 +247,8 @@ function applyLettersEnabled(enabled) {
   if (newBtn) newBtn.hidden = !on;
   if (composer) composer.hidden = !on;
   if (globalCard) globalCard.hidden = !on;
-  // 전체 채팅방에서는 송금 버튼을 절대 보여 주지 않는다(1:1 대화에서만 송금).
-  if (transferBtn) transferBtn.hidden = !on || state.mode === 'global';
+  // 전체 채팅방에서도 💸 송금 버튼을 노출한다(전체 채팅 = 선착순 1명 송금 봉투).
+  if (transferBtn) transferBtn.hidden = !on;
   if (!on && transferPanel) transferPanel.hidden = true;
   if (!on) {
     const newBox = $('newChatBox');
@@ -583,7 +607,7 @@ function openPeer(peerId, nickname) {
   setTimeout(() => $('chatInput')?.focus(), 30);
 }
 
-// 🌐 전체 채팅방 — 모든 유저 참여 · 실시간 · 송금 버튼 없음
+// 🌐 전체 채팅방 — 모든 유저 참여 · 실시간 · 💸 선착순 1명 송금 봉투
 function openGlobal() {
   if (!state.lettersEnabled) return;
   state.mode = 'global';
@@ -599,7 +623,7 @@ function openGlobal() {
   $('chatPeerSub').textContent = '전체 참여 · 실시간';
   $('chatTransferPanel').hidden = true;
   const transferBtn = $('chatTransferBtn');
-  if (transferBtn) transferBtn.hidden = true;
+  if (transferBtn) transferBtn.hidden = !state.lettersEnabled;
   setChatStatus('');
   renderThreads();
   refreshGlobal(true, false);
@@ -637,6 +661,144 @@ function buildTransferBubble(m) {
   memo.textContent = meta.memo || '';
   bubble.append(tag, amt, memo);
   return bubble;
+}
+
+/* ---------- 💸 전체 채팅방 선착순 1명 송금 봉투 카드 (101번 SQL) ---------- */
+function luckySilverOf(m) {
+  const t = m.transfer || {};
+  const meta = m.meta || {};
+  if (t.amount_silver != null) return Number(t.amount_silver);
+  if (meta.amount_silver != null) return Number(meta.amount_silver);
+  return Math.round(Number(t.amount ?? meta.amount ?? 0) * 1000);
+}
+
+function buildLuckyBubble(m) {
+  const meta = m.meta || {};
+  const t = m.transfer || {};
+  const amtSilver = luckySilverOf(m);
+  const memoText = t.memo ?? meta.memo ?? '';
+  const claimedBy = t.claimed_by || meta.claimed_by || null;
+  const claimedNickname = t.claimed_nickname || meta.claimed_nickname || '';
+  const claimedAt = t.claimed_at || meta.claimed_at || null;
+  const mine = !!m.is_mine;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble lucky-card' + (claimedBy ? ' claimed' : mine ? ' pending-mine' : ' unclaimed');
+  bubble.dataset.messageId = String(m.id);
+
+  const tag = document.createElement('span');
+  tag.className = 'lucky-tag';
+  tag.textContent = '💸 선착순 송금 봉투';
+  const amt = document.createElement('span');
+  amt.className = 'lucky-amount';
+  amt.textContent = fmtSilver(amtSilver);
+  const memo = document.createElement('span');
+  memo.className = 'lucky-memo' + (memoText ? '' : ' empty');
+  memo.textContent = memoText;
+  bubble.append(tag, amt, memo);
+
+  if (claimedBy) {
+    const done = document.createElement('span');
+    done.className = 'lucky-status claimed';
+    done.textContent = `✅ ${claimedNickname || '누군가'}님이 받아 갔어요!`;
+    const at = document.createElement('span');
+    at.className = 'lucky-time';
+    at.textContent = `수령 시각 ${fmtTime(claimedAt)}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lucky-claim-btn done';
+    btn.textContent = '수령 완료';
+    btn.disabled = true;
+    bubble.append(done, at, btn);
+  } else if (mine) {
+    const wait = document.createElement('span');
+    wait.className = 'lucky-status waiting';
+    wait.textContent = '⏳ 선착순 대기 중...';
+    bubble.append(wait);
+  } else {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lucky-claim-btn';
+    btn.textContent = '🎁 선착순 받기';
+    btn.dataset.claimId = String(m.id);
+    btn.disabled = state.claimBusyId != null && String(state.claimBusyId) === String(m.id);
+    btn.addEventListener('click', () => claimLuckyEnvelope(m.id));
+    const hint = document.createElement('span');
+    hint.className = 'lucky-hint';
+    hint.textContent = '먼저 클릭한 1명이 받아 가요!';
+    bubble.append(btn, hint);
+  }
+  return bubble;
+}
+
+async function claimLuckyEnvelope(messageId) {
+  if (state.claimBusyId != null || !hasAuth() || !state.lettersEnabled) return;
+  state.claimBusyId = messageId;
+  setChatStatus('');
+  const applyLocalMessage = msg => {
+    if (!msg || state.mode !== 'global') return;
+    const idx = state.globalMessages.findIndex(x => String(x.id) === String(msg.id));
+    if (idx >= 0) state.globalMessages[idx] = msg;
+    else state.globalMessages = [...state.globalMessages, msg];
+    state.globalSig = '';
+    renderMessages();
+  };
+  try {
+    const res = await claimGlobalLuckyTransfer(messageId);
+    applyLocalMessage(res?.message);
+    const amtText = fmtSilver(Number(res?.amount_silver ?? 0));
+    const nick = res?.claimed_nickname || state.myNickname || '나';
+    showToast(`🎉 ${nick}님이 선착순 봉투 ${amtText}을 받았어요!`, 4500, 'ok');
+    setChatStatus(`🎉 선착순 봉투 ${amtText}을 받았어요! 통장에 바로 입금됐어요.`);
+    await refreshGlobal(true, true);
+    await loadAlerts({ silent: true });
+  } catch (e) {
+    const code = e?.code || e?.message || '';
+    if (code === 'ALREADY_CLAIMED') {
+      const who = e?.data?.claimed_nickname || '';
+      const whoText = who ? `${who}님이` : '다른 사람이';
+      // 카드 즉시 갱신 — 이미 누가 받았으면 그 수령자·시각으로 바로 바꿔 보여준다.
+      if (e?.data?.transfer && state.mode === 'global') {
+        const target = state.globalMessages.find(x => String(x.id) === String(messageId));
+        if (target) {
+          target.transfer = e.data.transfer;
+          target.meta = {
+            ...(target.meta || {}),
+            claimed_by: e.data.claimed_by || e.data.transfer.claimed_by,
+            claimed_nickname: e.data.claimed_nickname || e.data.transfer.claimed_nickname,
+            claimed_at: e.data.claimed_at || e.data.transfer.claimed_at,
+            claimed: true
+          };
+          state.globalSig = '';
+          renderMessages();
+        }
+      }
+      showToast(`😢 아쉽게도 ${whoText} 먼저 받아 갔어요!`, 4500, 'warn');
+      setChatStatus(`아쉽게도 ${whoText} 먼저 받아 갔어요!`, true);
+      await refreshGlobal(true, true);
+    } else if (code === 'LETTERS_DISABLED') {
+      await applyLettersEnabled(false);
+      setChatStatus(chatErrorText(e), true);
+    } else {
+      const msg = LUCKY_CLAIM_ERRORS[code] || transferErrorText(e);
+      showToast('⚠️ ' + msg, 4000, 'warn');
+      setChatStatus(msg, true);
+      await refreshGlobal(true, true);
+    }
+  } finally {
+    state.claimBusyId = null;
+  }
+}
+
+/* ---------- 토스트 ---------- */
+function showToast(text, ms = 3800, kind = 'ok') {
+  const toast = $('chatToast');
+  if (!toast) { setChatStatus(text); return; }
+  toast.textContent = text;
+  toast.className = 'chat-toast ' + kind;
+  toast.hidden = false;
+  if (state.toastTimer) clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { toast.hidden = true; }, ms);
 }
 
 function groupGap(a, b) {
@@ -723,7 +885,7 @@ function renderMessages({ stick = false } = {}) {
     wrap.className = 'msg-bubble-wrap';
     let bubble;
     if (m.kind === 'transfer') {
-      bubble = buildTransferBubble(m);
+      bubble = global ? buildLuckyBubble(m) : buildTransferBubble(m);
     } else if (m.kind === 'emoticon') {
       bubble = renderEmoticonBubble(m.meta || {});
     } else {
@@ -830,7 +992,7 @@ async function refreshGlobal(stickBottom = false, silent = true) {
       countEl.textContent = state.globalTotal > 999 ? '999+' : String(state.globalTotal);
       countEl.hidden = false;
     }
-    const sig = msgs.map(m => `${m.id}:${m.kind}:${m.sender_id}:${(m.body || '').length}:${m.sender_profile?.level ?? ''}:${m.sender_profile?.nickname || ''}`).join(',');
+    const sig = msgs.map(m => `${m.id}:${m.kind}:${m.sender_id}:${(m.body || '').length}:${m.sender_profile?.level ?? ''}:${m.sender_profile?.nickname || ''}:${m.transfer?.claimed_by || ''}:${m.transfer?.claimed_at || ''}:${m.transfer?.claimed_nickname || ''}`).join(',');
     if (sig !== state.globalSig || stickBottom) {
       state.globalSig = sig;
       state.globalMessages = msgs;
@@ -950,6 +1112,7 @@ async function runRecipientSearch() {
 /* ---------- 대화창 송금 ---------- */
 async function openTransferPanel() {
   if (!state.peer || !state.lettersEnabled) return;
+  closeGlobalTransferModal();
   const panel = $('chatTransferPanel');
   panel.hidden = false;
   setStatus($('transferStatus'), '');
@@ -1027,6 +1190,101 @@ async function submitTransfer() {
     setStatus(statusEl, transferErrorText(e), true);
   } finally {
     state.transferBusy = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ---------- 🌐 전체 채팅방: 선착순 1명 송금 봉투 모달 (101번 SQL) ---------- */
+async function openGlobalTransferModal() {
+  if (!state.lettersEnabled || state.mode !== 'global') return;
+  closeTransferPanel();
+  const modal = $('globalTransferModal');
+  if (!modal) return;
+  modal.hidden = false;
+  setStatus($('gtmStatus'), '');
+  const bal = $('gtmBalance');
+  if (bal) bal.textContent = '통장 잔고를 불러오는 중…';
+  $('gtmAmount')?.focus();
+  try {
+    const snap = await getBankState();
+    if (bal) bal.textContent = `보낼 수 있는 금액(통장 잔고): ${fmtSilver(Math.round(Number(snap.balance || 0) * 1000))}`;
+  } catch (e) {
+    const msg = e?.message || '';
+    if (bal) {
+      bal.textContent = msg === 'BANK_AUTH_REQUIRED'
+        ? '은행 인증이 필요해요. 은행 페이지에서 비밀번호를 한 번 확인해 주세요.'
+        : '잔고를 불러오지 못했어요. ' + transferErrorText(e);
+    }
+  }
+}
+
+function closeGlobalTransferModal() {
+  const modal = $('globalTransferModal');
+  if (modal) modal.hidden = true;
+  setStatus($('gtmStatus'), '');
+}
+
+async function submitGlobalTransfer() {
+  if (state.globalTransferBusy || state.mode !== 'global') return;
+  const statusEl = $('gtmStatus');
+  const raw = ($('gtmAmount')?.value || '').trim();
+  const memo = ($('gtmMemo')?.value || '').trim();
+  let silver;
+  try {
+    silver = coinToSilver(raw);
+  } catch {
+    setStatus(statusEl, TRANSFER_ERRORS.LETTER_BAD_AMOUNT, true);
+    $('gtmAmount')?.focus();
+    return;
+  }
+  if (silver < 1n) {
+    setStatus(statusEl, TRANSFER_ERRORS.LETTER_BAD_AMOUNT, true);
+    $('gtmAmount')?.focus();
+    return;
+  }
+  if (silver > 2147483647999n) {
+    setStatus(statusEl, TRANSFER_ERRORS.LETTER_BAD_AMOUNT, true);
+    return;
+  }
+  const amountStr = silverToCoin(silver);
+  // 응답 유실 후 재시도 때 같은 요청 키를 다시 써서 중복 봉투 발행을 막는다.
+  const key = JSON.stringify([amountStr, memo]);
+  if (!state.pendingGlobalTransfer || state.pendingGlobalTransfer.key !== key) {
+    if (!confirm(`선착순 1명에게 ${money(silver)}을 보내는 봉투를 보낼까요?\n먼저 클릭한 1명이 받아 가요!`)) return;
+    state.pendingGlobalTransfer = { key, id: crypto.randomUUID() };
+  }
+  state.globalTransferBusy = true;
+  const btn = $('gtmSubmit');
+  if (btn) btn.disabled = true;
+  setStatus(statusEl, '선착순 봉투 보내는 중…');
+  try {
+    const res = await sendGlobalLuckyTransfer(amountStr, memo, state.pendingGlobalTransfer.id);
+    state.pendingGlobalTransfer = null;
+    if ($('gtmAmount')) $('gtmAmount').value = '';
+    if ($('gtmMemo')) $('gtmMemo').value = '';
+    closeGlobalTransferModal();
+    if (res?.message && state.mode === 'global') {
+      const exists = state.globalMessages.some(x => String(x.id) === String(res.message.id));
+      if (!exists) {
+        state.globalMessages = [...state.globalMessages, res.message];
+        state.globalTotal = Math.max(state.globalTotal + 1, state.globalMessages.length);
+      }
+      state.globalSig = '';
+      renderMessages({ stick: true });
+    }
+    setChatStatus('선착순 송금 봉투를 보냈어요. 먼저 클릭한 1명이 받아 가요!');
+    showToast('💸 선착순 송금 봉투를 보냈어요!', 3800, 'ok');
+    await refreshGlobal(true, true);
+    const gbox = $('chatMessages');
+    if (gbox) gbox.scrollTop = gbox.scrollHeight;
+    await loadAlerts({ silent: true });
+  } catch (e) {
+    const msg = e?.message || '';
+    if (msg === 'LETTERS_DISABLED') await applyLettersEnabled(false);
+    if (TRANSFER_ERRORS[msg] || msg === 'LETTERS_DISABLED') state.pendingGlobalTransfer = null;
+    setStatus(statusEl, transferErrorText(e), true);
+  } finally {
+    state.globalTransferBusy = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -1138,8 +1396,24 @@ function bindEvents() {
   });
 
   $('chatTransferBtn')?.addEventListener('click', () => {
+    if (state.mode === 'global') { openGlobalTransferModal(); return; }
     const panel = $('chatTransferPanel');
     if (panel.hidden) openTransferPanel(); else closeTransferPanel();
+  });
+  $('gtmClose')?.addEventListener('click', closeGlobalTransferModal);
+  $('gtmCancel')?.addEventListener('click', closeGlobalTransferModal);
+  $('gtmSubmit')?.addEventListener('click', submitGlobalTransfer);
+  $('globalTransferModal')?.addEventListener('click', ev => {
+    if (ev.target === $('globalTransferModal')) closeGlobalTransferModal();
+  });
+  $('gtmAmount')?.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); submitGlobalTransfer(); }
+  });
+  $('gtmMemo')?.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); submitGlobalTransfer(); }
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') closeGlobalTransferModal();
   });
   $('transferClose')?.addEventListener('click', closeTransferPanel);
   $('transferCancel')?.addEventListener('click', closeTransferPanel);

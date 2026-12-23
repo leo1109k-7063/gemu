@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="assets/css/design.css">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
-  <link rel="stylesheet" href="assets/css/notifications.css?v=20261223gchat1">
+  <link rel="stylesheet" href="assets/css/notifications.css?v=20261223glucky1">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261221resp2">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -106,12 +106,37 @@
             <button type="submit" id="chatSendBtn" class="chat-send-btn" aria-label="전송">전송</button>
           </form>
           <p id="chatStatus" class="chat-status" role="status"></p>
+          <div id="chatToast" class="chat-toast" role="status" aria-live="polite" hidden></div>
         </div>
       </section>
     </section>
   </div>
+
+  <div id="globalTransferModal" class="gtm-backdrop" hidden>
+    <div class="gtm-dialog" role="dialog" aria-modal="true" aria-labelledby="gtmTitle">
+      <div class="transfer-head">
+        <strong id="gtmTitle">💸 선착순 1명 송금 봉투</strong>
+        <button type="button" id="gtmClose" class="transfer-close" aria-label="송금 봉투 창 닫기">✕</button>
+      </div>
+      <p class="gtm-note" id="gtmNote">선착순 1명에게 보내는 송금이에요. 먼저 클릭한 1명이 받아 가요!</p>
+      <p class="transfer-balance" id="gtmBalance" role="status">통장 잔고 확인 중…</p>
+      <label class="transfer-field">
+        <span>보낼 금액 (코인)</span>
+        <input id="gtmAmount" type="text" inputmode="decimal" maxlength="15" placeholder="예: 10 또는 0.5" autocomplete="off">
+      </label>
+      <label class="transfer-field">
+        <span>메모 (선택)</span>
+        <input id="gtmMemo" type="text" maxlength="200" placeholder="예: 선착순 퀴즈 정답자" autocomplete="off">
+      </label>
+      <div class="transfer-actions">
+        <button type="button" id="gtmSubmit" class="btn btn-primary">선착순 봉투 보내기</button>
+        <button type="button" id="gtmCancel" class="btn btn-line">취소</button>
+      </div>
+      <p id="gtmStatus" class="transfer-status" role="status"></p>
+    </div>
+  </div>
 </main>
 
-<script type="module" src="assets/js/pages/notifications.js?v=20261223gchat1"></script>
+<script type="module" src="assets/js/pages/notifications.js?v=20261223glucky1"></script>
 </body>
 </html>
