@@ -1,9 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
-import {box,cyl,mat,labelTexture} from './world.js?v=20261223bushq3';
+import {box,cyl,mat,labelTexture} from './world.js?v=20261223bushq4';
 import {bakeStatics} from './prims.js?v=20261223bushq3';
 import {BUS_TYPES,busTypeById} from './sim.js?v=20261223bushq3';
-import {seatFabric,floorGrip,destLed,busPanel,busSideArt,busGrille,busPlate} from './textures.js?v=20261223bushq3';
-import {frontCapGeo,capPatch,roundedGlassGeo,busFrontSpec,busFrontArt,BUS_FRONT_KEY,glassReflectionTex} from './artwork.js?v=20261223bushq3';
+import {seatFabric,floorGrip,destLed,busPanel,busSideArt,busGrille,busPlate} from './textures.js?v=20261223bushq4';
+import {frontCapGeo,capPatch,roundedGlassGeo,busFrontSpec,busFrontArt,BUS_FRONT_KEY,glassReflectionTex} from './artwork.js?v=20261223bushq4';
 
 /* ==========================================================================
    버스 3D (2026-12-22 HQ) — 실제 한국 대표 차종 기반
@@ -57,6 +57,12 @@ function loftGeometry(sections,seg=26,opts={}){
     const y0=Math.min(yns[a],yns[b]),y1=Math.max(yns[a],yns[b]);
     if(openTop!==null&&y0>openTop)continue;    // 상판 개구부(객실)
     if(openBot!==null&&y1<openBot)continue;    // 하판 개구부
+    if(opts.cut){
+      const x=(pos[a*3]+pos[b*3]+pos[c*3]+pos[d*3])/4;
+      const y=(pos[a*3+1]+pos[b*3+1]+pos[c*3+1]+pos[d*3+1])/4;
+      const z=(sections[si].z+sections[si+1].z)/2;
+      if(opts.cut(x,y,z))continue;
+    }
     idx.push(a,b,c,b,d,c);
   }
   const cap=si=>{const base=si*n,cy=(sections[si].yt+sections[si].yb)/2,ci=pos.length/3;pos.push(0,cy,sections[si].z);uv.push(.5,.5);
@@ -246,13 +252,14 @@ export function makeBus(scene,route,typeId='low'){
   const trim=mat(isExp?0x0d1116:0x141a20,{roughness:.5,metalness:.2});
   const bumperM=mat(isExp?0x1a2131:0x181e24,{roughness:.5,metalness:.28});
   const stripeM=mat(livery.stripe,{roughness:.35,metalness:.3});
+  // Visual wheel radius only; retain existing driving geometry and animation.
   const wr=.40+bt.len*.006;
   const winY=FY+Math.min(1.72,(H-FY)*.60),winH=Math.min(.95,(H-FY)*.30);
   const sill=winY-winH/2,wtop=winY+winH/2;
   const bottom=isExp?.40:isMini?.34:.30;
   const fz=front-1.30,rz=isMini?back+2.6:-1.05;
   const ovF={mini:1.30,mid:2.0,low:2.25,express:2.6}[bt.id],ovR={mini:1.50,mid:2.2,low:2.6,express:2.9}[bt.id];
-  const axleF=front-ovF,axleR=back+ovR;
+  const axleF=front-ovF,axleR=axleF-bt.wheelbase;
   const pB=isExp?8.0:isMini?8.0:isLow?10.0:9.0;
   const pRoof=4.0;
 
@@ -277,7 +284,18 @@ export function makeBus(scene,route,typeId='low'){
     {z:Math.max(back+L*.30+.1,zShoulder-.70),hw:hw,yb:bottom,yt:sill,p:pB},
     {z:zShoulder-.004,hw:hw,yb:bottom,yt:sill,p:pB},
   ];
-  g.add(new T.Mesh(loftGeometry(lowerBackSecs,32,{openTop:.93}),body));
+  // Real wheel/door openings in the painted shell, not black discs pasted on it.
+  const wheelCut=wr+.055, sideDoorWidths=[1.05,1.15];
+  const shellCut=(x,y,z)=>Math.abs(x)>hw*.64&&(
+    [axleF,axleR].some(a=>Math.abs(z-a)<wheelCut&&y<wr+Math.sqrt(Math.max(0,wheelCut*wheelCut-(z-a)**2)))||
+    (x<0&&y>FY-.10&&[fz,rz].some((d,i)=>Math.abs(z-d)<sideDoorWidths[i]/2+.015)));
+  const dense=[];
+  for(let i=0;i<lowerBackSecs.length-1;i++){
+    const a=lowerBackSecs[i],b=lowerBackSecs[i+1],n=Math.max(1,Math.ceil((b.z-a.z)/.055));
+    for(let j=0;j<n;j++){const t=j/n,o={};for(const k of ['z','hw','yb','yt','p'])o[k]=a[k]+(b[k]-a[k])*t;dense.push(o);}
+  }
+  dense.push(lowerBackSecs.at(-1));
+  g.add(new T.Mesh(loftGeometry(dense,64,{openTop:.93,cut:shellCut}),body));
   // 2) 루프 — 앞 단면은 전면 캡 상단 실루엣과 일치
   const roofSecs=[
     {z:back+.02,hw:hw*.90,yb:wtop+.02,yt:H-.09,p:pB},
@@ -336,6 +354,15 @@ export function makeBus(scene,route,typeId='low'){
     if(isLow){lens.position.set(sgn*.86,.615,zAt(sgn*.86,.615)+.010);}
     g.add(lens);
   }
+  // Real recessed headlamp projectors with chrome bezels (paint artwork remains underneath).
+  const lensMat=new T.MeshPhysicalMaterial({color:0xdce9f3,metalness:.38,roughness:.12,clearcoat:1,emissive:0xc3d3e2,emissiveIntensity:.18});
+  const projectors=isLow?[[.88,.82,.077,.077]]:isMid?[[.80,1.10,.063,.069],[.985,1.20,.05,.058]]:isMini?[[.75,1.10,.058,.070],[.92,1.16,.034,.05]]:[[.88,1.09,.058,.064],[1.05,1.20,.048,.056]];
+  for(const sd of [-1,1])for(const [cx,cy,rx,ry] of projectors){
+    const x=sd*cx,zz=zAt(x,cy),slope=(zAt(x+.005,cy)-zAt(x-.005,cy))/.01;
+    const holder=new T.Group();holder.position.set(x,cy,zz+.008);holder.rotation.y=-Math.atan(slope);g.add(holder);
+    const bezel=new T.Mesh(new T.TorusGeometry(rx+.008,.007,6,20),chromeM);bezel.scale.y=ry/rx;holder.add(bezel);
+    const lens=new T.Mesh(new T.SphereGeometry(1,16,8),lensMat);lens.scale.set(rx,ry,.016);holder.add(lens);
+  }
   // 번호판 (앞)
   const plateTxt=isExp?'서울74사 9001':isMini?'서울74사 3021':isMid?'서울74사 5511':'서울74사 1021';
   const plateMat=new T.MeshBasicMaterial({map:busPlate(plateTxt)});
@@ -391,11 +418,17 @@ export function makeBus(scene,route,typeId='low'){
 
   /* ======================= 옆면 창문·기둥 ======================= */
   const doorsZ=[fz,rz],doorHalf=[.56,.62];
-  const pillarZ=[];for(let z=back+.32;z<zShoulder-.30;z+=1.36)pillarZ.push(z);
-  const bays=[];let prev=back+.26;
+  // Each real bus family has different window module spacing.
+  const moduleLen=isMini?1.23:isExp?1.72:isLow?1.59:1.38;
+  const pillarZ=[];for(let z=back+.38+moduleLen;z<zShoulder-.38;z+=moduleLen)pillarZ.push(z);
+  const bays=[];let prev=back+.25;
   for(const pz of pillarZ){bays.push([prev,pz]);prev=pz;}
   bays.push([prev,zShoulder-.08]);
-  const inDoor=(z0,z1)=>z1>fz-.60&&z0<fz+.60||z1>rz-.66&&z0<rz+.66;
+  const rightBays=bays.flatMap(([z0,z1])=>{
+    let segments=[[z0,z1]];
+    for(const [d,h] of [[fz,.56],[rz,.61]])segments=segments.flatMap(([a,b])=>b<=d-h||a>=d+h?[[a,b]]:[[a,Math.min(b,d-h)],[Math.max(a,d+h),b]].filter(([u,v])=>v-u>.14));
+    return segments;
+  });
   const sideGlassLeaf=new T.MeshStandardMaterial({color:0xa8d0e2,transparent:true,opacity:.30,roughness:.05,metalness:.2,depthWrite:false,side:T.DoubleSide});
   for(const s of [-1,1]){
     for(const pz of pillarZ){
@@ -403,20 +436,23 @@ export function makeBus(scene,route,typeId='low'){
       box(g,.07,wtop-sill+.06,.085,s*(hw-.025),(sill+wtop)/2,pz,isExp?glossBlack:trim);
       box(g,.085,.05,.10,s*(hw-.01),sill+.005,pz,chromeM);
     }
-    for(const [z0,z1] of bays){
-      if(s===-1&&inDoor(z0,z1))continue;
+    for(const [z0,z1] of (s<0?rightBays:bays)){
       const zc=(z0+z1)/2,wz=Math.max(.1,z1-z0-.07);
       const pane=new T.Mesh(new T.PlaneGeometry(wz,Math.max(.1,wtop-sill-.07)),sideGlassLeaf);
       pane.position.set(s*(hw-.035),(sill+wtop)/2,zc);pane.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(pane);
       box(g,.05,.045,wz,s*(hw-.018),wtop-.028,zc,isExp?glossBlack:trim);
       box(g,.05,.045,wz,s*(hw-.018),sill+.028,zc,isExp?chromeM:trim);
+      if(isMid||isMini){box(g,.035,.026,wz*.90,s*(hw-.014),wtop-.25,zc,trim);}
+      if(isLow){box(g,.023,.016,wz*.80,s*(hw-.014),wtop-.15,zc,blackTrim);}
+      if(isExp){box(g,.030,.027,wz,s*(hw-.017),wtop-.08,zc,glossBlack);}
+
     }
     // 앞 코너 포스트 (캡과 사이드 창을 잇는 A필러)
     box(g,.085,wtop-sill+.10,.14,s*(hw-.030),(sill+wtop)/2,zShoulder-.075,isExp?glossBlack:trim);
     // 측면 하부 도색 데칼
-    const art=busSideArt({type:bt.id,color:bodyColor,stripe:'#'+livery.stripe.toString(16).padStart(6,'0'),no:route.no,name:route.name,model:bt.modelEn,front,back,L,flip:s<0,doorZs:[fz,rz],express:isExp});
+    const art=busSideArt({type:bt.id,color:bodyColor,stripe:'#'+livery.stripe.toString(16).padStart(6,'0'),no:route.no,name:route.name,model:bt.modelEn,front,back,L,flip:s<0,doorZs:[fz,rz],express:isExp,axles:[axleF,axleR],wheelR:wheelCut,wheelY:wr,bandBottom:bottom+.03,bandH:sill-bottom-.06,floor:FY});
     const bandH=sill-bottom-.06;
-    const sideDecal=new T.Mesh(new T.PlaneGeometry(L-.14,bandH),new T.MeshBasicMaterial({map:art,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    const sideDecal=new T.Mesh(new T.PlaneGeometry(L,bandH),new T.MeshBasicMaterial({map:art,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
     sideDecal.position.set(s*(hw+.006),bottom+.03+bandH/2,0);sideDecal.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(sideDecal);
     // 서울 간선·지선 공식 도색: 창 상단 흰색 밴드 (지붕 라인까지)
     if(isLow||isMid){
@@ -425,21 +461,39 @@ export function makeBus(scene,route,typeId='low'){
       box(g,.20,.02,bl*.92,s*(hw-.13),H+.005,(back+zShoulder)/2-.1,stripeM);
     }
     // 하부 스커트 몰딩
-    box(g,.06,.09,L-.28,s*(hw+.005),bottom+.05,0,isExp?bumperM:blackTrim);
+    // Skirt segments stop at the actual wheel apertures and doorway.
+    let skirts=[[back+.14,front-.14]];
+    for(const [a,r] of [...[axleF,axleR].map(z=>[z,wheelCut]),...(s<0?[[fz,.54],[rz,.59]]:[])])
+      skirts=skirts.flatMap(([u,v])=>v<=a-r||u>=a+r?[[u,v]]:[[u,Math.min(v,a-r)],[Math.max(u,a+r),v]].filter(([m,n])=>n-m>.06));
+    for(const [a,b] of skirts)box(g,.045,.065,b-a,s*(hw-.005),bottom+.05,(a+b)/2,isExp?bumperM:blackTrim);
     // 사이드 마커 램프
     for(const z of [front-1.0,back+.8])box(g,.04,.06,.14,s*(hw+.01),bottom+.22,z,mat(0xffa422,{emissive:0xff9a12,emissiveIntensity:.4}));
     // 휠 아치
     for(const az of [axleF,axleR]){
       const arch=new T.Mesh(new T.TorusGeometry(wr+.045,.028,6,22,Math.PI),trim);
       arch.position.set(s*(hw+.008),wr,az);arch.rotation.y=Math.PI/2;g.add(arch);
-      const well=new T.Mesh(new T.CircleGeometry(wr+.030,20),mat(0x05070a,{roughness:.95}));
-      well.position.set(s*(hw+.004),wr,az);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
+      // Recessed wheel-well backing, behind tire/rim instead of hiding them.
+      const well=new T.Mesh(new T.CircleGeometry(wr+.040,24),mat(0x111417,{roughness:.95}));
+      well.position.set(s*(hw-.34),wr,az);well.rotation.y=s>0?Math.PI/2:-Math.PI/2;g.add(well);
     }
   }
 
   /* ======================= 후면부 ======================= */
   const zr=back-.045;
-  g.add(glassCurve(hw-.16,wtop-.01,back-.03,.02,sill+.03,back-.01,.02,glassMat,8));
+  const rearTop=wtop-(isExp?.10:.025), rearBottom=sill+(isExp?.12:.035);
+  const rearWidth=hw-(isMini?.19:isExp?.25:.16);
+  const rearG=glassCurve(rearWidth,rearTop,back-.047,-.025,rearBottom,back-.035,-.018,glassMat,20);
+  g.add(rearG);
+  // Rear glass perimeter and painted pillars: unlike the old single floating pane.
+  for(const yy of [rearTop,rearBottom])box(g,rearWidth*2+.10,.07,.09,0,yy,back-.025,blackTrim);
+  for(const sd of [-1,1])box(g,.14,rearTop-rearBottom+.08,.10,sd*(rearWidth+.075),(rearTop+rearBottom)/2,back+.006,body);
+  if(isLow||isMid){
+    const vy=sill-.40;
+    for(let i=0;i<8;i++)box(g,isLow?1.23:1.55,.025,.035,0,vy-i*.042,back-.067,blackTrim);
+  }
+  if(isMini){box(g,W*.70,.035,.026,0,rearBottom-.10,back-.065,chromeM);}
+  if(isExp){box(g,W*.78,.038,.026,0,rearBottom-.10,back-.072,chromeM);}
+
   for(const s of [-1,1])beam(g,s*(hw-.12),sill+.03,back-.01,s*(hw-.13),wtop-.01,back-.03,.09,.10,trim);
   box(g,W*.92,.035,.05,0,(sill+bottom)/2,back-.045,isExp?bumperM:mat(0x2b333b,{roughness:.7}));
   if(isExp){
@@ -452,9 +506,17 @@ export function makeBus(scene,route,typeId='low'){
       box(g,.16,.12,.05,s*hw*.87,sill-.20,zr,tailMat);
       box(g,.16,.06,.05,s*hw*.52,sill-.30,zr,indM(s));
     }else{
-      box(g,.20,.40,.05,s*(hw-.24),bottom+(sill-bottom)*.62,zr,tailMat);
-      box(g,.20,.12,.05,s*(hw-.24),bottom+(sill-bottom)*.62+.26,zr,indM(s));
-      box(g,.14,.09,.05,s*(hw-.24),bottom+(sill-bottom)*.62-.26,zr,revMat);
+      const x=s*(hw-(isMini?.19:.23)),y=bottom+(sill-bottom)*.60;
+      if(isLow){
+        rbox(g,.24,.69,.075,x,y,zr,glossBlack,.055,.012);
+        for(let k=0;k<4;k++)rbox(g,.16,.115,.035,x,y+.24-k*.16,zr-.055,[tailMat,tailMat,indM(s),revMat][k],.045,.008);
+      }else if(isMid){
+        rbox(g,.22,.57,.07,x,y,zr,blackTrim,.035,.01);
+        for(let k=0;k<3;k++)rbox(g,.17,.14,.03,x,y+.18-k*.18,zr-.05,[indM(s),tailMat,revMat][k],.022,.006);
+      }else{
+        rbox(g,.17,.44,.07,x,y,zr,blackTrim,.035,.01);
+        for(let k=0;k<3;k++)rbox(g,.13,.11,.03,x,y+.13-k*.13,zr-.05,[indM(s),tailMat,revMat][k],.018,.006);
+      }
     }
   }
   box(g,W*.45,.05,.04,0,wtop+.10,back-.02,mat(0xff3020,{emissive:0xff2010,emissiveIntensity:.7}));
@@ -476,7 +538,7 @@ export function makeBus(scene,route,typeId='low'){
       {z:zc+len/2-.14,hw:wd*.50,yb:H-.01,yt:H+he*.92,p:3.6},
       {z:zc+len/2,hw:wd*.40,yb:H-.01,yt:H+he*.55,p:3.2},
     ],18),mat(col,{roughness:.5,metalness:.15}));g.add(rg);
-    for(let i=-1;i<=1;i++)box(g,wd*.80,.02,.05,zc+i*len*.22,H+he*.93,0,mat(0x8d959c,{roughness:.6})).rotation.y=Math.PI/2;
+    for(let i=-1;i<=1;i++)box(g,wd*.80,.02,.05,0,H+he*.93,zc+i*len*.22,mat(0x8d959c,{roughness:.6}));
   };
   if(isLow){
     roofEq(-.6,5.2,W*.68,.17,0xe9ece8);
@@ -513,11 +575,18 @@ export function makeBus(scene,route,typeId='low'){
     spin.add(new T.Mesh(rimGeo,alloyM));
     spin.add(new T.Mesh(hubGeo,darkM));
     const disc=new T.Mesh(discGeo,mat(0x6f7780,{metalness:.7,roughness:.45}));disc.position.x=x>0?-.06:.06;spin.add(disc);
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3,sp=new T.Mesh(new T.BoxGeometry(.05,wr*.52,.085),alloyM);
-      sp.position.set(x>0?.10:-.10,Math.cos(a)*wr*.30,Math.sin(a)*wr*.30);sp.rotation.x=a;spin.add(sp);
+    const faceSign=Math.sign(x),rimFace=faceSign*.139;
+    const rimRing=new T.Mesh(new T.TorusGeometry(wr*.59,.018,8,32),alloyM);rimRing.rotation.y=Math.PI/2;rimRing.position.x=rimFace;spin.add(rimRing);
+    const holes=isMini?6:10;
+    const pg=new T.InstancedMesh(new T.CircleGeometry(wr*.067,12),darkM,holes);
+    const bolts=new T.InstancedMesh(new T.CylinderGeometry(.018,.018,.023,6),steelM,holes);
+    const wo=new T.Object3D();
+    for(let i=0;i<holes;i++){
+      const a=i*Math.PI*2/holes;
+      wo.rotation.set(0,faceSign*Math.PI/2,0);wo.position.set(rimFace,Math.cos(a)*wr*.43,Math.sin(a)*wr*.43);wo.updateMatrix();pg.setMatrixAt(i,wo.matrix);
+      wo.rotation.set(0,0,Math.PI/2);wo.position.set(rimFace+faceSign*.011,Math.cos(a)*wr*.24,Math.sin(a)*wr*.24);wo.updateMatrix();bolts.setMatrixAt(i,wo.matrix);
     }
-    for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const b=new T.Mesh(new T.CylinderGeometry(.014,.014,.29,6),steelM);b.rotation.z=Math.PI/2;b.position.set(0,Math.cos(a)*wr*.13,Math.sin(a)*wr*.13);spin.add(b);}
+    spin.add(pg,bolts);
     wheels.push({steer,spin,x,z,front:frontWheel,r:wr});
     return steer;
   }
@@ -527,7 +596,8 @@ export function makeBus(scene,route,typeId='low'){
   /* ======================= 출입문 ======================= */
   function door(z,width=1.05){
     const d=new T.Group();d.position.set(-hw-.018,FY-.04,z);g.add(d);
-    box(g,.03,wtop-FY+.20,width+.10,-hw+.014,(FY+wtop)/2+.04,z,mat(0x070a0d,{roughness:.95}));
+    // Door reveal only; no opaque plate across an opening door.
+    for(const q of [-1,1])box(g,.12,wtop-FY+.12,.055,-hw+.06,(FY+wtop)/2+.02,z+q*(width/2+.028),blackTrim);
     for(const zz of [z-width/2-.05,z+width/2+.05])box(g,.06,wtop-FY+.18,.055,-hw-.008,(FY+wtop)/2+.04,zz,trim);
     box(g,.06,.07,width+.16,-hw-.008,wtop+.075,z,trim);
     const leaves=[];
@@ -540,8 +610,10 @@ export function makeBus(scene,route,typeId='low'){
       box(pivot,.055,.16,width/2,-0, .06,lz,frameM);
       box(pivot,.055,.07,width/2,0,leafH-.04,lz,frameM);
       box(pivot,.06,.055,width/2,0,leafH*.60,lz,frameM);
-      const gl=new T.Mesh(new T.BoxGeometry(.02,leafH*.60-.20,width/2-.10),sideGlassLeaf);gl.position.set(0,leafH*.60+(leafH*.40)/2-.02,lz);pivot.add(gl);
-      box(pivot,.05,leafH*.60-.24,width/2-.09,0,(leafH*.60-.24)/2+.07,lz,body);
+      const lowerPanel=isExp?.53:isMini?.40:isMid?.37:.20;
+      const glassBottom=leafH*lowerPanel+.06,glassTop=leafH-.075;
+      const gl=new T.Mesh(new T.BoxGeometry(.021,glassTop-glassBottom,width/2-.10),sideGlassLeaf);gl.position.set(0,(glassTop+glassBottom)/2,lz);pivot.add(gl);
+      box(pivot,.05,leafH*lowerPanel-.07,width/2-.09,0,leafH*lowerPanel/2+.01,lz,body);
       box(pivot,.055,.05,width/2-.07,0,leafH*.42,lz,stripeM);
       box(pivot,.062,leafH*.55,.022,0,leafH*.52,lz-sign*(width/4-.075),mat(0xf2c230,{roughness:.5}));
       box(pivot,.07,.28,.03,0,leafH*.52,lz+sign*.02,steelM);
@@ -549,7 +621,7 @@ export function makeBus(scene,route,typeId='low'){
     }
     box(g,.50,.07,width+.02,-hw+.25,FY-.075,z,mat(0x2a323a,{roughness:.9}));
     box(g,.06,.05,width+.02,-hw+.015,FY-.03,z,mat(0xe8c33a));
-    box(g,.06,.10,width+.06,-hw-.01,FY+.62,z,mat(0xffa621,{emissive:0xff9a12,emissiveIntensity:.5}));
+    box(g,.035,.035,width+.06,-hw-.01,FY+.025,z,mat(0xe8c33a));
     const pa=cyl(g,.042,.042,.95,-hw+.18,FY+1.62,z,steelM,8);pa.rotation.z=.5;
     box(g,.11,.14,.11,-hw+.18,FY+2.07,z,blackTrim);
     return leaves;
@@ -722,8 +794,8 @@ export function makeBus(scene,route,typeId='low'){
   const headCol=isExp?0x3a4046:0x9aa1a4;
   const headM=mat(headCol,{roughness:.95});
   // 천장(캐빈) — 앞 헤더에서 앞유리 상단까지 경사지게 올라가 유리에 천장이 걸리지 않게
-  const zHead=Math.min(front-1.65,hole.cy-hole.hh+.2);
-  {const z0=back+.24,z1=zHead;box(g,W-.06,.045,z0-z1,0,ceilY,(z0+z1)/2,headM);}
+  const zHead=front-1.65;
+  {const z0=back+.24,z1=zHead;box(g,W-.14,.045,z1-z0,0,ceilY,(z0+z1)/2,headM);}
   {
     const hTop=hole.cy+hole.hh+.02,xw=W/2-.05,nx=16,pos=[],idx=[];
     for(let i=0;i<=nx;i++){const x=-xw+2*xw*i/nx;
@@ -743,7 +815,7 @@ export function makeBus(scene,route,typeId='low'){
     for(const zz of [zHead+ .1]) box(g,.07,ceilY-(hole.cy-hole.hh)-.02,.06,s*(hole.hw+.07),(ceilY+hole.cy-hole.hh)/2,zShoulder-.05,mat(0x252c34,{roughness:.8}));
   }
   const sillWallM=mat(isExp?0x3a3f47:0xd6d9d5,{roughness:.9});
-  const wallSegs=()=>[[back+.25,fz-.58],[fz+.58,rz-.66],[rz+.66,zShoulder-.30]];
+  const wallSegs=()=>[[back+.25,rz-.66],[rz+.66,fz-.58],[fz+.58,zShoulder-.30]];
   for(const s of [-1,1]){
     const segs=s>0?[[back+.25,zShoulder-.30]]:wallSegs();
     for(const [z0,z1] of segs){if(z1-z0<.2)continue;box(g,.04,sill-FY-.06,z1-z0,s*(hw-.095),(sill+FY)/2+.045,(z0+z1)/2,sillWallM);}
@@ -769,7 +841,8 @@ export function makeBus(scene,route,typeId='low'){
   const seatXs=bt.seatLayout==='2+1'?[-.86,-.30,.84]:[-.80,.80];
   const rows=[];for(let z=back+1.1;z<front-2.9;z+=bt.id==='express'?1.02:.94)rows.push(z);
   const seats=[];for(const z of rows)for(const x of seatXs)seats.push({x,z,priority:z<back+3.0});
-  const cushion=new T.InstancedMesh(unitBox,seatM,seats.length),backr=new T.InstancedMesh(unitBox,seatM,seats.length),headr=new T.InstancedMesh(unitBox,seatM,seats.length),legs=new T.InstancedMesh(unitBox,steelM,seats.length*2),shells=new T.InstancedMesh(unitBox,seatShell,seats.length),prio=new T.InstancedMesh(unitBox,seatBlue,seats.length);
+  const paddedGeo=roundBoxGeo(1,1,1,.10,.025);
+  const cushion=new T.InstancedMesh(paddedGeo,seatM,seats.length),backr=new T.InstancedMesh(paddedGeo,seatM,seats.length),headr=new T.InstancedMesh(paddedGeo,seatM,seats.length),legs=new T.InstancedMesh(unitBox,steelM,seats.length*2),shells=new T.InstancedMesh(unitBox,seatShell,seats.length),prio=new T.InstancedMesh(unitBox,seatBlue,seats.length);
   let prioN=0;
   const o=new T.Object3D();
   seats.forEach((st,i)=>{

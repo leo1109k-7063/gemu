@@ -63,11 +63,9 @@ export function frontCapGeo({ hw, yb, yt, yBot, yTop, zAt, nx = 64, ny = 56, hol
   const pos = [], uv = [], idx = [];
   const inside = (x, y) => {
     if (!hole) return false;
-    const dx = Math.abs(x - hole.cx) - (hole.hw - hole.shrink), dy = Math.abs(y - hole.cy) - (hole.hh - hole.shrink);
-    if (dx <= 0 && dy <= 0) return true;
-    if (dx > 0 && dy > 0) return false;
-    const qx = Math.max(dx, 0.0001), qy = Math.max(dy, 0.0001); const d = Math.hypot(Math.max(0, Math.abs(x - hole.cx) - (hole.hw - hole.r)), Math.max(0, Math.abs(y - hole.cy) - (hole.hh - hole.r)));
-    return d <= hole.r - hole.shrink;
+    const dx=Math.abs(x-hole.cx)-(hole.hw-hole.r),dy=Math.abs(y-hole.cy)-(hole.hh-hole.r);
+    const dist=Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(Math.max(dx,dy),0);
+    return dist<=hole.r-hole.shrink;
   };
   const P = (i, j) => {
     const x = -hw + 2 * hw * i / nx, lo = yBot(x), hi = yTop(x), y = lo + (hi - lo) * j / ny;

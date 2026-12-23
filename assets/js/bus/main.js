@@ -1,12 +1,12 @@
-import {placeSurfaceTrain} from './transit.js?v=20261223bushq3';
+import {placeSurfaceTrain} from './transit.js?v=20261223bushq4';
 import * as T from '../landing/vendor/three.module.min.js';
 import {groundHeight,roads,routes,nearestRoad,routePosition,clamp,toll,intersections,stopLineOffset,medianStops,placeInfo,rail,railDipY,subwayLines,CITY,river,landmarks} from './map.js?v=20261223bushq3';
-import {buildWorld,box,mat,applyTimeOfDay,setSignalState} from './world.js?v=20261223bushq3';
-import {makeBus,person,createWalkers,updateWalkers} from './vehicle.js?v=20261223bushq3';
+import {buildWorld,box,mat,applyTimeOfDay,setSignalState} from './world.js?v=20261223bushq4';
+import {makeBus,person,createWalkers,updateWalkers} from './vehicle.js?v=20261223bushq4';
 import {createState,gearName,shift,selectGear,liveSlot,simulationMinute,stopDistance,atStop,roadLimit,tick,recover,groupsFor,fareAmount,verifyFare,typeName,alightRatio,demandFor,TIME_SLOTS,TIME_BY_ID,slotById,signalPhase,crossSignalPhase,phaseName,nextSignal,trainZ,trainStates,crossingActive,crossingActiveAt,crossingInfo,RAILRUN,CROSSINGS,congestionFor,trafficStatus,BUS_TYPES,busTypeById,recommendedTypes} from './sim.js?v=20261223bushq3';
-import {createTraffic} from './traffic.js?v=20261223bushq3';
+import {createTraffic} from './traffic.js?v=20261223bushq4';
 import {createMapView} from './mapview.js?v=20261223bushq3';
-import {createInteriorHost} from './interiors.js?v=20261223bushq3';
+import {createInteriorHost} from './interiors.js?v=20261223bushq4';
 import {createWalk,updateWalk,walkCamera,nearDoor,EYE} from './walk.js?v=20261223bushq3';
 const $=id=>document.getElementById(id),coarse=matchMedia('(pointer:coarse)').matches;let gazeYaw=0,gazePitch=0,gazeActive=false;
 let player=null,interiorHost=null,walking=false,walkInput={f:false,b:false,l:false,r:false,run:false},walkPrompt='',lastInteract=0;

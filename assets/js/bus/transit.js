@@ -2,8 +2,8 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {box,cyl,mat,labelTexture,Batch,bakeStatics} from './prims.js?v=20261223bushq3';
 import {rail,railPose,railDipY,routes,metroLines,landmarks,nearestRoad} from './map.js?v=20261223bushq3';
 import {metroDepth,metroSchedule} from './metro-service.js?v=20261223bushq3';
-import {person} from './vehicle.js?v=20261223bushq3';
-import {subwayTile,stoneLedge} from './textures.js?v=20261223bushq3';
+import {person} from './vehicle.js?v=20261223bushq4';
+import {subwayTile,stoneLedge} from './textures.js?v=20261223bushq4';
 
 /* ==========================================================================
    철도 · 지하철 에셋
@@ -22,8 +22,19 @@ function wheel(car,x,y,z,r=.42){
   return g;
 }
 function bogie(car,z){
-  box(car,2.2,.32,2.8,0,.62,z,mat(0x2f3438));
-  for(const dz of [-.9,.9])for(const s of [-1,1])wheel(car,s*.9,.44,z+dz,.4);
+  box(car,2.0,.24,2.45,0,.62,z,mat(0x2f3438));
+  for(const sd of [-1,1]){
+    box(car,.15,.23,2.48,sd*.96,.57,z,darkM);
+    for(const dz of [-.9,.9]){wheel(car,sd*.9,.44,z+dz,.4);
+      box(car,.18,.25,.30,sd*1.02,.51,z+dz,steel);
+      cyl(car,.09,.09,.15,sd*.94,.77,z+dz,darkM,8);}
+  }
+}
+function roundedRoof(g,len,cy,w,h,m){
+  const pos=[],ix=[],n=24;
+  for(const z of [-len/2,len/2])for(let j=0;j<=n;j++){const a=j/n*Math.PI;pos.push(Math.cos(a)*w,cy+Math.sin(a)*h,z);}
+  for(let j=0;j<n;j++){const a=j,b=j+1,c=j+n+1,d=c+1;ix.push(a,b,c,b,d,c);}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(ix);geo.computeVertexNormals();g.add(new T.Mesh(geo,m));
 }
 /* 일반 객차 — 창문 띠·출입문·지붕 냉방 */
 function coach(parent,{len=18.4,body=0xd9dee1,stripe=0x2f5fa8,stripes=2,windows=7,door=true,zi=0,roofBand=0x9aa1a4}){
@@ -31,8 +42,7 @@ function coach(parent,{len=18.4,body=0xd9dee1,stripe=0x2f5fa8,stripes=2,windows=
   const bodyM=mat(body,{roughness:.44,metalness:.16}),stripeM=mat(stripe,{roughness:.4}),roofM=mat(roofBand,{roughness:.55});
   box(g,3.0,2.9,len,0,2.15,0,bodyM);
   for(let i=0;i<stripes;i++)box(g,3.04,.30,len-.2,0,2.62-i*.42,0,stripeM);
-  box(g,2.9,.42,len-.1,0,3.75,0,roofM);
-  box(g,2.72,.5,len-.4,0,4.02,0,roofM);
+  roundedRoof(g,len-.10,3.60,1.49,.65,roofM);
   box(g,2.94,.5,len,0,.72,0,darkM);
   for(let k=0;k<windows;k++)for(const s of [-1,1])box(g,.06,1.0,(len-3.4)/windows-.4,s*1.51,2.95,-len/2+1.9+k*((len-3.6)/Math.max(1,windows-1)),glassDark);
   for(const end of [-1,1]){box(g,2.1,1.2,.08,0,2.9,end*(len/2-.04),glassDark);box(g,1.9,1.6,.06,0,1.55,end*(len/2-.02),darkM);}
@@ -40,7 +50,7 @@ function coach(parent,{len=18.4,body=0xd9dee1,stripe=0x2f5fa8,stripes=2,windows=
     box(g,.07,2.1,1.3,s*1.525,1.85,dz,mat(0x39424a));
     box(g,.075,1.0,1.26,s*1.53,2.55,dz,glassDark);
   }
-  for(const dz of [-len/2+.6,len/2-.6])bogie(g,dz);
+  for(const dz of [-len/2+2.7,len/2-2.7])bogie(g,dz);
   box(g,1.0,.3,2.0,0,4.32,-len*.18,darkM);
   for(const side of [-1,1]){for(let j=0;j<12;j++)box(g,.04,.035,.12,side*1.52,1.18,-len*.2+j*.15,darkM);
     for(const dz of [-len*.24,len*.24]){box(g,.035,1.65,.035,side*1.57,1.84,dz,darkM);box(g,.045,.20,.06,side*1.57,1.70,dz+.28,steel);}}
@@ -56,13 +66,15 @@ function loco(parent,{len=18.4,body=0xdfe4e8,stripe=0x1a4f9c,sleek=true,zi=0,pan
   box(g,2.9,.34,len-.2,0,3.32,0,mat(0x9aa1a4));
   box(g,2.9,.42,len,0,.7,0,darkM);
   if(sleek){
-    const sections=[[0,1.48,1.1,3.36],[.9,1.44,1.05,3.30],[1.9,1.20,1.03,2.95],[2.8,.82,1.0,2.28],[3.35,.30,1.06,1.68]];
-    const vertices=[],indices=[];for(const [z,w,lo,hi] of sections)for(let i=0;i<24;i++){const a=i*Math.PI/12;vertices.push(Math.cos(a)*w,(lo+hi)/2+Math.sin(a)*(hi-lo)/2,len/2+z);}
+    const sections=[[0,1.48,.86,3.50],[.45,1.46,.87,3.46],[.9,1.36,.88,3.28],[1.5,1.20,.91,3.00],[2.1,1.02,.94,2.62],[2.7,.76,.97,2.18],[3.12,.51,1.0,1.82],[3.35,.27,1.04,1.58],[3.40,.10,1.16,1.46]];
+    const vertices=[],indices=[];for(const [z,w,lo,hi] of sections)for(let i=0;i<24;i++){const a=i*Math.PI/12;vertices.push(Math.sign(Math.cos(a))*Math.abs(Math.cos(a))**.72*w,(lo+hi)/2+Math.sign(Math.sin(a))*Math.abs(Math.sin(a))**.72*(hi-lo)/2,len/2+z);}
     for(let j=0;j<sections.length-1;j++)for(let i=0;i<24;i++){const a=j*24+i,b=j*24+(i+1)%24;indices.push(a,b,a+24,b,b+24,a+24);}
+    const tip=vertices.length/3;vertices.push(0,1.31,len/2+3.42);for(let j=0;j<24;j++)indices.push(tip,tip-24+j,tip-24+(j+1)%24);
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals();const nose=new T.Mesh(geo,bodyM);nose.material=bodyM.clone();nose.material.side=T.DoubleSide;g.add(nose);
-    box(g,1.5,.9,.08,0,2.85,len/2+1.55,mat(0x16242f,{roughness:.12,metalness:.55}));
-    box(g,2.4,.18,.1,0,1.12,len/2+3.2,mat(0xfff2c0,{emissive:0xfff2c0,emissiveIntensity:1.3}));
-    for(const s of [-1,1])box(g,.34,.24,.1,s*1.0,1.6,len/2+3.18,mat(0xfff3c4,{emissive:0xfff3c4,emissiveIntensity:1.6}));
+    const wind=box(g,1.48,.64,.07,0,2.92,len/2+1.34,mat(0x16242f,{roughness:.12,metalness:.55}));wind.rotation.x=-.68;
+    for(const sd of [-1,1]){
+      const m=box(g,.28,.12,.055,sd*.68,1.69,len/2+2.65,mat(0xfff3c4,{emissive:0xfff3c4,emissiveIntensity:1.0}));m.rotation.y=sd*.48;
+    }
     box(g,2.2,.10,.14,0,3.32,len/2+.45,stripeM);
   }else{
     box(g,2.96,1.4,1.2,0,2.1,len/2+.6,bodyM);
@@ -71,7 +83,7 @@ function loco(parent,{len=18.4,body=0xdfe4e8,stripe=0x1a4f9c,sleek=true,zi=0,pan
     for(const s of [-1,1])box(g,.3,.22,.1,s*.95,1.6,len/2+1.22,mat(0xfff3c4,{emissive:0xfff3c4,emissiveIntensity:1.4}));
     for(const s of [-1,1])box(g,.1,.8,2.4,s*1.5,2.4,0,glassDark);
   }
-  for(const dz of [-len/2+.7,len/2-.7])bogie(g,dz);
+  for(const dz of [-len/2+2.8,len/2-2.8])bogie(g,dz);
   if(panto){box(g,1.4,.1,.3,0,3.62,-1.0,steel);box(g,.08,.7,.08,-.5,3.9,-1.0,steel);box(g,.08,.7,.08,.5,3.9,-1.0,steel);}
   return g;
 }
@@ -158,7 +170,7 @@ function subwayCar(parent,{len=16.2,lineColor=0x00a84d,zi=0}){
   }
   
   box(g,2.9,.12,len-.2,0,2.95,0,lineM);
-  box(g,2.8,.3,len-.1,0,3.35,0,roofM);
+  roundedRoof(g,len-.10,3.21,1.45,.26,roofM);
   box(g,2.86,.5,len,0,.65,0,dark);
   for(const z of [-6.5,-2.3,2.3,6.5])for(const s of [-1,1])box(g,.05,.86,1.5,s*1.46,2.55,z,win);
   
@@ -179,8 +191,12 @@ function subwayTrain(line,{cars=3}={}){
   box(head,2.3,1.2,1.2,0,2.6,.9,silver);
   box(head,1.6,.9,1.2,0,3.05,1.0,silver);
   box(head,2.0,.7,.08,0,2.5,1.62,win);
-  box(head,1.8,.16,.1,0,1.25,1.62,mat(0xfff4c6,{emissive:0xfff4c6,emissiveIntensity:1.4}));
+  for(const sd of [-1,1]){
+    box(head,.34,.16,.095,sd*.86,1.25,1.62,mat(0xfff4c6,{emissive:0xfff4c6,emissiveIntensity:1.1}));
+    box(head,.055,.65,.04,sd*.34,2.5,1.68,darkM);
+  }
   box(head,2.4,.3,1.0,0,3.5,.9,lineM);
+  const rear=head.clone(true);rear.position.z=-head.position.z;rear.rotation.y=Math.PI;g.add(rear);
   // 행선판
   const dc=document.createElement('canvas');dc.width=512;dc.height=128;const a=dc.getContext('2d');
   a.fillStyle='#08131c';a.fillRect(0,0,512,128);a.fillStyle=hexC(line.color);a.fillRect(0,0,14,128);

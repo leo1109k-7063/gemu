@@ -329,7 +329,7 @@ const hexc=n=>'#'+n.toString(16).padStart(6,'0');
 /* 측면 도색 데칼 — 앞→뒤 레이아웃. flip=true 이면 좌측면(뒤→앞)용.
    사양: {type,color,stripe,no,name,model,front,back,L,flip,doorZs,express} */
 export function busSideArt(o){
-  const key='sideart:'+[o.type,o.color,o.stripe,o.no,o.name,o.model,o.flip?1:0,o.L].join('|');
+  const key='sideart:'+[o.type,o.color,o.stripe,o.no,o.name,o.model,o.flip?1:0,o.L,o.wheelR,o.floor].join('|');
   return tex(key,2048,384,(a,w,h)=>{
     const {front,back,L,flip}=o;const px=z=>{const t=(flip?(z-back):(front-z))/L;return Math.max(0,Math.min(1,t))*w;};
     const yb=h; // bottom of lower body = canvas bottom
@@ -396,6 +396,17 @@ export function busSideArt(o){
     a.fillStyle='rgba(0,0,0,.25)';a.beginPath();a.arc(fx,h*.70+22,6,0,7);a.fill();
     // 먼지·오염 살짝
     const gr=a.createLinearGradient(0,h*.78,0,h);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(20,22,26,.32)');a.fillStyle=gr;a.fillRect(0,h*.78,w,h*.22);
+    // Match shell cuts, so printed paint never crosses an open door or tire.
+    if(o.axles&&o.bandH){
+      const py=y=>h*(1-(y-o.bandBottom)/o.bandH);
+      a.save();a.globalCompositeOperation='destination-out';a.fillStyle='#000';
+      for(const z of o.axles){
+        const rx=o.wheelR/L*w,ry=o.wheelR/o.bandH*h,x=px(z),y=py(o.wheelY);
+        a.beginPath();a.ellipse(x,y,rx,ry,0,Math.PI,2*Math.PI);a.lineTo(x+rx,h+2);a.lineTo(x-rx,h+2);a.closePath();a.fill();
+      }
+      if(flip)for(let i=0;i<o.doorZs.length;i++){const x=px(o.doorZs[i]),ww=(i?1.18:1.08)/L*w;a.fillRect(x-ww/2,0,ww,py(o.floor-.10));}
+      a.fillRect(0,0,w*.025,h);a.fillRect(w*.975,0,w*.025,h);a.restore();
+    }
   },{clamp:true,aniso:8});
 }
 

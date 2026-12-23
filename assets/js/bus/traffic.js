@@ -1,9 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import {roads,routes,intersections,stopLineOffset,rail,groundHeight,nearestRoad,lanesPerDirection,laneWidth} from './map.js?v=20261223bushq3';
 import {mat,box,cyl,labelTexture,rand,bakeStatics} from './prims.js?v=20261223bushq3';
-import {destLed} from './textures.js?v=20261223bushq3';
-import {carFrontArt,capPatch} from './artwork.js?v=20261223bushq3';
-import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit} from './sim.js?v=20261223bushq3';
+import {destLed} from './textures.js?v=20261223bushq4';
+import {carFrontArt,capPatch,busFrontArt} from './artwork.js?v=20261223bushq4';
+import {signalForDir,RAILRUN,CROSSINGS,crossingActiveAt,roadLimit,busTypeById} from './sim.js?v=20261223bushq3';
 
 /* ==========================================================================
    AI 교통 (2026-12-22 HQ) — 실제 한국 대표 차종 기반
@@ -306,20 +306,21 @@ function makeAIBus(route){
     // 사이드 미러
     box(g,.1,.3,.2,s*(hw+.24),sill+.48,front+.22,trim);
   }
-  // 앞유리·LED·램프
-  const ws=new T.Mesh(new T.PlaneGeometry(W*.86,wtop-sill-.04),glass);ws.position.set(0,(sill+wtop)/2,front-.11);ws.rotation.x=-.10;g.add(ws);
-  box(g,W*.88,.10,.12,0,wtop+.03,front-.10,roofM);
-  // 전면 마스크·그릴·헤드램프
-  box(g,W*.84,sill-bot-.26,.07,0,(sill+bot)/2+.02,front+.045,trim);
-  const hlM=new T.MeshStandardMaterial({color:0xf2f5f0,emissive:0xfff4cc,emissiveIntensity:.7,roughness:.2}),tlM=new T.MeshStandardMaterial({color:0xc4241f,emissive:0xff1a10,emissiveIntensity:.6,roughness:.3});
-  for(const s of [-1,1]){box(g,.42,.11,.06,s*hw*.60,bot+.86,front+.08,hlM);box(g,.2,.30,.05,s*(hw-.22),bot+.9,back-.06,tlM);box(g,.14,.07,.05,s*(hw-.22),bot+1.16,back-.06,mat(0xffa422,{emissive:0xff9a12,emissiveIntensity:.5}));}
-  box(g,W*.96,.24,.16,0,bot+.13,front+.02,mat(0x1b2128,{roughness:.6}));
-  box(g,W*.96,.24,.16,0,bot+.13,back-.02,mat(0x1b2128,{roughness:.6}));
-  // 번호판·행선판
-  box(g,.5,.14,.03,0,bot+.28,front+.10,plateM);
-  const dest=new T.Mesh(new T.PlaneGeometry(1.9,.30),new T.MeshBasicMaterial({map:destLed(route.no,route.name,'#ffc23a','시내버스')}));
-  dest.position.set(0,wtop+.16,front-.16);g.add(dest);
-  const destR=dest.clone();destR.rotation.y=Math.PI;destR.position.set(0,wtop+.20,back-.03);g.add(destR);
+  // Low-cost real-family front art, fitted to existing NPC dimensions (no physics changes).
+  const bt=busTypeById(isV?'mini':route.id==='branch'?'mid':route.id==='express'?'express':'low');
+  const face=busFrontArt(bt,route),zAt=(x,y)=>front+.015-.15*(Math.abs(x)/hw)**3-.07*((y-bot)/(H-bot));
+  g.add(new T.Mesh(capPatch({x0:-hw*.95,x1:hw*.95,y0:bot,y1:H-.03,zAt,nx:18,ny:16}),new T.MeshStandardMaterial({map:face.map,emissiveMap:face.emi,emissive:0xffffff,emissiveIntensity:.5,roughness:.38,metalness:.22})));
+  const ws=new T.Mesh(new T.PlaneGeometry(W*.82, .77),glass);ws.position.set(0,2.15,front+.018);g.add(ws);
+  const dest=new T.Mesh(new T.PlaneGeometry(isV?1.30:1.82,.27),new T.MeshBasicMaterial({map:destLed(route.no,route.name,'#ffc23a','시내버스')}));
+  dest.position.set(0,2.72,front+.025);g.add(dest);
+  const destR=dest.clone();destR.rotation.y=Math.PI;destR.position.set(0,2.75,back-.061);g.add(destR);
+  const tl=mat(0xc4241f,{emissive:0xff1a10,emissiveIntensity:.6,roughness:.3}),amber=mat(0xffa422,{emissive:0xff9a12,emissiveIntensity:.5});
+  const rw=new T.Mesh(new T.PlaneGeometry(W*.82,.78),glass);rw.position.set(0,2.16,back-.06);rw.rotation.y=Math.PI;g.add(rw);
+  for(const sd of [-1,1]){box(g,.23,.57,.06,sd*(hw-.23),1.18,back-.06,trim);
+    for(let k=0;k<3;k++)box(g,.16,.13,.03,sd*(hw-.23),1.35-k*.17,back-.102,k===1?amber:tl);
+    for(let j=0;j<5;j++)box(g,1.08,.025,.025,0,.9-j*.05,back-.07,trim);}
+  box(g,.52,.15,.045,0,.57,back-.11,plateM);
+  box(g,W*.95,.19,.15,0,bot+.11,back-.02,trim);
   // 바퀴 (2단 구조)
   const wheels=[];
   for(const az of [front-2.4,back+2.5])for(const s of [-1,1])wheels.push(addWheel(g,s*(hw-.12),az,r,.30,az>0));
