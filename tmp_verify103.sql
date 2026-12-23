@@ -12,7 +12,7 @@ DECLARE
   e1 text; e2 text; e3 text; e4 text; e5 text; e6 text; e7 text; e8 text; e9 text;
   r1 jsonb; r2 jsonb; r3 jsonb; sa jsonb; sb jsonb; sc jsonb; rm jsonb;
   rid uuid; rid2 uuid; rid3 uuid; code1 text; code2 text;
-  hand_b jsonb; i int; cid text; txt text;
+  hand_b jsonb; i int; cid text; txt text; leaked boolean := false;
   v_top jsonb; v_deck jsonb; v_pub jsonb; v_sec jsonb; v_hands jsonb;
   v_card_a1 jsonb; v_card_a2 jsonb; v_card_a3 jsonb; v_card_a4 jsonb; v_card_a5 jsonb;
   v_card_a6 jsonb; v_card_a7 jsonb; v_card_a8 jsonb;
