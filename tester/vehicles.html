@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171b22">
+<title>버스 &amp; 차량 살펴보기 | 테스터 센터</title>
+<link rel="stylesheet" href="../assets/css/vehicles.css?v=20261224cars1">
+<script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<section id="gate" class="gate" role="status">
+ <div><h1>버스 &amp; 차량 살펴보기</h1><p id="gateStatus">권한 확인 중…</p><a href="index.html">← 테스터 센터</a><small>Tester / Developer 전용</small></div>
+</section>
+<main id="showroom" hidden>
+ <header class="top"><a href="index.html" class="back">← 테스터 센터</a><div class="brand"><strong>버스 &amp; 차량 살펴보기</strong><span>3D 차량 쇼룸</span></div><button type="button" id="full" title="전체 화면">⛶ 전체 화면</button></header>
+ <div class="layout">
+  <aside class="catalog" aria-label="차량 선택">
+   <div class="catalog-top"><div class="catalog-title"><b>차량 목록</b><span id="quantity"></span></div><input type="search" id="search" placeholder="차량 이름 검색" aria-label="차량 이름 검색"><div id="filters" role="group" aria-label="차량 분류"></div></div>
+   <div id="vehicleList"></div>
+  </aside>
+  <section class="view">
+   <div id="stage"><canvas id="scene" aria-label="3D 차량 모델"></canvas>
+    <div class="vehicle-info"><div id="category"></div><h1 id="name"></h1><span id="english"></span></div>
+    <div id="loading" role="status" hidden>차량 모델 생성 중…</div>
+    <div class="view-controls"><button type="button" data-cam="orbit" aria-pressed="true">360°</button><button type="button" data-cam="front">전면</button><button type="button" data-cam="side">측면</button><button type="button" data-cam="rear">후면</button><button type="button" data-cam="top">상부</button><button type="button" data-cam="driver">운전석</button></div>
+    <p class="hint">드래그 회전 · 휠/핀치 확대 · 좌우 방향키로 차량 전환</p>
+    <button id="zoomIn" class="zoom plus" aria-label="확대">+</button><button id="zoomOut" class="zoom minus" aria-label="축소">−</button>
+   </div>
+   <div class="overview"><div class="sizes"><div><span>전장</span><b id="length"></b></div><div><span>전폭</span><b id="width"></b></div><div><span>전고</span><b id="height"></b></div><div><span>축거</span><b id="wheelbase"></b></div></div><p id="features"></p></div>
+   <div class="control-panel">
+    <div class="actions" role="group" aria-label="차량 테스트">
+     <button type="button" id="doors" aria-pressed="false">도어 열기</button>
+     <button type="button" id="lights" aria-pressed="false">램프</button>
+     <button type="button" id="roll" aria-pressed="false">바퀴 회전</button>
+     <button type="button" id="auto" aria-pressed="false">자동 회전</button>
+     <button type="button" id="night" aria-pressed="false">야간</button>
+    </div>
+    <div class="secondary"><label>조향 <input id="steering" type="range" min="-1" max="1" step=".05" value="0"></label><div id="colors" aria-label="차체 색상"><label for="paint">도색</label><input type="color" id="paint" value="#f5a72b" aria-label="차체 색상"><button type="button" id="restore">기본색</button></div></div>
+   </div>
+  </section>
+ </div>
+ <p class="foot">차량 외형 테스트 · 대표 연식 기반 모델링 참고 치수 · 주행 물리 테스트와 분리</p>
+</main>
+<script type="module" src="../assets/js/vehicles/main.js?v=20261224cars1"></script>
+</body></html>
