@@ -261,7 +261,7 @@ export const TRAINS = [
     nose: { kind: 'ktx1', len: 5.8 },
     front: { style: 'ktx1', wipers: 2, mask: true,
       lamps: [{ z: -0.66, y: 2.10, w: 0.42, h: 0.17, shape: 'rect' }, { z: 0.66, y: 2.10, w: 0.42, h: 0.17, shape: 'rect' }] },
-    panto: { type: 'single', on: [1, 2] },
+    panto: { type: 'single', on: [0, 3] },
     sideText: 'KTX', sideTextColor: '#1f5fae', sideTextY: 2.82, lightSeats: '#31406b',
   },
   {
@@ -282,7 +282,7 @@ export const TRAINS = [
     nose: { kind: 'sancheon', len: 6.2 },
     front: { style: 'sancheon', wipers: 2, mask: true,
       lamps: [{ z: -0.99, y: 1.88, w: 0.34, h: 0.10, shape: 'rect' }, { z: 0.99, y: 1.88, w: 0.34, h: 0.10, shape: 'rect' }] },
-    panto: { type: 'single', on: [1, 2] },
+    panto: { type: 'single', on: [0, 3] },
     sideText: 'KTX-산천', sideTextColor: '#27a9c8', sideTextY: 2.84, lightSeats: '#31406b',
   },
   {
@@ -303,7 +303,7 @@ export const TRAINS = [
     nose: { kind: 'sancheon', len: 6.2 },
     front: { style: 'srt', wipers: 2, mask: true,
       lamps: [{ z: -0.99, y: 1.88, w: 0.34, h: 0.10, shape: 'rect' }, { z: 0.99, y: 1.88, w: 0.34, h: 0.10, shape: 'rect' }] },
-    panto: { type: 'single', on: [1, 2] },
+    panto: { type: 'single', on: [0, 3] },
     sideText: 'SRT', sideTextColor: '#7a1f36', sideTextY: 2.84, lightSeats: '#5a2333',
   },
 

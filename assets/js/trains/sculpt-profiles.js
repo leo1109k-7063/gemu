@@ -316,6 +316,51 @@ const realProfiles={
  'ktx-sancheon':{...highBase,facePaint:{base:'#e0e2e4',zones:sanZones(blue)},windows:[{poly:[[-.60,.58],[.60,.58],[.65,.84],[-.65,.84]],rad:.046}],pods:sanPods,lamps:[...pair(.693,.417,.14,.079,'round'),...red(.755,.51,.087,.049),...pair(0,.906,.115,.04,'round').slice(0,1)],hatch:r(-.61,.045,.61,.335,.11),sideCheek:{c:blue,distance:[[0,0],[.51,0],[.56,1.3],[.82,2.0],[.97,2.2],[1,.8]]},frontMark:{rect:r(-.26,.36,.26,.415),text:'KTX',color:'#1b4a87'}},
  'srt':{...highBase,noseLen:5.12,spine:[[0,.86],[.04,.43],[.11,.12],[.22,0],[.35,.13],[.47,.57],[.59,1.27],[.72,2.24],[.84,3.23],[.93,4.12],[1,5.09]],facePaint:{base:'#e5e3e2',zones:sanZones('#843451')},windows:[{poly:[[-.60,.58],[.60,.58],[.65,.84],[-.65,.84]],rad:.046}],pods:sanPods,lamps:[...pair(.693,.417,.14,.079,'round'),...red(.755,.51,.087,.049),lens(0,.906,.115,.04,'round')],hatch:r(-.61,.045,.61,.335,.11),bodyPaint:bodyPaint('#e5e3e2',[stripe(1.04,1.25,'#843451')]),sideCheek:{c:'#843451',distance:[[0,0],[.51,0],[.56,1.3],[.82,2.0],[.97,2.2],[1,.8]]},frontMark:{rect:r(-.24,.36,.24,.435),text:'SR',color:'#843451'}},
 };
-export const profileFor=id=>PROFILES[id]&&({...PROFILES[id],...refinement[id],...photoProfiles[id],...planProfiles[id],...realProfiles[id]});
+/* R14: only Cube and the high-speed power cars change.
+ * Power-car coordinates are metres behind the nose, and normalized shell height.
+ * All cab windows, engine-room screens and crew doors are cut in the shell.
+ */
+const cubeR14={
+  noseSection:[[0,.70],[.055,.79],[.17,.94],[.27,.995],[.78,1],[.88,.975],[.95,.87],[1,.65]],
+  spine:[[0,.26],[.08,.12],[.23,.035],[.39,0],[.62,.065],[.84,.115],[.95,.24],[1,.42]],
+  facePaint:{base:white,zones:[
+    zone('#215b99',[[-1.03,.35],[-.88,.235],[-.68,.25],[-.55,.37],[-.48,.94],[-.79,.975],[-.99,.85]]),
+    zone('#215b99',[[.54,.28],[.78,.235],[.90,.32],[.97,.83],[.74,.975],[.53,.91]]),
+    zone('#242b31',[[-.68,.25],[.68,.25],[.80,.34],[.79,.80],[.70,.905],[.57,.945],[-.57,.945],[-.70,.905],[-.79,.80],[-.80,.34]]),
+    panel(.445,.470,.75,.76,'#d64a65'),
+  ]},
+  windows:[{poly:[[-.71,.505],[.71,.505],[.73,.817],[.66,.853],[-.66,.853],[-.73,.817]],rad:.027}],
+  led:r(-.52,.875,.52,.930,.015),
+  lamps:[...pair(.67,.352,.098,.042,'rect'),...pair(.67,.294,.098,.036,'rect').map(l=>({...l,tail:true}))],
+  hatch:{poly:[[-.65,.018],[.65,.018],[.66,.11],[.60,.192],[.46,.218],[-.46,.218],[-.60,.192],[-.66,.11]],rad:.027},
+  frontMark:{rect:r(-.91,.50,-.765,.61,.008),text:'short',color:white},
+  secondMark:{rect:r(-.35,.307,.35,.402,.012),text:'number',color:white},
+  thirdMark:{rect:r(-.67,.401,-.35,.435,.003),text:'KORAIL',color:white},
+  doorColors:[{t:.35,c:'#c4c8ca'},{t:.372,c:'#d74a58'},{t:1.01,c:'#2763a4'}],
+  sideCheek:{c:white,distance:[[0,.55],[.25,1.14],[.80,1.14],[1,.55]]},
+};
+const glassMaskKtx=[[4.93,.645],[3.75,.645],[2.62,.676],[3.55,.785],[4.83,.803]];
+const glassMaskSan=[[4.99,.663],[4.15,.638],[3.25,.599],[2.55,.598],[2.93,.677],[3.65,.764],[4.89,.805]];
+const ktxCabGlass=[[[4.79,.675],[3.83,.675],[3.71,.766],[4.79,.778]],[[3.60,.675],[2.99,.690],[3.56,.757]]];
+const sanCabGlass=[[[4.79,.687],[4.02,.666],[3.97,.754],[4.73,.778]],[[3.83,.658],[2.99,.626],[3.40,.708],[3.82,.747]]];
+const powerCommon={door:[5.72,.68,.09,.79],roofVent:[7.00,19.20,.829,.957],bodyVent:[7.00,20.35,.355,.657],pantographRear:2.75,glassMask:glassMaskSan,glass:sanCabGlass,
+  access:[[[1.40,.235],[2.02,.235],[2.06,.37],[1.48,.38]],[[2.05,.415],[3.22,.415],[3.23,.57],[2.11,.54]],[[3.55,.34],[4.04,.34],[4.04,.415],[3.55,.415]]],
+  logo:{d:3.92,t:.485,w:2.08,h:.12},skirt:'#a1a6ab',
+};
+const powerKtx={...powerCommon,door:[5.75,.65,.08,.815],roofVent:[6.63,19.02,.86,.965],bodyVent:[6.80,20.65,.33,.657],glassMask:glassMaskKtx,glass:ktxCabGlass,pantographRear:2.8,logo:{d:4.69,t:.475,w:1.75,h:.135},skirt:'#969da2',
+  paint:[zone('#3866ad',[[0,.61],[2.65,.645],[4.65,.713],[5.85,.796],[22.8,.796],[22.8,.825],[5.85,.825],[4.65,.748],[2.65,.68],[0,.65]])],
+  roofColor:'#999fa4',logoText:'KTX',logoSub:'한국고속철도',
+};
+const powerSan={...powerCommon,paint:[
+    zone('#2d58aa',[[0,.535],[2.35,.565],[3.75,.64],[5.50,.675],[6.24,.675],[6.42,.705],[6.44,1.01],[0,1.01]]),
+    zone('#2d58aa',[[18.2,.68],[18.65,.67],[20.0,.35],[23.0,.35],[23.0,1.01],[18.2,1.01]]),
+  ],roofColor:'#a6acb0',logoText:'KTX 산천',logoSub:'SANCHEON',skirt:'#a6abb0'};
+const powerSrt={...powerCommon,paint:[
+    zone('#64334b',[[0,.55],[2.55,.70],[5.0,.84],[7.0,.88],[22.9,.88],[22.9,1.01],[0,1.01]]),
+    zone('#64334b',[[0,.37],[2.3,.52],[4.9,.65],[7.15,.728],[22.9,.728],[22.9,.757],[7.15,.757],[4.9,.682],[2.3,.55],[0,.392]]),
+    zone('#64334b',[[0,.417],[2.3,.568],[4.9,.701],[7.15,.772],[22.9,.772],[22.9,.779],[7.15,.779],[4.9,.71],[2.3,.577],[0,.426]]),
+  ],roofColor:'#64334b',logoText:'SRT',logoSub:null,skirt:'#9da3a7'};
+const detailProfiles={'k3110-cube':cubeR14,'ktx-1':{powerCab:powerKtx},'ktx-sancheon':{powerCab:powerSan,facePaint:{base:'#e0e2e4',zones:[...sanZones(blue),band(.941,1.02,'#2d58aa')]}},'srt':{powerCab:powerSrt,facePaint:{base:'#e5e3e2',zones:[...sanZones('#64334b'),band(.941,1.02,'#64334b')]}}};
+export const profileFor=id=>PROFILES[id]&&({...PROFILES[id],...refinement[id],...photoProfiles[id],...planProfiles[id],...realProfiles[id],...detailProfiles[id]});
 
 

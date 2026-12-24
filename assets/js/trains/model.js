@@ -6,8 +6,8 @@
  * Only lettering & electronic display characters use canvas textures.
  */
 import * as T from '../landing/vendor/three.module.min.js';
-import {getCarSpecs,getLiveryBands,colorAt} from './data.js?v=20261223trains13';
-import {profileFor} from './sculpt-profiles.js?v=20261223trains13';
+import {getCarSpecs,getLiveryBands,colorAt} from './data.js?v=20261223trains14';
+import {profileFor} from './sculpt-profiles.js?v=20261223trains14';
 import {BoxBatch,CylBatch,mergeTransformed} from './batch.js?v=20261223trains5';
 export const GAP=.62,CONTACT_Y=5.16;
 const v3=(x,y,z)=>new T.Vector3(x,y,z), clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
@@ -221,6 +221,31 @@ function sculpture(spec,p){
 function sideLayout(cfg,s,p,sc){
   const lead=sc.lead,L=s.len;
   const doors=[],windows=[],cabDoors=[];
+  if(s.carType==='loco'&&p.powerCab){
+    const P=p.powerCab,at=(d,t)=>[sc.tip-d,t],poly=pts=>roundedPoly(pts.map(([d,t])=>at(d,t)),.018);
+    const [d,w,t0,t1]=P.door;
+    const outline=poly([[d+w/2,t0],[d-w/2,t0],[d-w/2,t1-.02],[d+w/2,t1]]);
+    if(contained(outline,sc.sideOutline))cabDoors.push({poly:outline,window:null,x:sc.tip-d,t0,t1});
+    else console.warn(cfg.id,'power crew door clipped');
+    for(const pts of P.glass){
+      const q=poly(pts),b=bbox(q);
+      if(contained(q,sc.sideOutline)&&!cabDoors.some(v=>overlaps(v.poly,q)))windows.push({poly:q,x0:b[0],x1:b[2],t0:b[1],t1:b[3],cab:true});
+      else console.warn(cfg.id,'power cab side window clipped',JSON.stringify(b));
+    }
+    const mask=poly(P.glassMask),vents=[];
+    // Each grill is an actual opening behind a separate ribbed screen.
+    for(const [kind,range] of [['roof',P.roofVent],['body',P.bodyVent]]){
+      const [a,b,lo,hi]=range;
+      const count=kind==='roof'?4:3,spacing=(b-a)/count;
+      for(let i=0;i<count;i++){
+        const near=a+i*spacing+.035,far=a+(i+1)*spacing-.035;
+        const q=rr(sc.tip-far,lo,sc.tip-near,hi,.010);
+        if(contained(q,sc.sideOutline)&&![...windows,...cabDoors,...vents].some(v=>overlaps(v.poly,q)))vents.push({poly:q,kind});
+        else console.warn(cfg.id,'power intake clipped',kind,i);
+      }
+    }
+    return {doors,windows,cabDoors,vents,mask};
+  }
   const door=(x,w,h,y0)=>{const t0=clamp((y0-sc.bottom)/sc.height,.022,.26),t1=clamp(t0+h/sc.height,t0+.40,.87);
     doors.push({x,w,t0,t1,poly:rr(x-w/2,t0,x+w/2,t1,p.doorR)});};
   if(cfg.cat==='line1'){
@@ -305,6 +330,7 @@ function overlaps(a,b){
 function makeTrainCar(cfg,s,p,parts,mats,clay){
   const g=new T.Group();g.name=cfg.id+'-car-'+s.index;
   const sc=sculpture(s,p),layout=sideLayout(cfg,s,p,sc),stat=new Collector(g),box=new BoxBatch(),cyl=new CylBatch();
+  const power=s.carType==='loco'?p.powerCab:null;
   const livery=p.bodyPaint||getLiveryBands(cfg,s),paint=t=>clay?0xf1f0ed:colorAt(sc.y(t),livery);
   const frontPaint=p.facePaint?((t,u=0)=>{
     if(clay)return 0xf1f0ed;
@@ -317,7 +343,12 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     if(p.frontStyle==='cheongchun')return t>.60?(u>.73?'#58b747':'#25272b'):'#cdd1d3';
     return t>.85?'#4b5057':(u<(.39+.08*t)?'#273b4b':'#c51e2e');
   }):(t=>clay?0xf1f0ed:p.frontColors?(p.frontColors.find(q=>t<q[0])?.[1]??p.frontColors.at(-1)[1]):paint(t));
-  const sidePaint=sc.lead&&p.sideCheek?((t,x)=>clay?0xf1f0ed:sc.tip-x<smooth(p.sideCheek.distance,t)?p.sideCheek.c:paint(t)):sc.lead&&p.frontStyle?((t,x)=>{
+  const sidePaint=power?((t,x)=>{
+    if(clay)return 0xf1f0ed;
+    let c=paint(t);
+    for(const q of power.paint)if(insidePolygon([sc.tip-x,t],q.poly))c=q.color;
+    return c;
+  }):sc.lead&&p.sideCheek?((t,x)=>clay?0xf1f0ed:sc.tip-x<smooth(p.sideCheek.distance,t)?p.sideCheek.c:paint(t)):sc.lead&&p.frontStyle?((t,x)=>{
     if(clay)return 0xf1f0ed;const dist=sc.tip-x,Y=sc.sideY(x,t);
     if(dist>p.noseLen+.35)return paint(t);
     if(p.frontStyle==='saemaeul'){
@@ -341,7 +372,12 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       if(Math.abs(a[1]-b[1])>1e-7)frontSplits.push(t=>t>=Math.min(a[1],b[1])-1e-8&&t<=Math.max(a[1],b[1])+1e-8?lerp(a[0],b[0],(t-a[1])/(b[1]-a[1])):NaN);
     }
   }
-  if(sc.lead&&!clay&&p.sideCheek)sideSplits.push(t=>sc.tip-smooth(p.sideCheek.distance,t));
+  const powerRows=power?power.paint.flatMap(q=>q.poly.map(v=>v[1])):[];
+  if(power&&!clay)for(const shape of power.paint)for(let i=0;i<shape.poly.length;i++){
+    const a=shape.poly[i],b=shape.poly[(i+1)%shape.poly.length];
+    if(Math.abs(a[1]-b[1])>1e-7)sideSplits.push(t=>t>=Math.min(a[1],b[1])-1e-8&&t<=Math.max(a[1],b[1])+1e-8?sc.tip-lerp(a[0],b[0],(t-a[1])/(b[1]-a[1])):NaN);
+  }
+  if(sc.lead&&!clay&&p.sideCheek&&!power)sideSplits.push(t=>sc.tip-smooth(p.sideCheek.distance,t));
   const doorPaint=(t)=>clay?0xf1f0ed:(p.doorColors?p.doorColors.find(q=>t<q.t)?.c||p.doorColors.at(-1).c:paint(t));
   const doorBands=p.doorColors?[...bands,...p.doorColors.map(q=>q.t)]:bands;
   if(sc.lead&&p.frontStyle&&!clay){
@@ -367,13 +403,13 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
   const skin=mats.shell;skin.vertexColors=true;
   const doorGroups=new Map(),wheelPositions=new Map([[-1,[]],[1,[]]]);
   const frontLoops=sc.lead?[...p.windows.map(loop),...p.lamps.map(lampLoop),...(p.led?[loop(p.led)]:[]),...(p.gangway?[loop(p.gangway.outer)]:[]),...(p.hatch?[loop(p.hatch)]:[]),...(p.fascia?[loop(p.fascia)]:[]),...(p.pods||[]).map(loop),...(p.intake?[loop(p.intake)]:[])]:[];
-  const sharedRows=[...bands,...faceRows,...(p.sideCheek?p.sideCheek.distance.map(q=>q[0]):[]),...(p.frontStyle?[.30,.60,.85]:[]),...(sc.lead&&p.frontColors?p.frontColors.map(q=>q[0]):[]),...sc.outlineYs,...frontLoops.flatMap(q=>q.map(v=>v[1])),...layout.doors.flatMap(q=>q.poly.map(v=>v[1])),...layout.windows.flatMap(q=>q.poly.map(v=>v[1])),...layout.cabDoors.flatMap(q=>[...q.poly,...q.window].map(v=>v[1]))];
+  const sharedRows=[...bands,...faceRows,...powerRows,...(layout.vents||[]).flatMap(q=>q.poly.map(v=>v[1])),...(p.sideCheek?p.sideCheek.distance.map(q=>q[0]):[]),...(p.frontStyle?[.30,.60,.85]:[]),...(sc.lead&&p.frontColors?p.frontColors.map(q=>q[0]):[]),...sc.outlineYs,...frontLoops.flatMap(q=>q.map(v=>v[1])),...layout.doors.flatMap(q=>q.poly.map(v=>v[1])),...layout.windows.flatMap(q=>q.poly.map(v=>v[1])),...layout.cabDoors.flatMap(q=>[...q.poly,...(q.window||[])].map(v=>v[1]))];
   // Keep the ITX resolution unchanged; sample short commuter cabs more economically.
   const noseSamples=p.frontStyle?49:sc.lead&&p.planTaper?(p.noseTaper>=.5?41:p.noseTaper>=.12?27:19):15;
   const noseBreaks=sc.lead?Array.from({length:noseSamples},(_,i)=>sc.start+(sc.tip-sc.start)*i/(noseSamples-1)):[];
   for(const t of [0,1]){
     const plane=(x,z,d=0)=>v3(x,sc.capY(t,x)+d,z);
-    stat.add(surface(sc.capOutline(t),[],plane,{flip:t===1,color:()=>clay?0xf1f0ed:t===1?livery.roof:livery.skirt||livery.base,steps:.65,yStep:.10}),skin);
+    stat.add(surface(sc.capOutline(t),[],plane,{flip:t===1,color:()=>clay?0xf1f0ed:t===1?(power?power.roofColor:livery.roof):livery.skirt||livery.base,steps:.65,yStep:.10}),skin);
   }
   const aperture=(outer,map,flip,depth=-.065,material=mats.glass,trim=mats.frame,innerScale=.87)=>{
     const inside=shrink(outer,innerScale,innerScale);
@@ -381,10 +417,13 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     stat.add(surface(inside,[],map,{flip,depth,steps:.18,yStep:.045}),material);
     return inside;
   };
-  const sideSign=cfg.sideText?rectDisplay(cfg.sideText,clay,512,96,cfg.sideTextColor||'#1f477e',false):null;
+  const sideSign=!power&&cfg.sideText?rectDisplay(cfg.sideText,clay,512,96,cfg.sideTextColor||'#1f477e',false):null;
   for(const side of [-1,1]){
     const map=sc.sideMap(side),flip=side<0;
-    stat.add(surface(sc.sideOutline,[...layout.doors.map(v=>v.poly),...layout.windows.map(v=>v.poly),...layout.cabDoors.map(v=>v.poly)],map,{flip,color:sidePaint,paintSplits:sideSplits,bands:sc.lead?sharedRows:bands,breaks:noseBreaks,steps:1.35,yStep:sc.lead?1:.036}),skin);
+    stat.add(surface(sc.sideOutline,[...layout.doors.map(v=>v.poly),...layout.windows.map(v=>v.poly),...layout.cabDoors.map(v=>v.poly),...(layout.vents||[]).map(v=>v.poly)],map,{flip,color:sidePaint,paintSplits:sideSplits,bands:sc.lead?sharedRows:bands,breaks:noseBreaks,steps:1.35,yStep:sc.lead?1:.036}),skin);
+    if(power&&layout.mask&&contained(layout.mask,sc.sideOutline)&&layout.windows.every(w=>contained(w.poly,layout.mask))){
+      stat.add(surface(layout.mask,layout.windows.map(w=>w.poly),map,{flip,depth:.008,steps:.09,yStep:.018}),mats.frame);
+    }
     for(const win of layout.windows){
       const inside=aperture(win.poly,map,flip,win.cab?-.039:-.052,mats.glass,mats.frame,win.cab?.955:.94);
       if(p.rib&&cfg.cat==='line1'){
@@ -395,12 +434,17 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
     for(const d of layout.cabDoors){
       const panel=shrink(d.poly,.975,.985),win=d.window;
       stat.add(reveal(d.poly,panel,map,0,-.022),mats.rubber);
-      stat.add(surface(panel,[win],map,{flip,color:sidePaint,paintSplits:sideSplits,...(p.sideCheek?{bands:sharedRows}:{}),depth:-.014,steps:.075,yStep:.022}),skin);
-      const glass=shrink(win,.92,.94);stat.add(reveal(win,glass,map,-.014,-.045),mats.rubber);
-      stat.add(surface(glass,[],map,{flip,depth:-.045,steps:.08}),mats.glass);
+      stat.add(surface(panel,win?[win]:[],map,{flip,color:sidePaint,paintSplits:sideSplits,...(p.sideCheek||power?{bands:sharedRows}:{}),depth:-.014,steps:.075,yStep:.022}),skin);
+      if(win){const glass=shrink(win,.92,.94);stat.add(reveal(win,glass,map,-.014,-.045),mats.rubber);
+      stat.add(surface(glass,[],map,{flip,depth:-.045,steps:.08}),mats.glass);}
       const b=bbox(panel);
+      if(power){
+        // Recessed door perimeter gasket remains visible on the silver bodyside.
+        const q=shrink(panel,1.028,1.009);
+        stat.add(surface(q,[panel],map,{flip,depth:.012,steps:.035,yStep:.025}),mats.frame);
+      }
       for(const x of [b[0]-.075,b[2]+.075]){
-        const y0=sc.sideT(x,p.floorY+.04),y1=sc.sideT(x,p.floorY+1.00);
+        const y0=sc.sideT(x,(p.floorY??sc.bottom+.12)+.04),y1=sc.sideT(x,(p.floorY??sc.bottom+.12)+(power?1.57:1.00));
         const a=map(x,y0,.050),z=map(x,y1,.050);bar(a,z,.034,0x9aa1a8);
       }
       const handle=map(b[2]-.11,b[1]+(b[3]-b[1])*.29,.012);B(handle.x,handle.y,handle.z,.12,.038,.04,0xc0c4c8);
@@ -447,7 +491,42 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
         for(const [a,b] of spans)if(b-a>.05){const rib=rr(a,t,b,t+.007,.002);stat.add(surface(rib,[],map,{flip,depth:.022,steps:.8}),mats.metal);}
       }
     }
-    if(s.carType==='loco'){
+    if(power){
+      for(const vent of layout.vents){
+        const q=vent.poly,bb=bbox(q),upper=vent.kind==='roof';
+        const inner=shrink(q,.987,.93);
+        stat.add(reveal(q,inner,map,0,-.038),mats.metal);
+        stat.add(surface(inner,[],map,{flip,depth:-.040,steps:.28,yStep:.03,...(upper?{}:{color:()=>clay?'#f1f0ed':'#70777b'})}),upper?mats.dark:skin);
+        const spacing=upper?.125:.072,th=upper?.055:.050;
+        for(let x=bb[0]+.045;x<bb[2]-.055;x+=spacing){
+          const slant=upper?-.035:0,l=bb[1]+.011,h=bb[3]-.011;
+          const slat=[[x,l],[x+th,l],[x+th+slant,h],[x+slant,h]];
+          stat.add(surface(slat,[],map,{flip,depth:.002,steps:.08,yStep:.04,color:()=>clay?'#f1f0ed':upper?'#44494d':'#b9bcba'}),skin);
+        }
+        const border=shrink(q,1.005,1.02);
+        stat.add(reveal(border,q,map,.012,.002),mats.metal);
+      }
+      // Service covers, seams and fasteners in the forward fairing.
+      for(const pts of power.access){
+        const q=roundedPoly(pts.map(([d,t])=>[sc.tip-d,t]),.018);
+        if(!contained(q,sc.sideOutline))continue;
+        const inner=shrink(q,.975,.93);
+        stat.add(surface(q,[inner],map,{flip,depth:.012,steps:.055,yStep:.03}),mats.frame);
+        const b=bbox(inner),h=map(b[2]-.09,(b[1]+b[3])/2,.012);
+        B(h.x,h.y,h.z,.032,.08,.025,0x4b5257);
+      }
+      const {d,t,w,h}=power.logo,mid=sc.tip-d;
+      const mark=(txt,y,height,color)=>{
+        if(!txt)return;const q=rr(mid-w/2,y-height/2,mid+w/2,y+height/2,.003);
+        if(!contained(q,sc.sideOutline))return;
+        const mat=rectDisplay(txt,clay,640,128,color,false);if(!mat)return;
+        const geo=surface(q,[],map,{flip,depth:.020,uvBox:bbox(q),steps:.075});
+        if(side<0){const a=geo.attributes.uv;for(let i=0;i<a.count;i++)a.setX(i,1-a.getX(i));}
+        stat.add(geo,mat);
+      };
+      mark(power.logoText,t,h,power.logoText==='SRT'?'#64334b':'#1d4b95');
+      mark(power.logoSub,t-h*.68,h*.42,'#374550');
+    }else if(s.carType==='loco'){
       // Real power-car intake banks, raised louvers and grilles.
       const a=sc.rear+2.0,b=Math.min(sc.start-1.8,sc.rear+10.3);
       for(let x=a;x<b-1;x+=1.85){
@@ -571,7 +650,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
         stat.add(surface(rr(-span,t-.0016,span,t+.0016,.001),[],map,{flip:true,depth:base-.024,steps:.08}),mats.frame);}
     }
     // Stock-specific printed fleet number and lettering on the molded skin.
-    for(const mark of [p.frontMark,p.secondMark].filter(Boolean)){
+    for(const mark of [p.frontMark,p.secondMark,p.thirdMark].filter(Boolean)){
       const q=loop(mark.rect);
       if(!contained(q,sc.frontOutline)||valid.some(h=>overlaps(q,h)))continue;
       const txt=mark.text==='number'?cfg.number:mark.text==='short'?cfg.number.slice(-2):mark.text;
@@ -620,7 +699,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       for(const sd of [-1,1])bar(v3(cx-.35,sc.bottom-.085,sd*.23),v3(cx-.12,sc.bottom-.20,sd*.40),.035,0x262a30);
     }
     // Driver cabin, real clear glazing and dashboard positioned rear of windshield.
-    if(s.nose==='front'){
+    if(s.nose==='front'||power){
       const win=p.windows[0],b=bbox(loop(win)),y0=map(0,b[1]).y,x0=map(0,b[1],-.22).x;
       const cabEnd=p.frontStyle?Math.min(sc.tip-p.cabDoorDist+.15,x0-.73):Math.min(sc.start-.10,x0-.42);const cabFloor=p.floorY??(sc.bottom+.10);
       B(cabEnd-.55,cabFloor,0,3.0,.10,s.w*1.72,0x707377);
@@ -630,7 +709,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       C(cabEnd-.48,cabFloor+.21,-.55,.13,.36,0x343a3f);
       bar(v3(cabEnd+.12,y0-.01,-.63),v3(cabEnd+.08,y0+.18,-.63),.04,0x343941);
       B(cabEnd-1.62,sc.bottom+sc.height*.49,0,.085,sc.height*.85,s.w*1.76,0x434950);
-      parts.cabLocal={eye:v3(cabEnd-.38,Math.min(sc.y(.72),y0+.32),-.55),look:v3(x0+10,y0+.28,0)};
+      if(s.nose==='front')parts.cabLocal={eye:v3(cabEnd-.38,Math.min(sc.y(.72),y0+.32),-.55),look:v3(x0+10,y0+.28,0)};
     }
   }
   // Floor/ceiling and seat layout are physically behind glazing. No painted interior.
@@ -641,7 +720,7 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
   for(const sd of [-1,1]){
     B(cx,ceil-.17,sd*(s.w-.32),len,.045,.33,0xd9dedb);
     B(cx,floor+.12,sd*(s.w-.12),len,.22,.07,0xd2d6d6);
-    const strip=new T.Mesh(new T.BoxGeometry(len,.036,.09),mats.intLight);strip.position.set(cx,ceil-.067,sd*.56);g.add(strip);
+    if(!power){const strip=new T.Mesh(new T.BoxGeometry(len,.036,.09),mats.intLight);strip.position.set(cx,ceil-.067,sd*.56);g.add(strip);}
     if(s.carType!=='loco'){
       if(cfg.cat==='line1'){
         for(const w of layout.windows.filter(v=>!v.cab)){
@@ -662,6 +741,13 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       }
     }
   }
+  if(power){
+    for(let x=sc.rear+2.05;x<sc.start-2.0;x+=2.4){
+      B(x,floor+.90,0,2.05,1.67,1.70,0x6b7378);
+      for(const sd of [-1,1])B(x,floor+1.06,sd*.88,1.85,1.20,.07,0x4d5559);
+      B(x,floor+1.79,0,1.7,.10,1.38,0x454d51);
+    }
+  }
   if(s.double)B(cx,sc.y(.47),0,len,.10,s.w*1.72,0x65686a);
   if(cfg.cat==='line1'){
     for(const sd of [-1,1])bar(v3(ca,ceil-.20,sd*.46),v3(cb,ceil-.20,sd*.46),.035,0xb8c0c3);
@@ -669,7 +755,20 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
   if(s.index===parts.interiorCarIndex){parts.interiorLocal={eye:v3(ca+1.6,floor+1.36,0),look:v3(cb-1,floor+1.26,0)};}
   // Real roof fixtures, varied by generation, tucked behind the tapered cab.
   const roof=sc.y(1),acEnd=sc.lead?sc.start-1.3:sc.tip-1.3;
-  const unitN=s.carType==='loco'?1:p.roofAC;
+  const unitN=power?0:s.carType==='loco'?1:p.roofAC;
+  if(power){
+    const px=sc.rear+power.pantographRear;
+    B(px,roof+.012,0,3.32,.09,1.50,0x5c656b);
+    for(const sd of [-1,1])B(px,roof+.075,sd*.78,3.45,.13,.15,0xa2a9af);
+    for(const x of [px-1.32,px+1.42]){
+      for(let j=0;j<5;j++)C(x,roof+.074+j*.045,-.39,.11-.005*j,.025,0x7b8286);
+      C(x,roof+.31,-.39,.042,.08,0x41494e);
+    }
+    bar(v3(px-1.32,roof+.33,-.39),v3(px+1.42,roof+.33,-.39),.039,0x999fa2);
+    B(px+1.39,roof+.13,.38,.43,.22,.48,0x525a5f);
+    for(let x=sc.rear+5.3;x<sc.start-.65;x+=2.15)
+      B(x,roof+.013,0,.019,.025,1.05,0x727b7f);
+  }
   for(let i=0;i<unitN;i++){
     const x=lerp(sc.rear+2.8,acEnd-1.2,(i+.5)/unitN),w=s.carType==='loco'?1.1:1.68,h=s.double?.13:cfg.cat==='line1'?.23:.16;
     B(x,roof+h*.29,0,2.0,h,w,0xb7bec2);
@@ -719,13 +818,13 @@ function makeTrainCar(cfg,s,p,parts,mats,clay){
       if(b-a<.20||a>=x1)continue;const end=Math.min(b,x1),top=sc.bottom+.045,low=sc.bottom-.27;
       const panel=roundedPoly([[a,top],[end,top],[end-.16,low],[a+.16,low]],.08);
       const map=(x,y,d=0)=>v3(x,y,sd*(s.w*(.93+.045*clamp((y-low)/(top-low)))+d));
-      stat.add(surface(panel,[],map,{flip:sd<0,steps:.5,yStep:.065}),mats.dark);
+      stat.add(surface(panel,[],map,{flip:sd<0,steps:.5,yStep:.065,...(power?{color:()=>clay?'#f1f0ed':power.skirt}:{})}),power?skin:mats.dark);
       stat.add(reveal(panel,shrink(panel,.98,.97),map,-.18,0),mats.dark);
     }
   }
   if((cfg.panto?.on||[]).includes(s.index)&&(cfg.panto.type!=='none'||cfg.id==='itx-saemaeul')||cfg.id==='itx-saemaeul'&&s.index===1){
     const pg=makePanto(cfg.panto?.type==='diamond'?'diamond':'single',roof,clay,mats);
-    pg.g.position.x=0;g.add(pg.g);parts.pantos.push(pg);
+    pg.g.position.x=power?sc.rear+power.pantographRear:0;if(power&&s.nose==='front')pg.leadingPower=true;g.add(pg.g);parts.pantos.push(pg);
   }
   const bm=box.build(mats.batch),cm=cyl.build(mats.batch);if(bm)g.add(bm);if(cm)g.add(cm);
   stat.flush();
@@ -776,7 +875,7 @@ export function buildTrain(cfg,{clay=false}={}){
       wq.setFromAxisAngle(axis,wheelAngle);for(const {mesh,positions} of parts.wheels){positions.forEach((p,i)=>mesh.setMatrixAt(i,wm.compose(p,wq,ws)));mesh.instanceMatrix.needsUpdate=true;}
       for(const d of parts.doors){d.panel.position.x=d.sign*d.travel*state.doorOpen;d.panel.position.z=d.side*.065*state.doorOpen;}
       const target=runningSpeed>.05?1:.86;state.raise+=(target-state.raise)*Math.min(1,dt*3.4);
-      for(const p of parts.pantos)p.animate(state.raise);
+      for(const p of parts.pantos)p.animate(p.leadingPower?0:state.raise);
       for(const w of parts.wipers)w.pivot.rotation.x=(w.rest??w.sign*.26)+(runningSpeed>.05?Math.sin(time*1.9+w.sign*.35)*.29:0);
       if(!clay){mats.light.emissiveIntensity=state.heads?2.5:0;mats.tail.emissiveIntensity=state.heads?1.65:0;mats.intLight.emissiveIntensity=state.interior?1.1:0;}
     }};
