@@ -895,7 +895,7 @@ export function makeBus(scene,route,typeId='low'){
       const night=s.slot==='night'||s.slot==='evening';
       frontMat.emissiveIntensity=night?1.5:.5;
       tailMat.emissiveIntensity=night?1.5:.75;
-      for(const l of turnLights)l.m.emissiveIntensity=(s.signal===(l.x<0?'right':'left')&&Math.floor(s.time*2.5)%2===0)?2.4:.05;
+      for(const l of turnLights)l.m.emissiveIntensity=((s.signal==='hazard'||s.signal===(l.x<0?'right':'left'))&&Math.floor(s.time*2.5)%2===0)?2.4:.05;
       const bellOn=s.bell&&Math.floor(s.time*3)%2===0;for(const m of bellMats)m.color.setHex(bellOn?0xff3524:0x7a1a14);
     }};
 }

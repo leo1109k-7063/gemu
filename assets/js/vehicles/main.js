@@ -1,10 +1,11 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import {testerStatus,testerError} from '../tester-api.js?v=63';
-import {VEHICLES,VEHICLE_MAP,CATS} from './data.js?v=20261224cars1';
-import {makeCar} from './model.js?v=20261224cars1';
+import {VEHICLES,VEHICLE_MAP,CATS} from './data.js?v=20261224cars2';
+import {makeCar} from './model.js?v=20261224cars2';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let current=null,selected=VEHICLES[0],filter='all',serial=0,busMod,renderer,scene,camera,ground,key,fill,env,stage;
 let az=.72,el=.23,dist=8,preset='orbit',night=false,auto=false,rolling=false,lights=false,doors=false,doorAmount=0,steer=0,prev=0,raf=0;
+let signal="off";
 let target=new T.Vector3(),pointer=new Map(),pinch=0,loading=false;
 const colors=new Map(),busCache=new Map(),visible=()=>VEHICLES.filter(d=>(filter==='all'||d.cat===filter)&&[d.name,d.en,d.id,d.era].some(s=>s.toLowerCase().includes($('search').value.trim().toLowerCase())));
 function pressed(id,v){$(id).setAttribute('aria-pressed',String(v))}
@@ -48,7 +49,7 @@ async function choose(d){
  await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));if(token!==serial)return;
  let next;
  try{
-  if(d.busId){busMod=busMod||await import('../bus/vehicle.js?v=20261223bushq4');if(token!==serial)return;next=busCache.get(d.id);if(!next){const col=new T.Color(d.color).getHex();let route={no:d.busId==='express'?'고속':d.busId==='mini'?'마포 08':d.busId==='mid'?'7016':'273',name:'서울역 · 합정',color:col,stops:[{name:'서울역'},{name:'합정'}]};next=busMod.makeBus(scene,route,d.busId);busCache.set(d.id,next)}}
+  if(d.busId){busMod=busMod||await import('../bus/vehicle.js?v=20261224bushq5');if(token!==serial)return;next=busCache.get(d.id);if(!next){const col=new T.Color(d.color).getHex();let route={no:d.busId==='express'?'고속':d.busId==='mini'?'마포 08':d.busId==='mid'?'7016':'273',name:'서울역 · 합정',color:col,stops:[{name:'서울역'},{name:'합정'}]};next=busMod.makeBus(scene,route,d.busId);busCache.set(d.id,next)}}
   else {next=makeCar(d);if(colors.has(d.id))next.setColor(colors.get(d.id))}
   if(token!==serial){if(!d.busId)disposeCar(next);else scene.remove(next.g);return}
   if(current&&current!==next){scene.remove(current.g);if(!current.typeId)disposeCar(current)}
@@ -70,6 +71,7 @@ function bind(){
  document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>setPreset(b.dataset.cam));
  $('doors').onclick=()=>{doors=!doors;pressed('doors',doors);$('doors').textContent=doors?'도어 닫기':'도어 열기'};
  $('lights').onclick=()=>{lights=!lights;pressed('lights',lights)};
+ for(const [id,mode] of [['leftSignal','left'],['rightSignal','right'],['hazard','hazard']])$(id).onclick=()=>{signal=signal===mode?'off':mode;for(const [i,m] of [['leftSignal','left'],['rightSignal','right'],['hazard','hazard']])pressed(i,signal===m)};
  $('roll').onclick=()=>{rolling=!rolling;pressed('roll',rolling)};
  $('auto').onclick=()=>{auto=!auto;if(auto&&preset==='driver')setPreset('orbit');pressed('auto',auto)};
  $('night').onclick=()=>{night=!night;pressed('night',night);setLighting()};
@@ -91,13 +93,13 @@ function start(){
   scene=new T.Scene();scene.background=new T.Color(0xc7d0d8);camera=new T.PerspectiveCamera(42,1,.025,130);
   const room=new T.Scene();room.background=new T.Color(0x7d8794);const panelMat=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
   for(const [x,y,z,w,h,rx,ry] of [[0,7,0,8,8,Math.PI/2,0],[-6,2,4,6,4,0,Math.PI/2],[5,2,-2,7,3,0,-Math.PI/2],[0,3,-6,7,3,0,0]]){let o=new T.Mesh(new T.PlaneGeometry(w,h),panelMat);o.position.set(x,y,z);o.rotation.set(rx,ry,0);room.add(o)}
-  const pmrem=new T.PMREMGenerator(renderer);env=pmrem.fromScene(room,.06);scene.environment=env.texture;pmrem.dispose();room.traverse(o=>{if(o.isMesh)o.geometry.dispose()});panelMat.dispose();
+  const pmrem=new T.PMREMGenerator(renderer);env=pmrem.fromScene(room,.04);scene.environment=env.texture;pmrem.dispose();room.traverse(o=>{if(o.isMesh)o.geometry.dispose()});panelMat.dispose();
   ground=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({color:0xaab3bd,roughness:.82,metalness:0}));ground.rotation.x=-Math.PI/2;ground.position.y=-.018;ground.receiveShadow=true;scene.add(ground);
   scene.add(new T.HemisphereLight(0xffffff,0x788799,1.75));key=new T.DirectionalLight(0xfff6e6,3.5);key.position.set(8,11,7);key.castShadow=true;key.shadow.mapSize.set(1536,1536);Object.assign(key.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:.1,far:35});key.shadow.normalBias=.023;key.shadow.bias=-.00015;scene.add(key);fill=new T.DirectionalLight(0xcddfff,2.0);fill.position.set(-6,5,-6);scene.add(fill);
   resize();setLighting();renderFilters();renderList();bind();choose(selected);
   const frame=t=>{let dt=Math.min(.045,(t-(prev||t))/1000);prev=t;doorAmount+=(Number(doors)-doorAmount)*Math.min(1,dt*5);if(current){
-    if(current.typeId){current.update(dt,{speed:rolling?2.5:0,steer,doorAnim:[doorAmount,doorAmount],door:[doors,doors],rpm:rolling?1100:800,gear:1,trans:'auto',autoGear:1,signal:'off',hand:!rolling,bell:false,time:t/1000,slot:lights?'night':'day'})}
-    else current.update(dt,{rolling,steer,doorAmount,lights});
+    if(current.typeId){current.update(dt,{speed:rolling?2.5:0,steer,doorAnim:[doorAmount,doorAmount],door:[doors,doors],rpm:rolling?1100:800,gear:1,trans:'auto',autoGear:1,signal,hand:!rolling,bell:false,time:t/1000,slot:lights?'night':'day'})}
+    else current.update(dt,{rolling,steer,doorAmount,lights,signal,time:t/1000});
     if(auto&&preset!=='driver')az+=dt*.42;viewCamera()
    }renderer.render(scene,camera);raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame);
  }catch(e){console.error(e);$('showroom').hidden=true;$('gate').hidden=false;$('gateStatus').textContent='3D 그래픽을 시작하지 못했습니다. WebGL 지원 브라우저에서 열어 주세요.'}
