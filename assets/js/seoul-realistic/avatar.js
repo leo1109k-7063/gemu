@@ -1,740 +1,875 @@
-// 🧍 구체적 스킨 아바타 — GTA식 실사람 비율(≈1.77m) · 연속 곡면 실루엣(로프트·변형 구체) · 계층 관절 애니메이션
+// 🧍 구체적 스킨 아바타 v2 — 실사람 비율(1.62~1.88m) 계층 관절 + GTA급 의상/팔/다리/하의 파츠 시스템
+// 플레이어와 NPC가 동일한 아바타·의상 시스템을 공유한다. (wardrobe.js 카탈로그 + 공유 지오메트리/재질 캐시)
 import * as T from '../landing/vendor/three.module.min.js';
+import {
+  SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
+  AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,
+} from './wardrobe.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hex = (n) => '#' + (n >>> 0 & 0xffffff).toString(16).padStart(6, '0');
 
-/* ==================== 절차적 텍스처 (천·피부·머리카락) ==================== */
-const texCache = new Map();
-function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
-function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function makeTex(c, srgb = true) {
+export const AVATAR_PRESETS = AVATAR_PRESET_DEFS;
+
+/* =====================================================================
+   절차적 원단·패턴 텍스처 (15종) — 128px tile, 전 아바타 공유 캐시
+   ===================================================================== */
+const tileCache = new Map();
+function tileTex(fabric) {
+  if (tileCache.has(fabric)) return tileCache.get(fabric);
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d');
+  let s = 12345;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const weave = (base = '#ececec') => {
+    x.fillStyle = base; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) {
+      const v = rnd();
+      x.fillStyle = v < 0.5 ? `rgba(255,255,255,${0.03 + rnd() * 0.05})` : `rgba(0,0,0,${0.03 + rnd() * 0.06})`;
+      x.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1);
+    }
+  };
+  if (fabric === 'denim') {
+    weave('#e2e6ee');
+    x.strokeStyle = 'rgba(30,40,70,0.20)'; x.lineWidth = 1;
+    for (let i = -S; i < S * 2; i += 4) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + S, S); x.stroke(); }
+    x.strokeStyle = 'rgba(255,255,255,0.35)';
+    for (let i = -S; i < S * 2; i += 4) { x.beginPath(); x.moveTo(i, S); x.lineTo(i + S, 0); x.stroke(); }
+    x.strokeStyle = 'rgba(250,190,90,0.55)'; x.setLineDash([5, 3]); x.lineWidth = 1.2;
+    x.beginPath(); x.moveTo(6, 0); x.lineTo(6, S); x.moveTo(S - 6, 0); x.lineTo(S - 6, S); x.stroke(); x.setLineDash([]);
+  } else if (fabric === 'check' || fabric === 'plaid') {
+    weave(fabric === 'plaid' ? '#efefef' : '#f2f2f2');
+    const bands = fabric === 'plaid' ? [[0, 26, 'rgba(20,24,40,0.42)'], [52, 12, 'rgba(180,40,40,0.38)'], [84, 20, 'rgba(20,24,40,0.35)']] : [[0, 32, 'rgba(20,24,30,0.42)'], [64, 32, 'rgba(255,255,255,0.5)']];
+    for (const [o, w, col] of bands) {
+      x.fillStyle = col; x.fillRect(0, o, S, w); x.fillRect(o, 0, w, S);
+    }
+    if (fabric === 'plaid') { x.fillStyle = 'rgba(230,200,80,0.35)'; x.fillRect(0, 44, S, 3); x.fillRect(44, 0, 3, S); }
+  } else if (fabric === 'stripe') {
+    weave('#f4f4f4');
+    x.fillStyle = 'rgba(20,22,30,0.62)'; x.fillRect(0, 0, S, 22); x.fillRect(0, 64, S, 22);
+  } else if (fabric === 'hawaiian') {
+    x.fillStyle = '#17a39b'; x.fillRect(0, 0, S, S);
+    x.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < 8; i++) x.fillRect(0, i * 16, S, 8);
+    const flowers = [[22, 24, '#ff6b8a', '#ffe27a'], [86, 18, '#ffb14a', '#fff2b0'], [54, 66, '#ff7aa8', '#ffe27a'], [110, 88, '#ff5c4d', '#fff2b0'], [16, 100, '#ffe27a', '#ff6b8a'], [78, 118, '#ffd23a', '#ff6b8a']];
+    for (const [fx, fy, col, cc] of flowers) {
+      for (let p = 0; p < 5; p++) { const a = p / 5 * TAU; x.fillStyle = col; x.beginPath(); x.ellipse(fx + Math.cos(a) * 8, fy + Math.sin(a) * 8, 6.5, 4, a, 0, TAU); x.fill(); }
+      x.fillStyle = cc; x.beginPath(); x.arc(fx, fy, 3.6, 0, TAU); x.fill();
+    }
+    x.fillStyle = '#2e8b4a'; for (const [lx, ly] of [[44, 30], [98, 52], [36, 84], [100, 116]]) { x.beginPath(); x.ellipse(lx, ly, 12, 4, 0.7, 0, TAU); x.fill(); }
+  } else if (fabric === 'leather') {
+    weave('#e6e6e6');
+    x.strokeStyle = 'rgba(0,0,0,0.22)'; x.lineWidth = 1;
+    for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(rnd() * S, rnd() * S); x.lineTo(rnd() * S, rnd() * S); x.stroke(); }
+    x.fillStyle = 'rgba(255,255,255,0.14)'; x.fillRect(0, 30, S, 2); x.fillRect(0, 96, S, 2);
+  } else if (fabric === 'knit') {
+    weave('#ededed');
+    x.strokeStyle = 'rgba(0,0,0,0.26)'; x.lineWidth = 2;
+    for (let i = 0; i < S; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); }
+    x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 1.5;
+    for (let i = 6; i < S; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); }
+    x.strokeStyle = 'rgba(0,0,0,0.14)'; x.lineWidth = 1.5;
+    for (let j = 8; j < S; j += 16) for (let i = 0; i < S; i += 12) { x.beginPath(); x.moveTo(i, j); x.lineTo(i + 6, j + 5); x.lineTo(i + 12, j); x.stroke(); }
+  } else if (fabric === 'camo') {
+    x.fillStyle = '#7d8a55'; x.fillRect(0, 0, S, S);
+    const blobs = [['#4c5b34', 6], ['#3a4630', 5], ['#a59a6a', 4], ['#5d4428', 3]];
+    for (const [col, n] of blobs) {
+      x.fillStyle = col;
+      for (let i = 0; i < n * 3; i++) {
+        x.beginPath(); x.ellipse(rnd() * S, rnd() * S, 12 + rnd() * 16, 8 + rnd() * 10, rnd() * 3, 0, TAU); x.fill();
+      }
+    }
+  } else if (fabric === 'sunset') {
+    const g = x.createLinearGradient(0, 0, 0, S);
+    g.addColorStop(0, '#2ec4b6'); g.addColorStop(0.45, '#f7a26b'); g.addColorStop(0.75, '#ff7aa2'); g.addColorStop(1, '#2ec4b6');
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let i = 0; i < 10; i++) x.fillRect(0, 10 + i * 12, S, 4);
+    for (let i = 0; i < 220; i++) { x.fillStyle = `rgba(255,255,255,${0.04 + rnd() * 0.08})`; x.fillRect(rnd() * S, rnd() * S, 2, 1); }
+  } else if (fabric === 'suit') {
+    weave('#e9e9e9');
+    x.strokeStyle = 'rgba(0,0,0,0.16)'; x.lineWidth = 1;
+    for (let i = -S; i < S * 2; i += 6) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + S, S); x.stroke(); }
+  } else if (fabric === 'polka') {
+    weave('#f6f6f6');
+    x.fillStyle = 'rgba(20,22,30,0.66)';
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(16 + i * 32 + (j % 2) * 16, 16 + j * 32, 6.5, 0, TAU); x.fill(); }
+  } else if (fabric === 'track') {
+    weave('#f0f0f0');
+    x.fillStyle = 'rgba(255,255,255,0.28)'; x.fillRect(0, 0, S, 6); x.fillRect(0, S - 6, S, 6);
+    x.fillStyle = 'rgba(0,0,0,0.20)'; x.fillRect(0, 20, S, 8); x.fillRect(0, 100, S, 8);
+  } else if (fabric === 'corduroy') {
+    weave('#ebebeb');
+    for (let i = 0; i < S; i += 6) {
+      x.fillStyle = 'rgba(0,0,0,0.16)'; x.fillRect(i, 0, 2, S);
+      x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(i + 2, 0, 2, S);
+    }
+  } else if (fabric === 'acid') {
+    weave('#eaeaea');
+    for (let i = 0; i < 40; i++) {
+      const g = x.createRadialGradient(rnd() * S, rnd() * S, 1, rnd() * S, rnd() * S, 26);
+      g.addColorStop(0, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0.12)');
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
+    }
+  } else {
+    weave('#efefef');
+  }
   const t = new T.CanvasTexture(c);
-  if (srgb) t.colorSpace = T.SRGBColorSpace;
-  t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4;
+  t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping;
+  tileCache.set(fabric, t);
   return t;
 }
 
-// 천 텍스처 (프리셋별 컬러/그라데이션 map) — 요철·거칠기는 공용 텍스처를 공유해 GPU 메모리 절약
-let _fabricBump = null, _fabricRough = null;
-function fabricBumpTex() {
-  if (_fabricBump) return _fabricBump;
-  const S = 256, c = canvasOf(S, S), x = c.getContext('2d'), r = rng(5);
-  x.fillStyle = '#808080'; x.fillRect(0, 0, S, S);
-  for (let y = 0; y < S; y += 3) { x.fillStyle = 'rgba(40,40,40,0.35)'; x.fillRect(0, y, S, 1); }
-  for (let i = 0; i < S; i += 3) { x.fillStyle = 'rgba(220,220,220,0.28)'; x.fillRect(i, 0, 1, S); }
-  for (let i = 0; i < 2600; i++) { const g = 90 + Math.floor(r() * 80); x.fillStyle = `rgba(${g},${g},${g},0.35)`; x.fillRect(r() * S, r() * S, 2, 2); }
-  _fabricBump = makeTex(c, false); _fabricBump.repeat.set(2, 2); return _fabricBump;
-}
-function fabricRoughTex() {
-  if (_fabricRough) return _fabricRough;
-  const S = 128, c = canvasOf(S, S), x = c.getContext('2d'), r = rng(9);
-  x.fillStyle = '#d2d2d2'; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 2000; i++) { const g = Math.floor(168 + r() * 72); x.fillStyle = `rgba(${g},${g},${g},0.35)`; x.fillRect(r() * S, r() * S, 3, 3); }
-  _fabricRough = makeTex(c, false); _fabricRough.repeat.set(2, 2); return _fabricRough;
-}
+/* =====================================================================
+   재질 캐시 — 모든 아바타가 공유
+   ===================================================================== */
+const matCache = new Map();
+const cachedMat = (key, make) => { if (!matCache.has(key)) matCache.set(key, make()); return matCache.get(key); };
 
-let _knitTex = null;
-function sharedKnitTex() {
-  if (_knitTex) return _knitTex;
-  const S = 256, c = canvasOf(S, S), x = c.getContext('2d');
-  x.fillStyle = '#e2e2e2'; x.fillRect(0, 0, S, S);
-  const n = 44, w = S / n;
-  for (let i = 0; i < n; i++) {
-    const gx = i * w;
-    const g = x.createLinearGradient(gx, 0, gx + w, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(0.35, 'rgba(255,255,255,0.30)');
-    g.addColorStop(0.65, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(0,0,0,0.42)');
-    x.fillStyle = g; x.fillRect(gx, 0, w, S);
-  }
-  for (let y = 0; y < S; y += 6) { x.fillStyle = 'rgba(0,0,0,0.13)'; x.fillRect(0, y, S, 2); }
-  _knitTex = makeTex(c); texCache.set('knit-shared', _knitTex); return _knitTex;
+function clothMat(fabric, colorHex) {
+  const rough = fabric === 'leather' ? 0.28 : fabric === 'suit' ? 0.72 : fabric === 'denim' ? 0.86 : fabric === 'knit' ? 0.93 : fabric === 'sunset' ? 0.6 : 0.82;
+  const metal = fabric === 'leather' ? 0.14 : 0.02;
+  return cachedMat(`cl|${fabric}|${colorHex}`, () => new T.MeshStandardMaterial({ map: tileTex(fabric), color: colorHex, roughness: rough, metalness: metal }));
 }
-
-function fabricSet(key, spec = {}) {
-  if (texCache.has(key)) return texCache.get(key);
-  const S = spec.size || 512;
-  const c = canvasOf(S, S), x = c.getContext('2d');
-  const k = S / 512; // 512 기준 좌표를 해상도에 맞춰 축소
-  const r = rng(spec.seed || 7);
-  // 1) 바탕색 / 세로 그라데이션 (캔버스 위 = 메시 위쪽)
-  if (spec.stops) {
-    const g = x.createLinearGradient(0, S, 0, 0);
-    for (const [t, col] of spec.stops) g.addColorStop(t, col);
-    x.fillStyle = g; x.fillRect(0, 0, S, S);
-  } else {
-    x.fillStyle = spec.base || '#2b2f36'; x.fillRect(0, 0, S, S);
-  }
-
-  if (spec.knit) {
-    // 세로 골지 (시보리·니트)
-    const n = spec.knitCols || 40, w = S / n;
-    for (let i = 0; i < n; i++) {
-      const gx = i * w;
-      const g = x.createLinearGradient(gx, 0, gx + w, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0.34)'); g.addColorStop(0.35, 'rgba(255,255,255,0.12)');
-      g.addColorStop(0.65, 'rgba(255,255,255,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0.34)');
-      x.fillStyle = g; x.fillRect(gx, 0, w, S);
-    }
-    for (let y = 0; y < S; y += 6) { x.fillStyle = 'rgba(0,0,0,0.10)'; x.fillRect(0, y, S, 2); }
-  } else if (spec.herringbone) {
-    // 헤링본 (정장)
-    const step = 16 * k;
-    for (let i = 0; i < S / step; i++) for (let j = 0; j < S / step; j++) {
-      const px = i * step, py = j * step, dir = (i + j) % 2 ? 1 : -1;
-      x.strokeStyle = dir > 0 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.10)'; x.lineWidth = Math.max(1, 2 * k);
-      x.beginPath();
-      if (dir > 0) { x.moveTo(px, py + step); x.lineTo(px + step, py); } else { x.moveTo(px, py); x.lineTo(px + step, py + step); }
-      x.stroke();
-    }
-  } else if (spec.denim) {
-    // 데님 대각 트윌
-    for (let kk = -S; kk < S * 2; kk += 4 * k) {
-      x.strokeStyle = 'rgba(255,255,255,0.045)'; x.lineWidth = 1; x.beginPath(); x.moveTo(kk, 0); x.lineTo(kk + S, S); x.stroke();
-    }
-    for (let i = 0; i < 9000 * k * k; i++) { const v = r(); x.fillStyle = v < 0.5 ? `rgba(255,255,255,${0.02 + r() * 0.06})` : `rgba(0,0,0,${0.02 + r() * 0.07})`; x.fillRect(r() * S, r() * S, 1 + r() * 3, 1); }
-  } else {
-    // 평직 + 노이즈
-    const weave = spec.weave ?? 1;
-    for (let y = 0; y < S; y += 3) { x.fillStyle = `rgba(0,0,0,${0.05 * weave})`; x.fillRect(0, y, S, 1); }
-    for (let i = 0; i < S; i += 3) { x.fillStyle = `rgba(255,255,255,${0.03 * weave})`; x.fillRect(i, 0, 1, S); }
-    const n = Math.floor(13000 * weave * k * k);
-    for (let i = 0; i < n; i++) {
-      const v = r();
-      x.fillStyle = v < 0.5 ? `rgba(255,255,255,${0.02 + r() * 0.05})` : `rgba(0,0,0,${0.02 + r() * 0.06})`;
-      x.fillRect(r() * S, r() * S, 1 + r() * 2, 1);
-    }
-  }
-  // 2) 옷 주름 음영
-  const folds = spec.folds ?? 9;
-  if (!spec.knit) {
-    for (let i = 0; i < folds; i++) {
-      const px = r() * S, w = (14 + r() * 34) * k, a = 0.04 + r() * 0.055;
-      const g = x.createLinearGradient(px - w, 0, px + w, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g; x.fillRect(px - w, 0, w * 2, S);
-      const g2 = x.createLinearGradient(px - w - 10 * k, 0, px + w - 10 * k, 0);
-      g2.addColorStop(0, 'rgba(255,255,255,0)'); g2.addColorStop(0.5, `rgba(255,255,255,${a * 0.6})`); g2.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g2; x.fillRect(px - w - 10 * k, 0, w * 2, S);
-    }
-  }
-  const set = { map: makeTex(c) };
-  texCache.set(key, set);
-  return set;
+function skinMat(tone) {
+  const s = SKIN_BY_ID[tone] || SKIN_TONES[2];
+  return cachedMat(`sk|${tone}`, () => new T.MeshStandardMaterial({ color: s.color, roughness: 0.62, metalness: 0.0 }));
 }
+function lipMat(tone) {
+  const s = SKIN_BY_ID[tone] || SKIN_TONES[2];
+  return cachedMat(`lip|${tone}`, () => new T.MeshStandardMaterial({ color: s.lip, roughness: 0.6 }));
+}
+function hairMat(color) { return cachedMat(`hr|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 })); }
+function detailMat(color) { return cachedMat(`dt|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.05 })); }
+function metalMat(color = 0xc9ccd0) { return cachedMat(`mt|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.85 })); }
+function shoeMat(style, color) {
+  const leather = style === 'chelsea_boots' || style === 'dress_shoes';
+  return cachedMat(`sh|${style}|${color}`, () => new T.MeshStandardMaterial({ color, roughness: leather ? 0.32 : 0.68, metalness: leather ? 0.12 : 0.03 }));
+}
+function soleMat(color) { return cachedMat(`so|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.85 })); }
+function lensMat(color, dark) {
+  return cachedMat(`ln|${color}|${dark ? 1 : 0}`, () => new T.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.35, transparent: true, opacity: dark ? 0.9 : 0.34, depthWrite: false }));
+}
+function eyeWhiteMat() { return cachedMat('eyeW', () => new T.MeshStandardMaterial({ color: 0xf6f6f3, roughness: 0.32 })); }
+function irisMat(color) { return cachedMat(`iris|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.28 })); }
+function pupilMat() { return cachedMat('pupil', () => new T.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25 })); }
+function screenMat() { return cachedMat('screen', () => new T.MeshBasicMaterial({ color: 0xbfe4ff, toneMapped: false })); }
 
-// 머리카락 결 (그레이스케일 스트랜드 — 재질 color 와 곱해짐)
-function hairSet(key) {
-  if (texCache.has(key)) return texCache.get(key);
-  const S = 256;
-  const c = canvasOf(S, S), x = c.getContext('2d');
-  const bc = canvasOf(S, S), bx = bc.getContext('2d');
-  const r = rng(91);
-  x.fillStyle = '#c4c4c4'; x.fillRect(0, 0, S, S);
-  bx.fillStyle = '#808080'; bx.fillRect(0, 0, S, S);
-  for (let i = 0; i < 620; i++) {
-    const px = r() * S, lw = 0.6 + r() * 1.5, a = 0.18 + r() * 0.42, light = r() < 0.5;
-    const amp = 1.5 + r() * 4, ph = r() * 6.28, fq = 1 + Math.floor(r() * 2);
-    x.strokeStyle = light ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`; x.lineWidth = lw;
-    bx.strokeStyle = light ? `rgba(230,230,230,${a})` : `rgba(40,40,40,${a})`; bx.lineWidth = lw;
-    x.beginPath(); bx.beginPath();
-    for (let y = 0; y <= S; y += 8) {
-      const xx = px + Math.sin(y / S * TAU * fq + ph) * amp;
-      if (y === 0) { x.moveTo(xx, y); bx.moveTo(xx, y); } else { x.lineTo(xx, y); bx.lineTo(xx, y); }
+/* =====================================================================
+   지오메트리 캐시 (공유)
+   ===================================================================== */
+const geoCache = new Map();
+function prim(key, make) { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); }
+const SPH = () => prim('g_sph', () => new T.SphereGeometry(1, 16, 12));
+const SPH_LO = () => prim('g_sphlo', () => new T.SphereGeometry(1, 10, 8));
+function domePrim(key, r, phiFrac) { return prim(key, () => new T.SphereGeometry(r, 20, 12, 0, TAU, 0, Math.PI * phiFrac)); }
+const CAP = (r, len) => prim(`cap_${r}_${len}`, () => new T.CapsuleGeometry(r, len, 4, 12));
+const CYL = (rt, rb, h, seg = 14) => prim(`cyl_${rt}_${rb}_${h}_${seg}`, () => new T.CylinderGeometry(rt, rb, h, seg));
+const BOX = (w, h, d) => prim(`box_${w}_${h}_${d}`, () => new T.BoxGeometry(w, h, d));
+const CONE = (r, h, seg = 8) => prim(`cone_${r}_${h}_${seg}`, () => new T.ConeGeometry(r, h, seg));
+const TOR = (r, tube, rs = 8, ts = 16, arc = TAU) => prim(`tor_${r}_${tube}_${rs}_${ts}_${arc}`, () => new T.TorusGeometry(r, tube, rs, ts, arc));
+
+// 파츠 아이템 헬퍼 (단위 지오메트리를 이동·회전·스케일)
+const S = (r, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => ({ geo: SPH(), x, y, z, sx: r * sx, sy: r * sy, sz: r * sz, rx, ry, rz });
+const SL = (r, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => ({ geo: SPH_LO(), x, y, z, sx: r * sx, sy: r * sy, sz: r * sz, rx, ry, rz });
+const C = (geo, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => ({ geo, x, y, z, sx, sy, sz, rx, ry, rz });
+const B = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => ({ geo: BOX(w, h, d), x, y, z, rx, ry, rz });
+
+function merged(key, items) {
+  if (geoCache.has(key)) return geoCache.get(key);
+  const pos = [], nor = [], uvs = [];
+  for (const it of items) {
+    const src = it.geo.index ? it.geo.toNonIndexed() : it.geo.clone();
+    const m = new T.Matrix4().compose(
+      new T.Vector3(it.x || 0, it.y || 0, it.z || 0),
+      new T.Quaternion().setFromEuler(new T.Euler(it.rx || 0, it.ry || 0, it.rz || 0)),
+      new T.Vector3(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1),
+    );
+    src.applyMatrix4(m);
+    const p = src.attributes.position, n = src.attributes.normal, u = src.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      if (u) uvs.push(u.getX(i), u.getY(i)); else uvs.push(0, 0);
     }
-    x.stroke(); bx.stroke();
-  }
-  const set = { map: makeTex(c), bump: makeTex(bc, false) };
-  texCache.set(key, set);
-  return set;
-}
-
-// 피부 미세 요철
-function skinBumpTex() {
-  if (texCache.has('skin-bump')) return texCache.get('skin-bump');
-  const S = 128, c = canvasOf(S, S), x = c.getContext('2d'), r = rng(33);
-  x.fillStyle = '#808080'; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 2600; i++) { const g = 110 + Math.floor(r() * 40); x.fillStyle = `rgba(${g},${g},${g},0.5)`; x.fillRect(r() * S, r() * S, 2, 2); }
-  const t = makeTex(c, false); texCache.set('skin-bump', t); return t;
-}
-
-/* ==================== 곡면 헬퍼 ==================== */
-// 팔다리용 원뿔형 둥근 캡 로프트 (위 = 관절 y=0, 아래 = -L)
-function limbGeo(L, rTop, rBot, bulge = 0, bulgeT = 0.35, radial = 18) {
-  const pts = [], capN = 5, bodyN = 7;
-  for (let i = 0; i <= capN; i++) { const a = (i / capN) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, Math.sin(a) * rBot), -L + rBot - Math.cos(a) * rBot)); }
-  for (let i = 1; i <= bodyN; i++) {
-    const t = i / bodyN; // 0 아래 → 1 위
-    const y = (-L + rBot) + ((-rTop) - (-L + rBot)) * t;
-    const b = bulge ? Math.exp(-Math.pow((t - (1 - bulgeT)) / 0.30, 2)) * bulge : 0;
-    pts.push(new T.Vector2(Math.max(0.0001, rBot + (rTop - rBot) * t + b), y));
-  }
-  for (let i = 1; i <= capN; i++) { const a = (i / capN) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, Math.cos(a) * rTop), -rTop + Math.sin(a) * rTop)); }
-  const g = new T.LatheGeometry(pts, radial, Math.PI, TAU); // 이음새를 뒤쪽(-z)으로
-  g.computeVertexNormals();
-  return g;
-}
-
-// 타원 단면을 쌓아 만든 몸통 로프트 (뒤 중앙 이음새, UV v=0 아래 → 1 위)
-function loftGeo(secs, radial = 32) {
-  const n = secs.length, pos = [], uv = [], idx = [];
-  const y0 = secs[0].y, y1 = secs[n - 1].y;
-  for (let j = 0; j < n; j++) {
-    const s = secs[j];
-    for (let i = 0; i <= radial; i++) {
-      const a = -Math.PI / 2 + (i / radial) * TAU;
-      pos.push((s.x || 0) + Math.cos(a) * s.rx, s.y, (s.z || 0) + Math.sin(a) * s.rz);
-      uv.push(i / radial, (s.y - y0) / (y1 - y0));
-    }
-  }
-  for (let j = 0; j < n - 1; j++) for (let i = 0; i < radial; i++) {
-    const a = j * (radial + 1) + i, b = (j + 1) * (radial + 1) + i, c = a + 1, d = b + 1;
-    idx.push(a, b, c, b, d, c);
+    src.dispose();
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals();
-  // 뒤 이음새 법선 평균
-  const na = g.attributes.normal;
-  for (let j = 0; j < n; j++) {
-    const a = j * (radial + 1), b = a + radial;
-    const nx = na.getX(a) + na.getX(b), ny = na.getY(a) + na.getY(b), nz = na.getZ(a) + na.getZ(b);
-    const l = Math.hypot(nx, ny, nz) || 1;
-    na.setXYZ(a, nx / l, ny / l, nz / l); na.setXYZ(b, nx / l, ny / l, nz / l);
-  }
-  na.needsUpdate = true;
+  g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  geoCache.set(key, g);
   return g;
 }
 
-// 몸통 앞면 곡면 위의 z 계산
-function torsoZ(secs, x, y) {
-  let a = secs[0], b = secs[secs.length - 1];
-  for (let i = 0; i < secs.length - 1; i++) if (y >= secs[i].y && y <= secs[i + 1].y) { a = secs[i]; b = secs[i + 1]; break; }
-  const t = clamp((y - a.y) / Math.max(1e-5, b.y - a.y), 0, 1);
-  const rx = a.rx + (b.rx - a.rx) * t, rz = a.rz + (b.rz - a.rz) * t, z0 = (a.z || 0) + ((b.z || 0) - (a.z || 0)) * t;
-  return z0 + rz * Math.sqrt(Math.max(0.0004, 1 - Math.pow(x / rx, 2)));
+/* =====================================================================
+   몸통·머리 기본 지오메트리
+   ===================================================================== */
+function headSkinGeo() {
+  return merged('head_skin', [
+    S(0.102, 0, 0.055, 0, 0.92, 1.08, 0.98),
+    S(0.068, 0, -0.005, 0.022, 0.9, 0.82, 1.02),
+    S(0.032, 0, -0.04, 0.078),
+    S(0.034, -0.048, 0.008, 0.062, 1, 0.85, 0.8), S(0.034, 0.048, 0.008, 0.062, 1, 0.85, 0.8),
+    S(0.026, -0.094, 0.032, 0, 0.42, 1.0, 0.72), S(0.026, 0.094, 0.032, 0, 0.42, 1.0, 0.72),
+    C(CONE(0.021, 0.06, 8), 0, 0.018, 0.108, 1, 1, 1, Math.PI * 0.46, 0, 0),
+    S(0.02, 0, 0.008, 0.122),
+  ]);
 }
-// 몸통 앞면을 따라가는 얇은 옷 조각(지퍼·셔츠V·라펠·주머니·타이)
-function frontStrip(secs, ys, xFn, off, cols = 4) {
-  const pos = [], uv = [], idx = [];
-  for (let j = 0; j < ys.length; j++) {
-    const y = ys[j], [xl, xr] = xFn(y);
-    for (let i = 0; i <= cols; i++) {
-      const x = xl + (xr - xl) * (i / cols);
-      pos.push(x, y, torsoZ(secs, x, y) + off);
-      uv.push(i / cols, j / Math.max(1, ys.length - 1));
-    }
+const eyesWhiteGeo = () => merged('eyes_white', [
+  S(0.019, -0.038, 0.052, 0.083, 1.18, 0.82, 0.6), S(0.019, 0.038, 0.052, 0.083, 1.18, 0.82, 0.6),
+]);
+const irisGeo = () => merged('iris', [
+  S(0.0105, -0.038, 0.052, 0.096, 1, 1, 0.45), S(0.0105, 0.038, 0.052, 0.096, 1, 1, 0.45),
+]);
+const pupilGeo = () => merged('pupil', [
+  S(0.005, -0.038, 0.052, 0.101), S(0.005, 0.038, 0.052, 0.101),
+]);
+const browsGeo = () => merged('brows', [
+  B(0.052, 0.0075, 0.012, -0.038, 0.086, 0.091, 0, 0, 0.12), B(0.052, 0.0075, 0.012, 0.038, 0.086, 0.091, 0, 0, -0.12),
+]);
+const lipsGeo = () => merged('lips', [B(0.05, 0.008, 0.012, 0, -0.022, 0.098)]);
+const neckGeo = () => merged('neck', [C(CYL(0.047, 0.052, 0.095, 12), 0, 0.04, 0)]);
+const beardGeo = () => merged('beard', [
+  S(0.052, 0, -0.028, 0.036, 1.12, 0.62, 0.86), S(0.02, 0, -0.045, 0.086, 1.2, 0.5, 0.5),
+]);
+
+/* ---------- 헤어 12종 ---------- */
+const hairCache = new Map();
+function hairGeo(style) {
+  if (hairCache.has(style)) return hairCache.get(style);
+  const capItems = [];
+  const cap = (r = 0.108, x = 0, y = 0.062, z = -0.008, rx = -0.16, sx = 0.95, sy = 1.06, sz = 1.0) =>
+    capItems.push(C(domePrim('hair_dome_' + r, r, 0.46), x, y - 0.01, z, sx, sy, sz, rx, 0, 0));
+  const fringe = (n = 5, y = 0.128, z = 0.078, w = 0.036, h = 0.016, d = 0.03) => {
+    for (let i = 0; i < n; i++) capItems.push(B(w, h, d, -0.07 + i * (0.14 / (n - 1)), y - Math.abs(i - (n - 1) / 2) * 0.006, z - Math.abs(i - (n - 1) / 2) * 0.012, 0.35, 0, (i - (n - 1) / 2) * 0.24));
+  };
+  let items = [];
+  switch (style) {
+    case 'side_part':
+      cap(); items = [
+        S(0.096, 0, 0.035, -0.04, 0.94, 1.0, 0.72),
+        S(0.06, 0.025, 0.115, 0.055, 1.35, 0.42, 0.8, 0.2, 0, -0.22),
+        B(0.11, 0.022, 0.04, 0.012, 0.122, 0.074, 0.3, 0, -0.1),
+      ]; break;
+    case 'buzz':
+      cap(0.108, 0, 0.055, -0.008, -0.08, 0.96, 1.0, 0.99);
+      items = [S(0.094, 0, 0.03, -0.035, 0.94, 0.9, 0.72)]; break;
+    case 'curly':
+      cap();
+      items = [];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * TAU, r1 = i < 8 ? 0.085 : 0.06;
+        items.push(S(i % 3 === 0 ? 0.062 : 0.052, Math.cos(a) * r1, 0.115 + (i % 2) * 0.03 + (i < 8 ? 0.01 : -0.045), Math.sin(a) * (i < 8 ? 0.078 : 0.095) - 0.01, 1, 0.95, 1));
+      }
+      for (let i = 0; i < 4; i++) items.push(S(0.05, -0.07 + i * 0.047, 0.155, 0.035 - i * 0.025, 1.1, 0.7, 1));
+      break;
+    case 'bob':
+      cap();
+      items = [
+        S(0.096, 0, 0.012, -0.035, 1.05, 1.28, 0.76),
+        S(0.052, -0.086, -0.02, 0.0, 0.72, 1.65, 0.88), S(0.052, 0.086, -0.02, 0.0, 0.72, 1.65, 0.88),
+      ];
+      fringe(5, 0.124, 0.078, 0.04, 0.02, 0.03);
+      break;
+    case 'long_straight':
+      cap();
+      items = [
+        C(CAP(0.092, 0.22), 0, -0.075, -0.056, 1.05, 1, 0.62),
+        C(CAP(0.028, 0.17), -0.088, -0.035, 0.0, 1, 1, 1, 0, 0, 0.08), C(CAP(0.028, 0.17), 0.088, -0.035, 0.0, 1, 1, 1, 0, 0, -0.08),
+      ];
+      fringe(5, 0.124, 0.078, 0.04, 0.02, 0.03);
+      break;
+    case 'tied':
+      cap();
+      items = [
+        S(0.048, 0, 0.088, -0.105, 1, 1.05, 1),
+        C(CAP(0.034, 0.17), 0, -0.045, -0.128, 1, 1, 1, 0.32, 0, 0),
+        C(TOR(0.034, 0.01, 6, 12), 0, 0.088, -0.105, 1, 1, 1, Math.PI / 2, 0, 0),
+        S(0.094, 0, 0.04, -0.036, 0.94, 1.0, 0.72),
+      ];
+      fringe(4, 0.122, 0.08, 0.038, 0.017, 0.03);
+      break;
+    case 'bun':
+      cap();
+      items = [
+        S(0.054, 0, 0.15, -0.05), S(0.04, 0, 0.135, -0.05, 1, 0.7, 1),
+        S(0.094, 0, 0.04, -0.036, 0.94, 1.0, 0.72),
+      ];
+      fringe(4, 0.122, 0.08, 0.038, 0.016, 0.03);
+      break;
+    case 'twin_tails':
+      cap();
+      items = [
+        C(CAP(0.034, 0.19), -0.115, -0.055, -0.02, 1, 1, 1, 0, 0, 0.2), C(CAP(0.034, 0.19), 0.115, -0.055, -0.02, 1, 1, 1, 0, 0, -0.2),
+        S(0.036, -0.1, 0.062, -0.01), S(0.036, 0.1, 0.062, -0.01),
+        S(0.094, 0, 0.04, -0.036, 0.94, 1.0, 0.72),
+      ];
+      break;
+    case 'spiky':
+      cap();
+      items = [];
+      for (let i = 0; i < 7; i++) {
+        const a = -0.6 + i * 0.2;
+        items.push(C(CONE(0.032, 0.1, 6), Math.sin(a) * 0.07, 0.17 + Math.cos(a * 1.6) * 0.02, -0.06 + i * 0.022, 1, 1, 1, -0.25 + i * 0.08, 0, -a * 0.35));
+      }
+      items.push(S(0.094, 0, 0.04, -0.036, 0.94, 1.0, 0.72));
+      break;
+    case 'mohawk':
+      cap(0.104, 0, 0.055, -0.008, -0.1, 0.94, 1.0, 0.97);
+      items = [];
+      for (let i = 0; i < 6; i++) items.push(C(CONE(0.036, 0.11 + (i === 2 || i === 3 ? 0.03 : 0), 6), 0, 0.175, 0.075 - i * 0.036, 1, 1, 1, -0.55 + i * 0.2, 0, 0));
+      break;
+    case 'wavy_medium':
+      cap();
+      items = [
+        S(0.088, 0, -0.02, -0.05, 1.06, 1.42, 0.72),
+        S(0.045, -0.085, -0.095, 0.0, 0.85, 1.4, 0.85), S(0.045, 0.085, -0.095, 0.0, 0.85, 1.4, 0.85),
+        S(0.05, -0.06, -0.16, -0.055, 1, 1, 0.9), S(0.05, 0.06, -0.16, -0.055, 1, 1, 0.9),
+      ];
+      fringe(5, 0.124, 0.078, 0.04, 0.02, 0.03);
+      break;
+    case 'short_crop':
+    default:
+      cap();
+      items = [S(0.096, 0, 0.035, -0.04, 0.94, 1.0, 0.72)];
+      fringe(5);
+      break;
   }
-  for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < cols; i++) {
-    const a = j * (cols + 1) + i, b = (j + 1) * (cols + 1) + i, c = a + 1, d = b + 1;
-    idx.push(a, c, b, b, c, d); // 앞면(+z) 향함
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals();
+  const g = merged('hair_' + style, [...capItems, ...items]);
+  hairCache.set(style, g);
   return g;
 }
-const linspace = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * (i / n));
 
-/* ==================== 아바타 생성 ==================== */
-export const AVATAR_PRESETS = [
-  { id: 'vice', name: '바이스 선셋 자켓', desc: 'GTA6 마이애미 감성 · 파스텔 선셋 그라데이션 자켓', style: 'm' },
-  { id: 'hood', name: '서울 스트리트 후드', desc: '차콜 오버사이즈 후드 · 네온 포인트', style: 'm' },
-  { id: 'suit', name: '비즈니스 수트', desc: '네이비 정장 · 흰 셔츠 · 다크 타이', style: 'm' },
-  { id: 'casual', name: '강남 스트릿 캐주얼', desc: '크림 봄버 자켓 · 와이드 팬츠 (여성 스타일)', style: 'f' },
-];
+/* ---------- 상의 지오메트리 (캐시) ---------- */
+// 목·턱이 몸통에 파묻히지 않도록 가슴 캡슐은 어깨선 아래까지만, 어깨는 좌우 패드로 분리 구성
+function torsoBase(r, len, yc, zk, rUp, yUp) {
+  return [
+    C(CAP(r, len), 0, yc, 0, 1.08, 1, zk),
+    S(rUp * 0.8, -0.118, yUp, 0, 1.1, 0.58, 0.95),
+    S(rUp * 0.8, 0.118, yUp, 0, 1.1, 0.58, 0.95),
+    S(rUp * 0.58, -0.178, yUp - 0.018, 0, 1.0, 0.86, 0.95),
+    S(rUp * 0.58, 0.178, yUp - 0.018, 0, 1.0, 0.86, 0.95),
+  ];
+}
+function lapelItems(scale = 1) {
+  return [
+    B(0.06 * scale, 0.2 * scale, 0.022, -0.058, 0.265, 0.106, 0, 0, 0.26),
+    B(0.06 * scale, 0.2 * scale, 0.022, 0.058, 0.265, 0.106, 0, 0, -0.26),
+  ];
+}
+const TOPGEO = () => ({
+  tee_main: () => merged('tee_main', torsoBase(0.146, 0.15, 0.115, 0.72, 0.098, 0.278)),
+  oversized_main: () => merged('oversized_main', torsoBase(0.160, 0.19, 0.105, 0.78, 0.106, 0.272)),
+  slim_main: () => merged('slim_main', torsoBase(0.140, 0.14, 0.12, 0.70, 0.094, 0.278)),
+  vest_main: () => merged('vest_main', torsoBase(0.140, 0.13, 0.125, 0.72, 0.094, 0.278)),
+  crop_main: () => merged('crop_main', torsoBase(0.142, 0.05, 0.19, 0.74, 0.096, 0.286)),
+  blazer_main: () => merged('blazer_main', [...torsoBase(0.148, 0.15, 0.115, 0.72, 0.100, 0.276), ...lapelItems(1), B(0.15, 0.03, 0.03, 0, 0.352, 0.02)]),
+  denim_main: () => merged('denim_main', [
+    ...torsoBase(0.148, 0.15, 0.115, 0.72, 0.100, 0.276),
+    B(0.03, 0.11, 0.02, -0.054, 0.345, 0.095, 0, 0, 0.3), B(0.03, 0.11, 0.02, 0.054, 0.345, 0.095, 0, 0, -0.3),
+    B(0.068, 0.058, 0.015, -0.07, 0.225, 0.102), B(0.068, 0.058, 0.015, 0.07, 0.225, 0.102),
+  ]),
+  biker_main: () => merged('biker_main', [
+    ...torsoBase(0.148, 0.15, 0.115, 0.72, 0.100, 0.276),
+    B(0.072, 0.24, 0.022, -0.044, 0.235, 0.106, 0, 0, 0.12),
+    B(0.048, 0.13, 0.02, 0.06, 0.27, 0.104, 0, 0, -0.2),
+    B(0.03, 0.11, 0.02, 0.054, 0.345, 0.095, 0, 0, -0.3), B(0.03, 0.11, 0.02, -0.054, 0.345, 0.095, 0, 0, 0.3),
+  ]),
+  polo_main: () => merged('polo_main', [
+    ...torsoBase(0.146, 0.15, 0.115, 0.72, 0.098, 0.278),
+    B(0.03, 0.11, 0.02, -0.052, 0.345, 0.095, 0, 0, 0.34), B(0.03, 0.11, 0.02, 0.052, 0.345, 0.095, 0, 0, -0.34),
+    B(0.03, 0.11, 0.014, 0, 0.295, 0.104),
+  ]),
+  trench_main: () => merged('trench_main', [...torsoBase(0.156, 0.17, 0.11, 0.78, 0.104, 0.274), ...lapelItems(1.1), C(CYL(0.164, 0.222, 0.46, 16), 0, -0.18, 0, 1, 1, 0.80)]),
+  longcoat_main: () => merged('longcoat_main', [...torsoBase(0.156, 0.17, 0.11, 0.78, 0.104, 0.274), ...lapelItems(1.05), C(CYL(0.164, 0.228, 0.48, 16), 0, -0.19, 0, 1, 1, 0.80)]),
+});
+let topGeoApi = null;
+const tg = () => (topGeoApi || (topGeoApi = TOPGEO()));
 
-const SKIN = { m: 0xd6a384, f: 0xe2b596 };
+const DETAIL_GEO = () => ({
+  collar_ring: () => merged('collar_ring', [C(TOR(0.060, 0.014, 8, 16), 0, 0.315, 0.008, 1, 1, 1, Math.PI / 2, 0, 0)]),
+  shirtV: () => merged('shirtV', [C(CONE(0.08, 0.19, 3), 0, 0.255, 0.097, 1, 1, 0.25, Math.PI, Math.PI / 3, 0)]),
+  tie: () => merged('tie', [B(0.035, 0.175, 0.012, 0, 0.23, 0.111), B(0.05, 0.045, 0.02, 0, 0.328, 0.108)]),
+  bowtie: () => merged('bowtie', [
+    B(0.06, 0.035, 0.02, -0.038, 0.325, 0.113, 0, 0, 0.3), B(0.06, 0.035, 0.02, 0.038, 0.325, 0.113, 0, 0, -0.3), B(0.025, 0.032, 0.025, 0, 0.325, 0.116),
+  ]),
+  zip: () => merged('zip', [B(0.016, 0.27, 0.012, 0, 0.19, 0.111), B(0.02, 0.05, 0.018, 0, 0.315, 0.117)]),
+  pockets: () => merged('pockets', [
+    B(0.085, 0.02, 0.016, -0.093, 0.055, 0.104, 0, 0, 0.15), B(0.085, 0.02, 0.016, 0.093, 0.055, 0.104, 0, 0, -0.15),
+  ]),
+  buttons3: () => merged('buttons3', [
+    S(0.012, 0, 0.10, 0.112), S(0.012, 0, 0.185, 0.112), S(0.012, 0, 0.27, 0.110),
+  ]),
+  hem_band: () => merged('hem_band', [C(CYL(0.16, 0.155, 0.055, 18), 0, 0.02, 0, 1, 1, 0.74)]),
+  hood: () => merged('hood', [
+    C(TOR(0.112, 0.046, 10, 20, Math.PI), 0, 0.33, -0.085, 1, 1, 1, Math.PI / 2, 0, Math.PI),
+    C(CYL(0.007, 0.007, 0.14, 5), -0.038, 0.27, 0.108, 1, 1, 1, 0, 0, 0.12), C(CYL(0.007, 0.007, 0.14, 5), 0.038, 0.27, 0.108, 1, 1, 1, 0, 0, -0.12),
+  ]),
+  kangaroo: () => merged('kangaroo', [B(0.21, 0.10, 0.03, 0, 0.075, 0.11)]),
+  belt: () => merged('belt', [C(CYL(0.163, 0.163, 0.048, 18), 0, 0.045, 0, 1, 1, 0.78)]),
+  buckle: () => merged('buckle', [B(0.05, 0.036, 0.016, 0, 0.045, 0.122)]),
+  inner_strip: () => merged('inner_strip', [B(0.08, 0.27, 0.02, 0, 0.215, 0.104)]),
+  inner_collar: () => merged('inner_collar', [
+    B(0.03, 0.11, 0.02, -0.05, 0.33, 0.094, 0, 0, 0.3), B(0.03, 0.11, 0.02, 0.05, 0.33, 0.094, 0, 0, -0.3),
+  ]),
+  waist_skin: () => merged('waist_skin', [C(CAP(0.122, 0.09, 10), 0, 0.10, 0, 1.05, 1, 0.68)]),
+  stripe_upper: () => prim('stripe_upper', () => new T.BoxGeometry(0.014, 0.26, 0.05)),
+  stripe_fore: () => prim('stripe_fore', () => new T.BoxGeometry(0.014, 0.22, 0.042)),
+});
+let detailGeoApi = null;
+const dg = () => (detailGeoApi || (detailGeoApi = DETAIL_GEO()));
 
-// 몸통 단면 (spine 로컬 y: 0 = 월드 1.05m)
-const TORSO = [
-  { y: -0.070, rx: 0.120, rz: 0.086, z: 0.003 },
-  { y: -0.045, rx: 0.156, rz: 0.107, z: 0.003 },
-  { y: -0.005, rx: 0.160, rz: 0.109, z: 0.004 },
-  { y: 0.045, rx: 0.150, rz: 0.103, z: 0.004 },
-  { y: 0.100, rx: 0.143, rz: 0.097, z: 0.004 },
-  { y: 0.170, rx: 0.151, rz: 0.104, z: 0.008 },
-  { y: 0.250, rx: 0.168, rz: 0.116, z: 0.012 },
-  { y: 0.325, rx: 0.186, rz: 0.120, z: 0.010 },
-  { y: 0.375, rx: 0.198, rz: 0.112, z: 0.002 },
-  { y: 0.408, rx: 0.200, rz: 0.104, z: -0.002 },
-  { y: 0.438, rx: 0.166, rz: 0.090, z: -0.004 },
-  { y: 0.462, rx: 0.108, rz: 0.080, z: -0.005 },
-  { y: 0.478, rx: 0.066, rz: 0.064, z: -0.006 },
-  { y: 0.490, rx: 0.056, rz: 0.056, z: -0.006 },
-];
+/* ---------- 팔·다리·손 지오메트리 ---------- */
+const ARM_GEO = {
+  longUpper: () => merged('arm_long_upper', [C(CAP(0.054, 0.25), 0, -0.145, 0), S(0.052, 0, 0, 0, 1.05, 0.9, 1.0)]),
+  longFore: () => merged('arm_long_fore', [C(CAP(0.048, 0.20), 0, -0.13, 0), S(0.052, 0, 0, 0)]),
+  cuff: () => merged('cuff', [C(CYL(0.050, 0.048, 0.035, 12), 0, -0.245, 0)]),
+  shortSleeve: () => merged('arm_short_sleeve', [C(CAP(0.058, 0.125), 0, -0.075, 0), S(0.053, 0, 0, 0, 1.05, 0.9, 1.0), C(CYL(0.059, 0.059, 0.022, 12), 0, -0.155, 0)]),
+  upperSkin: () => merged('arm_upper_skin', [C(CAP(0.050, 0.25), 0, -0.145, 0)]),
+  shoulderSkin: () => merged('arm_shoulder_skin', [S(0.058, 0, 0, 0)]),
+  foreSkin: () => merged('arm_fore_skin', [C(CAP(0.043, 0.21), 0, -0.13, 0), S(0.047, 0, 0, 0)]),
+  hand: () => merged('hand', [B(0.062, 0.075, 0.035, 0, -0.04, 0), B(0.058, 0.06, 0.028, 0, -0.10, 0.006, 0.12, 0, 0), C(CAP(0.011, 0.035), 0.032, -0.04, 0.018, 1, 1, 1, 0, 0, -0.55)]),
+};
+const LEG_GEO = {
+  longThigh: () => merged('leg_long_thigh', [C(CAP(0.078, 0.36), 0, -0.21, 0)]),
+  longShin: () => merged('leg_long_shin', [C(CAP(0.064, 0.34), 0, -0.215, 0), S(0.071, 0, 0, 0), C(CYL(0.066, 0.062, 0.05, 12), 0, -0.40, 0)]),
+  thighSkin: () => merged('leg_thigh_skin', [C(CAP(0.062, 0.36), 0, -0.21, 0)]),
+  shinSkin: () => merged('leg_shin_skin', [C(CAP(0.052, 0.34), 0, -0.215, 0), S(0.060, 0, 0, 0)]),
+  shorts: () => merged('shorts', [C(CAP(0.084, 0.16), 0, -0.10, 0), C(CYL(0.087, 0.087, 0.03, 12), 0, -0.20, 0)]),
+  cargoPocket: () => merged('cargo_pocket', [B(0.045, 0.12, 0.09, 0, 0, 0)]),
+  skirtMini: () => merged('skirt_mini', [C(CYL(0.168, 0.235, 0.33, 20), 0, -0.065, 0, 1, 1, 0.82), C(CYL(0.236, 0.24, 0.03, 20), 0, -0.22, 0, 1, 1, 0.82)]),
+  skirtLong: () => merged('skirt_long', [C(CYL(0.168, 0.29, 0.60, 22), 0, -0.20, 0, 1, 1, 0.85), C(CYL(0.292, 0.296, 0.035, 22), 0, -0.49, 0, 1, 1, 0.85)]),
+};
 
-export function createAvatar() {
+/* ---------- 신발 지오메트리 (ankle 로컬: 발바닥 = y -0.11) ---------- */
+const shoeGeoCache = new Map();
+function shoeGeos(style) {
+  if (shoeGeoCache.has(style)) return shoeGeoCache.get(style);
+  const sneakerUpper = (shift = 0) => [
+    B(0.10, 0.075, 0.22, 0, -0.037 + shift, 0.05),
+    S(0.052, 0, -0.05 + shift, 0.155, 0.95, 0.7, 1.05),
+    S(0.048, 0, -0.03 + shift, -0.05, 0.95, 0.95, 0.7),
+    C(CYL(0.042, 0.045, 0.06, 10), 0, 0.015 + shift, -0.01),
+  ];
+  let main = [], sole = [], skin = null;
+  if (style === 'hightop_sneakers') {
+    main = [...sneakerUpper(), B(0.055, 0.02, 0.05, 0, 0.005, 0.075), C(CYL(0.046, 0.05, 0.14, 10), 0, 0.075, -0.005)];
+    sole = [B(0.11, 0.035, 0.275, 0, -0.0925, 0.055)];
+  } else if (style === 'running_shoes') {
+    main = [...sneakerUpper(0.012), B(0.088, 0.03, 0.13, 0, 0.0, 0.085), S(0.04, 0, -0.028, 0.135, 1.05, 0.65, 1.1)];
+    sole = [B(0.112, 0.046, 0.28, 0, -0.087, 0.055), S(0.05, 0, -0.075, 0.18, 1.05, 0.45, 0.8)];
+  } else if (style === 'canvas_sneakers') {
+    main = [...sneakerUpper(), B(0.052, 0.016, 0.045, 0, 0.004, 0.076)];
+    sole = [B(0.108, 0.032, 0.27, 0, -0.094, 0.055)];
+  } else if (style === 'slip_on') {
+    main = [
+      B(0.098, 0.07, 0.21, 0, -0.04, 0.05), S(0.05, 0, -0.052, 0.15, 0.95, 0.68, 1.02),
+      S(0.046, 0, -0.034, -0.045, 0.95, 0.9, 0.72), C(CYL(0.04, 0.044, 0.045, 10), 0, 0.005, -0.01),
+      B(0.085, 0.012, 0.05, 0, -0.002, 0.075),
+    ];
+    sole = [B(0.106, 0.034, 0.265, 0, -0.093, 0.055)];
+  } else if (style === 'chelsea_boots') {
+    main = [
+      B(0.098, 0.09, 0.235, 0, -0.035, 0.05), S(0.052, 0, -0.05, 0.16, 0.95, 0.72, 1.05),
+      S(0.048, 0, -0.03, -0.045, 0.95, 0.95, 0.72), C(CYL(0.05, 0.055, 0.15, 12), 0, 0.07, -0.005),
+      B(0.012, 0.12, 0.008, 0.052, 0.06, 0.0), B(0.012, 0.12, 0.008, -0.052, 0.06, 0.0),
+    ];
+    sole = [B(0.102, 0.022, 0.27, 0, -0.099, 0.055), B(0.088, 0.028, 0.08, 0, -0.096, -0.05)];
+  } else if (style === 'dress_shoes') {
+    main = [
+      B(0.095, 0.055, 0.22, 0, -0.05, 0.05), S(0.05, 0, -0.062, 0.15, 0.95, 0.62, 1.1),
+      S(0.045, 0, -0.045, -0.045, 0.95, 0.8, 0.68), C(CYL(0.04, 0.043, 0.04, 10), 0, -0.015, -0.01),
+      B(0.08, 0.012, 0.03, 0, 0.0, 0.075),
+    ];
+    sole = [B(0.10, 0.02, 0.26, 0, -0.10, 0.055), B(0.082, 0.03, 0.075, 0, -0.095, -0.045)];
+  } else if (style === 'sandals') {
+    main = [
+      B(0.102, 0.018, 0.045, 0, -0.056, 0.115), B(0.10, 0.018, 0.04, 0, -0.058, 0.06),
+      B(0.095, 0.018, 0.03, 0, -0.072, -0.03), B(0.02, 0.05, 0.02, 0.047, -0.075, -0.005), B(0.02, 0.05, 0.02, -0.047, -0.075, -0.005),
+    ];
+    sole = [B(0.105, 0.028, 0.26, 0, -0.096, 0.05)];
+    skin = merged('foot_skin', [B(0.092, 0.05, 0.21, 0, -0.066, 0.05), S(0.04, 0, -0.07, 0.155, 1.05, 0.6, 0.9)]);
+  } else {
+    main = [...sneakerUpper()]; sole = [B(0.11, 0.035, 0.275, 0, -0.0925, 0.055)];
+  }
+  const out = { main: merged('shoe_' + style + '_main', main), sole: merged('shoe_' + style + '_sole', sole), skin };
+  shoeGeoCache.set(style, out);
+  return out;
+}
+
+/* ---------- 액세서리 지오메트리 ---------- */
+const ACC_GEO = {
+  wayfarerFrame: () => merged('acc_wf_frame', [
+    B(0.055, 0.042, 0.008, -0.04, 0.052, 0.108), B(0.055, 0.042, 0.008, 0.04, 0.052, 0.108),
+    B(0.024, 0.012, 0.008, 0, 0.06, 0.108),
+    B(0.008, 0.01, 0.11, -0.099, 0.056, 0.055), B(0.008, 0.01, 0.11, 0.099, 0.056, 0.055),
+  ]),
+  wayfarerLens: () => merged('acc_wf_lens', [B(0.045, 0.03, 0.004, -0.04, 0.052, 0.1085), B(0.045, 0.03, 0.004, 0.04, 0.052, 0.1085)]),
+  aviatorFrame: () => merged('acc_av_frame', [
+    B(0.075, 0.006, 0.006, -0.04, 0.078, 0.108), B(0.075, 0.006, 0.006, 0.04, 0.078, 0.108),
+    B(0.02, 0.008, 0.006, 0, 0.062, 0.108),
+    B(0.006, 0.008, 0.11, -0.099, 0.06, 0.055), B(0.006, 0.008, 0.11, 0.099, 0.06, 0.055),
+  ]),
+  aviatorLens: () => merged('acc_av_lens', [S(0.03, -0.04, 0.052, 0.108, 1.0, 0.9, 0.12), S(0.03, 0.04, 0.052, 0.108, 1.0, 0.9, 0.12)]),
+  roundFrame: () => merged('acc_rd_frame', [
+    C(TOR(0.026, 0.005, 6, 14), -0.04, 0.052, 0.108), C(TOR(0.026, 0.005, 6, 14), 0.04, 0.052, 0.108),
+    B(0.03, 0.007, 0.006, 0, 0.06, 0.108),
+    B(0.006, 0.007, 0.11, -0.099, 0.056, 0.055), B(0.006, 0.007, 0.11, 0.099, 0.056, 0.055),
+  ]),
+  roundLens: () => merged('acc_rd_lens', [S(0.024, -0.04, 0.052, 0.108, 1, 1, 0.08), S(0.024, 0.04, 0.052, 0.108, 1, 1, 0.08)]),
+  glassesFrame: () => merged('acc_gl_frame', [
+    B(0.05, 0.006, 0.006, -0.04, 0.07, 0.108), B(0.05, 0.006, 0.006, 0.04, 0.07, 0.108),
+    B(0.05, 0.006, 0.006, -0.04, 0.035, 0.108), B(0.05, 0.006, 0.006, 0.04, 0.035, 0.108),
+    B(0.006, 0.04, 0.006, -0.066, 0.052, 0.108), B(0.006, 0.04, 0.006, 0.066, 0.052, 0.108),
+    B(0.016, 0.006, 0.006, 0, 0.058, 0.108),
+    B(0.005, 0.006, 0.11, -0.099, 0.056, 0.055), B(0.005, 0.006, 0.11, 0.099, 0.056, 0.055),
+  ]),
+  glassesLens: () => merged('acc_gl_lens', [B(0.044, 0.03, 0.003, -0.04, 0.052, 0.108), B(0.044, 0.03, 0.003, 0.04, 0.052, 0.108)]),
+  cap: () => merged('acc_cap', [
+    C(prim('hat_dome', () => new T.SphereGeometry(1, 18, 10, 0, TAU, 0, Math.PI * 0.5)), 0, 0.078, -0.004, 0.118, 0.108, 0.12),
+    S(0.072, 0, 0.088, 0.152, 1.18, 0.16, 1.08),
+    S(0.015, 0, 0.188, -0.004),
+  ]),
+  beanie: () => merged('acc_beanie', [
+    C(prim('hat_dome', () => new T.SphereGeometry(1, 18, 10, 0, TAU, 0, Math.PI * 0.5)), 0, 0.062, -0.004, 0.118, 0.12, 0.12),
+    C(CYL(0.112, 0.115, 0.06, 16), 0, 0.072, -0.004),
+  ]),
+  bucketHat: () => merged('acc_bucket', [
+    C(CYL(0.095, 0.118, 0.10, 16), 0, 0.135, -0.004), C(CYL(0.12, 0.18, 0.02, 18), 0, 0.088, -0.004),
+  ]),
+  headphones: () => merged('acc_headphones', [
+    C(TOR(0.112, 0.014, 8, 18, Math.PI), 0, 0.058, 0),
+    S(0.046, -0.108, 0.032, 0, 0.62, 1.0, 1.0), S(0.046, 0.108, 0.032, 0, 0.62, 1.0, 1.0),
+  ]),
+  chain: () => merged('acc_chain', [
+    C(TOR(0.078, 0.009, 6, 18), 0, 0.315, 0.055, 1, 1, 1, 1.22, 0, 0),
+    B(0.024, 0.032, 0.008, 0, 0.245, 0.115),
+  ]),
+  scarf: () => merged('acc_scarf', [
+    C(TOR(0.08, 0.032, 8, 18), 0, 0.315, 0.005, 1, 1, 1, Math.PI / 2, 0, 0),
+    B(0.07, 0.22, 0.03, 0.06, 0.20, 0.108),
+  ]),
+  crossbodyStrap: () => merged('acc_cb_strap', [B(0.028, 0.58, 0.02, 0, 0.165, 0.115, 0, 0, 0.62), B(0.028, 0.58, 0.02, 0, 0.165, -0.10, 0, 0, -0.62)]),
+  crossbodyBag: () => merged('acc_cb_bag', [B(0.09, 0.19, 0.25, -0.185, -0.055, 0.02), B(0.096, 0.07, 0.26, -0.185, 0.018, 0.02)]),
+  backpack: () => merged('acc_backpack', [
+    B(0.26, 0.33, 0.15, 0, 0.17, -0.195), B(0.19, 0.09, 0.05, 0, 0.28, -0.275),
+    B(0.04, 0.29, 0.02, -0.10, 0.22, 0.106), B(0.04, 0.29, 0.02, 0.10, 0.22, 0.106),
+  ]),
+  watch: () => merged('acc_watch', [C(CYL(0.049, 0.049, 0.026, 12), 0, -0.245, 0), B(0.03, 0.034, 0.012, 0, -0.245, 0.05)]),
+  phoneBody: () => merged('acc_phone_body', [B(0.07, 0.145, 0.012, 0, -0.085, 0.032, -0.3, 0, 0)]),
+  phoneScreen: () => merged('acc_phone_screen', [B(0.06, 0.125, 0.004, 0, -0.082, 0.042, -0.3, 0, 0)]),
+  shoppingBag: () => merged('acc_shopping_bag', [
+    B(0.11, 0.26, 0.24, 0, -0.26, 0.0),
+    C(TOR(0.045, 0.006, 5, 12, Math.PI), 0, -0.13, 0.0),
+  ]),
+};
+
+/* ---------- 공유 그림자 ---------- */
+let shadowGeoShared = null, shadowMatShared = null;
+function shadowParts() {
+  if (!shadowGeoShared) {
+    shadowGeoShared = new T.CircleGeometry(0.46, 20);
+    shadowMatShared = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false });
+  }
+  return { geo: shadowGeoShared, mat: shadowMatShared };
+}
+
+/* =====================================================================
+   아바타 생성
+   ===================================================================== */
+export function createAvatar(opts = {}) {
   const root = new T.Group(); root.name = 'avatar';
   const model = new T.Group(); root.add(model);
-  // 그림자 블롭
-  const shadow = new T.Mesh(new T.CircleGeometry(0.44, 24), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
+  const sp = shadowParts();
+  const shadow = new T.Mesh(sp.geo, sp.mat);
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025; root.add(shadow);
 
-  /* ---------- 재질 ---------- */
-  const skinBump = skinBumpTex();
-  const hs = hairSet('hair');
-  const mats = {
-    skin: new T.MeshStandardMaterial({ color: SKIN.m, roughness: 0.58, metalness: 0.0, bumpMap: skinBump, bumpScale: 0.0012 }),
-    skinDark: new T.MeshStandardMaterial({ color: 0xb98461, roughness: 0.62, metalness: 0.0 }),
-    hair: new T.MeshStandardMaterial({ color: 0x4a2f20, roughness: 0.46, metalness: 0.06, map: hs.map, bumpMap: hs.bump, bumpScale: 0.006 }),
-    jacket: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.02 }),
-    jacketDark: new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.80, metalness: 0.02, side: T.DoubleSide }),
-    sleeveTop: new T.MeshStandardMaterial({ color: 0x3fc0b6, roughness: 0.76, metalness: 0.02 }),
-    trim: new T.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.86, metalness: 0.01 }),
-    lapel: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.03, side: T.DoubleSide }),
-    shirt: new T.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.80, side: T.DoubleSide }),
-    tie: new T.MeshStandardMaterial({ color: 0x4a1f2e, roughness: 0.52, metalness: 0.04, side: T.DoubleSide }),
-    pants: new T.MeshStandardMaterial({ color: 0x23262c, roughness: 0.86 }),
-    shoe: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52, metalness: 0.04 }),
-    sole: new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.68 }),
-    detail: new T.MeshStandardMaterial({ color: 0x15171b, roughness: 0.58 }),
-    accent: new T.MeshStandardMaterial({ color: 0xff7aa2, roughness: 0.45, emissive: 0x000000, emissiveIntensity: 0 }),
-    metal: new T.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.32, metalness: 0.85 }),
-    eyeWhite: new T.MeshStandardMaterial({ color: 0xf6f5f1, roughness: 0.28 }),
-    iris: new T.MeshStandardMaterial({ color: 0x3a2718, roughness: 0.22 }),
-    pupil: new T.MeshStandardMaterial({ color: 0x0c0a09, roughness: 0.2 }),
-    lip: new T.MeshStandardMaterial({ color: 0xb0605a, roughness: 0.55 }),
-    lipDark: new T.MeshStandardMaterial({ color: 0x7c403c, roughness: 0.6 }),
-    // 소매 전용 재질 — 팔꿈치를 넘어 그라데이션이 이어지도록 상·하완이 텍스처의 위/아래 절반을 나눠 쓴다
-    armUpper: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02, side: T.DoubleSide }),
-    armLower: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02, side: T.DoubleSide }),
-    delt: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02 }),
-  };
-
-  const add = (parent, geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-  const S = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1, ws = 20, hs2 = 16) => {
-    const m = new T.Mesh(new T.SphereGeometry(r, ws, hs2), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m;
-  };
-
-  /* ---------- 골격 계층 ---------- */
+  /* ---------- 골격 ---------- */
   const hips = new T.Group(); hips.position.y = 0.98; model.add(hips);
-  // 골반 (팬츠)
-  const pelvis = add(hips, new T.SphereGeometry(1, 24, 18), mats.pants, 0, 0.012, 0);
-  pelvis.scale.set(0.162, 0.118, 0.112);
-  const pelvisLow = add(hips, new T.SphereGeometry(1, 18, 14), mats.pants, 0, -0.032, 0);
-  pelvisLow.scale.set(0.124, 0.062, 0.094);
-  // 허리 밴드 (벨트 대신 바지 허리선)
-  const belt = new T.Mesh(new T.CylinderGeometry(0.155, 0.158, 0.040, 24, 1, true), mats.pants);
-  belt.position.y = 0.070; belt.scale.z = 0.68; hips.add(belt);
-  const buckle = add(hips, new T.BoxGeometry(0.036, 0.030, 0.012), mats.metal, 0, 0.070, 0.108);
+  const spine = new T.Group(); spine.position.y = 0.06; hips.add(spine);
+  const chest = new T.Group(); chest.position.y = 0.24; spine.add(chest);
+  const neck = new T.Group(); neck.position.y = 0.04; chest.add(neck);
+  const head = new T.Group(); head.position.set(0, 0.085, 0.005); neck.add(head);
+  const shoulderL = new T.Group(); shoulderL.position.set(-0.205, 0.105, 0); chest.add(shoulderL);
+  const shoulderR = new T.Group(); shoulderR.position.set(0.205, 0.105, 0); chest.add(shoulderR);
+  const elbowL = new T.Group(); elbowL.position.y = -0.29; shoulderL.add(elbowL);
+  const elbowR = new T.Group(); elbowR.position.y = -0.29; shoulderR.add(elbowR);
+  const wristL = new T.Group(); wristL.position.y = -0.26; elbowL.add(wristL);
+  const wristR = new T.Group(); wristR.position.y = -0.26; elbowR.add(wristR);
+  const hipL = new T.Group(); hipL.position.set(-0.092, -0.02, 0); hips.add(hipL);
+  const hipR = new T.Group(); hipR.position.set(0.092, -0.02, 0); hips.add(hipR);
+  const kneeL = new T.Group(); kneeL.position.y = -0.42; hipL.add(kneeL);
+  const kneeR = new T.Group(); kneeR.position.y = -0.42; hipR.add(kneeR);
+  const ankleL = new T.Group(); ankleL.position.y = -0.43; kneeL.add(ankleL);
+  const ankleR = new T.Group(); ankleR.position.y = -0.43; kneeR.add(ankleR);
 
-  const spine = new T.Group(); spine.position.y = 0.070; hips.add(spine); // 월드 1.05
-  // 몸통 (재킷·상의) — 연속 로프트
-  const torso = new T.Mesh(loftGeo(TORSO, 36), mats.jacket); spine.add(torso);
+  const anchors = {
+    hips: new T.Group(), spine: new T.Group(), chest: new T.Group(), head: new T.Group(), neck: new T.Group(),
+    shoulderL: new T.Group(), shoulderR: new T.Group(), elbowL: new T.Group(), elbowR: new T.Group(),
+    wristL: new T.Group(), wristR: new T.Group(),
+    hipL: new T.Group(), hipR: new T.Group(), kneeL: new T.Group(), kneeR: new T.Group(), ankleL: new T.Group(), ankleR: new T.Group(),
+  };
+  hips.add(anchors.hips); spine.add(anchors.spine); chest.add(anchors.chest); head.add(anchors.head); neck.add(anchors.neck);
+  shoulderL.add(anchors.shoulderL); shoulderR.add(anchors.shoulderR);
+  elbowL.add(anchors.elbowL); elbowR.add(anchors.elbowR); wristL.add(anchors.wristL); wristR.add(anchors.wristR);
+  hipL.add(anchors.hipL); hipR.add(anchors.hipR); kneeL.add(anchors.kneeL); kneeR.add(anchors.kneeR);
+  ankleL.add(anchors.ankleL); ankleR.add(anchors.ankleR);
 
-  // 가슴 옷 디테일 부품
-  const clothParts = {};
-  const mkStrip = (key, ys, xFn, off, mat, cols = 4) => { const m = new T.Mesh(frontStrip(TORSO, ys, xFn, off, cols), mat); m.visible = false; spine.add(m); clothParts[key] = m; return m; };
-  // 지퍼 (자켓)
-  mkStrip('zipper', linspace(0.000, 0.385, 10), () => [-0.007, 0.007], 0.0045, mats.metal, 1);
-  const zipperPull = add(spine, new T.BoxGeometry(0.016, 0.040, 0.010), mats.metal, 0, 0.392, torsoZ(TORSO, 0, 0.392) + 0.012); zipperPull.visible = false;
-  // 포켓 플랩
-  const pocketYs = linspace(0.040, 0.100, 3);
-  mkStrip('pocketL', pocketYs, () => [-0.118, -0.055], 0.004, mats.jacketDark, 2);
-  mkStrip('pocketR', pocketYs, () => [0.055, 0.118], 0.004, mats.jacketDark, 2);
-  // 셔츠 V + 타이 + 라펠 + 칼라 (수트)
-  const shirtV = mkStrip('shirtV', linspace(0.030, 0.392, 8), (y) => { const h = 0.008 + 0.056 * clamp((y - 0.03) / 0.36, 0, 1); return [-h, h]; }, 0.005, mats.shirt, 4);
-  const tie = mkStrip('tie', linspace(0.060, 0.372, 6), (y) => { const h = 0.006 + 0.014 * clamp((y - 0.06) / 0.31, 0, 1); return [-h, h]; }, 0.011, mats.tie, 1);
-  const tieKnot = add(spine, new T.BoxGeometry(0.040, 0.038, 0.020), mats.tie, 0, 0.384, torsoZ(TORSO, 0, 0.384) + 0.014); tieKnot.visible = false;
-  const lapelYs = linspace(0.150, 0.405, 6);
-  const lapelL = mkStrip('lapelL', lapelYs, (y) => { const w = 0.008 + 0.064 * clamp((y - 0.15) / 0.255, 0, 1); return [-0.012 - w, -0.010]; }, 0.009, mats.lapel, 2);
-  const lapelR = mkStrip('lapelR', lapelYs, (y) => { const w = 0.008 + 0.064 * clamp((y - 0.15) / 0.255, 0, 1); return [0.010, 0.012 + w]; }, 0.009, mats.lapel, 2);
-  const collarL = add(spine, new T.BoxGeometry(0.024, 0.046, 0.008), mats.shirt, -0.032, 0.388, torsoZ(TORSO, -0.032, 0.388) + 0.011); collarL.rotation.set(0, 0.35, 0.46); collarL.visible = false;
-  const collarR = add(spine, new T.BoxGeometry(0.024, 0.046, 0.008), mats.shirt, 0.032, 0.388, torsoZ(TORSO, 0.032, 0.388) + 0.011); collarR.rotation.set(0, -0.35, -0.46); collarR.visible = false;
-  const btnGeo = new T.SphereGeometry(0.009, 10, 8);
-  const btn1 = add(spine, btnGeo, mats.metal, 0, 0.105, torsoZ(TORSO, 0, 0.105) + 0.010); btn1.visible = false;
-  const btn2 = add(spine, btnGeo, mats.metal, 0, 0.020, torsoZ(TORSO, 0, 0.020) + 0.012); btn2.visible = false;
-  // 후드 (뒤 고리 + 넥롤 + 캥거루 포켓 + 끈)
-  const hoodRoll = new T.Mesh(new T.TorusGeometry(0.070, 0.028, 10, 22, Math.PI * 1.25), mats.jacket);
-  hoodRoll.geometry.rotateX(Math.PI / 2); hoodRoll.geometry.rotateY(Math.PI);
-  hoodRoll.position.set(0, 0.430, -0.008); hoodRoll.visible = false; spine.add(hoodRoll);
-  const hoodSecs = [
-    { y: 0.305, rx: 0.022, rz: 0.014, z: -0.112 },
-    { y: 0.335, rx: 0.058, rz: 0.028, z: -0.114 },
-    { y: 0.375, rx: 0.092, rz: 0.038, z: -0.112 },
-    { y: 0.415, rx: 0.104, rz: 0.042, z: -0.100 },
-    { y: 0.440, rx: 0.092, rz: 0.040, z: -0.082 },
-  ];
-  const hoodPouch = new T.Mesh(loftGeo(hoodSecs, 22), mats.jacketDark); hoodPouch.visible = false; spine.add(hoodPouch);
-  const hoodPouch2 = S(1, mats.jacket, 0, 0.405, -0.086, 0.088, 0.052, 0.030, 20, 12); hoodPouch2.visible = false; spine.add(hoodPouch2);
-  const kangaroo = mkStrip('kangaroo', linspace(0.020, 0.165, 5), (y) => { const h = 0.104 - (y - 0.02) * 0.30; return [-h, h]; }, 0.005, mats.jacketDark, 6);
-  const cordL = add(spine, new T.CylinderGeometry(0.006, 0.006, 0.150, 6), mats.shirt, -0.030, 0.335, torsoZ(TORSO, -0.030, 0.335) + 0.010); cordL.rotation.z = 0.06; cordL.visible = false;
-  const cordR = add(spine, new T.CylinderGeometry(0.006, 0.006, 0.150, 6), mats.shirt, 0.030, 0.335, torsoZ(TORSO, 0.030, 0.335) + 0.010); cordR.rotation.z = -0.06; cordR.visible = false;
-  // 스탠드 칼라 (자켓·봄버) — 목 둘레 밴드
-  const collarSecs = [
-    { y: 0.392, rx: 0.102, rz: 0.090, z: -0.002 },
-    { y: 0.424, rx: 0.082, rz: 0.080, z: -0.004 },
-    { y: 0.450, rx: 0.070, rz: 0.068, z: -0.005 },
-    { y: 0.462, rx: 0.066, rz: 0.064, z: -0.005 },
-  ];
-  const collar = new T.Mesh(loftGeo(collarSecs, 24), mats.trim); collar.visible = false; spine.add(collar);
-  // 밑단 시보리 밴드
-  const hemSecs = [
-    { y: -0.080, rx: 0.126, rz: 0.090, z: 0.003 },
-    { y: -0.045, rx: 0.164, rz: 0.113, z: 0.003 },
-    { y: -0.010, rx: 0.168, rz: 0.116, z: 0.004 },
-    { y: 0.008, rx: 0.164, rz: 0.114, z: 0.004 },
-  ];
-  const hemBand = new T.Mesh(loftGeo(hemSecs, 28), mats.trim); hemBand.visible = false; spine.add(hemBand);
-  // 속 상의 (봄버 안쪽)
-  const innerTop = mkStrip('innerTop', linspace(0.355, 0.470, 4), (y) => { const h = 0.004 + 0.032 * clamp((y - 0.355) / 0.115, 0, 1); return [-h, h]; }, 0.004, mats.shirt, 3);
+  const detailNodes = [];
+  let swingK = 1;
+  let lastDesc = null;
 
-  /* ---------- 목 · 머리 ---------- */
-  const chest = new T.Group(); chest.position.y = 0.300; spine.add(chest); // 월드 1.35
-  // 목 (아래 넓은 승모근 → 위 가는 목)
-  const neckGeo = limbGeo(0.160, 0.048, 0.066, 0.004, 0.4, 18);
-  const neck = add(chest, neckGeo, mats.skin, 0, 0.245, -0.004); // 위 0.245(1.595) → 아래 0.095(1.445)
-  neck.scale.set(1, 1, 1.03);
+  function clearAnchors() {
+    for (const k in anchors) {
+      const a = anchors[k];
+      while (a.children.length) a.remove(a.children[0]);
+    }
+    detailNodes.length = 0;
+  }
+  function add(anchor, geo, mat, o = {}) {
+    const m = new T.Mesh(geo, mat);
+    if (o.x !== undefined) m.position.set(o.x, o.y || 0, o.z || 0);
+    if (o.rx || o.ry || o.rz) m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
+    if (o.sx !== undefined || o.sy !== undefined || o.sz !== undefined) m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
+    anchor.add(m);
+    if (o.detail) detailNodes.push(m);
+    return m;
+  }
 
-  const head = new T.Group(); head.position.set(0, 0.238, 0.008); chest.add(head); // 피벗 월드 1.588
-  const SK = new T.Group(); SK.position.set(0, 0.062, 0.004); head.add(SK); // 두상 중심 월드 1.650
+  /* ---------- 의상 적용 ---------- */
+  function applyOutfit(desc) {
+    lastDesc = desc;
+    clearAnchors();
+    const f = desc.frame === 'f';
+    const heightK = clamp((desc.height || 1.75) / 1.75, 0.88, 1.13);
+    const buildW = desc.build === 'slim' ? 0.9 : desc.build === 'sturdy' ? 1.1 : 1.0;
+    const frameW = (f ? 0.9 : 1.0) * buildW;
+    model.scale.set(frameW, heightK, frameW);
+    hips.scale.set(f ? 0.97 : 1, 1, f ? 0.98 : 1);
+    chest.scale.set(f ? 0.93 : 1, 1, f ? 0.97 : 1);
+    shoulderL.position.x = -0.205 * (f ? 0.9 : 1);
+    shoulderR.position.x = 0.205 * (f ? 0.9 : 1);
+    hipL.position.x = -0.092 * (f ? 0.97 : 1);
+    hipR.position.x = 0.092 * (f ? 0.97 : 1);
 
-  // 두상 (변형 구체: 하관 테이퍼·광대·뒤통수·턱)
-  const HD = { rx: 0.074, ry: 0.107, rz: 0.094 };
-  const skullGeo = new T.SphereGeometry(1, 40, 30);
-  {
-    const p = skullGeo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      if (y < 0) {
-        const t = -y;
-        x *= 1 - 0.30 * Math.pow(t, 1.5) - 0.10 * Math.pow(t, 4);
-        z *= 1 - 0.10 * Math.pow(t, 1.4);
+    const skin = SKIN_BY_ID[desc.skin] || SKIN_TONES[2];
+    const mSkin = skinMat(skin.id), mLip = lipMat(skin.id), mHair = hairMat(desc.hair.color);
+    const topDef = TOP_BY_ID[desc.top.id] || TOP_BY_ID.tee;
+    const bottomDef = BOTTOM_BY_ID[desc.bottom.id] || BOTTOM_BY_ID.slim_jeans;
+    const shoeDef = SHOE_BY_ID[desc.shoes.id] || SHOE_BY_ID.canvas_sneakers;
+    const G = tg(), D = dg();
+
+    const mTop = clothMat(desc.top.fabric, desc.top.color);
+    const mAccent = clothMat('solid', desc.top.accent ?? 0xffffff);
+    const mInner = desc.top.inner != null ? clothMat('solid', desc.top.inner) : clothMat('solid', 0xf2f0ea);
+    const mTie = clothMat('solid', desc.top.tieColor ?? 0x1c1d22);
+    const mZip = metalMat(0xc9ccd0);
+    const mDark = detailMat(0x15171b);
+
+    // 상의 소매 정보 (니트 조끼 등 이너 소매 레이어)
+    let armSleeve = desc.top.sleeve, mSleeve = mTop, armExtras = topDef.detail || {};
+    if (topDef.innerSleeve) { armSleeve = topDef.innerSleeve; mSleeve = mInner; armExtras = {}; }
+
+    /* ===== 몸통 ===== */
+    const topId = topDef.id;
+    let mainKey = 'tee_main';
+    if (topId === 'suit_blazer' || topId === 'tuxedo' || topId === 'school_uniform') mainKey = 'blazer_main';
+    else if (topId === 'oversized_hood') mainKey = 'oversized_main';
+    else if (topId === 'denim_jacket') mainKey = 'denim_main';
+    else if (topId === 'leather_biker') mainKey = 'biker_main';
+    else if (topId === 'polo') mainKey = 'polo_main';
+    else if (topId === 'trench_coat') mainKey = 'trench_main';
+    else if (topId === 'long_coat') mainKey = 'longcoat_main';
+    else if (topId === 'crop_top') mainKey = 'crop_main';
+    else if (topId === 'tank_top' || topId === 'knit_vest') mainKey = 'vest_main';
+    else if (topId === 'knit_sweater') mainKey = 'oversized_main';
+    add(anchors.spine, G[mainKey](), mTop);
+
+    // 이너 V/셔츠/타이
+    if (desc.top.inner != null && (topDef.detail?.lapel || topDef.detail?.innerV || topId === 'knit_vest')) {
+      if (topId === 'cardigan' || topId === 'knit_vest') add(anchors.spine, D.inner_strip(), mInner);
+      else add(anchors.spine, D.shirtV(), mInner);
+      if (topId === 'knit_vest') add(anchors.spine, D.inner_collar(), mInner, { detail: true });
+    }
+    if (desc.top.tie) {
+      if (topDef.bowtie) add(anchors.spine, D.bowtie(), mTie);
+      else add(anchors.spine, D.tie(), mTie);
+    }
+    // 디테일
+    if (topDef.detail?.hood) add(anchors.spine, D.hood(), mTop);
+    if (topDef.detail?.kangaroo) add(anchors.spine, D.kangaroo(), mTop, { detail: true });
+    if (topDef.detail?.hem) add(anchors.spine, D.hem_band(), topId === 'knit_sweater' || topId === 'cardigan' ? mTop : mAccent, { detail: topId !== 'oversized_hood' });
+    if (topDef.detail?.zip) add(anchors.spine, D.zip(), mZip, { detail: true });
+    if (topDef.detail?.pockets) add(anchors.spine, D.pockets(), mZip, { detail: true });
+    if (topDef.detail?.buttons) add(anchors.spine, D.buttons3(), mZip, { detail: true });
+    if (topDef.detail?.collar && (topId === 'tee' || topId === 'striped_tee' || topId === 'polo' || topId === 'hawaiian_shirt' || topId === 'knit_sweater')) {
+      add(anchors.spine, D.collar_ring(), topId === 'tee' || topId === 'striped_tee' ? mAccent : mTop, { detail: true });
+    }
+    if (topDef.detail?.belt) add(anchors.spine, D.belt(), mAccent, { detail: true });
+    if (topDef.detail?.buckle) add(anchors.spine, D.buckle(), mZip, { detail: true });
+    if (topId === 'crop_top') add(anchors.spine, D.waist_skin(), mSkin, { detail: true });
+
+    /* ===== 목·머리 ===== */
+    add(anchors.chest, neckGeo(), mSkin);
+    add(anchors.head, headSkinGeo(), mSkin);
+    add(anchors.head, eyesWhiteGeo(), eyeWhiteMat());
+    const irisColor = desc.eye || [0x3a2a1e, 0x2a1c14, 0x4a5a6a, 0x3a5a3a][(desc.hair.color + desc.skin.length) % 4];
+    add(anchors.head, irisGeo(), irisMat(irisColor), { detail: true });
+    add(anchors.head, pupilGeo(), pupilMat(), { detail: true });
+    add(anchors.head, browsGeo(), mHair, { detail: true });
+    add(anchors.head, lipsGeo(), mLip, { detail: true });
+    if (desc.beard) add(anchors.head, beardGeo(), mHair, { detail: true });
+    add(anchors.head, hairGeo(desc.hair.style), mHair);
+
+    /* ===== 액세서리: 머리/얼굴 ===== */
+    const accBySlot = {};
+    for (const a of desc.accessories || []) accBySlot[a.slot] = a;
+    const faceAcc = accBySlot.face;
+    if (faceAcc) {
+      if (faceAcc.id === 'sunglasses_wayfarer') {
+        add(anchors.head, ACC_GEO.wayfarerFrame(), detailMat(faceAcc.color), { detail: true });
+        add(anchors.head, ACC_GEO.wayfarerLens(), lensMat(0x101418, true), { detail: true });
+      } else if (faceAcc.id === 'sunglasses_aviator') {
+        add(anchors.head, ACC_GEO.aviatorFrame(), metalMat(faceAcc.color), { detail: true });
+        add(anchors.head, ACC_GEO.aviatorLens(), lensMat(faceAcc.lens || 0x1c2a2a, true), { detail: true });
+      } else if (faceAcc.id === 'sunglasses_round') {
+        add(anchors.head, ACC_GEO.roundFrame(), detailMat(faceAcc.color), { detail: true });
+        add(anchors.head, ACC_GEO.roundLens(), lensMat(faceAcc.lens || 0x2a1c3a, true), { detail: true });
+      } else if (faceAcc.id === 'glasses') {
+        add(anchors.head, ACC_GEO.glassesFrame(), detailMat(faceAcc.color), { detail: true });
+        add(anchors.head, ACC_GEO.glassesLens(), lensMat(0xcfe8ff, false), { detail: true });
+      }
+    }
+    const headAcc = accBySlot.head;
+    if (headAcc) {
+      if (headAcc.id === 'baseball_cap') add(anchors.head, ACC_GEO.cap(), clothMat('solid', headAcc.color), { detail: true });
+      else if (headAcc.id === 'beanie') add(anchors.head, ACC_GEO.beanie(), clothMat('knit', headAcc.color), { detail: true });
+      else if (headAcc.id === 'bucket_hat') add(anchors.head, ACC_GEO.bucketHat(), clothMat('solid', headAcc.color), { detail: true });
+      else if (headAcc.id === 'headphones') add(anchors.head, ACC_GEO.headphones(), detailMat(headAcc.color), { detail: true });
+    }
+
+    /* ===== 액세서리: 목/몸통 ===== */
+    if (accBySlot.neck) {
+      const a = accBySlot.neck;
+      if (a.id === 'chain_necklace') add(anchors.spine, ACC_GEO.chain(), metalMat(a.color), { detail: true });
+      else if (a.id === 'scarf') add(anchors.spine, ACC_GEO.scarf(), clothMat('knit', a.color), { detail: true });
+    }
+    if (accBySlot.torso) {
+      const a = accBySlot.torso;
+      if (a.id === 'crossbody_bag') {
+        add(anchors.spine, ACC_GEO.crossbodyStrap(), detailMat(0x15171b), { detail: true });
+        add(anchors.spine, ACC_GEO.crossbodyBag(), clothMat('leather', a.color), { detail: true });
+      } else if (a.id === 'backpack') {
+        add(anchors.spine, ACC_GEO.backpack(), clothMat('solid', a.color), { detail: true });
+      }
+    }
+
+    /* ===== 팔 ===== */
+    function buildArm(side, shA, elA, wrA) {
+      if (armSleeve === 'long') {
+        add(shA, ARM_GEO.longUpper(), mSleeve);
+        add(elA, ARM_GEO.longFore(), mSleeve);
+        add(elA, ARM_GEO.cuff(), armExtras.stripeSleeve ? mAccent : mDark, { detail: true });
+      } else if (armSleeve === 'short') {
+        add(shA, ARM_GEO.upperSkin(), mSkin);
+        add(shA, ARM_GEO.shortSleeve(), mSleeve);
+        add(elA, ARM_GEO.foreSkin(), mSkin);
       } else {
-        x *= 1 - 0.05 * y * y; z *= 1 - 0.06 * y * y;
+        add(shA, ARM_GEO.shoulderSkin(), mSkin);
+        add(shA, ARM_GEO.upperSkin(), mSkin);
+        add(elA, ARM_GEO.foreSkin(), mSkin);
       }
-      if (y < -0.02 && y > -0.62 && z > 0) {
-        const c = Math.sin(clamp((-y - 0.02) / 0.6, 0, 1) * Math.PI);
-        x *= 1 + 0.07 * c * Math.min(1, z * 3);
-        z *= 1 + 0.04 * c;
+      if (armExtras.stripeSleeve) {
+        add(shA, D.stripe_upper(), mAccent, { x: side * 0.057, y: -0.145, z: 0, detail: true });
+        add(elA, D.stripe_fore(), mAccent, { x: side * 0.049, y: -0.13, z: 0, detail: true });
       }
-      if (z < -0.1) z *= 1 + 0.075 * (-z);
-      if (z > 0.55) z = 0.55 + (z - 0.55) * 0.94;
-      if (y < -0.5 && z > 0) z += 0.10 * (-y - 0.5) * z;
-      p.setXYZ(i, x * HD.rx, y * HD.ry, z * HD.rz);
+      const hand = add(wrA, ARM_GEO.hand(), mSkin);
+      hand.scale.x = side;
     }
-    skullGeo.computeVertexNormals();
-  }
-  const skull = new T.Mesh(skullGeo, mats.skin); SK.add(skull);
-  // 턱·볼·광대 보조 볼륨 (이음새 없이 곡면 보강)
-  SK.add(S(0.038, mats.skin, 0, -0.060, 0.030, 1.10, 0.86, 1.00, 20, 14));   // 하관 (은은하게)
-  // (턱끝은 하관 볼륨과 스컬 변형이 만든다)
-  for (const s of [-1, 1]) {
-    SK.add(S(0.020, mats.skin, s * 0.036, -0.024, 0.052, 1.0, 0.95, 0.78, 16, 12)); // 볼·광대 (은은하게)
-    // 귀
-    const ear = S(0.017, mats.skin, s * 0.0735, -0.004, -0.006, 0.32, 1.18, 0.80, 14, 10);
-    ear.rotation.y = s * 0.16; ear.rotation.z = -s * 0.06; SK.add(ear);
-    const earIn = S(0.0085, mats.skinDark, s * 0.0755, -0.004, -0.002, 0.32, 0.98, 0.62, 10, 8);
-    earIn.rotation.y = s * 0.16; SK.add(earIn);
-  }
-  // 눈썹 융기
-  for (const s of [-1, 1]) SK.add(S(0.024, mats.skin, s * 0.028, 0.036, 0.076, 1.15, 0.50, 0.52, 14, 10));
-  // 코 (콧대 + 콧방울 + 콧등)
-  const noseBridge = new T.Mesh(new T.CapsuleGeometry(0.0090, 0.038, 4, 10), mats.skin);
-  noseBridge.position.set(0, 0.012, 0.090); noseBridge.rotation.x = -0.40; SK.add(noseBridge);
-  SK.add(S(0.0125, mats.skin, 0, -0.015, 0.103, 1.05, 0.92, 1.05, 14, 10)); // 코끝
-  for (const s of [-1, 1]) SK.add(S(0.0095, mats.skin, s * 0.0115, -0.018, 0.095, 1.0, 0.92, 1.0, 12, 8));
-  SK.add(S(0.016, mats.skin, 0, -0.030, 0.083, 1.30, 0.50, 0.50, 12, 8)); // 인중 부위
+    buildArm(-1, anchors.shoulderL, anchors.elbowL, anchors.wristL);
+    buildArm(1, anchors.shoulderR, anchors.elbowR, anchors.wristR);
+    if (accBySlot.wrist) add(anchors.elbowR, ACC_GEO.watch(), metalMat(accBySlot.wrist.color), { detail: true });
 
-  // 눈 (흰자·홍채·동공·윗꺼풀·눈썹)
-  for (const s of [-1, 1]) {
-    SK.add(S(0.0150, mats.eyeWhite, s * 0.029, 0.010, 0.0740, 1.26, 0.74, 0.60, 16, 10));
-    SK.add(S(0.0078, mats.iris, s * 0.029, 0.010, 0.0812, 1.0, 1.0, 0.46, 14, 10));
-    SK.add(S(0.0036, mats.pupil, s * 0.029, 0.010, 0.0846, 1.0, 1.0, 0.5, 10, 8));
-    // 윗꺼풀 (눈을 살짝 덮음)
-    SK.add(S(0.0158, mats.skin, s * 0.029, 0.0178, 0.0735, 1.28, 0.52, 0.62, 14, 10));
-    // 아랫꺼풀
-    SK.add(S(0.0140, mats.skin, s * 0.029, 0.0022, 0.0740, 1.22, 0.32, 0.54, 12, 8));
-    // 눈썹 (두 갈래로 꺽인 자연스러운 눈썹)
-    const b1 = add(SK, new T.BoxGeometry(0.026, 0.0046, 0.008), mats.hair, s * 0.019, 0.0305, 0.0820); b1.rotation.set(0, -s * 0.28, -s * 0.04);
-    const b2 = add(SK, new T.BoxGeometry(0.020, 0.0042, 0.008), mats.hair, s * 0.042, 0.0292, 0.0772); b2.rotation.set(0, -s * 0.50, -s * 0.04);
-  }
-  // 입술 (윗입술·아랫입술·입술 사이)
-  SK.add(S(0.0078, mats.lip, 0, -0.0435, 0.0755, 1.95, 0.52, 0.62, 14, 8));
-  SK.add(S(0.0082, mats.lip, 0, -0.0505, 0.0735, 1.65, 0.60, 0.62, 14, 8));
-  SK.add(S(0.0052, mats.lipDark, 0, -0.0472, 0.0778, 2.30, 0.20, 0.42, 10, 6));
-  SK.add(S(0.014, mats.skin, 0, -0.032, 0.078, 1.40, 0.50, 0.50, 12, 8));
+    /* ===== 골반·하의 ===== */
+    add(anchors.hips, merged('pelvis', [S(0.165, 0, 0.015, 0, 1, 0.72, 0.70)]), clothMat(bottomDef.kind === 'skirt' ? 'solid' : desc.bottom.fabric, desc.bottom.color));
+    add(anchors.hips, merged('pelvis_belt', [C(CYL(0.158, 0.162, 0.045, 18), 0, 0.085, 0)]), detailMat(0x15171b), { detail: true });
+    add(anchors.hips, merged('pelvis_buckle', [B(0.05, 0.035, 0.015, 0, 0.085, 0.118)]), mZip, { detail: true });
+    if (bottomDef.kind === 'skirt') {
+      add(anchors.hips, bottomDef.len === 'long' ? LEG_GEO.skirtLong() : LEG_GEO.skirtMini(), clothMat(desc.bottom.fabric, desc.bottom.color));
+    }
+    const mBottom = clothMat(desc.bottom.fabric, desc.bottom.color);
+    const mBottomAccent = clothMat('solid', bottomDef.accent ?? 0xffffff);
 
-  /* ---------- 머리카락 ---------- */
-  const hairShort = new T.Group(); SK.add(hairShort);
-  const hairLong = new T.Group(); SK.add(hairLong);
-  const hairMat = mats.hair;
+    function buildLeg(side, hpA, knA, anA) {
+      if (bottomDef.kind === 'pants') {
+        add(hpA, LEG_GEO.longThigh(), mBottom);
+        add(knA, LEG_GEO.longShin(), mBottom);
+        if (bottomDef.detail?.cargo) add(hpA, LEG_GEO.cargoPocket(), mBottom, { x: side * 0.088, y: -0.20, z: 0.01, detail: true });
+        if (bottomDef.detail?.stripe) {
+          add(hpA, D.stripe_fore(), mBottomAccent, { x: side * 0.08, y: -0.21, z: 0, detail: true });
+          add(knA, D.stripe_fore(), mBottomAccent, { x: side * 0.065, y: -0.215, z: 0, detail: true });
+        }
+      } else if (bottomDef.kind === 'shorts') {
+        add(hpA, LEG_GEO.thighSkin(), mSkin);
+        add(hpA, LEG_GEO.shorts(), mBottom);
+        add(knA, LEG_GEO.shinSkin(), mSkin);
+      } else {
+        add(hpA, LEG_GEO.thighSkin(), mSkin);
+        add(knA, LEG_GEO.shinSkin(), mSkin);
+      }
+      // 신발
+      const sg = shoeGeos(shoeDef.id);
+      add(anA, sg.main, shoeMat(shoeDef.id, desc.shoes.color));
+      add(anA, sg.sole, soleMat(desc.shoes.sole));
+      if (sg.skin) add(anA, sg.skin, mSkin);
+    }
+    buildLeg(-1, anchors.hipL, anchors.kneeL, anchors.ankleL);
+    buildLeg(1, anchors.hipR, anchors.kneeR, anchors.ankleR);
 
-  // ① 짧은 머리 (남성 3종) — 뒤통수·정수리·옆머리·앞머리 레이어 볼륨
-  {
-    hairShort.add(S(1, hairMat, 0, 0.022, -0.028, 0.080, 0.098, 0.090, 28, 20)); // 뒤통수 베이스
-    hairShort.add(S(1, hairMat, 0, -0.048, -0.048, 0.064, 0.054, 0.050, 20, 14)); // 목덜미 (뒤통수와 이어짐)
-    hairShort.add(S(1, hairMat, 0, 0.086, -0.012, 0.076, 0.042, 0.084, 24, 16)); // 정수리 탑
-    for (const s of [-1, 1]) {
-      hairShort.add(S(1, hairMat, s * 0.066, 0.020, -0.020, 0.024, 0.052, 0.062, 18, 12)); // 측두·옆머리
-      hairShort.add(S(1, hairMat, s * 0.070, -0.018, 0.018, 0.010, 0.024, 0.016, 12, 8)); // 구레나룻
+    /* ===== 액세서리: 손 ===== */
+    if (accBySlot.hand) {
+      const a = accBySlot.hand;
+      if (a.id === 'smartphone') {
+        add(anchors.wristR, ACC_GEO.phoneBody(), detailMat(a.color), { detail: true });
+        add(anchors.wristR, ACC_GEO.phoneScreen(), screenMat(), { detail: true });
+      } else if (a.id === 'shopping_bag') {
+        add(anchors.wristR, ACC_GEO.shoppingBag(), clothMat('solid', a.color), { detail: true });
+      }
     }
-    // 앞머리·가르마 스웹 (납작하게 붙는 잠금들 — 이마 라인을 자연스럽게)
-    for (let k = 0; k < 7; k++) {
-      const f = k - 3, jit = ((k * 37) % 5) / 5 - 0.5;
-      const lock = new T.Mesh(new T.CapsuleGeometry(0.0105, 0.040 + jit * 0.010, 4, 8), hairMat);
-      lock.position.set(f * 0.0195, 0.087 - Math.abs(f) * 0.0035 + jit * 0.003, 0.045 - Math.abs(f) * 0.0068);
-      lock.rotation.set(0.72 + Math.abs(f) * 0.04, 0, -f * 0.24 + 0.10 + jit * 0.1);
-      lock.scale.set(1.42, 1, 0.52);
-      hairShort.add(lock);
-    }
-    // 정수리 볼륨 잠금 (뒤로 넘기는 머리 — 낮게 깔아 캡과 융합)
-    for (let k = 0; k < 3; k++) {
-      const f = k - 1;
-      const lock = new T.Mesh(new T.CapsuleGeometry(0.014, 0.058, 4, 8), hairMat);
-      lock.position.set(f * 0.030, 0.098 - Math.abs(f) * 0.003, -0.020 - Math.abs(f) * 0.003);
-      lock.rotation.set(1.28, 0, -f * 0.14);
-      lock.scale.set(1.36, 1, 0.52);
-      hairShort.add(lock);
-    }
-  }
 
-  // ② 긴 머리 (여성 캐주얼) — 어깨~등까지 흐르는 롱헤어
-  {
-    hairLong.add(S(1, hairMat, 0, 0.022, -0.028, 0.082, 0.099, 0.092, 28, 20)); // 뒤통수
-    hairLong.add(S(1, hairMat, 0, 0.087, -0.012, 0.077, 0.043, 0.085, 24, 16)); // 정수리
-    for (const s of [-1, 1]) hairLong.add(S(1, hairMat, s * 0.067, 0.020, -0.018, 0.024, 0.052, 0.062, 18, 12));
-    // 뒤로 흐르는 롱헤어 로프트 (SK 로컬: 0.07 → -0.54, 등 뒤로 흐름)
-    const longSecs = [
-      { y: -0.540, rx: 0.036, rz: 0.018, z: -0.128 },
-      { y: -0.510, rx: 0.086, rz: 0.030, z: -0.126 },
-      { y: -0.420, rx: 0.112, rz: 0.038, z: -0.122 },
-      { y: -0.290, rx: 0.118, rz: 0.042, z: -0.116 },
-      { y: -0.160, rx: 0.112, rz: 0.048, z: -0.100 },
-      { y: -0.050, rx: 0.100, rz: 0.052, z: -0.072 },
-      { y: 0.020, rx: 0.090, rz: 0.060, z: -0.046 },
-      { y: 0.070, rx: 0.064, rz: 0.052, z: -0.022 },
-    ];
-    hairLong.add(new T.Mesh(loftGeo(longSecs, 24), hairMat));
-    // 옆머리 (턱선까지 자연스럽게 감싸는 잠금)
-    for (const s of [-1, 1]) {
-      const side1 = new T.Mesh(new T.CapsuleGeometry(0.021, 0.075, 5, 10), hairMat);
-      side1.position.set(s * 0.072, -0.065, 0.012); side1.rotation.set(0.05, 0, -s * 0.05); side1.scale.set(0.90, 1, 1.15); hairLong.add(side1);
-      const side2 = new T.Mesh(new T.CapsuleGeometry(0.015, 0.070, 5, 10), hairMat);
-      side2.position.set(s * 0.077, -0.020, 0.010); side2.rotation.set(0.04, 0, -s * 0.04); side2.scale.set(0.85, 1, 1.05); hairLong.add(side2);
-    }
-    // 시스루 앞머리
-    for (let k = 0; k < 7; k++) {
-      const f = k - 3, jit = ((k * 41) % 5) / 5 - 0.5;
-      const lock = new T.Mesh(new T.CapsuleGeometry(0.0100, 0.042 + jit * 0.010, 4, 8), hairMat);
-      lock.position.set(f * 0.019, 0.085 - Math.abs(f) * 0.0035 + jit * 0.003, 0.047 - Math.abs(f) * 0.0068);
-      lock.rotation.set(0.72, 0, -f * 0.22 + 0.14 + jit * 0.1);
-      lock.scale.set(1.42, 1, 0.52);
-      hairLong.add(lock);
-    }
-  }
-
-  /* ---------- 팔 ---------- */
-  function makeArm(side) {
-    const shoulder = new T.Group();
-    shoulder.position.set(side * 0.180, 0.085, 0.0); chest.add(shoulder); // 월드 y 1.435
-    // 어깨 델토이드 (몸통 안쪽으로 깊이 겹쳐 이어짐)
-    const delt = S(1, mats.delt, side * -0.032, -0.028, 0.0, 0.060, 0.056, 0.064, 22, 16); shoulder.add(delt);
-    // 위팔 (어깨→팔꿈치 0.28) — 팔꿈치 반지름을 아래팔과 같게 해 단차 제거
-    const upperArm = new T.Mesh(limbGeo(0.28, 0.062, 0.050, 0.003, 0.45, 16), mats.armUpper);
-    upperArm.position.set(side * -0.010, 0.004, 0); shoulder.add(upperArm);
-    const elbow = new T.Group(); elbow.position.set(side * -0.008, -0.280, 0); shoulder.add(elbow);
-    // 아래팔 (팔꿈치→손목 0.25) — 팔꿈치 겹침 캡으로 각진 틈 제거
-    const forearm = new T.Mesh(limbGeo(0.252, 0.050, 0.035, 0.004, 0.30, 16), mats.armLower);
-    forearm.position.y = 0; elbow.add(forearm);
-    // 소매 커프스 (시보리/소매 끝)
-    const cuff = new T.Mesh(new T.CylinderGeometry(0.0365, 0.0385, 0.048, 16, 1, true), mats.trim);
-    cuff.position.y = -0.235; elbow.add(cuff);
-    const wrist = new T.Group(); wrist.position.y = -0.255; elbow.add(wrist);
-    // 손 (둥근 손등 + 손가락 4 + 엄지)
-    wrist.add(S(1, mats.skin, 0, -0.045, 0, 0.022, 0.052, 0.046, 16, 12));             // 손바닥·손등
-    wrist.add(S(1, mats.skin, 0, -0.008, 0, 0.021, 0.022, 0.036, 12, 8));               // 손목 관절
-    const fz = [0.031, 0.011, -0.010, -0.029], fl = [0.058, 0.068, 0.063, 0.050];
-    for (let k = 0; k < 4; k++) {
-      const fg = new T.Mesh(new T.CapsuleGeometry(0.0082, fl[k], 4, 8), mats.skin);
-      fg.position.set(side * -0.002, -0.088 - fl[k] * 0.5, fz[k]);
-      fg.rotation.z = -side * 0.10; fg.rotation.x = 0.06 + k * 0.02;
-      wrist.add(fg);
-    }
-    const thumb = new T.Mesh(new T.CapsuleGeometry(0.0100, 0.036, 4, 8), mats.skin);
-    thumb.position.set(side * -0.006, -0.050, 0.046); thumb.rotation.set(-0.75, 0, -side * 0.35); wrist.add(thumb);
-    return { shoulder, elbow, wrist, cuff, delt };
-  }
-  const armL = makeArm(-1), armR = makeArm(1);
-
-  /* ---------- 다리 ---------- */
-  function makeLeg(side) {
-    const hip = new T.Group(); hip.position.set(side * 0.084, -0.040, 0); hips.add(hip); // 월드 0.94
-    // 허벅지 (0.42)
-    const thigh = new T.Mesh(limbGeo(0.450, 0.094, 0.072, 0.002, 0.52, 18), mats.pants);
-    thigh.position.set(0, 0.020, 0); hip.add(thigh);
-    const knee = new T.Group(); knee.position.y = -0.42; hip.add(knee); // 월드 0.52
-    // 정강이 (0.41) — 무릎 겹침 캡을 허벅지보다 살짝 크게 해 틈·각짐 제거 (밑단까지 완만한 일자 통)
-    const shin = new T.Mesh(limbGeo(0.41, 0.076, 0.050, 0.004, 0.30, 18), mats.pants);
-    shin.position.y = 0; knee.add(shin);
-    // 바지 밑단 (발목 덮는 자연스러운 통)
-    const pantCuff = new T.Mesh(new T.CylinderGeometry(0.061, 0.064, 0.062, 18, 1, true), mats.pants);
-    pantCuff.position.y = -0.382; knee.add(pantCuff);
-    const ankle = new T.Group(); ankle.position.y = -0.41; knee.add(ankle); // 월드 0.11
-    // ----- 신발 (밑창·중창·갑피·토캡·힐카운터·설포·끈·액센트) -----
-    const shoe = new T.Group(); shoe.scale.set(1.08, 1.06, 1.08); ankle.add(shoe);
-    const soleGeo = new T.CapsuleGeometry(0.046, 0.150, 4, 12); soleGeo.rotateX(Math.PI / 2); soleGeo.scale(1.08, 0.36, 1.02);
-    const sole = add(shoe, soleGeo, mats.sole, 0, -0.092, 0.050);
-    const midGeo = new T.CapsuleGeometry(0.0445, 0.150, 4, 12); midGeo.rotateX(Math.PI / 2); midGeo.scale(1.09, 0.22, 1.02);
-    const midsole = add(shoe, midGeo, mats.accent, 0, -0.073, 0.050);
-    const upGeo = new T.CapsuleGeometry(0.043, 0.122, 4, 14); upGeo.rotateX(Math.PI / 2); upGeo.scale(1.0, 0.94, 1.0);
-    const upper = add(shoe, upGeo, mats.shoe, 0, -0.045, 0.046);
-    shoe.add(S(0.044, mats.shoe, 0, -0.056, 0.146, 1.0, 0.66, 0.92, 14, 10)); // 토캡
-    shoe.add(S(0.042, mats.shoe, 0, -0.038, -0.052, 0.96, 0.80, 0.62, 12, 8)); // 힐카운터
-    const collarRing = new T.Mesh(new T.TorusGeometry(0.040, 0.0125, 7, 16), mats.trim);
-    collarRing.geometry.rotateX(Math.PI / 2); collarRing.position.set(0, 0.006, -0.022); shoe.add(collarRing);
-    const tongue = add(shoe, new T.BoxGeometry(0.048, 0.030, 0.048), mats.detail, 0, 0.006, 0.028); tongue.rotation.x = -0.35;
-    const laces = new T.Group(); shoe.add(laces);
-    for (let k = 0; k < 3; k++) {
-      const lace = add(laces, new T.BoxGeometry(0.054, 0.007, 0.010), mats.shirt, 0, -0.006 - k * 0.011, 0.034 + k * 0.024);
-      lace.rotation.x = 0.55;
-    }
-    // 액센트 스트라이프 (양 옆)
-    const accL = add(shoe, new T.BoxGeometry(0.006, 0.020, 0.095), mats.accent, -0.043, -0.050, 0.048);
-    const accR = add(shoe, new T.BoxGeometry(0.006, 0.020, 0.095), mats.accent, 0.043, -0.050, 0.048);
-    return { hip, knee, ankle, shoe, thigh, shin, pantCuff, laces, tongue, midsole, accL, accR, collarRing, upper, sole };
-  }
-  const legL = makeLeg(-1), legR = makeLeg(1);
-
-  /* ---------- 프리셋 적용 ---------- */
-  let current = 'vice';
-  const show = (m, v) => { if (m) m.visible = v; };
-
-  // 소매용 분할 텍스처 (원본 Source 공유 — GPU 추가 메모리 거의 없음)
-  function armMap(tex, kind) {
-    if (!tex) return null;
-    const k = '_arm_' + kind;
-    if (!tex[k]) {
-      const t = tex.clone(); t.needsUpdate = true;
-      if (kind === 'up') { t.repeat.set(1, 0.40); t.offset.set(0, 0.42); }       // 위팔 = 그라데이션 상단
-      else if (kind === 'lo') { t.repeat.set(1, 0.44); t.offset.set(0, 0.02); } // 아래팔 = 하단
-      else { t.repeat.set(1, 0.16); t.offset.set(0, 0.68); }                     // 델토이드 = 어깨 부근 구간
-      tex[k] = t;
-    }
-    return tex[k];
-  }
-  function applyArms(base) {
-    for (const [m, kind] of [[mats.armUpper, 'up'], [mats.armLower, 'lo'], [mats.delt, 'delt']]) {
-      m.color.setHex(0xffffff); m.roughness = base.roughness; m.metalness = base.metalness;
-      m.bumpMap = fabricBumpTex(); m.bumpScale = 0.010; m.roughnessMap = fabricRoughTex();
-      m.map = base.map ? armMap(base.map, kind) : null;
-      m.needsUpdate = true;
-    }
-  }
-
-  function applyCloth(set, mat, rough = 0.8, metal = 0.02) {
-    mat.map = set.map; mat.bumpMap = fabricBumpTex(); mat.bumpScale = 0.010; mat.roughnessMap = fabricRoughTex(); mat.roughness = rough; mat.metalness = metal;
-    mat.needsUpdate = true;
+    // 보폭 계수 (치마·긴 코트는 다리 스윙을 줄여 클리핑 방지)
+    if (bottomDef.kind === 'skirt') swingK = bottomDef.len === 'long' ? 0.34 : 0.72;
+    else if (bottomDef.kind === 'shorts') swingK = 0.9;
+    else swingK = 1;
+    if (topDef.detail?.tail === 'long') swingK = Math.min(swingK, 0.78);
+    return desc;
   }
 
   function setPreset(id) {
-    const p = AVATAR_PRESETS.find((x) => x.id === id) || AVATAR_PRESETS[0];
-    current = p.id;
-    const female = p.style === 'f';
-    // 체형
-    model.scale.set(female ? 0.95 : 1, female ? 0.962 : 1, female ? 0.955 : 1);
-    chest.scale.set(female ? 0.90 : 1, 1, female ? 0.94 : 1);
-    hairShort.visible = !female; hairLong.visible = female;
-    // 어깨 폭
-    armL.shoulder.position.x = -0.180 * (female ? 0.88 : 1);
-    armR.shoulder.position.x = 0.180 * (female ? 0.88 : 1);
-    // 피부톤
-    mats.skin.color.setHex(female ? SKIN.f : SKIN.m);
-    mats.skinDark.color.setHex(female ? 0xc9977a : 0xb98461);
-
-    // 공통 초기화
-    for (const m of Object.values(clothParts)) m.visible = false;
-    for (const m of [zipperPull, tieKnot, collarL, collarR, btn1, btn2, hoodRoll, hoodPouch, hoodPouch2, cordL, cordR, collar, hemBand]) m.visible = false;
-    armL.cuff.visible = armR.cuff.visible = true;
-    for (const L of [legL, legR]) { L.laces.visible = true; L.tongue.visible = true; L.pantCuff.visible = true; L.thigh.scale.set(1, 1, 1); L.shin.scale.set(1, 1, 1); }
-    mats.detail.color.setHex(0x15171b); mats.accent.emissiveIntensity = 0;
-    mats.trim.map = sharedKnitTex(); mats.trim.bumpMap = fabricBumpTex(); mats.trim.bumpScale = 0.008; mats.trim.roughnessMap = fabricRoughTex();
-    mats.trim.color.setHex(0x2c3138); mats.trim.needsUpdate = true;
-    mats.jacketDark.map = null; mats.jacketDark.color.setHex(0xdddddd);
-    mats.lapel.map = null; mats.lapel.color.setHex(0xdddddd);
-    mats.shirt.color.setHex(0xf2f0ea); mats.shirt.map = null;
-    mats.shoe.roughness = 0.52; mats.shoe.metalness = 0.04;
-
-    if (id === 'vice') {
-      // ① 바이스 선셋 자켓 — 마이애미 선셋 그라데이션(위 청록 → 가운데 주황 → 아래 핑크)
-      const j = fabricSet('vice-jacket', { stops: [[0, '#ff6f9c'], [0.30, '#ff9d6e'], [0.58, '#ffbe6b'], [0.80, '#3fc9b8'], [1, '#1f8fb0']], weave: 1.1, folds: 10, seed: 11 });
-      applyCloth(j, mats.jacket, 0.76, 0.02);
-      applyArms(mats.jacket);
-      mats.jacket.color.setHex(0xffffff);
-      mats.jacket.emissive = new T.Color(0xff88aa); mats.jacket.emissiveIntensity = 0.05;
-      mats.trim.color.setHex(0x1d8a97);
-      mats.jacketDark.map = j.map; mats.jacketDark.color.setHex(0xc4c4c4); mats.jacketDark.needsUpdate = true;
-      applyCloth(fabricSet('vice-pants', { base: '#f0ece2', denim: true, seed: 14 }), mats.pants, 0.82, 0.01);
-      mats.pants.color.setHex(0xffffff);
-      mats.shoe.color.setHex(0xf4f3ef); mats.sole.color.setHex(0xfbfbf8); mats.accent.color.setHex(0xff7aa2);
-      mats.shoe.map = null; mats.shoe.needsUpdate = true;
-      mats.hair.color.setHex(0x6a4430);
-      mats.detail.color.setHex(0xf4f1ea); mats.shirt.color.setHex(0xf6f4ef);
-      show(clothParts.zipper, true); show(zipperPull, true); show(clothParts.pocketL, true); show(clothParts.pocketR, true);
-      show(collar, true); show(hemBand, true);
-    } else if (id === 'hood') {
-      // ② 서울 스트리트 후드 — 차콜 플리스 + 네온 포인트
-      applyCloth(fabricSet('hood-jacket', { base: '#3a414c', weave: 1.4, folds: 12, seed: 21 }), mats.jacket, 0.86, 0.01);
-      applyArms(mats.jacket);
-      mats.jacket.color.setHex(0xffffff); mats.jacket.emissiveIntensity = 0;
-      mats.trim.color.setHex(0x282d36);
-      mats.jacketDark.map = fabricSet('hood-jacket', {}).map; mats.jacketDark.color.setHex(0xd0d0d0); mats.jacketDark.needsUpdate = true;
-      applyCloth(fabricSet('hood-pants', { base: '#4b515c', denim: true, seed: 24 }), mats.pants, 0.86, 0.01); mats.pants.color.setHex(0xffffff);
-      mats.shoe.color.setHex(0x1e2126); mats.sole.color.setHex(0xf1f1ec); mats.accent.color.setHex(0x30e0a8);
-      mats.accent.emissive.setHex(0x30e0a8); mats.accent.emissiveIntensity = 0.55;
-      mats.hair.color.setHex(0x26282e);
-      mats.detail.color.setHex(0x1a1d22); mats.shirt.color.setHex(0x30e0a8);
-      show(hoodRoll, true); show(hoodPouch, true); show(hoodPouch2, true); show(clothParts.kangaroo, true);
-      show(cordL, true); show(cordR, true); show(hemBand, true);
-    } else if (id === 'suit') {
-      // ③ 비즈니스 수트 — 네이비 헤링본 + 흰 셔츠 + 다크 타이
-      applyCloth(fabricSet('suit-jacket', { base: '#1c2b48', herringbone: true, folds: 6, seed: 31 }), mats.jacket, 0.64, 0.04);
-      applyArms(mats.jacket);
-      mats.jacket.color.setHex(0xffffff); mats.jacket.emissiveIntensity = 0;
-      const suitJ = fabricSet('suit-jacket', {});
-      mats.lapel.map = suitJ.map; mats.lapel.color.setHex(0xd4d4d4); mats.lapel.needsUpdate = true;
-      mats.jacketDark.map = suitJ.map; mats.jacketDark.color.setHex(0xc8c8c8); mats.jacketDark.needsUpdate = true;
-      applyCloth(fabricSet('suit-pants', { base: '#182238', herringbone: true, seed: 34 }), mats.pants, 0.68, 0.03); mats.pants.color.setHex(0xffffff);
-      mats.shoe.color.setHex(0x14151a); mats.sole.color.setHex(0x0b0b0d); mats.accent.color.setHex(0x0b0b0d);
-      mats.shoe.roughness = 0.32; mats.shoe.metalness = 0.10;
-      mats.hair.color.setHex(0x332620);
-      mats.detail.color.setHex(0x1d1f26); mats.shirt.color.setHex(0xf7f6f2);
-      mats.tie.color.setHex(0x4a1f2e);
-      show(clothParts.shirtV, true); show(clothParts.tie, true); show(tieKnot, true);
-      show(clothParts.lapelL, true); show(clothParts.lapelR, true); show(collarL, true); show(collarR, true);
-      show(btn1, true); show(btn2, true);
-      for (const L of [legL, legR]) { L.laces.visible = false; L.tongue.visible = false; }
-    } else {
-      // ④ 강남 스트릿 캐주얼 (여성) — 크림 봄버 + 와이드 팬츠 + 롱헤어
-      applyCloth(fabricSet('casual-jacket', { base: '#efe6d2', weave: 0.8, folds: 9, seed: 41 }), mats.jacket, 0.52, 0.05);
-      applyArms(mats.jacket);
-      mats.jacket.color.setHex(0xffffff); mats.jacket.emissiveIntensity = 0;
-      mats.trim.color.setHex(0xd6c9ae);
-      mats.jacketDark.map = fabricSet('casual-jacket', {}).map; mats.jacketDark.color.setHex(0xdcdcdc); mats.jacketDark.needsUpdate = true;
-      applyCloth(fabricSet('casual-pants', { base: '#1e2026', denim: true, seed: 44 }), mats.pants, 0.84, 0.01); mats.pants.color.setHex(0xffffff);
-      mats.shoe.color.setHex(0xf4f2ec); mats.sole.color.setHex(0xfcfcfa); mats.accent.color.setHex(0xc9b08a);
-      mats.hair.color.setHex(0x50321f);
-      mats.detail.color.setHex(0x2b2d33); mats.shirt.color.setHex(0x1a1c20);
-      show(clothParts.pocketL, true); show(clothParts.pocketR, true);
-      show(collar, true); show(hemBand, true); show(clothParts.innerTop, true);
-      // 와이드 팬츠: 허벅지·정강이·밑단을 통 넓게
-      for (const L of [legL, legR]) { L.thigh.scale.set(1.13, 1, 1.12); L.shin.scale.set(1.16, 1, 1.14); L.pantCuff.scale.set(1.12, 1, 1.10); }
-    }
-    mats.sleeveTop.color.setHex(id === 'vice' ? 0x3fc4b8 : id === 'hood' ? 0x3a414c : id === 'suit' ? 0x1c2b48 : 0xefe6d2);
-    mats.sleeveTop.roughness = id === 'suit' ? 0.64 : id === 'casual' ? 0.52 : 0.78;
-    mats.sleeveTop.bumpMap = null; mats.sleeveTop.needsUpdate = true;
-    mats.jacket.needsUpdate = true; mats.pants.needsUpdate = true; mats.shoe.needsUpdate = true;
-    mats.skin.needsUpdate = true; mats.hair.needsUpdate = true;
-    return p;
+    current = id;
+    const d = presetOutfit(id);
+    applyOutfit(d);
+    return AVATAR_PRESETS.find((x) => x.id === id) || AVATAR_PRESETS[0];
+  }
+  function setOutfit(desc) {
+    applyOutfit(desc);
+    current = desc.preset || 'custom';
+    return desc;
+  }
+  function setLOD(level) {
+    if (level <= 0) { root.visible = false; return; }
+    root.visible = true;
+    const show = level >= 2;
+    for (let i = 0; i < detailNodes.length; i++) detailNodes[i].visible = show;
   }
 
   /* ---------- 애니메이션 ---------- */
   let t = 0, lean = 0, prevYaw = 0;
+  let current = 'vice';
 
-  function update(dt, m) {
+  function update(dt, m = {}) {
     t += dt;
     const moving = !!m.moving, running = !!m.running, onGround = m.onGround !== false;
     const speedK = clamp((m.speed || 0) / 11, 0, 1.3);
@@ -744,70 +879,118 @@ export function createAvatar() {
 
     if (airborne) {
       const up = clamp((m.vy || 0) / 12, -1, 1);
-      legL.hip.rotation.x = -0.42 - up * 0.12; legR.hip.rotation.x = -0.12 + up * 0.2;
-      legL.knee.rotation.x = 0.9; legR.knee.rotation.x = 0.45;
-      legL.hip.rotation.z = 0; legR.hip.rotation.z = 0;
-      armL.shoulder.rotation.x = -0.7 - up * 0.3; armR.shoulder.rotation.x = -0.7 - up * 0.3;
-      armL.shoulder.rotation.z = -0.45; armR.shoulder.rotation.z = 0.45;
-      armL.elbow.rotation.x = -0.55; armR.elbow.rotation.x = -0.55;
+      hipL.rotation.x = -0.42 - up * 0.12; hipR.rotation.x = -0.12 + up * 0.2;
+      kneeL.rotation.x = 0.9; kneeR.rotation.x = 0.45;
+      shoulderL.rotation.x = -0.7 - up * 0.3; shoulderR.rotation.x = -0.7 - up * 0.3;
+      shoulderL.rotation.z = -0.45; shoulderR.rotation.z = 0.45;
+      elbowL.rotation.x = -0.55; elbowR.rotation.x = -0.55;
+      hipL.rotation.z = 0; hipR.rotation.z = 0;
       hips.position.y = 0.98;
       spine.rotation.x = 0.08; spine.rotation.z = 0; spine.rotation.y = 0;
-      chest.rotation.y = 0; hips.rotation.y = 0; hips.rotation.z = 0;
       head.rotation.x = -0.06; head.rotation.y = 0; head.rotation.z = 0;
     } else if (moving) {
       const run = running || speedK > 0.75;
-      thighAmp = run ? 0.95 : 0.55;
-      kneeAmp = run ? 1.45 : 0.75;
+      thighAmp = (run ? 0.95 : 0.55) * swingK;
+      kneeAmp = (run ? 1.45 : 0.75) * Math.min(1, swingK + 0.1);
       armAmp = run ? 0.95 : 0.48;
-      bob = run ? 0.055 : 0.03;
+      bob = (run ? 0.055 : 0.03) * Math.min(1, swingK + 0.2);
       const sp = Math.sin(phase), cp = Math.cos(phase);
-      legL.hip.rotation.x = -sp * thighAmp; legL.hip.rotation.z = 0;
-      legR.hip.rotation.x = sp * thighAmp; legR.hip.rotation.z = 0;
-      legL.knee.rotation.x = Math.max(0, Math.sin(phase + 1.0)) * kneeAmp + (run ? 0.12 : 0.04);
-      legR.knee.rotation.x = Math.max(0, Math.sin(phase + Math.PI + 1.0)) * kneeAmp + (run ? 0.12 : 0.04);
-      legL.ankle.rotation.x = Math.sin(phase + 0.5) * 0.22 - 0.05;
-      legR.ankle.rotation.x = -Math.sin(phase + 0.5) * 0.22 - 0.05;
-      armL.shoulder.rotation.x = sp * armAmp; armR.shoulder.rotation.x = -sp * armAmp;
-      armL.shoulder.rotation.z = -0.075 - (run ? 0.05 : 0); armR.shoulder.rotation.z = 0.075 + (run ? 0.05 : 0);
-      armL.elbow.rotation.x = -(run ? 0.9 : 0.35) - Math.max(0, sp) * (run ? 0.5 : 0.15);
-      armR.elbow.rotation.x = -(run ? 0.9 : 0.35) - Math.max(0, -sp) * (run ? 0.5 : 0.15);
+      hipL.rotation.x = -sp * thighAmp;
+      hipR.rotation.x = sp * thighAmp;
+      kneeL.rotation.x = Math.max(0, Math.sin(phase + 1.0)) * kneeAmp + (run ? 0.12 : 0.04);
+      kneeR.rotation.x = Math.max(0, Math.sin(phase + Math.PI + 1.0)) * kneeAmp + (run ? 0.12 : 0.04);
+      kneeL.rotation.y = 0; kneeR.rotation.y = 0;
+      ankleL.rotation.x = Math.sin(phase + 0.5) * 0.22 - 0.05;
+      ankleR.rotation.x = -Math.sin(phase + 0.5) * 0.22 - 0.05;
+      hipL.rotation.z = 0; hipR.rotation.z = 0;
+      shoulderL.rotation.x = sp * armAmp;
+      shoulderR.rotation.x = -sp * armAmp;
+      shoulderL.rotation.z = -0.10 - (run ? 0.06 : 0);
+      shoulderR.rotation.z = 0.10 + (run ? 0.06 : 0);
+      elbowL.rotation.x = -(run ? 0.9 : 0.35) - Math.max(0, sp) * (run ? 0.5 : 0.15);
+      elbowR.rotation.x = -(run ? 0.9 : 0.35) - Math.max(0, -sp) * (run ? 0.5 : 0.15);
+      elbowL.rotation.z = 0; elbowR.rotation.z = 0;
       hips.position.y = 0.98 + Math.abs(Math.sin(phase)) * bob - 0.01;
-      hips.rotation.y = sp * (run ? 0.12 : 0.07); hips.rotation.z = cp * 0.035;
-      spine.rotation.x = run ? 0.16 : 0.045; spine.rotation.y = -sp * (run ? 0.12 : 0.06); spine.rotation.z = 0;
+      hips.rotation.y = sp * (run ? 0.12 : 0.07);
+      hips.rotation.z = cp * 0.035;
+      spine.rotation.x = run ? 0.16 : 0.045;
+      spine.rotation.y = -sp * (run ? 0.12 : 0.06);
+      spine.rotation.z = 0;
       chest.rotation.y = sp * 0.05;
-      head.rotation.x = run ? -0.1 : -0.02; head.rotation.y = -sp * 0.03; head.rotation.z = 0;
+      head.rotation.x = run ? -0.1 : -0.02;
+      head.rotation.y = -sp * 0.04;
+      head.rotation.z = 0;
     } else {
-      const br = Math.sin(t * 1.7) * 0.5 + 0.5, sway = Math.sin(t * 0.7) * 0.5 + 0.5;
-      legL.hip.rotation.x = 0.02; legR.hip.rotation.x = -0.03;
-      legL.hip.rotation.z = 0.015; legR.hip.rotation.z = -0.015;
-      legL.knee.rotation.x = 0.06 + Math.sin(t * 0.8) * 0.012; legR.knee.rotation.x = 0.08;
-      legL.ankle.rotation.x = 0; legR.ankle.rotation.x = 0;
-      armL.shoulder.rotation.x = 0.06 + Math.sin(t * 1.1) * 0.025; armR.shoulder.rotation.x = -0.02 + Math.sin(t * 1.1 + 0.7) * 0.025;
-      armL.shoulder.rotation.z = -0.075 - br * 0.010; armR.shoulder.rotation.z = 0.075 + br * 0.010;
-      armL.elbow.rotation.x = -0.24 - Math.sin(t * 1.4) * 0.03; armR.elbow.rotation.x = -0.2 - Math.sin(t * 1.4 + 0.5) * 0.03;
+      const br = Math.sin(t * 1.7) * 0.5 + 0.5;
+      const sway = Math.sin(t * 0.7) * 0.5 + 0.5;
+      hipL.rotation.x = 0.02; hipR.rotation.x = -0.03;
+      hipL.rotation.z = 0.02; hipR.rotation.z = -0.02;
+      kneeL.rotation.x = 0.06 + Math.sin(t * 0.8) * 0.012; kneeR.rotation.x = 0.08;
+      ankleL.rotation.x = 0; ankleR.rotation.x = 0;
+      shoulderL.rotation.x = 0.06 + Math.sin(t * 1.1) * 0.025;
+      shoulderR.rotation.x = -0.02 + Math.sin(t * 1.1 + 0.7) * 0.025;
+      shoulderL.rotation.z = -0.16 - br * 0.012;
+      shoulderR.rotation.z = 0.16 + br * 0.012;
+      shoulderL.rotation.y = 0; shoulderR.rotation.y = 0;
+      elbowL.rotation.x = -0.24 - Math.sin(t * 1.4) * 0.03;
+      elbowR.rotation.x = -0.2 - Math.sin(t * 1.4 + 0.5) * 0.03;
+      elbowL.rotation.z = 0; elbowR.rotation.z = 0;
       hips.position.y = 0.98 + Math.sin(t * 1.7) * 0.006;
-      hips.rotation.y = Math.sin(t * 0.55) * 0.04; hips.rotation.z = (sway - 0.5) * 0.022;
-      spine.rotation.x = 0.02 + Math.sin(t * 1.7) * 0.012; spine.rotation.y = 0; spine.rotation.z = 0;
+      hips.rotation.y = Math.sin(t * 0.55) * 0.05;
+      hips.rotation.z = (sway - 0.5) * 0.025;
+      spine.rotation.x = 0.02 + Math.sin(t * 1.7) * 0.012;
+      spine.rotation.y = 0; spine.rotation.z = 0;
       chest.rotation.y = Math.sin(t * 0.8 + 1.0) * 0.03;
       head.rotation.x = Math.sin(t * 0.9) * 0.03 - 0.02;
-      head.rotation.y = Math.sin(t * 0.45) * 0.20; head.rotation.z = Math.sin(t * 0.6) * 0.025;
+      head.rotation.y = Math.sin(t * 0.45) * 0.22;
+      head.rotation.z = Math.sin(t * 0.6) * 0.03;
+
+      // NPC 대기 자세: 스마트폰 / 수다 / 주변 둘러보기
+      if (m.phone) {
+        shoulderR.rotation.x = -0.95 + Math.sin(t * 1.2) * 0.035;
+        shoulderR.rotation.z = 0.14;
+        elbowR.rotation.x = -1.52 + Math.sin(t * 1.5) * 0.03;
+        head.rotation.x = 0.34 + Math.sin(t * 1.1) * 0.025;
+        head.rotation.y = Math.sin(t * 0.4) * 0.07;
+        shoulderL.rotation.x = 0.04; elbowL.rotation.x = -0.32;
+      } else if (m.chat) {
+        const g = Math.sin(t * 2.3);
+        shoulderR.rotation.x = -0.34 + g * 0.16;
+        shoulderR.rotation.z = 0.2;
+        elbowR.rotation.x = -0.95 + Math.sin(t * 2.3 + 0.5) * 0.32;
+        shoulderL.rotation.x = 0.05 + Math.sin(t * 1.7) * 0.05;
+        elbowL.rotation.x = -0.35 + Math.sin(t * 1.9 + 1.1) * 0.12;
+        head.rotation.x = Math.sin(t * 2.7) * 0.045;
+        head.rotation.y = Math.sin(t * 1.3) * 0.12;
+      } else if (m.lookAround) {
+        head.rotation.y = Math.sin(t * 0.55) * 0.55;
+        head.rotation.x = Math.sin(t * 0.7 + 0.4) * 0.05 - 0.02;
+        spine.rotation.y = Math.sin(t * 0.55) * 0.1;
+      }
+    }
+    // 가까운 플레이어 응시 (머리만 살짝)
+    if (m.headLook !== undefined && m.headLook !== null && !m.phone) {
+      head.rotation.y += clamp(m.headLook, -0.8, 0.8) * (moving ? 0.7 : 1);
     }
     // 방향 전환 기울기
     const yaw = m.facingYaw ?? prevYaw;
     const dy = ((yaw - prevYaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
     prevYaw = yaw;
-    const targetLean = clamp(-dy / Math.max(dt, 0.001) * 0.06, -0.20, 0.20) * (moving ? 1 : 0.4);
+    const targetLean = clamp(-dy / Math.max(dt, 0.001) * 0.06, -0.22, 0.22) * (moving ? 1 : 0.4);
     lean += (targetLean - lean) * Math.min(1, dt * 8);
     model.rotation.z = lean;
-    shadow.material.opacity = airborne ? 0.2 : 0.32;
+    shadow.material.opacity = airborne ? 0.2 : 0.34;
   }
 
-  setPreset('vice');
+  if (!opts.deferOutfit) setPreset(opts.preset || 'vice');
+
   return {
-    group: root, model, setPreset, update,
+    group: root, model, shadow, setPreset, setOutfit, setLOD, update,
     get preset() { return current; },
+    get outfit() { return lastDesc; },
     presets: AVATAR_PRESETS,
-    mats,
-    parts: { hips, spine, chest, head, armL, armR, legL, legR },
+    parts: { hips, spine, chest, head, neck, shoulderL, shoulderR, elbowL, elbowR, wristL, wristR, hipL, hipR, kneeL, kneeR, ankleL, ankleR },
   };
 }
+
+export { randomOutfit, presetOutfit, outfitSummary };

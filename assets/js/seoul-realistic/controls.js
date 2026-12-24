@@ -1,6 +1,6 @@
 // 🎮 GTA식 3인칭 어깨너머 추적 카메라 · WASD/달리기/점프/질주 40m/s/자유비행 · 모바일 조이스틱
 import * as T from '../landing/vendor/three.module.min.js';
-import { WORLD_HALF, WATER_Y, clamp } from './map.js?v=20261222seoulreal2';
+import { WORLD_HALF, WATER_Y, clamp } from './map.js?v=20261224npc1';
 
 const TAU = Math.PI * 2;
 const lerpAngle = (a, b, t) => {

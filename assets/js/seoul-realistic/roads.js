@@ -3,11 +3,12 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {
   roads as ROAD_DEFS, junctions, LANE_W, terrainHeight, riverRel, roadSampleLift,
   DECK_Y, WATER_Y, WORLD_HALF, clamp, hash2,
-} from './map.js?v=20261222seoulreal2';
+} from './map.js?v=20261224npc1';
+import { buildTraffic } from './vehicles.js?v=20261224npc1';
 import {
   asphaltTextures, sidewalkTextures, arrowTexture, speedSignTexture, roadNumberTexture,
   trafficLightTexture,
-} from './textures.js?v=20261222seoulreal2';
+} from './textures.js?v=20261224npc1';
 
 const UP = [0, 1, 0];
 
@@ -70,7 +71,7 @@ class MeshBuilder {
   get empty() { return this.v === 0; }
 }
 
-function sampleAtDist(samples, d) {
+export function sampleAtDist(samples, d) {
   const n = samples.length;
   if (d <= 0) return { ...samples[0], dist: 0 };
   if (d >= samples[n - 1].dist) return { ...samples[n - 1], dist: samples[n - 1].dist };
@@ -508,7 +509,7 @@ export function buildRoads(scene, opts = {}) {
   }
 
   // ---------- 차량 트래픽 (간선도로 위 GTA식 흐름) ----------
-  const traffic = buildTraffic(group, roadInfos, low);
+  const traffic = buildTraffic(group, roadInfos, { low, mobile: !!opts.mobile, count: opts.vehicleCount });
 
   // ---------- 브리지 높이 조회 ----------
   function bridgeHeightAt(x, z) {
@@ -536,8 +537,8 @@ export function buildRoads(scene, opts = {}) {
     return best;
   }
 
-  function update(dt, timeState) {
-    traffic.update(dt);
+  function update(dt, focusPos) {
+    traffic.update(dt, focusPos);
   }
   function setNight(k) {
     // k: 0(낮) ~ 1(밤)
@@ -551,6 +552,7 @@ export function buildRoads(scene, opts = {}) {
       m.color.copy(fnDayCols[i]).lerp(fnNightCols[i], kk);
       m.opacity = 0.52 + kk * 0.30;
     });
+    if (traffic.setNight) traffic.setNight(k);
   }
 
   return {
@@ -785,74 +787,4 @@ function mergeGeoms(geoms) {
   out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
   return out;
-}
-
-/* ---------- 움직이는 차량 ---------- */
-function buildTraffic(group, roadInfos, low = false) {
-  const candidates = roadInfos.filter((r) => r.def.lanes >= 6 && r.length > 120);
-  const cars = [];
-  let seed = 1;
-  for (const info of candidates) {
-    const count = low ? (info.def.kind === 'expressway' ? 5 : 2) : (info.def.kind === 'expressway' ? 8 : 4);
-    for (let k = 0; k < count; k++) {
-      const dir = k % 2 === 0 ? 1 : -1;
-      const lanes = info.def.lanes / 2;
-      const laneIdx = 1 + Math.floor(hash2(seed++, 3) * Math.max(1, lanes - 2));
-      const innerEdge = info.medianW / 2;
-      const off = dir * (innerEdge + laneIdx * LANE_W + LANE_W / 2) * (dir === 1 ? 1 : 1);
-      // dir=+1 차량은 +n(오른쪽) 차로, dir=-1 차량은 -n 차로
-      const laneOffset = dir === 1 ? off : -Math.abs(innerEdge + laneIdx * LANE_W + LANE_W / 2);
-      cars.push({
-        info, dir, laneOffset,
-        s: (hash2(seed++, 7) * info.length),
-        speed: (info.def.kind === 'expressway' ? 22 : 12) + hash2(seed++, 9) * 6,
-        color: [0xe8ebee, 0x2e6fd6, 0xd7b23a, 0x282b30, 0xbf3b34, 0x4c9b78, 0xf2f2f2, 0x6e7f96][Math.floor(hash2(seed++, 11) * 8)],
-      });
-    }
-  }
-  const N = cars.length;
-  const bodyGeo = new T.BoxGeometry(1.9, 0.62, 4.5);
-  bodyGeo.translate(0, 0.62, 0);
-  const cabinGeo = new T.BoxGeometry(1.66, 0.52, 2.1);
-  cabinGeo.translate(0, 1.16, -0.15);
-  const bodyMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.55 });
-  const cabinMat = new T.MeshStandardMaterial({ color: 0x9fb9d2, roughness: 0.15, metalness: 0.7 });
-  const bodies = new T.InstancedMesh(bodyGeo, bodyMat, N);
-  const cabins = new T.InstancedMesh(cabinGeo, cabinMat, N);
-  bodies.frustumCulled = false; cabins.frustumCulled = false;
-  const colObj = new T.Color();
-  cars.forEach((c, i) => { bodies.setColorAt(i, colObj.setHex(c.color)); });
-  if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
-  group.add(bodies, cabins);
-  const dummy = new T.Object3D();
-
-  function place(c, i) {
-    const p = sampleAtDist(c.info.samples, c.s);
-    const x = p.x + p.nx * c.laneOffset, z = p.z + p.nz * c.laneOffset;
-    dummy.position.set(x, p.y + 0.02, z);
-    // dir=+1이면 진행 방향은 +t
-    const fx = p.tx * c.dir, fz = p.tz * c.dir;
-    dummy.rotation.set(0, Math.atan2(fx, fz), 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    bodies.setMatrixAt(i, dummy.matrix);
-    cabins.setMatrixAt(i, dummy.matrix);
-  }
-  cars.forEach(place);
-  bodies.instanceMatrix.needsUpdate = true; cabins.instanceMatrix.needsUpdate = true;
-
-  return {
-    count: N,
-    update(dt) {
-      for (let i = 0; i < N; i++) {
-        const c = cars[i];
-        c.s += c.speed * c.dir * dt;
-        if (c.s > c.info.length) c.s -= c.info.length;
-        if (c.s < 0) c.s += c.info.length;
-        place(c, i);
-      }
-      bodies.instanceMatrix.needsUpdate = true;
-      cabins.instanceMatrix.needsUpdate = true;
-    },
-  };
 }

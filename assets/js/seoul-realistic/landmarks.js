@@ -1,10 +1,10 @@
 // 🏛️ 서울 대표 랜드마크 — 다층 조합 고디테일 3D (롯데월드타워·N서울타워·광화문·경복궁·63·국회·DDP·시청·COEX)
 import * as T from '../landing/vendor/three.module.min.js';
-import { landmarks, terrainHeight, geo, clamp } from './map.js?v=20261222seoulreal2';
+import { landmarks, terrainHeight, geo, clamp } from './map.js?v=20261224npc1';
 import {
   towerCurtainTextures, waveGlassTexture, aluminumPanelTexture, roofTexture,
   glowTexture, neonSignTexture,
-} from './textures.js?v=20261222seoulreal2';
+} from './textures.js?v=20261224npc1';
 
 const PI = Math.PI;
 

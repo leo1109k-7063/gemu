@@ -4,13 +4,13 @@ import {
   WORLD_HALF, WORLD_SIZE, WATER_Y, terrainHeight, riverRel, riverHalfWidth, riverSamples, saetSamples,
   SAET_HALF, parks, parkAt, palaceArea, plazaGwang, plazaCity, districts, landmarks, landmarks as LANDMARKS,
   roadSampleLift, clamp, smoothstep, hash2, DECK_Y, EYE_HEIGHT,
-} from './map.js?v=20261222seoulreal2';
+} from './map.js?v=20261224npc1';
 import {
   facadeTextures, waterTextures, cloudTexture, glowTexture, grassTexture, roofTexture,
   sidewalkTextures,
-} from './textures.js?v=20261222seoulreal2';
-import { buildRoads } from './roads.js?v=20261222seoulreal2';
-import { buildLandmarks } from './landmarks.js?v=20261222seoulreal2';
+} from './textures.js?v=20261224npc1';
+import { buildRoads } from './roads.js?v=20261224npc1';
+import { buildLandmarks } from './landmarks.js?v=20261224npc1';
 
 export const TIME_PRESETS = {
   golden: {
@@ -72,7 +72,7 @@ export function createWorld(scene, renderer, opts = {}) {
   scene.add(group);
 
   /* ================= 도로 · 랜드마크 ================= */
-  const roads = buildRoads(group, { low });
+  const roads = buildRoads(group, { low, mobile: !!opts.mobile, vehicleCount: opts.vehicleCount });
   const landmarksApi = buildLandmarks(group);
   const landmarkViews = landmarksApi.views;
 
@@ -643,7 +643,7 @@ export function createWorld(scene, renderer, opts = {}) {
       cloudGroup.position.set(camera.position.x * 0.35, 0, camera.position.z * 0.35);
       stars.position.set(camera.position.x, 0, camera.position.z);
     }
-    roads.update(dt);
+    roads.update(dt, camera ? camera.position : null);
   }
 
   function setQuality(level, rendererObj) {
@@ -667,6 +667,7 @@ export function createWorld(scene, renderer, opts = {}) {
     stats: {
       buildings: buildingTotal, candidates: candidates.length, trees: treeCount, roads: roads.roadInfos.length,
       lamps: roads.lampCount, signs: roads.signCount, cars: roads.traffic.count,
+      carTypes: roads.traffic.getStats ? roads.traffic.getStats().types : null,
       riverSamples: riverSamples.length, terrainVerts: tp.count,
     },
   };

@@ -178,3 +178,6 @@ body.touch #mobile,body.narrow #mobile{display:block}
 }
 body.touch #radar{top:106px;bottom:auto}
 body.touch #hint{display:none}
+
+.av-card.random{background:linear-gradient(135deg,rgba(255,122,162,.28),rgba(120,200,255,.22));border-color:#ffb3d0}
+.av-card.random b{font-size:13px}

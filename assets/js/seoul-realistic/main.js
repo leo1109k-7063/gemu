@@ -4,10 +4,12 @@ import { testerStatus, testerError } from '../tester-api.js?v=63';
 import {
   landmarks, landmarkById, districts, riverSamples, riverHalfWidth, saetSamples, SAET_HALF, parks,
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
-} from './map.js?v=20261222seoulreal2';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261222seoulreal2';
-import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261222seoulreal2';
-import { createControls } from './controls.js?v=20261222seoulreal2';
+} from './map.js?v=20261224npc1';
+import { createWorld, TIME_PRESETS } from './world.js?v=20261224npc1';
+import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261224npc1';
+import { createControls } from './controls.js?v=20261224npc1';
+import { createNPCs } from './npcs.js?v=20261224npc1';
+import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -165,7 +167,10 @@ async function start() {
     const camera = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 16000);
     camera.rotation.order = 'YXZ';
 
-    const world = createWorld(scene, renderer, { low: softwareGL });
+    const isTouchEarly = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+    const mobileLike = window.innerWidth <= 900 || isTouchEarly;
+    const vehicleCount = mobileLike ? 60 : 108;
+    const world = createWorld(scene, renderer, { low: softwareGL, mobile: mobileLike, vehicleCount });
     // 캐릭터/근거리 가시성 보조광 (밤·석양에 아바타가 검게 죽지 않게)
     const charLight = new T.PointLight(0xcfe0ff, 0.0, 26, 1.6);
     camera.add(charLight); scene.add(camera);
@@ -174,7 +179,7 @@ async function start() {
 
     const rig = createAvatar();
     scene.add(rig.group);
-    const isTouch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+    const isTouch = isTouchEarly;
     document.body.classList.toggle('touch', isTouch);
     if (window.innerWidth <= 900) document.body.classList.add('narrow');
     if (window.innerWidth <= 900) $('quick').classList.add('collapsed');
@@ -183,6 +188,11 @@ async function start() {
     // 첫 스폰: 광화문광장(세종대로) 남쪽 → 광화문·북악산 뷰
     controls.travelToLandmark('gwanghwamun');
     controls.cam.targetDist = 5.4; controls.cam.dist = 5.4; controls.cam.pitch = 0.16;
+
+    setLoading('서울 유동인구와 실차 교통을 준비하는 중…', 0.8);
+    await nextFrame();
+    const npcs = createNPCs(scene, { world, mobile: mobileLike, count: mobileLike ? 48 : 96, start: { x: controls.player.x, z: controls.player.z } });
+    if (world.roads.traffic.recenter) world.roads.traffic.recenter(controls.player.x, controls.player.z);
 
     // UI 연결
     buildUI();
@@ -210,8 +220,13 @@ async function start() {
 
       // 시간대
       $('timeSel').addEventListener('change', (e) => setTime(e.target.value));
-      // 외형
+      // 외형 — 랜덤 코디(🎲) + 기존 프리셋 4종
       const al = $('avatarList');
+      const cs = catalogStats();
+      const rbtn = document.createElement('button'); rbtn.type = 'button'; rbtn.className = 'av-card random'; rbtn.id = 'btnRandomOutfit'; rbtn.dataset.preset = '__random';
+      rbtn.innerHTML = `<b>🎲 랜덤 코디</b><small>GTA급 의상 풀 랜덤 조합 · 상의 ${cs.tops} · 하의 ${cs.bottoms} · 신발 ${cs.shoes} · 헤어 ${cs.hair} · 소품 ${cs.accessories}종</small>`;
+      rbtn.addEventListener('click', () => setRandomAvatar());
+      al.append(rbtn);
       for (const p of AVATAR_PRESETS) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'av-card'; b.dataset.preset = p.id;
         b.innerHTML = `<b>${p.name}</b><small>${p.desc}</small>`;
@@ -263,12 +278,32 @@ async function start() {
       const p = rig.setPreset(id);
       document.querySelectorAll('.av-card').forEach((c) => c.classList.toggle('on', c.dataset.preset === id));
       toast('외형: ' + p.name);
-      try { localStorage.setItem('seoul-realistic-preset', id); } catch {}
+      try { localStorage.setItem('seoul-realistic-preset', id); localStorage.removeItem('seoul-realistic-outfit'); } catch {}
+    }
+    function setRandomAvatar(outfit) {
+      const o = outfit || randomOutfit(Math.random);
+      rig.setOutfit(o);
+      document.querySelectorAll('.av-card').forEach((c) => c.classList.toggle('on', c.dataset.preset === '__random'));
+      toast('🎲 랜덤 코디: ' + outfitSummary(o), 2600);
+      try { localStorage.setItem('seoul-realistic-outfit', JSON.stringify(o)); localStorage.setItem('seoul-realistic-preset', '__random'); } catch {}
+      return o;
     }
     try {
+      const savedOutfit = localStorage.getItem('seoul-realistic-outfit');
       const saved = localStorage.getItem('seoul-realistic-preset');
-      if (saved && AVATAR_PRESETS.some((p) => p.id === saved)) setAvatar(saved);
-      else setAvatar('vice');
+      let restored = false;
+      if (saved === '__random' && savedOutfit) {
+        const o = JSON.parse(savedOutfit);
+        if (o && o.top && o.bottom && o.shoes && o.hair) {
+          rig.setOutfit(o);
+          document.querySelectorAll('.av-card').forEach((c) => c.classList.toggle('on', c.dataset.preset === '__random'));
+          restored = true;
+        }
+      }
+      if (!restored) {
+        if (saved && AVATAR_PRESETS.some((p) => p.id === saved)) setAvatar(saved);
+        else setAvatar('vice');
+      }
     } catch { setAvatar('vice'); }
 
     function travel(id) {
@@ -278,6 +313,7 @@ async function start() {
       if (ok) {
         controls.cam.targetDist = 6.2; controls.cam.dist = 6.2; controls.cam.pitch = 0.19;
         freeCam = null;
+        if (world.roads.traffic.recenter) world.roads.traffic.recenter(controls.player.x, controls.player.z);
         toast('이동: ' + lm.name);
         $('quick').classList.add('collapsed');
       }
@@ -397,6 +433,15 @@ async function start() {
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
     function clearFreeCam() { freeCam = null; }
+    function focusNpc(index, front = 2.0, sideOff = 0.35, height = 1.05) {
+      const n = npcs.npcs[index];
+      if (!n) return null;
+      const yaw = n.yaw + sideOff;
+      const cx = n.x + Math.sin(yaw) * front, cz = n.z + Math.cos(yaw) * front;
+      const cy = Math.max(n.y + height + 0.08, world.heightAt(cx, cz) + 0.85);
+      setFreeCam([cx, cy, cz], [n.x, n.y + height, n.z], 46);
+      return { ...npcs.getPedestrians()[index] };
+    }
     function viewLandmark(id) {
       const v = world.landmarkViews[id];
       if (!v) return false;
@@ -460,6 +505,7 @@ async function start() {
           vy: p.vy, speed: controls.state.sprint ? 20 : p.speed, facingYaw: p.facingYaw, swim: p.swim,
         });
       }
+      npcs.update(dt, controls.player);
       world.update(dt, camera);
       drawMinimap();
       uiAcc += dt;
@@ -473,11 +519,13 @@ async function start() {
     window.__seoulRealistic = {
       ready: false, frames: 0, world, controls, rig, camera, scene, renderer, state: controls.state,
       softwareGL, rendererName, landmarks, setTimeOfDay: setTime, setAvatarPreset: setAvatar,
-      travel, viewLandmark, setFreeCam, clearFreeCam,
+      npcs, setRandomAvatar, randomOutfit, outfitSummary, presetOutfit, wardrobeCatalog: catalogStats(),
+      getPedestrians: () => npcs.getPedestrians(), npcStats: () => npcs.getStats(),
+      focusNpc, viewLandmark, setFreeCam, clearFreeCam,
       setQuality: (q) => { quality = q; applyQuality(); },
-      getState: () => ({ ...controls.getState(), time: world.time, preset: rig.preset, fps: fpsVal, freeCam: !!freeCam, stats: world.stats }),
+      getState: () => ({ ...controls.getState(), time: world.time, preset: rig.preset, fps: fpsVal, freeCam: !!freeCam, stats: world.stats, npcStats: npcs.getStats(), carStats: world.roads.traffic.getStats ? world.roads.traffic.getStats() : null }),
       errors: window.__SEOUL_REAL_ERRORS__,
-      debug: { paintMapBase, world },
+      debug: { paintMapBase, world, npcs },
     };
 
     // 첫 프레임
