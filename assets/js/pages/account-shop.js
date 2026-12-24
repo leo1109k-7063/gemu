@@ -13,7 +13,8 @@ import {
 import {
   PARTS,
   SLOTS,
-  SLOT_NAMES
+  SLOT_NAMES,
+  DEFAULTS
 } from '../avatar-parts.js?v=71fix2';
 import {
   CARD_SKINS,
@@ -134,6 +135,26 @@ const validItems = () =>
   (shop?.items || []).filter(
     item => PARTS[item.slot]?.[item.id]
   );
+
+/*
+ * 서버(_gemu_sanitize_avatar)가 매 조회마다 현재 권한으로 거르지만,
+ * 캐시된 응답·이전 화면에 남은 등급 제한(Developer/Tester) 아이템도
+ * 계정 권한 기준으로 한 번 더 막는다. 소유 기록은 그대로 두고 표시·착용만 해제.
+ */
+function sanitizeWearing(avatar, s) {
+  const out = normalize(avatar);
+  const byId = new Map((s?.items || []).map(item => [item.id, item]));
+  for (const slot of SLOTS) {
+    const rarity = rarityOf(byId.get(out[slot]));
+    if (rarity === 'developer' && s?.developer_role !== true) {
+      out[slot] = DEFAULTS[slot];
+    } else if (rarity === 'tester' &&
+      !(s?.tester_role === true || s?.developer_role === true)) {
+      out[slot] = DEFAULTS[slot];
+    }
+  }
+  return out;
+}
 
 function drawPreview() {
   const look = selected
@@ -288,7 +309,7 @@ async function load() {
     }
 
     shop = result;
-    wearing = normalize(result.avatar);
+    wearing = sanitizeWearing(result.avatar, shop);
 
     render();
 
@@ -410,7 +431,7 @@ $('action').addEventListener(
         );
       }
 
-      wearing = normalize(saved.avatar);
+      wearing = sanitizeWearing(saved.avatar, shop);
       selected = null;
 
       // 화면에 표시되는 코인 값 동기화
@@ -445,7 +466,7 @@ async function refreshShop() {
       }
     );
 
-    wearing = normalize(shop.avatar);
+    wearing = sanitizeWearing(shop.avatar, shop);
     render();
 
   } catch (error) {
@@ -500,6 +521,13 @@ $('reauth').addEventListener('submit', async event => {
 $('reauth-cancel').addEventListener('click', closeReauth);
 
 load();
+
+// 상점 화면으로 돌아오면 권한 회수·해제를 바로 반영한다.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !shop || busy || reauthBusy) return;
+  if (!$('reauth').classList.contains('hidden')) return;
+  refreshShop();
+});
 
 
 /* 게임 아이템: 원래 꾸미기 상점 기능과 분리 */
