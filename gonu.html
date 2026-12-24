@@ -1229,7 +1229,7 @@ function checkVictory() {
       sub.innerText = '뛰어난 수읽기로 승리하셨습니다!';
       if (gameMode === 'ai' && !gonuRewardRequested) {
         gonuRewardRequested = true;
-        const rewardCoins = { easy: 3, medium: 5, hard: 7 }[aiDiff];
+        const rewardCoins = { easy: 6, medium: 10, hard: 15 }[aiDiff];
         document.getElementById('gonu-reward-status').textContent = `🪙 ${rewardCoins}코인 지급 확인 중…`;
         window.claimGonuReward?.(currentGame, aiDiff, gonuMatchId);
         window.gameXpClaim('gonu', `ai_${aiDiff}`, 'win', gonuMatchId);

@@ -106,7 +106,7 @@
     </div>
   </main>
 
-  <script type="module" src="assets/js/card-skins.js?v=20261223mc1"></script>
+  <script type="module" src="assets/js/card-skins.js?v=20261224balance1"></script>
   <script type="module">
     // ?mode=multi 이면 멀티(실시간 대전)만, 아니면 기존 싱글 플레이만 불러옵니다.
     const multi = new URLSearchParams(location.search).get('mode') === 'multi';
@@ -114,7 +114,7 @@
       document.documentElement.dataset.mcMode = 'multi';
       import('./assets/js/multi-casino.js?v=20261223mc1');
     } else {
-      import('./assets/js/classic/blackjack.js?v=20261223green1');
+      import('./assets/js/classic/blackjack.js?v=20261224balance1');
       import('./assets/js/pages/casino-game.js?v=20261223green1');
     }
   </script>

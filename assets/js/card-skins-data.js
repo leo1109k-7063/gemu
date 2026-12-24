@@ -21,49 +21,49 @@ export const CARD_SKINS = [
     id: 'royal',
     name: '로열 골드',
     desc: '아이보리 카드에 금장 이중 테두리, 왕관 문양 뒷면',
-    price: 10
+    price: 12
   },
   {
     id: 'sakura',
     name: '벚꽃 파스텔',
     desc: '연분홍 물결 앞면과 꽃잎이 흩날리는 뒷면',
-    price: 10
+    price: 12
   },
   {
     id: 'cyber',
     name: '네온 사이버',
     desc: '검은 카드에 청록·자홍 네온, 격자 회로 뒷면',
-    price: 12
+    price: 15
   },
   {
     id: 'vintage',
     name: '빈티지 카지노',
     desc: '크림 종이 카드에 짙은 녹색 테이블, 자주색 줄무늬 뒷면',
-    price: 12
+    price: 15
   },
   {
     id: 'holo',
     name: '홀로그램',
     desc: '무지개 포일이 흐르는 카드와 은은한 무지갯빛 뒷면',
-    price: 15
+    price: 18
   },
   {
     id: 'xmas_santa',
     name: '산타 벨벳',
     desc: '딥 레드·에메랄드 테이블, 금박 홀리 테두리와 산타 벨트 뒷면',
-    price: 12
+    price: 15
   },
   {
     id: 'xmas_snow',
     name: '화이트 스노우',
     desc: '겨울 밤 아이스 블루 테이블, 서리 눈꽃 테두리와 눈송이 결정 뒷면',
-    price: 12
+    price: 15
   },
   {
     id: 'xmas_ginger',
     name: '진저 쿠키',
     desc: '따뜻한 코코아·오븐 테이블, 캔디케인 테두리와 진저브레드 뒷면',
-    price: 15
+    price: 18
   }
 ];
 

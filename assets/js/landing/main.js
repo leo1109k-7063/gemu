@@ -2,7 +2,7 @@
    landing/main.js — 아케이드 · 비행기 착륙시키기 3D
    ========================================================= */
 import * as THREE from './vendor/three.module.min.js';
-import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261223jumbo3';
+import { AIRCRAFT, AIRCRAFT_BY_ID, DIFFICULTIES, pickRunway, runwayEnds, airportStyle } from './data.js?v=20261224balance1';
 import { AIRPORTS } from './airports-data.js?v=20261211scenery3';
 import { FlightSim } from './physics.js?v=20261223jumbo3';
 import { ATC } from './atc.js?v=20261211flight2';
@@ -554,7 +554,7 @@ function showLandingResult(data) {
   const t = data.touchdown;
   const score = data.score;
   app.lastLanding = data;
-  const rows = [['착륙 점수', `${score} / 100`, score >= 75 ? 'good' : score >= 60 ? 'warn' : 'bad'], ...touchdownRows(t),
+  const rows = [['착륙 점수', `${score} / 100`, score >= 75 ? 'good' : score >= 50 ? 'warn' : 'bad'], ...touchdownRows(t),
     ['정지 위치', `${Math.round(data.stop.z)} m`, data.stop.z <= app.runwayEnd.length ? 'good' : 'bad']];
   const freeMode = app.selection.mode === 'free';
   const actions = [];
@@ -563,9 +563,9 @@ function showLandingResult(data) {
   actions.push({ act: 'retry', label: '다시 도전' });
   actions.push({ act: 'menu', label: '메뉴' });
   showResultOverlay({
-    title: score >= 90 ? '🏆 완벽한 착륙!' : score >= 75 ? '👍 훌륭한 착륙' : score >= 60 ? '🙂 무난한 착륙' : '😅 안전하게 멈춰습니다',
+    title: score >= 90 ? '🏆 완벽한 착륙!' : score >= 75 ? '👍 훌륭한 착륙' : score >= 50 ? '🙂 무난한 착륙' : '😅 안전하게 멈춰습니다',
     subtitle: `${app.airport.name} 활주로 ${app.runwayEnd.designator} · 난이도 ${(DIFFICULTIES[app.selection.difficulty] || DIFFICULTIES[1]).name}${freeMode ? ' · 자유 비행' : ''}`,
-    rows, actions, tone: score >= 60 ? 'ok' : 'bad',
+    rows, actions, tone: score >= 50 ? 'ok' : 'bad',
     reward: app.claimed ? '이번 비행 보상은 이미 지급됐습니다.' : '🪙 보상 확인 중…'
   });
   claimReward(score, 'landed');
@@ -591,7 +591,7 @@ function showCrashResult(data) {
     subtitle: data.reason,
     rows,
     actions: [{ act: 'retry', label: '다시 도전', primary: true }, { act: 'menu', label: '메뉴' }],
-    tone: 'bad', reward: 'XP 1을 받습니다.'
+    tone: 'bad', reward: 'XP 2를 받습니다.'
   });
   claimReward(0, 'crash');
 }

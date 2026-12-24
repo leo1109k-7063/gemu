@@ -12,7 +12,7 @@ export const AIRCRAFT = [
     perf: { vref: 125, vr: 136, v1: 124, flapLanding: 3, flapTakeoff: 1 }
   },
   {
-    id: 'b737', name: 'B737-800', maker: 'Boeing', price: 40, isDefault: false, seats: 189,
+    id: 'b737', name: 'B737-800', maker: 'Boeing', price: 50, isDefault: false, seats: 189,
     length: 39.5, span: 35.9, fuselageR: 1.9, noseLen: 5.0, tailLen: 8.8, tailH: 7.2,
     wingY: -0.6, wingChord: 6.6, wingTipChord: 1.8, wingSweep: 7.8, dihedral: 0.10, winglet: true,
     engineR: 1.35, engineLen: 3.6, engineX: 4.9, engineY: -1.55, gearH: 2.4, gearX: 3.0, gearZ: -1.2,
@@ -21,7 +21,7 @@ export const AIRCRAFT = [
     perf: { vref: 130, vr: 141, v1: 128, flapLanding: 3, flapTakeoff: 1 }
   },
   {
-    id: 'a320', name: 'A320neo', maker: 'Airbus', price: 50, isDefault: false, seats: 180,
+    id: 'a320', name: 'A320neo', maker: 'Airbus', price: 60, isDefault: false, seats: 180,
     length: 37.6, span: 35.8, fuselageR: 1.9, noseLen: 5.1, tailLen: 8.2, tailH: 6.6,
     wingY: -0.6, wingChord: 6.5, wingTipChord: 1.6, wingSweep: 7.6, dihedral: 0.11, winglet: true,
     engineR: 1.55, engineLen: 4.0, engineX: 5.0, engineY: -1.5, gearH: 2.5, gearX: 3.05, gearZ: -1.3,
@@ -30,7 +30,7 @@ export const AIRCRAFT = [
     perf: { vref: 128, vr: 139, v1: 126, flapLanding: 3, flapTakeoff: 1 }
   },
   {
-    id: 'b787', name: 'B787-9', maker: 'Boeing', price: 80, isDefault: false, seats: 290,
+    id: 'b787', name: 'B787-9', maker: 'Boeing', price: 95, isDefault: false, seats: 290,
     length: 56.7, span: 60.1, fuselageR: 2.85, noseLen: 7.2, tailLen: 12.6, tailH: 9.4,
     wingY: -0.9, wingChord: 10.2, wingTipChord: 2.4, wingSweep: 13.5, dihedral: 0.10, raked: true,
     engineR: 2.1, engineLen: 6.2, engineX: 8.2, engineY: -2.2, gearH: 3.4, gearX: 4.4, gearZ: -2.2,
@@ -39,7 +39,7 @@ export const AIRCRAFT = [
     perf: { vref: 141, vr: 152, v1: 140, flapLanding: 3, flapTakeoff: 1 }
   },
   {
-    id: 'b777', name: 'B777-300ER', maker: 'Boeing', price: 120, isDefault: false, seats: 368,
+    id: 'b777', name: 'B777-300ER', maker: 'Boeing', price: 145, isDefault: false, seats: 368,
     length: 73.9, span: 64.8, fuselageR: 3.05, noseLen: 8.2, tailLen: 15.0, tailH: 10.2,
     wingY: -1.0, wingChord: 11.6, wingTipChord: 2.8, wingSweep: 14.4, dihedral: 0.09, raked: true,
     engineR: 2.45, engineLen: 7.0, engineX: 8.8, engineY: -2.4, gearH: 3.7, gearX: 4.6, gearZ: -2.4,
@@ -48,7 +48,7 @@ export const AIRCRAFT = [
     perf: { vref: 146, vr: 158, v1: 146, flapLanding: 3, flapTakeoff: 1 }
   },
   {
-    id: 'b747', name: 'B747-8 Intercontinental', maker: 'Boeing', price: 180, isDefault: false, seats: 467,
+    id: 'b747', name: 'B747-8 Intercontinental', maker: 'Boeing', price: 215, isDefault: false, seats: 467,
     length: 76.3, span: 68.4, fuselageR: 3.25, noseLen: 10.2, tailLen: 15.8, tailH: 10.6,
     wingY: -1.05, wingChord: 12.2, wingTipChord: 2.6, wingSweep: 15.2, dihedral: 0.085, raked: true,
     engines: 4, engineR: 1.62, engineLen: 5.2, engineX: 11.2, engineOuterX: 20.0, engineY: -2.45,
@@ -59,7 +59,7 @@ export const AIRCRAFT = [
     perf: { vref: 152, vr: 165, v1: 152, flapLanding: 3, flapTakeoff: 1 }
   },
   {
-    id: 'a380', name: 'A380-800', maker: 'Airbus', price: 220, isDefault: false, seats: 555,
+    id: 'a380', name: 'A380-800', maker: 'Airbus', price: 260, isDefault: false, seats: 555,
     length: 72.7, span: 79.8, fuselageR: 3.57, noseLen: 9.4, tailLen: 15.0, tailH: 11.2,
     wingY: -0.25, wingChord: 12.8, wingTipChord: 2.4, wingSweep: 15.6, dihedral: 0.10, raked: false,
     engines: 4, engineR: 1.78, engineLen: 5.8, engineX: 12.0, engineOuterX: 21.5, engineY: -2.6,
@@ -74,9 +74,9 @@ export const AIRCRAFT = [
 export const AIRCRAFT_BY_ID = Object.fromEntries(AIRCRAFT.map(a => [a.id, a]));
 
 export const DIFFICULTIES = [
-  { id: 0, key: 'easy', name: '초급', desc: '이벤트 가끔 · 바람 약함', chance: 0.25, wind: 0.65, coin: 3, xp: 2, color: '#5ee08a' },
-  { id: 1, key: 'normal', name: '중급', desc: '이벤트 절반 · 실제 날씨', chance: 0.5, wind: 1.0, coin: 5, xp: 4, color: '#ffcf40' },
-  { id: 2, key: 'hard', name: '고급', desc: '이벤트 거의 항상 · 강풍', chance: 0.85, wind: 1.3, coin: 8, xp: 6, color: '#ff6b6b' }
+  { id: 0, key: 'easy', name: '초급', desc: '이벤트 가끔 · 바람 약함', chance: 0.25, wind: 0.65, coin: 6, xp: 2, color: '#5ee08a' },
+  { id: 1, key: 'normal', name: '중급', desc: '이벤트 절반 · 실제 날씨', chance: 0.5, wind: 1.0, coin: 10, xp: 4, color: '#ffcf40' },
+  { id: 2, key: 'hard', name: '고급', desc: '이벤트 거의 항상 · 강풍', chance: 0.85, wind: 1.3, coin: 16, xp: 6, color: '#ff6b6b' }
 ];
 
 export const AIRPORT_STYLE = {
@@ -148,8 +148,8 @@ export function seedRandom(seed) {
 /** 난이도별 코인·XP (Supabase 51번 SQL과 같은 규칙) */
 export function rewardFor(difficulty, score, landed) {
   const d = DIFFICULTIES[difficulty] || DIFFICULTIES[1];
-  if (!landed) return { coins: 0, xp: 1 };
-  if (score < 60) return { coins: 0, xp: d.xp };
+  if (!landed) return { coins: 0, xp: 2 };
+  if (score < 50) return { coins: 0, xp: d.xp };
   let coins = d.coin;
   if (score >= 95) coins += 5; else if (score >= 80) coins += 2;
   let xp = d.xp + (score >= 90 ? 1 : 0);

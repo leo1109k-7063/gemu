@@ -35,12 +35,12 @@ export const MODE_LABEL = {
 /** 화면 안내용 보상표 (실제 지급액은 서버가 정하고 응답으로 돌려줍니다) */
 export const REWARD_TABLE = {
   win: {
-    ai_easy: { coins: 3, xp: 3 },
-    ai_medium: { coins: 5, xp: 5 },
-    ai_hard: { coins: 7, xp: 7 },
-    local: { coins: 4, xp: 4 },
-    solo: { coins: 5, xp: 5 },
-    solo_hard: { coins: 7, xp: 7 }
+    ai_easy: { coins: 6, xp: 6 },
+    ai_medium: { coins: 10, xp: 10 },
+    ai_hard: { coins: 15, xp: 15 },
+    local: { coins: 2, xp: 2 },
+    solo: { coins: 10, xp: 10 },
+    solo_hard: { coins: 15, xp: 15 }
   },
   lose: {
     ai_easy: { coins: 0, xp: 1 },
