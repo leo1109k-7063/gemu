@@ -715,8 +715,8 @@ $('card-shop-items').addEventListener('click', async event => {
 });
 
 // 공용 무르기 도구: 게임 아이템 > 게임 도구
-// 가격·수량은 서버(game_shop_tools) 기준, 서버를 못 읽으면 20코인·5개로 동작합니다.
-let undoToolPrice = 20;
+// 가격·수량은 서버(game_shop_tools) 기준, 서버를 못 읽으면 25코인·5개로 동작합니다.
+let undoToolPrice = 25;
 let undoToolQuantity = 5;
 async function loadUndoToolPrice() {
   try {
