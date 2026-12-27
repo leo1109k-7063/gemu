@@ -2,7 +2,7 @@
 // 플레이어와 같은 아바타·의상 시스템(wardrobe)을 공유하고, 각 NPC는 서로 겹치지 않는 코디를 착용한다.
 // 가까움(<42m) 풀 디테일 · 중거리(<102m) 경량 LOD · 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from './avatar.js?v=20261224npc1';
+import { createAvatar } from './avatar.js?v=20261228human3';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from './wardrobe.js?v=20261224npc1';
@@ -110,7 +110,7 @@ export function createNPCs(scene, opts = {}) {
   const world = opts.world;
   const mobile = !!opts.mobile;
   const count = opts.count || (mobile ? 48 : 96);
-  const nearR = mobile ? 26 : 30;
+  const nearR = mobile ? 11 : 18;
   const midR = mobile ? 64 : 88;
   const recycleR = mobile ? 180 : 240;
   const spawnMin = mobile ? 10 : 12;

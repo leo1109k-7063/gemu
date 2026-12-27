@@ -1,6 +1,9 @@
-// 🧍 구체적 스킨 아바타 v2 — 실사람 비율(1.62~1.88m) 계층 관절 + GTA급 의상/팔/다리/하의 파츠 시스템
+// 🧍 구체적 스킨 아바타 v3 — 연속 인체 표면·관절 스키닝·자연스러운 의상 실루엣
 // 플레이어와 NPC가 동일한 아바타·의상 시스템을 공유한다. (wardrobe.js 카탈로그 + 공유 지오메트리/재질 캐시)
 import * as T from '../landing/vendor/three.module.min.js';
+import { faceVariant, headSurface, eyePatch, browPatch, mouthPatch, nostrilPatch, earSurface, earInset,
+  torsoSurface, neckSurface, pelvisSurface, skirtSurface, armSurface, legSurface, shortsSurface,
+  makeFlex, handSurface, fingerSurface, shoeSurface, hairSurface, hairFall, reducedSurface, pantsPanel, makePantsFlex } from './human-geometry.js?v=20261228human3';
 import {
   SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
   AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,
@@ -129,17 +132,30 @@ const cachedMat = (key, make) => { if (!matCache.has(key)) matCache.set(key, mak
 function clothMat(fabric, colorHex) {
   const rough = fabric === 'leather' ? 0.28 : fabric === 'suit' ? 0.72 : fabric === 'denim' ? 0.86 : fabric === 'knit' ? 0.93 : fabric === 'sunset' ? 0.6 : 0.82;
   const metal = fabric === 'leather' ? 0.14 : 0.02;
-  return cachedMat(`cl|${fabric}|${colorHex}`, () => new T.MeshStandardMaterial({ map: tileTex(fabric), color: colorHex, roughness: rough, metalness: metal }));
+  return cachedMat(`cl|${fabric}|${colorHex}`, () => new T.MeshStandardMaterial({ map: tileTex(fabric), color: colorHex, roughness: rough, metalness: metal, bumpMap: tileTex(fabric), bumpScale: fabric === 'knit' ? .0015 : .00055 }));
 }
 function skinMat(tone) {
   const s = SKIN_BY_ID[tone] || SKIN_TONES[2];
   return cachedMat(`sk|${tone}`, () => new T.MeshStandardMaterial({ color: s.color, roughness: 0.62, metalness: 0.0 }));
 }
+function faceMat(tone) {
+  const s=SKIN_BY_ID[tone] || SKIN_TONES[2];
+  return cachedMat('face|'+tone,()=>new T.MeshStandardMaterial({color:s.color,vertexColors:true,roughness:.69,metalness:0}));
+}
+function skinShade(tone,kind) {
+  const s=SKIN_BY_ID[tone] || SKIN_TONES[2];
+  const c=new T.Color(s.color);
+  if(kind==='ear')c.lerp(new T.Color(s.lip),.30);
+  else if(kind==='rim')c.multiplyScalar(.53);
+  else if(kind==='line')c.lerp(new T.Color(s.lip),.55).multiplyScalar(.54);
+  return cachedMat('shade|'+tone+kind,()=>new T.MeshStandardMaterial({color:c,roughness:.78,side:T.DoubleSide}));
+}
 function lipMat(tone) {
   const s = SKIN_BY_ID[tone] || SKIN_TONES[2];
-  return cachedMat(`lip|${tone}`, () => new T.MeshStandardMaterial({ color: s.lip, roughness: 0.6 }));
+  return cachedMat(`lip|${tone}`, () => new T.MeshStandardMaterial({ color: new T.Color(s.color).lerp(new T.Color(s.lip),.50), roughness: 0.64, side:T.DoubleSide }));
 }
-function hairMat(color) { return cachedMat(`hr|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 })); }
+function hairMat(color) { return cachedMat(`hr|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.67, metalness: 0.0, side:T.DoubleSide })); }
+function hairShellMat(color) { return cachedMat('hs|'+color,()=>new T.MeshStandardMaterial({color,vertexColors:true,roughness:.68,side:T.DoubleSide})); }
 function detailMat(color) { return cachedMat(`dt|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.05 })); }
 function metalMat(color = 0xc9ccd0) { return cachedMat(`mt|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.85 })); }
 function shoeMat(style, color) {
@@ -150,9 +166,9 @@ function soleMat(color) { return cachedMat(`so|${color}`, () => new T.MeshStanda
 function lensMat(color, dark) {
   return cachedMat(`ln|${color}|${dark ? 1 : 0}`, () => new T.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.35, transparent: true, opacity: dark ? 0.9 : 0.34, depthWrite: false }));
 }
-function eyeWhiteMat() { return cachedMat('eyeW', () => new T.MeshStandardMaterial({ color: 0xf6f6f3, roughness: 0.32 })); }
-function irisMat(color) { return cachedMat(`iris|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.28 })); }
-function pupilMat() { return cachedMat('pupil', () => new T.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.25 })); }
+function eyeWhiteMat() { return cachedMat('eyeW', () => new T.MeshStandardMaterial({ color: 0xe4dfd8, roughness: 0.4, side:T.DoubleSide })); }
+function irisMat(color) { return cachedMat(`iris|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.34, side:T.DoubleSide })); }
+function pupilMat() { return cachedMat('pupil', () => new T.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.3, side:T.DoubleSide })); }
 function screenMat() { return cachedMat('screen', () => new T.MeshBasicMaterial({ color: 0xbfe4ff, toneMapped: false })); }
 
 /* =====================================================================
@@ -345,13 +361,8 @@ function hairGeo(style) {
 /* ---------- 상의 지오메트리 (캐시) ---------- */
 // 목·턱이 몸통에 파묻히지 않도록 가슴 캡슐은 어깨선 아래까지만, 어깨는 좌우 패드로 분리 구성
 function torsoBase(r, len, yc, zk, rUp, yUp) {
-  return [
-    C(CAP(r, len), 0, yc, 0, 1.08, 1, zk),
-    S(rUp * 0.8, -0.118, yUp, 0, 1.1, 0.58, 0.95),
-    S(rUp * 0.8, 0.118, yUp, 0, 1.1, 0.58, 0.95),
-    S(rUp * 0.58, -0.178, yUp - 0.018, 0, 1.0, 0.86, 0.95),
-    S(rUp * 0.58, 0.178, yUp - 0.018, 0, 1.0, 0.86, 0.95),
-  ];
+  const style=len<.08?'crop':r>=.155?'oversized':r<=.14?'vest':'tee';
+  return [C(torsoSurface(style),0,0,0)];
 }
 function lapelItems(scale = 1) {
   return [
@@ -502,11 +513,11 @@ function shoeGeos(style) {
 /* ---------- 액세서리 지오메트리 ---------- */
 const ACC_GEO = {
   wayfarerFrame: () => merged('acc_wf_frame', [
-    B(0.055, 0.042, 0.008, -0.04, 0.052, 0.108), B(0.055, 0.042, 0.008, 0.04, 0.052, 0.108),
+    C(TOR(0.025,0.003,8,24),-.04,.052,.108,1.10,.80,1), C(TOR(0.025,0.003,8,24),.04,.052,.108,1.10,.80,1),
     B(0.024, 0.012, 0.008, 0, 0.06, 0.108),
     B(0.008, 0.01, 0.11, -0.099, 0.056, 0.055), B(0.008, 0.01, 0.11, 0.099, 0.056, 0.055),
   ]),
-  wayfarerLens: () => merged('acc_wf_lens', [B(0.045, 0.03, 0.004, -0.04, 0.052, 0.1085), B(0.045, 0.03, 0.004, 0.04, 0.052, 0.1085)]),
+  wayfarerLens: () => merged('acc_wf_lens', [S(.025,-.04,.052,.1085,1.04,.76,.10),S(.025,.04,.052,.1085,1.04,.76,.10)]),
   aviatorFrame: () => merged('acc_av_frame', [
     B(0.075, 0.006, 0.006, -0.04, 0.078, 0.108), B(0.075, 0.006, 0.006, 0.04, 0.078, 0.108),
     B(0.02, 0.008, 0.006, 0, 0.062, 0.108),
@@ -590,10 +601,10 @@ export function createAvatar(opts = {}) {
   const hips = new T.Group(); hips.position.y = 0.98; model.add(hips);
   const spine = new T.Group(); spine.position.y = 0.06; hips.add(spine);
   const chest = new T.Group(); chest.position.y = 0.24; spine.add(chest);
-  const neck = new T.Group(); neck.position.y = 0.04; chest.add(neck);
-  const head = new T.Group(); head.position.set(0, 0.085, 0.005); neck.add(head);
-  const shoulderL = new T.Group(); shoulderL.position.set(-0.205, 0.105, 0); chest.add(shoulderL);
-  const shoulderR = new T.Group(); shoulderR.position.set(0.205, 0.105, 0); chest.add(shoulderR);
+  const neck = new T.Group(); neck.position.y = 0.14; chest.add(neck);
+  const head = new T.Group(); head.position.set(0, 0.100, 0.005); neck.add(head);
+  const shoulderL = new T.Group(); shoulderL.position.set(-0.187, 0.087, 0); chest.add(shoulderL);
+  const shoulderR = new T.Group(); shoulderR.position.set(0.187, 0.087, 0); chest.add(shoulderR);
   const elbowL = new T.Group(); elbowL.position.y = -0.29; shoulderL.add(elbowL);
   const elbowR = new T.Group(); elbowR.position.y = -0.29; shoulderR.add(elbowR);
   const wristL = new T.Group(); wristL.position.y = -0.26; elbowL.add(wristL);
@@ -617,7 +628,8 @@ export function createAvatar(opts = {}) {
   hipL.add(anchors.hipL); hipR.add(anchors.hipR); kneeL.add(anchors.kneeL); kneeR.add(anchors.kneeR);
   ankleL.add(anchors.ankleL); ankleR.add(anchors.ankleR);
 
-  const detailNodes = [];
+  const detailNodes = [], flexNodes = [], eyeNodes = [];
+  let lod=2;
   let swingK = 1;
   let lastDesc = null;
 
@@ -626,16 +638,23 @@ export function createAvatar(opts = {}) {
       const a = anchors[k];
       while (a.children.length) a.remove(a.children[0]);
     }
-    detailNodes.length = 0;
+    detailNodes.length = 0; flexNodes.length = 0; eyeNodes.length = 0;
   }
   function add(anchor, geo, mat, o = {}) {
     const m = new T.Mesh(geo, mat);
-    if (o.x !== undefined) m.position.set(o.x, o.y || 0, o.z || 0);
+    if (o.x !== undefined || o.y !== undefined || o.z !== undefined) m.position.set(o.x || 0, o.y || 0, o.z || 0);
     if (o.rx || o.ry || o.rz) m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
     if (o.sx !== undefined || o.sy !== undefined || o.sz !== undefined) m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
+    if(geo.userData.grid){m.userData.highGeometry=geo;m.userData.lowGeometry=reducedSurface(geo);}
     anchor.add(m);
     if (o.detail) detailNodes.push(m);
     return m;
+  }
+  function flex(anchor, geometry, material, joint, follow) {
+    const f=makeFlex(geometry,material,joint);
+    f.mesh.userData.highGeometry=geometry;f.mesh.userData.lowGeometry=reducedSurface(geometry);
+    anchor.add(f.mesh); flexNodes.push({bone:f.bone,follow});
+    return f.mesh;
   }
 
   /* ---------- 의상 적용 ---------- */
@@ -643,16 +662,19 @@ export function createAvatar(opts = {}) {
     lastDesc = desc;
     clearAnchors();
     const f = desc.frame === 'f';
-    const heightK = clamp((desc.height || 1.75) / 1.75, 0.88, 1.13);
+    const heightK = clamp((desc.height || 1.75) / 1.705, 0.9, 1.15);
     const buildW = desc.build === 'slim' ? 0.9 : desc.build === 'sturdy' ? 1.1 : 1.0;
     const frameW = (f ? 0.9 : 1.0) * buildW;
     model.scale.set(frameW, heightK, frameW);
+    // Preserve head breadth across body builds (no exaggerated squash).
+    head.scale.set(1/frameW,1,1/frameW);
+    neck.scale.set(1,1,1);
     hips.scale.set(f ? 0.97 : 1, 1, f ? 0.98 : 1);
-    chest.scale.set(f ? 0.93 : 1, 1, f ? 0.97 : 1);
-    shoulderL.position.x = -0.205 * (f ? 0.9 : 1);
-    shoulderR.position.x = 0.205 * (f ? 0.9 : 1);
-    hipL.position.x = -0.092 * (f ? 0.97 : 1);
-    hipR.position.x = 0.092 * (f ? 0.97 : 1);
+    chest.scale.set(1, 1, 1);
+    shoulderL.position.x = -0.187;
+    shoulderR.position.x = 0.187;
+    hipL.position.x = -0.092;
+    hipR.position.x = 0.092;
 
     const skin = SKIN_BY_ID[desc.skin] || SKIN_TONES[2];
     const mSkin = skinMat(skin.id), mLip = lipMat(skin.id), mHair = hairMat(desc.hair.color);
@@ -685,7 +707,16 @@ export function createAvatar(opts = {}) {
     else if (topId === 'crop_top') mainKey = 'crop_main';
     else if (topId === 'tank_top' || topId === 'knit_vest') mainKey = 'vest_main';
     else if (topId === 'knit_sweater') mainKey = 'oversized_main';
-    add(anchors.spine, G[mainKey](), mTop);
+    const coreStyle=mainKey==='crop_main'?'crop':mainKey==='vest_main'?'vest':mainKey==='oversized_main'?'oversized':mainKey==='trench_main'||mainKey==='longcoat_main'?'coat':'tee';
+    add(anchors.spine,torsoSurface(coreStyle),mTop);
+    // Add jacket tailoring as thin fabric overlays instead of thick floating blocks.
+    if(topDef.detail?.lapel){
+      const lapels=merged('lapels-real',[
+        B(.037,.183,.008,-.049,.280,.114,0,.09,.23),B(.037,.183,.008,.049,.280,.114,0,-.09,-.23)
+      ]);add(anchors.spine,lapels,mTop,{detail:true});
+    }
+    if(topDef.detail?.tail==='long')add(anchors.hips,skirtSurface(true,false),mTop);
+
 
     // 이너 V/셔츠/타이
     if (desc.top.inner != null && (topDef.detail?.lapel || topDef.detail?.innerV || topId === 'knit_vest')) {
@@ -698,30 +729,68 @@ export function createAvatar(opts = {}) {
       else add(anchors.spine, D.tie(), mTie);
     }
     // 디테일
-    if (topDef.detail?.hood) add(anchors.spine, D.hood(), mTop);
-    if (topDef.detail?.kangaroo) add(anchors.spine, D.kangaroo(), mTop, { detail: true });
-    if (topDef.detail?.hem) add(anchors.spine, D.hem_band(), topId === 'knit_sweater' || topId === 'cardigan' ? mTop : mAccent, { detail: topId !== 'oversized_hood' });
-    if (topDef.detail?.zip) add(anchors.spine, D.zip(), mZip, { detail: true });
-    if (topDef.detail?.pockets) add(anchors.spine, D.pockets(), mZip, { detail: true });
-    if (topDef.detail?.buttons) add(anchors.spine, D.buttons3(), mZip, { detail: true });
+    if(topDef.detail?.hood){
+      const hood=merged('folded_hood_real',[S(.105,0,.321,-.090,1.08,.55,.73),C(TOR(.078,.022,8,26,Math.PI),0,.361,-.078,1,1,1,Math.PI/2,0,Math.PI)]);
+      add(anchors.spine,hood,mTop);
+      add(anchors.spine,merged('hood_drawstrings_real',[C(CYL(.0025,.0025,.125,8),-.038,.297,.107,1,1,1,0,0,.09),C(CYL(.0025,.0025,.115,8),.038,.303,.107,1,1,1,0,0,-.09)]),mDark,{detail:true});
+    }
+    if (topDef.detail?.kangaroo) add(anchors.spine, D.kangaroo(), mTop, { sy:.82,sz:.36,z:.003,detail: true });
+    if(topDef.detail?.hem) add(anchors.spine,D.hem_band(),mTop,{y:-.080,sx:1.16,sy:.56,sz:1.03,detail:true});
+    if (topDef.detail?.zip) add(anchors.spine, D.zip(), mZip, { sx:.55,sz:.55,z:.016,detail: true });
+    if (topDef.detail?.pockets) add(anchors.spine, D.pockets(), mTop, { sy:.48,sz:.55,z:.000,detail: true });
+    if (topDef.detail?.buttons) add(anchors.spine, D.buttons3(), mZip, { sx:.60,sy:1,sz:.50,z:.007,detail: true });
     if (topDef.detail?.collar && (topId === 'tee' || topId === 'striped_tee' || topId === 'polo' || topId === 'hawaiian_shirt' || topId === 'knit_sweater')) {
-      add(anchors.spine, D.collar_ring(), topId === 'tee' || topId === 'striped_tee' ? mAccent : mTop, { detail: true });
+      add(anchors.spine,D.collar_ring(),mTop,{y:.056,sx:.82,sz:.82,sy:.65,detail:true});
     }
     if (topDef.detail?.belt) add(anchors.spine, D.belt(), mAccent, { detail: true });
     if (topDef.detail?.buckle) add(anchors.spine, D.buckle(), mZip, { detail: true });
     if (topId === 'crop_top') add(anchors.spine, D.waist_skin(), mSkin, { detail: true });
 
     /* ===== 목·머리 ===== */
-    add(anchors.chest, neckGeo(), mSkin);
-    add(anchors.head, headSkinGeo(), mSkin);
-    add(anchors.head, eyesWhiteGeo(), eyeWhiteMat());
-    const irisColor = desc.eye || [0x3a2a1e, 0x2a1c14, 0x4a5a6a, 0x3a5a3a][(desc.hair.color + desc.skin.length) % 4];
-    add(anchors.head, irisGeo(), irisMat(irisColor), { detail: true });
-    add(anchors.head, pupilGeo(), pupilMat(), { detail: true });
-    add(anchors.head, browsGeo(), mHair, { detail: true });
-    add(anchors.head, lipsGeo(), mLip, { detail: true });
-    if (desc.beard) add(anchors.head, beardGeo(), mHair, { detail: true });
-    add(anchors.head, hairGeo(desc.hair.style), mHair);
+    add(anchors.chest, neckSurface(), mSkin);
+    const variant=faceVariant(desc);
+    const face=add(anchors.head, headSurface(variant),faceMat(skin.id));
+    face.userData.lowFace=headSurface(variant,true);
+    face.userData.highFace=face.geometry;
+    for(const side of [-1,1]){
+      add(anchors.head,earSurface(side),mSkin);
+      add(anchors.head,earInset(side),skinShade(skin.id,'ear'),{detail:true});
+      add(anchors.head,eyePatch(variant,side,'rim'),skinShade(skin.id,'rim'),{detail:true});
+      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'white'),eyeWhiteMat(),{detail:true}));
+      const irisColor=desc.eye || 0x392c22;
+      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'iris'),irisMat(irisColor),{detail:true}));
+      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'pupil'),pupilMat(),{detail:true}));
+      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'glint'),detailMat(0xe7e5df),{detail:true}));
+      add(anchors.head,browPatch(variant,side),mHair,{detail:true});
+      add(anchors.head,nostrilPatch(variant,side),skinShade(skin.id,'rim'),{detail:true});
+    }
+    add(anchors.head,mouthPatch(variant,'lip'),mLip,{detail:true});
+    add(anchors.head,mouthPatch(variant,'line'),skinShade(skin.id,'line'),{detail:true});
+    if(desc.beard) {
+      // Close-cropped facial hair along jaw; avoid the old spherical chin.
+      add(anchors.head,beardGeo(),mHair,{sx:.88,sy:.45,sz:.82,y:-.017,z:.006,detail:true});
+    }
+    const hat=(desc.accessories||[]).find(a=>a.slot==='head');
+    const covered=hat && ['baseball_cap','beanie','bucket_hat'].includes(hat.id);
+    const style=desc.hair.style;
+    add(anchors.head,hairSurface(covered?'buzz':style),hairShellMat(desc.hair.color));
+    if(['bob','long_straight','wavy_medium'].includes(style))add(anchors.head,hairFall(style),hairShellMat(desc.hair.color));
+    if(!covered && ['tied','bun','twin_tails','spiky','mohawk','curly','side_part','short_crop'].includes(style)){
+      const locks=[];
+      if(style==='bun')locks.push(S(.045,0,.139,-.085,1,.9,1));
+      else if(style==='tied')locks.push(S(.038,0,.091,-.108),C(CAP(.026,.13),0,-.019,-.127,1,1,.87,.24));
+      else if(style==='twin_tails')for(const sign of [-1,1])locks.push(C(CAP(.025,.16),sign*.105,-.065,-.028,1,1,.85,.18,0,-sign*.15));
+      else if(style==='curly')for(let i=0;i<36;i++){
+        const a=i*2.399963,r=Math.sqrt(i/36)*.078;
+        locks.push(S(.025,Math.cos(a)*r,.158-r*.61,Math.sin(a)*r-.008,1,.68,1));
+      } else if(style==='mohawk'||style==='spiky')for(let i=0;i<9;i++){
+        const x=style==='mohawk'?0:Math.sin(i*1.8)*.045;
+        locks.push(S(.032,x,.162-.012*Math.abs(i-4)/4,.064-i*.017,.70,1.25,.74,-.38,0,-x*3));
+      } else if(style==='side_part'){
+        locks.push(S(.063,.023,.154,.025,1.08,.22,1.04,-.14,0,-.16));
+      }
+      if(locks.length)add(anchors.head,merged('real_locks_'+style,locks),mHair);
+    }
 
     /* ===== 액세서리: 머리/얼굴 ===== */
     const accBySlot = {};
@@ -768,62 +837,66 @@ export function createAvatar(opts = {}) {
 
     /* ===== 팔 ===== */
     function buildArm(side, shA, elA, wrA) {
-      if (armSleeve === 'long') {
-        add(shA, ARM_GEO.longUpper(), mSleeve);
-        add(elA, ARM_GEO.longFore(), mSleeve);
-        add(elA, ARM_GEO.cuff(), armExtras.stripeSleeve ? mAccent : mDark, { detail: true });
-      } else if (armSleeve === 'short') {
-        add(shA, ARM_GEO.upperSkin(), mSkin);
-        add(shA, ARM_GEO.shortSleeve(), mSleeve);
-        add(elA, ARM_GEO.foreSkin(), mSkin);
-      } else {
-        add(shA, ARM_GEO.shoulderSkin(), mSkin);
-        add(shA, ARM_GEO.upperSkin(), mSkin);
-        add(elA, ARM_GEO.foreSkin(), mSkin);
-      }
+      const follow=side<0?elbowL:elbowR;
+      flex(shA,armSurface(armSleeve==='long'?'long':'skin'),armSleeve==='long'?mSleeve:mSkin,.29,follow);
+      if(armSleeve==='short')add(shA,armSurface('short'),mSleeve);
+      if(armSleeve==='long')add(elA,ARM_GEO.cuff(),mSleeve,{sx:.71,sz:.72,detail:true});
       if (armExtras.stripeSleeve) {
-        add(shA, D.stripe_upper(), mAccent, { x: side * 0.057, y: -0.145, z: 0, detail: true });
-        add(elA, D.stripe_fore(), mAccent, { x: side * 0.049, y: -0.13, z: 0, detail: true });
+        add(shA, D.stripe_upper(), mAccent, { x: side * 0.057, y: -0.145, z: 0, sx:.55,sz:.62,detail: true });
+        add(elA, D.stripe_fore(), mAccent, { x: side * 0.043, y: -0.13, z: 0, sx:.55,sz:.62, detail: true });
       }
-      const hand = add(wrA, ARM_GEO.hand(), mSkin);
-      hand.scale.x = side;
+      // Continuous tapered palm and individually shaped, slightly relaxed fingers.
+      add(wrA,handSurface(),mSkin,{sx:.88,sz:.9});
+      for(let i=0;i<4;i++){
+        const x=side*(-.023+i*.015),len=[.049,.058,.060,.050][i],r=[.0071,.0075,.008,.0076][i];
+        add(wrA,fingerSurface(len,r),mSkin,{x,y:-.083+Math.abs(i-1.5)*.002,z:.004,rx:-.27-i*.03,rz:side*(i-1.5)*.028,detail:true});
+      }
+      add(wrA,fingerSurface(.045,.010),mSkin,{x:side*-.028,y:-.037,z:.011,rx:-.34,rz:-side*.52,detail:true});
     }
     buildArm(-1, anchors.shoulderL, anchors.elbowL, anchors.wristL);
     buildArm(1, anchors.shoulderR, anchors.elbowR, anchors.wristR);
     if (accBySlot.wrist) add(anchors.elbowR, ACC_GEO.watch(), metalMat(accBySlot.wrist.color), { detail: true });
 
     /* ===== 골반·하의 ===== */
-    add(anchors.hips, merged('pelvis', [S(0.165, 0, 0.015, 0, 1, 0.72, 0.70)]), clothMat(bottomDef.kind === 'skirt' ? 'solid' : desc.bottom.fabric, desc.bottom.color));
-    add(anchors.hips, merged('pelvis_belt', [C(CYL(0.158, 0.162, 0.045, 18), 0, 0.085, 0)]), detailMat(0x15171b), { detail: true });
-    add(anchors.hips, merged('pelvis_buckle', [B(0.05, 0.035, 0.015, 0, 0.085, 0.118)]), mZip, { detail: true });
+    if(bottomDef.kind==='pants' && topId==='crop_top' && ['slacks','chinos'].includes(bottomDef.id)){
+      add(anchors.hips, merged('real_belt', [C(CYL(.151,.154,.026,28),0,.079,0,1,1,.69)]),mDark,{detail:true});
+      add(anchors.hips, merged('real_buckle', [B(.037,.023,.007,0,.079,.107)]),mZip,{detail:true});
+    }
     if (bottomDef.kind === 'skirt') {
-      add(anchors.hips, bottomDef.len === 'long' ? LEG_GEO.skirtLong() : LEG_GEO.skirtMini(), clothMat(desc.bottom.fabric, desc.bottom.color));
+      add(anchors.hips, skirtSurface(bottomDef.len==='long',bottomDef.pleat), clothMat(desc.bottom.fabric, desc.bottom.color));
     }
     const mBottom = clothMat(desc.bottom.fabric, desc.bottom.color);
     const mBottomAccent = clothMat('solid', bottomDef.accent ?? 0xffffff);
 
     function buildLeg(side, hpA, knA, anA) {
-      if (bottomDef.kind === 'pants') {
-        add(hpA, LEG_GEO.longThigh(), mBottom);
-        add(knA, LEG_GEO.longShin(), mBottom);
-        if (bottomDef.detail?.cargo) add(hpA, LEG_GEO.cargoPocket(), mBottom, { x: side * 0.088, y: -0.20, z: 0.01, detail: true });
-        if (bottomDef.detail?.stripe) {
-          add(hpA, D.stripe_fore(), mBottomAccent, { x: side * 0.08, y: -0.21, z: 0, detail: true });
-          add(knA, D.stripe_fore(), mBottomAccent, { x: side * 0.065, y: -0.215, z: 0, detail: true });
-        }
-      } else if (bottomDef.kind === 'shorts') {
-        add(hpA, LEG_GEO.thighSkin(), mSkin);
-        add(hpA, LEG_GEO.shorts(), mBottom);
-        add(knA, LEG_GEO.shinSkin(), mSkin);
-      } else {
-        add(hpA, LEG_GEO.thighSkin(), mSkin);
-        add(knA, LEG_GEO.shinSkin(), mSkin);
+      const knee=side<0?kneeL:kneeR;
+      const pants=bottomDef.kind==='pants';
+      if(!pants)flex(hpA,legSurface('skin'),mSkin,.42,knee);
+      if(pants||bottomDef.kind==='shorts'){
+        const geometry=pantsPanel(side,bottomDef.id,!pants),f=makePantsFlex(geometry,mBottom,side);
+        f.mesh.userData.highGeometry=geometry;f.mesh.userData.lowGeometry=reducedSurface(geometry);
+        anchors.hips.add(f.mesh);flexNodes.push({bone:f.hip,follow:side<0?hipL:hipR},{bone:f.knee,follow:knee});
       }
-      // 신발
-      const sg = shoeGeos(shoeDef.id);
-      add(anA, sg.main, shoeMat(shoeDef.id, desc.shoes.color));
-      add(anA, sg.sole, soleMat(desc.shoes.sole));
-      if (sg.skin) add(anA, sg.skin, mSkin);
+      if (pants) {
+        if (bottomDef.detail?.cargo) add(hpA, LEG_GEO.cargoPocket(), mBottom, { x: side * 0.086, y: -0.20, z: 0.01, sx:.68,sy:.87,sz:.8,detail: true });
+        if (bottomDef.detail?.stripe) {
+          add(hpA, D.stripe_fore(), mBottomAccent, { x: side * 0.081, y: -0.21, z: 0, sx:.45,sz:.58,detail: true });
+          add(knA, D.stripe_fore(), mBottomAccent, { x: side * 0.055, y: -0.215, z: 0,sx:.45,sz:.52, detail: true });
+        }
+      }
+      const style=shoeDef.id;
+      if(style==='sandals'){
+        const sg=shoeGeos(style);
+        add(anA,sg.main,shoeMat(style,desc.shoes.color));add(anA,sg.skin,mSkin);
+      }else{
+        add(anA,shoeSurface(style),shoeMat(style,desc.shoes.color));
+        if(['hightop_sneakers','running_shoes','canvas_sneakers','dress_shoes'].includes(style)){
+          const laces=[];
+          for(let i=0;i<4;i++)laces.push(B(.054-i*.004,.003,.006,0,.017-i*.006,.038+i*.014,0,0,(i%2?.08:-.08)));
+          add(anA,merged('laces-real',laces),detailMat(desc.shoes.accent??0xd5d2ce),{detail:true});
+        }
+      }
+      add(anA,shoeSurface(style,true),soleMat(desc.shoes.sole));
     }
     buildLeg(-1, anchors.hipL, anchors.kneeL, anchors.ankleL);
     buildLeg(1, anchors.hipR, anchors.kneeR, anchors.ankleR);
@@ -844,6 +917,7 @@ export function createAvatar(opts = {}) {
     else if (bottomDef.kind === 'shorts') swingK = 0.9;
     else swingK = 1;
     if (topDef.detail?.tail === 'long') swingK = Math.min(swingK, 0.78);
+    if(lod===1)setLOD(1);
     return desc;
   }
 
@@ -861,16 +935,24 @@ export function createAvatar(opts = {}) {
   function setLOD(level) {
     if (level <= 0) { root.visible = false; return; }
     root.visible = true;
-    const show = level >= 2;
-    for (let i = 0; i < detailNodes.length; i++) detailNodes[i].visible = show;
+    lod=level;
+    const show=level>=2;
+    for(const n of detailNodes)n.visible=show;
+    model.traverse(n=>{if(n.userData.lowFace)n.geometry=show?n.userData.highFace:n.userData.lowFace;else if(n.userData.lowGeometry)n.geometry=show?n.userData.highGeometry:n.userData.lowGeometry;});
   }
 
   /* ---------- 애니메이션 ---------- */
   let t = 0, lean = 0, prevYaw = 0;
+  const joints=[hips,spine,chest,head,shoulderL,shoulderR,elbowL,elbowR,wristL,wristR,hipL,hipR,kneeL,kneeR,ankleL,ankleR];
+  const previous=new Float32Array(joints.length*3);
+  
   let current = 'vice';
 
   function update(dt, m = {}) {
     t += dt;
+    const oldY=hips.position.y;
+    for(let i=0;i<joints.length;i++){const r=joints[i].rotation;previous[i*3]=r.x;previous[i*3+1]=r.y;previous[i*3+2]=r.z;}
+
     const moving = !!m.moving, running = !!m.running, onGround = m.onGround !== false;
     const speedK = clamp((m.speed || 0) / 11, 0, 1.3);
     const phase = m.phase || 0;
@@ -885,15 +967,16 @@ export function createAvatar(opts = {}) {
       shoulderL.rotation.z = -0.45; shoulderR.rotation.z = 0.45;
       elbowL.rotation.x = -0.55; elbowR.rotation.x = -0.55;
       hipL.rotation.z = 0; hipR.rotation.z = 0;
+      hips.rotation.y=0;hips.rotation.z=0;ankleL.rotation.x=-.15;ankleR.rotation.x=-.10;
       hips.position.y = 0.98;
       spine.rotation.x = 0.08; spine.rotation.z = 0; spine.rotation.y = 0;
       head.rotation.x = -0.06; head.rotation.y = 0; head.rotation.z = 0;
     } else if (moving) {
       const run = running || speedK > 0.75;
-      thighAmp = (run ? 0.95 : 0.55) * swingK;
-      kneeAmp = (run ? 1.45 : 0.75) * Math.min(1, swingK + 0.1);
-      armAmp = run ? 0.95 : 0.48;
-      bob = (run ? 0.055 : 0.03) * Math.min(1, swingK + 0.2);
+      thighAmp = (run ? 0.76 : 0.42) * swingK;
+      kneeAmp = (run ? 1.30 : 0.65) * Math.min(1, swingK + 0.1);
+      armAmp = run ? 0.64 : 0.28;
+      bob = (run ? 0.032 : 0.014) * Math.min(1, swingK + 0.2);
       const sp = Math.sin(phase), cp = Math.cos(phase);
       hipL.rotation.x = -sp * thighAmp;
       hipR.rotation.x = sp * thighAmp;
@@ -924,16 +1007,16 @@ export function createAvatar(opts = {}) {
       const br = Math.sin(t * 1.7) * 0.5 + 0.5;
       const sway = Math.sin(t * 0.7) * 0.5 + 0.5;
       hipL.rotation.x = 0.02; hipR.rotation.x = -0.03;
-      hipL.rotation.z = 0.02; hipR.rotation.z = -0.02;
+      hipL.rotation.z = -0.025; hipR.rotation.z = 0.025;
       kneeL.rotation.x = 0.06 + Math.sin(t * 0.8) * 0.012; kneeR.rotation.x = 0.08;
       ankleL.rotation.x = 0; ankleR.rotation.x = 0;
       shoulderL.rotation.x = 0.06 + Math.sin(t * 1.1) * 0.025;
       shoulderR.rotation.x = -0.02 + Math.sin(t * 1.1 + 0.7) * 0.025;
-      shoulderL.rotation.z = -0.16 - br * 0.012;
-      shoulderR.rotation.z = 0.16 + br * 0.012;
+      shoulderL.rotation.z = -0.095 - br * 0.010;
+      shoulderR.rotation.z = 0.095 + br * 0.010;
       shoulderL.rotation.y = 0; shoulderR.rotation.y = 0;
-      elbowL.rotation.x = -0.24 - Math.sin(t * 1.4) * 0.03;
-      elbowR.rotation.x = -0.2 - Math.sin(t * 1.4 + 0.5) * 0.03;
+      elbowL.rotation.x = -0.13 - Math.sin(t * 1.4) * 0.025;
+      elbowR.rotation.x = -0.12 - Math.sin(t * 1.4 + 0.5) * 0.025;
       elbowL.rotation.z = 0; elbowR.rotation.z = 0;
       hips.position.y = 0.98 + Math.sin(t * 1.7) * 0.006;
       hips.rotation.y = Math.sin(t * 0.55) * 0.05;
@@ -972,6 +1055,30 @@ export function createAvatar(opts = {}) {
     if (m.headLook !== undefined && m.headLook !== null && !m.phone) {
       head.rotation.y += clamp(m.headLook, -0.8, 0.8) * (moving ? 0.7 : 1);
     }
+    // Smooth state transitions, forearm/knee skinning follows the exact same articulated pose.
+    const alpha=1-Math.exp(-Math.max(0,dt)*15);
+    for(let i=0;i<joints.length;i++){
+      const r=joints[i].rotation,j=i*3;
+      r.set(previous[j]+(r.x-previous[j])*alpha,previous[j+1]+(r.y-previous[j+1])*alpha,previous[j+2]+(r.z-previous[j+2])*alpha);
+    }
+    hips.position.y=oldY+(hips.position.y-oldY)*alpha;
+    if(onGround){
+      // Keep the lower shoe at ground level to counter the lift caused by knee bends.
+      // Uses the same joint hierarchy, not animation-dependent root teleportation.
+      const footY=(hip,knee,ankle)=>{
+        const h=hip.rotation.x,k=h+knee.rotation.x,p=k+ankle.rotation.x;
+        const base=-.02-.42*Math.cos(h)-.43*Math.cos(k);
+        return base-.11*Math.cos(p)-Math.max(.19*Math.sin(p),-.08*Math.sin(p));
+      };
+      const y=-Math.min(footY(hipL,kneeL,ankleL),footY(hipR,kneeR,ankleR));
+      const correction=clamp(y-hips.position.y,-.065,.025);
+      hips.position.y+=correction*.67;
+    }
+    for(const f of flexNodes)f.bone.rotation.copy(f.follow.rotation);
+    // Natural very brief blink; close only the eye overlays (face sockets stay stable).
+    const blinkTime=(t+((lastDesc?.hair?.color||0)%11)*.31)%4.6;
+    const blinking=blinkTime>4.48;
+    if(lod>=2)for(const e of eyeNodes)e.visible=!blinking;
     // 방향 전환 기울기
     const yaw = m.facingYaw ?? prevYaw;
     const dy = ((yaw - prevYaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -979,7 +1086,7 @@ export function createAvatar(opts = {}) {
     const targetLean = clamp(-dy / Math.max(dt, 0.001) * 0.06, -0.22, 0.22) * (moving ? 1 : 0.4);
     lean += (targetLean - lean) * Math.min(1, dt * 8);
     model.rotation.z = lean;
-    shadow.material.opacity = airborne ? 0.2 : 0.34;
+    shadow.scale.setScalar(airborne ? .86 : 1);
   }
 
   if (!opts.deferOutfit) setPreset(opts.preset || 'vice');

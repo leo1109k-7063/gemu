@@ -6,9 +6,9 @@ import {
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
 } from './map.js?v=20261224npc1';
 import { createWorld, TIME_PRESETS } from './world.js?v=20261224npc1';
-import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261224npc1';
+import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228human3';
 import { createControls } from './controls.js?v=20261224npc1';
-import { createNPCs } from './npcs.js?v=20261224npc1';
+import { createNPCs } from './npcs.js?v=20261228human3';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
 
 const $ = (id) => document.getElementById(id);
