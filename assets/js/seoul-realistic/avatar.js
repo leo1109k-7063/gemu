@@ -3,10 +3,10 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import { torsoSurface, neckSurface, skirtSurface, armSurface, legSurface,
   makeFlex, handSurface, fingerSurface, shoeSurface, reducedSurface, pantsPanel, makePantsFlex,
-  jacketPanel, jacketLapel, tailoredNeck, tailoredPocket, zipperBand, zipperTeeth,
-  tailorSeam, tailoredTie, tieKnot } from './human-geometry.js?v=20261228v4weapons1';
+  jacketPanel, jacketLapel, tailoredNeck, tailoredHem, tailoredPocket, zipperBand, zipperTeeth,
+  tailorSeam, tailoredTie, tieKnot, crossbodyStrap } from './human-geometry.js?v=20261228human4fix1';
 import { identity, realisticHead, faceMaps, bodyMaps, irisTexture, eyeGlobe, eyelid, eyeLine, lips, beardStubble,
-  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228v4weapons1';
+  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228human4fix1';
 import {
   SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
   AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,
@@ -170,8 +170,8 @@ function lidMat(tone){
 function skinShade(tone,kind){
   const s=SKIN_BY_ID[tone]||SKIN_TONES[2],c=new T.Color(s.color);
   if(kind==='ear')c.lerp(new T.Color(s.lip),.20);
-  else if(kind==='rim')c.lerp(new T.Color(s.lip),.18).multiplyScalar(.33);
-  else if(kind==='line')c.lerp(new T.Color(s.lip),.65).multiplyScalar(.39);
+  else if(kind==='rim')c.lerp(new T.Color(s.lip),.25).multiplyScalar(.20);
+  else if(kind==='line')c.lerp(new T.Color(s.lip),.65).multiplyScalar(.32);
   return cachedMat('shade4|'+tone+kind,()=>new T.MeshStandardMaterial({color:c,roughness:.76,side:T.DoubleSide}));
 }
 function lipMat(tone) {
@@ -228,7 +228,7 @@ const B = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => ({ geo: BOX(w, h, d), x,
 
 function merged(key, items) {
   if (geoCache.has(key)) return geoCache.get(key);
-  const pos = [], nor = [], uvs = [];
+  const pos = [], nor = [], uvs = [], cols = [];
   for (const it of items) {
     const src = it.geo.index ? it.geo.toNonIndexed() : it.geo.clone();
     const m = new T.Matrix4().compose(
@@ -242,6 +242,7 @@ function merged(key, items) {
       pos.push(p.getX(i), p.getY(i), p.getZ(i));
       nor.push(n.getX(i), n.getY(i), n.getZ(i));
       if (u) uvs.push(u.getX(i), u.getY(i)); else uvs.push(0, 0);
+      cols.push(1, 1, 1);
     }
     src.dispose();
   }
@@ -249,6 +250,7 @@ function merged(key, items) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
   g.computeBoundingSphere(); g.computeBoundingBox();
   geoCache.set(key, g);
   return g;
@@ -532,11 +534,11 @@ function shoeGeos(style) {
     sole = [B(0.10, 0.02, 0.26, 0, -0.10, 0.055), B(0.082, 0.03, 0.075, 0, -0.095, -0.045)];
   } else if (style === 'sandals') {
     main = [
-      B(0.102, 0.018, 0.045, 0, -0.056, 0.115), B(0.10, 0.018, 0.04, 0, -0.058, 0.06),
-      B(0.095, 0.018, 0.03, 0, -0.072, -0.03), B(0.02, 0.05, 0.02, 0.047, -0.075, -0.005), B(0.02, 0.05, 0.02, -0.047, -0.075, -0.005),
+      B(0.106, 0.014, 0.042, 0, -0.012, 0.118, -0.08, 0, 0), B(0.102, 0.014, 0.036, 0, 0.014, 0.060),
+      B(0.094, 0.014, 0.032, 0, 0.011, -0.046), B(0.014, 0.085, 0.016, 0.048, -0.02, -0.008), B(0.014, 0.085, 0.016, -0.048, -0.02, -0.008),
     ];
-    sole = [B(0.105, 0.028, 0.26, 0, -0.096, 0.05)];
-    skin = merged('foot_skin', [B(0.092, 0.05, 0.21, 0, -0.066, 0.05), S(0.04, 0, -0.07, 0.155, 1.05, 0.6, 0.9)]);
+    sole = [B(0.108, 0.026, 0.27, 0, -0.095, 0.05)];
+    skin = null;
   } else {
     main = [...sneakerUpper()]; sole = [B(0.11, 0.035, 0.275, 0, -0.0925, 0.055)];
   }
@@ -585,9 +587,10 @@ const ACC_GEO = {
   bucketHat: () => merged('acc_bucket', [
     C(CYL(0.095, 0.118, 0.10, 16), 0, 0.135, -0.004), C(CYL(0.12, 0.18, 0.02, 18), 0, 0.088, -0.004),
   ]),
-  headphones: () => merged('acc_headphones', [
-    C(TOR(0.112, 0.014, 8, 18, Math.PI), 0, 0.058, 0),
-    S(0.046, -0.108, 0.032, 0, 0.62, 1.0, 1.0), S(0.046, 0.108, 0.032, 0, 0.62, 1.0, 1.0),
+  headphones: () => merged('acc_headphones4', [
+    C(TOR(0.122, 0.012, 8, 18, Math.PI), 0, 0.062, 0),
+    S(0.044, -0.101, 0.030, 0, 0.52, 1.0, 1.0), S(0.044, 0.101, 0.030, 0, 0.52, 1.0, 1.0),
+    B(0.012, 0.05, 0.02, -0.101, 0.062, 0), B(0.012, 0.05, 0.02, 0.101, 0.062, 0),
   ]),
   chain: () => merged('acc_chain', [
     C(TOR(0.078, 0.009, 6, 18), 0, 0.315, 0.055, 1, 1, 1, 1.22, 0, 0),
@@ -598,7 +601,7 @@ const ACC_GEO = {
     B(0.07, 0.22, 0.03, 0.06, 0.20, 0.108),
   ]),
   crossbodyStrap: () => merged('acc_cb_strap', [B(0.028, 0.58, 0.02, 0, 0.165, 0.115, 0, 0, 0.62), B(0.028, 0.58, 0.02, 0, 0.165, -0.10, 0, 0, -0.62)]),
-  crossbodyBag: () => merged('acc_cb_bag', [B(0.09, 0.19, 0.25, -0.185, -0.055, 0.02), B(0.096, 0.07, 0.26, -0.185, 0.018, 0.02)]),
+  crossbodyBag: () => merged('acc_cb_bag4', [B(0.078, 0.19, 0.21, -0.19, -0.06, 0.02, 0, 0, 0.05), B(0.084, 0.065, 0.22, -0.186, 0.015, 0.02, 0, 0, 0.05)]),
   backpack: () => merged('acc_backpack', [
     B(0.26, 0.33, 0.15, 0, 0.17, -0.195), B(0.19, 0.09, 0.05, 0, 0.28, -0.275),
     B(0.04, 0.29, 0.02, -0.10, 0.22, 0.106), B(0.04, 0.29, 0.02, 0.10, 0.22, 0.106),
@@ -743,7 +746,7 @@ export function createAvatar(opts = {}) {
     const frameW = (f ? 0.9 : 1.0) * buildW;
     model.scale.set(frameW, heightK, frameW);
     // Preserve head breadth across body builds (no exaggerated squash).
-    head.scale.set((f?.975:1)/frameW,1,(f?.975:1)/frameW);
+    head.scale.set((f?.975:1)/frameW,0.955,(f?.975:1)/frameW);
     neck.scale.set(1,1,1);
     hips.scale.set(f ? 0.97 : 1, 1, f ? 0.98 : 1);
     chest.scale.set(1, 1, 1);
@@ -811,7 +814,7 @@ export function createAvatar(opts = {}) {
       add(anchors.spine,merged('hood_drawstrings_real',[C(CYL(.0025,.0025,.125,8),-.038,.297,.107,1,1,1,0,0,.09),C(CYL(.0025,.0025,.115,8),.038,.303,.107,1,1,1,0,0,-.09)]),mDark,{detail:true});
     }
     if (topDef.detail?.kangaroo) add(anchors.spine, D.kangaroo(), mTop, { sy:.82,sz:.36,z:.003,detail: true });
-    if(topDef.detail?.hem) add(anchors.spine,D.hem_band(),mTop,{y:-.080,sx:1.16,sy:.56,sz:1.03,detail:true});
+    if(topDef.detail?.hem) add(anchors.spine,tailoredHem(coreStyle,frame),mTop,{detail:true});
     if(topDetails.zip){
       add(anchors.spine,zipperBand(coreStyle,frame),seamMat,{detail:true});
       add(anchors.spine,zipperTeeth(coreStyle,frame),mZip,{detail:true});
@@ -889,7 +892,8 @@ export function createAvatar(opts = {}) {
     if (accBySlot.torso) {
       const a = accBySlot.torso;
       if (a.id === 'crossbody_bag') {
-        add(anchors.spine, ACC_GEO.crossbodyStrap(), detailMat(0x15171b), { sy:.94,y:-.016,detail: true });
+        add(anchors.spine, crossbodyStrap(coreStyle,frame,false), detailMat(0x15171b), { detail: true });
+        add(anchors.spine, crossbodyStrap(coreStyle,frame,true), detailMat(0x15171b), { detail: true });
         add(anchors.spine, ACC_GEO.crossbodyBag(), clothMat('leather', a.color), { detail: true });
       } else if (a.id === 'backpack') {
         add(anchors.spine, ACC_GEO.backpack(), clothMat('solid', a.color), { detail: true });
@@ -950,7 +954,8 @@ export function createAvatar(opts = {}) {
       const style=shoeDef.id;
       if(style==='sandals'){
         const sg=shoeGeos(style);
-        add(anA,sg.main,shoeMat(style,desc.shoes.color));add(anA,sg.skin,mSkin);
+        add(anA,shoeSurface(style,false,side),mSkin);
+        add(anA,sg.main,shoeMat(style,desc.shoes.color));
       }else{
         add(anA,shoeSurface(style,false,side),shoeMat(style,desc.shoes.color));
         if(['hightop_sneakers','running_shoes','canvas_sneakers','dress_shoes'].includes(style)){
@@ -1010,8 +1015,29 @@ export function createAvatar(opts = {}) {
 
   /* ---------- 애니메이션 ---------- */
   let t = 0, lean = 0, prevYaw = 0, holdK = 0;
-  const poleR = new T.Vector3(0.8, -1, -0.35), poleL = new T.Vector3(-0.8, -1, -0.35);
+  // 팔꿈치 힌트(pole vector): 오른팔은 아래·약간 바깥, 왼팔은 아래·왼쪽
+  const poleR = new T.Vector3(0.5, -1, -0.22), poleL = new T.Vector3(-0.62, -1, 0.05);
   const holdTargetR = new T.Vector3(), holdTargetL = new T.Vector3();
+  const _ikEpos = new T.Vector3(), _ikBdir = new T.Vector3(), _ikWrist = new T.Vector3(), _ikNl = new T.Vector3(), _ikQie = new T.Quaternion();
+  // 그립 지점으로 IK를 풀고, 손목은 0.075m 뒤로 물려 손바닥 중심이 그립에 오게 한 뒤
+  // 손바닥(+Z)이 무기 쪽 방향(palmN)을 향하도록 손목을 비틀어 준다.
+  function aimArm(sh, el, wr, target, pole, palmN) {
+    const k = holdK;
+    solveArmIK(sh, el, wr, target, pole, k);
+    _ikEpos.set(0, -0.29, 0).applyQuaternion(sh.quaternion).add(sh.position);
+    _ikBdir.copy(target).sub(_ikEpos);
+    if (_ikBdir.lengthSq() < 1e-6) return;
+    _ikBdir.normalize();
+    _ikWrist.copy(target).addScaledVector(_ikBdir, -0.075);
+    solveArmIK(sh, el, wr, _ikWrist, pole, k);
+    if (palmN) {
+      _ikQie.copy(sh.quaternion).multiply(el.quaternion).invert();
+      _ikNl.set(palmN[0], palmN[1], palmN[2]).applyQuaternion(_ikQie);
+      const a = Math.atan2(_ikNl.x, _ikNl.z);
+      _ikQ2.setFromEuler(_ikE.set(0, a, 0));
+      wr.quaternion.slerp(_ikQ2, k);
+    }
+  }
   const joints=[hips,spine,chest,head,shoulderL,shoulderR,elbowL,elbowR,wristL,wristR,hipL,hipR,kneeL,kneeR,ankleL,ankleR];
   const previous=new Float32Array(joints.length*3);
   
@@ -1039,6 +1065,7 @@ export function createAvatar(opts = {}) {
       hips.rotation.y=0;hips.rotation.z=0;ankleL.rotation.x=-.15;ankleR.rotation.x=-.10;
       hips.position.y = 0.98;
       spine.rotation.x = 0.08; spine.rotation.z = 0; spine.rotation.y = 0;
+      chest.rotation.y = 0;
       head.rotation.x = -0.06; head.rotation.y = 0; head.rotation.z = 0;
     } else if (moving) {
       const run = running || speedK > 0.75;
@@ -1138,6 +1165,21 @@ export function createAvatar(opts = {}) {
     if (m.headLook !== undefined && m.headLook !== null && !m.phone) {
       head.rotation.y += clamp(m.headLook, -0.8, 0.8) * (moving ? 0.7 : 1);
     }
+    const hold = m.hold;
+    holdK += ((hold && hold.active !== false ? 1 : 0) - holdK) * Math.min(1, dt * 12);
+    // 무기 장착 중 상체 조준 자세: 왼어깨 전진·흉곽 비틀림, 머리는 정면 유지
+    if (holdK > 0.001 && hold && hold.active !== false) {
+      spine.rotation.y += 0.05 * holdK;
+      chest.rotation.y += 0.13 * holdK;
+      chest.rotation.x = 0.02 * holdK;
+      head.rotation.y -= 0.16 * holdK;
+      shoulderL.position.z = 0.05 * holdK;
+      shoulderL.position.x = -0.181 + 0.02 * holdK;
+      shoulderR.position.z = -0.02 * holdK;
+    } else {
+      chest.rotation.x = 0;
+      shoulderL.position.z = 0; shoulderL.position.x = -0.181; shoulderR.position.z = 0;
+    }
     // Smooth state transitions, forearm/knee skinning follows the exact same articulated pose.
     const alpha=1-Math.exp(-Math.max(0,dt)*(moving?23:12));
     for(let i=0;i<joints.length;i++){
@@ -1158,13 +1200,11 @@ export function createAvatar(opts = {}) {
       hips.position.y+=correction*(moving?.91:.90);
     }
     // ---------- 무기 파지 IK (양손이 무기 그립을 정확히 잡도록) ----------
-    const hold = m.hold;
-    holdK += ((hold && hold.active !== false ? 1 : 0) - holdK) * Math.min(1, dt * 12);
     if (holdK > 0.004 && hold && hold.right && hold.left) {
       holdTargetR.set(hold.right[0], hold.right[1], hold.right[2]);
       holdTargetL.set(hold.left[0], hold.left[1], hold.left[2]);
-      solveArmIK(shoulderR, elbowR, wristR, holdTargetR, poleR, holdK);
-      solveArmIK(shoulderL, elbowL, wristL, holdTargetL, poleL, holdK);
+      aimArm(shoulderR, elbowR, wristR, holdTargetR, poleR, hold.rightN);
+      aimArm(shoulderL, elbowL, wristL, holdTargetL, poleL, hold.leftN);
     }
     for(const f of flexNodes)f.bone.rotation.copy(f.follow.rotation);
     const blinkCycle=3.4+(((lastDesc?.hair?.color||0)%17)/16)*2.2;
@@ -1175,7 +1215,10 @@ export function createAvatar(opts = {}) {
       const held=(lastDesc?.accessories||[]).some(a=>a.slot==='hand');
       const armedHold = holdK > 0.5;
       for(const f of fingers){
-        const grip=f.side>0&&(held||m.phone||armedHold)?(f.thumb?.11:.61):(f.side<0&&armedHold)?(f.thumb?.09:.5):moving&&running?(f.thumb?.05:.28):.035;
+        const grip = f.side>0 && (held||m.phone) ? (f.thumb?.11:.61)
+          : f.side>0 && armedHold ? (f.thumb?.30:.85)
+          : f.side<0 && armedHold ? (f.thumb?.26:.80)
+          : moving&&running ? (f.thumb?.05:.28) : .035;
         f.mesh.rotation.x=f.base-grip+.025*Math.sin(t*1.2);
       }
     }
@@ -1194,14 +1237,36 @@ export function createAvatar(opts = {}) {
         elbowL.rotation.x = -0.25; elbowR.rotation.x = -0.25;
         model.position.x = Math.sin(t * 46) * 0.022 * de; model.position.z = Math.cos(t * 39) * 0.016 * de;
       } else {
+        // 관절 기반 쓰러짐: 발뒤꿈치를 축으로 상체가 뒤로 넘어가고, 등·골반이 지면에 닿도록
+        // 모델을 0.112m 올린 뒤 다리·팔·머리를 관절별로 굽혀 몸을 평평하게 눕힌다.
+        const bnc = deadRaw > 0.62 ? Math.sin(Math.min(1, (deadRaw - 0.62) / 0.38) * Math.PI) * 0.032 : 0;
         model.rotation.x = -Math.PI * 0.5 * de;
-        model.position.y = 0.16 * de; model.position.z = -0.14 * de; model.position.x = 0;
-        shoulderL.rotation.z = -0.095 - 0.85 * de; shoulderR.rotation.z = 0.095 + 0.85 * de;
-        shoulderL.rotation.x = 0.06 - 0.35 * de; shoulderR.rotation.x = -0.02 - 0.22 * de;
-        elbowL.rotation.x = -0.13 - 0.25 * de; elbowR.rotation.x = -0.12 + 0.2 * de;
-        hipL.rotation.x = 0.02 - 0.16 * de; hipR.rotation.x = -0.03 + 0.12 * de;
-        kneeL.rotation.x = 0.06 + 0.24 * de; kneeR.rotation.x = 0.08 + 0.1 * de;
-        head.rotation.x = 0.1 * de; head.rotation.z = 0.22 * de;
+        model.position.y = 0.112 * de + bnc;
+        model.position.z = -0.10 * de;
+        model.position.x = 0;
+        hips.position.y = mix(hips.position.y, 0.978, de);
+        hips.rotation.y = mix(hips.rotation.y, 0.06, de);
+        hips.rotation.z = mix(hips.rotation.z, 0.03, de);
+        spine.rotation.x = mix(spine.rotation.x, -0.03, de);
+        spine.rotation.y = mix(spine.rotation.y, 0.04, de);
+        spine.rotation.z = mix(spine.rotation.z, 0.02, de);
+        chest.rotation.y = mix(chest.rotation.y, -0.05, de);
+        head.rotation.x = mix(head.rotation.x, -0.12, de);
+        head.rotation.y = mix(head.rotation.y, 0.12, de);
+        head.rotation.z = mix(head.rotation.z, 0.22, de);
+        // 왼다리: 무릎 세우고 발바닥을 바닥에
+        hipL.rotation.x = mix(hipL.rotation.x, -0.35, de); hipL.rotation.y = mix(hipL.rotation.y, -0.12, de); hipL.rotation.z = mix(hipL.rotation.z, -0.17, de);
+        kneeL.rotation.x = mix(kneeL.rotation.x, 0.70, de);
+        ankleL.rotation.x = mix(ankleL.rotation.x, 1.22, de);
+        // 오른다리: 펴져서 바닥에 누움
+        hipR.rotation.x = mix(hipR.rotation.x, -0.06, de); hipR.rotation.y = mix(hipR.rotation.y, 0.08, de); hipR.rotation.z = mix(hipR.rotation.z, 0.10, de);
+        kneeR.rotation.x = mix(kneeR.rotation.x, 0.10, de);
+        ankleR.rotation.x = mix(ankleR.rotation.x, 1.22, de);
+        // 팔: 양옆으로 벌어져 바닥에 (약간 비대칭)
+        shoulderL.rotation.x = mix(shoulderL.rotation.x, 0.30, de); shoulderL.rotation.y = mix(shoulderL.rotation.y, 0, de); shoulderL.rotation.z = mix(shoulderL.rotation.z, -1.02, de);
+        shoulderR.rotation.x = mix(shoulderR.rotation.x, 0.22, de); shoulderR.rotation.y = mix(shoulderR.rotation.y, 0, de); shoulderR.rotation.z = mix(shoulderR.rotation.z, 0.95, de);
+        elbowL.rotation.x = mix(elbowL.rotation.x, -0.30, de); elbowR.rotation.x = mix(elbowR.rotation.x, -0.22, de);
+        wristL.rotation.x = mix(wristL.rotation.x, -0.10, de); wristR.rotation.x = mix(wristR.rotation.x, -0.10, de);
       }
     } else {
       model.rotation.x = 0; model.position.x = 0; model.position.y = 0; model.position.z = 0;

@@ -1,8 +1,8 @@
 // 🔥 총기 발사·장전 모션 + 이펙트 풀(섬광/연기/탄피/트레이서/폭발/스파크/전기아크/폭죽/유혈/혈흔·탄흔 데칼) + Web Audio 절차적 합성
 // createWeaponEffects(scene) · WeaponSfx · createWeaponSystem({ scene, camera, mount, effects, sfx, onFire, ... })
 import * as T from '../landing/vendor/three.module.min.js';
-import { WEAPON_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228v4weapons1';
-import { buildWeapon, disposeWeapon, defaultHoldPose } from './weapons.js?v=20261228v4weapons1';
+import { WEAPON_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix1';
+import { buildWeapon, disposeWeapon, defaultHoldPose } from './weapons.js?v=20261228human4fix1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -659,8 +659,9 @@ export class WeaponSfx {
    포즈별 마운트 변환 (아바타 가슴 로컬 좌표)
    ===================================================================== */
 export const POSE_MOUNT = {
-  pistol: { pos: [0.15, 0.03, 0.40], rot: [0.0, 0.05, 0.0] },
-  long: { pos: [0.11, 0.075, 0.27], rot: [0.0, 0.045, 0.0] },
+  pistol: { pos: [0.14, 0.085, 0.39], rot: [0.0, 0.02, 0.0] },
+  // long 포즈의 z는 무기 개머리판(rearZ)이 오른어깨 앞에 닿도록 장착 시 동적으로 계산된다.
+  long: { pos: [0.10, 0.065, 0.455], rot: [0.0, -0.13, 0.0] },
   shoulder: { pos: [0.135, 0.105, 0.18], rot: [0.0, 0.035, 0.0] },
   minigun: { pos: [0.115, -0.14, 0.32], rot: [0.02, 0.05, 0.0] },
 };
@@ -677,6 +678,7 @@ export function createWeaponSystem(ctx = {}) {
   let mount = ctx.mount || null;
   const clock = { t: 0 };
   let equippedId = null, def = null, built = null, pose = 'none';
+  let rearZ = -0.30; // 현재 무기의 뒤쪽 끝(개머리판) 로컬 z — 개머리판이 어깨 앞에 오도록 마운트 z 계산
   let ammo = 0, reserve = 0;
   let cooldown = 0, triggerDown = false, triggerEdge = false, burstLeft = 0;
   let reload = null;
@@ -701,6 +703,7 @@ export function createWeaponSystem(ctx = {}) {
     if (!weaponId || weaponId === 'fist') { equippedId = null; onEvent?.('equip', null); return null; }
     def = WEAPON_BY_ID[weaponId];
     built = buildWeapon(weaponId);
+    try { rearZ = new T.Box3().setFromObject(built.group).min.z; } catch { rearZ = -0.30; }
     pose = defaultHoldPose(def);
     if (mount) mount.add(built.group);
     ammo = opts2.ammo ?? def.ammo;
@@ -962,6 +965,8 @@ export function createWeaponSystem(ctx = {}) {
     const m = POSE_MOUNT[pose] || POSE_MOUNT.long;
     let x = m.pos[0], y = m.pos[1], z = m.pos[2];
     let rx = m.rot[0], ry = m.rot[1], rz = m.rot[2];
+    // 어깨 견착: 개머리판 끝이 오른어깨 앞(z≈0.045)에 놓이도록 무기 길이에 맞춰 z를 잡는다.
+    if (pose === 'long') z = clamp(0.045 - rearZ, 0.245, 0.56);
     const k = def?.recoil ?? 0.3;
     // 장착 상승
     const eq = 1 - equipK;
@@ -1087,15 +1092,24 @@ export function createWeaponSystem(ctx = {}) {
   }
 
   const _holdM = new T.Matrix4(), _holdQ = new T.Quaternion(), _holdR = new T.Vector3(), _holdL = new T.Vector3(), _holdA = new T.Vector3(), ONE = new T.Vector3(1, 1, 1);
+  const _holdRN = new T.Vector3(), _holdLN = new T.Vector3();
   function getHold() {
     if (!def) return null;
     const right = [0.11, -0.02, 0.26], left = [0.05, -0.02, 0.36];
+    const rightN = [-1, 0, 0.15], leftN = [0.15, 1, 0.1];
     if (built && mount) {
-      _holdM.compose(mount.position, _holdQ.setFromEuler(mount.rotation), ONE);
+      _holdQ.setFromEuler(mount.rotation);
+      _holdM.compose(mount.position, _holdQ, ONE);
       const gr = built.parts.gripRight, gl = built.parts.gripLeft;
-      if (gr) { _holdR.copy(gr.position).applyMatrix4(_holdM); right[0] = _holdR.x; right[1] = _holdR.y; right[2] = _holdR.z; }
+      // 팜 중심이 그립을 감싸도록 손바닥 두께만큼 바깥으로 치우친 목표점
+      if (gr) {
+        const px = pose === 'pistol' ? 0.018 : 0.020, py = pose === 'pistol' ? 0 : 0.004;
+        _holdR.set(gr.position.x + px, gr.position.y + py, gr.position.z + 0.004).applyMatrix4(_holdM);
+        right[0] = _holdR.x; right[1] = _holdR.y; right[2] = _holdR.z;
+      }
       if (gl) {
         _holdL.copy(gl.position);
+        let offY = pose === 'pistol' ? 0 : 0.020;
         if (reload) {
           const t = clamp(reload.t, 0, 1), kind = reload.kind;
           const env = clamp(Math.min(t / 0.14, (1 - t) / 0.12), 0, 1);
@@ -1111,9 +1125,19 @@ export function createWeaponSystem(ctx = {}) {
           else if (kind === 'tube') { ay = -0.09; az = 0.07; }
           _holdA.set(ax, ay, az);
           _holdL.lerp(_holdA, env);
+          offY *= (1 - env);
         }
+        _holdL.y -= offY;
         _holdL.applyMatrix4(_holdM); left[0] = _holdL.x; left[1] = _holdL.y; left[2] = _holdL.z;
       }
+      // 손바닥(+Z)이 향할 방향 (무기 로컬 기준으로 정해 마운트 회전 적용)
+      if (pose === 'pistol') { _holdRN.set(-0.95, 0.05, 0.25); _holdLN.set(0.9, 0.1, 0.1); }
+      else if (pose === 'shoulder') { _holdRN.set(-0.8, -0.4, 0.4); _holdLN.set(-0.2, 0.9, 0.3); }
+      else if (pose === 'minigun') { _holdRN.set(-0.9, 0.1, 0.3); _holdLN.set(0.2, 0.9, 0.2); }
+      else { _holdRN.set(-0.9, 0.0, 0.35); _holdLN.set(0.15, 0.95, 0.15); }
+      _holdRN.applyQuaternion(_holdQ).normalize(); _holdLN.applyQuaternion(_holdQ).normalize();
+      rightN[0] = _holdRN.x; rightN[1] = _holdRN.y; rightN[2] = _holdRN.z;
+      leftN[0] = _holdLN.x; leftN[1] = _holdLN.y; leftN[2] = _holdLN.z;
     }
     return {
       pose,
@@ -1121,7 +1145,7 @@ export function createWeaponSystem(ctx = {}) {
       recoil: recoilCur,
       reload: reload ? { kind: reload.kind, t: clamp(reload.t, 0, 1) } : null,
       equip: equipK,
-      right, left,
+      right, left, rightN, leftN,
     };
   }
   function getState() {

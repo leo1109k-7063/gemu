@@ -34,7 +34,10 @@ function surface(rows,cols,fn,reverse=false){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(u,2));
-  if(c.length)g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+  // clothMat/ vertexColors 재질은 color 속성이 없으면 three.js 가 검정(0,0,0)으로 그리므로
+  // 색을 지정하지 않은 연속 표면에는 흰색(1,1,1)을 채워 넣는다.
+  if(c.length===p.length)g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+  else{const w=new Float32Array(p.length).fill(1);g.setAttribute('color',new T.Float32BufferAttribute(w,3));}
   g.setIndex(idx);g.userData.grid={rows,cols,reverse};g.computeVertexNormals();
   // Weld shading at the duplicate UV seam of full circular surfaces.
   const n=g.attributes.normal;
@@ -255,6 +258,29 @@ export function tailoredNeck(style,frame,kind){
     const y=.376-drop*Math.max(0,cs)+(v-.5)*.011;
     const q=bodyPoint(style,frame,clamp(y,rows[0][0],.381),a).pos;
     return {pos:[q[0]+Math.sin(a)*.0035,q[1],q[2]+cs*.0035]};
+  }));
+}
+// Crossbody strap that follows the torso surface (front & back) instead of a straight floating bar.
+export function crossbodyStrap(style,frame,back=false){
+  return cached('cbstrap4'+style+frame+back,()=>surface(26,6,(v,u)=>{
+    const rows=torsoRows(style,frame),sign=back?-1:1,t=v;
+    const dx=(-.146-.112)*sign,dy=.030-.340,dl=Math.hypot(dx,dy)||1,px=-dy/dl,py=dx/dl;
+    const x=mix(.112*sign,-.146*sign,t)+px*(u-.5)*.034;
+    const y=clamp(mix(.340,.030,t)+py*(u-.5)*.034,rows[0][0]+.012,.368);
+    const [rx]=interp(rows,y),s=clamp(x/Math.max(rx,.001),-.985,.985);
+    const a=back?Math.PI-Math.asin(s):Math.asin(s);
+    const q=bodyPoint(style,frame,y,a).pos,off=.0052;
+    return {pos:[q[0]+Math.sin(a)*off,y,q[2]+Math.cos(a)*off],color:[.94,.94,.94]};
+  }));
+}
+// Ribbed hem band that hugs the torso surface instead of a floating cylinder (no z-fighting).
+export function tailoredHem(style,frame){
+  return cached('hemrib4'+style+frame,()=>surface(6,54,(v,u)=>{
+    const rows=torsoRows(style,frame),y0=rows[0][0]+.004,y1=y0+.030;
+    const a=u*TAU,y=mix(y0,y1,v),q=bodyPoint(style,frame,y,a).pos,cs=Math.cos(a),sn=Math.sin(a);
+    const off=.0026+.0010*Math.sin(v*PI);
+    const shade=.93-.05*Math.sin(v*PI);
+    return {pos:[q[0]+sn*off,y,q[2]+cs*off],color:[shade,shade,shade]};
   }));
 }
 export function tailoredPocket(style,frame,side,chest=false){
