@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171b22">
+<title>NPC · 인물 에셋 테스트 | 테스터 센터</title>
+<link rel="stylesheet" href="../assets/css/npcs.css?v=20261228v4weapons1">
+<script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<section id="gate" class="gate" role="status">
+ <div><h1>NPC · 인물 에셋 테스트</h1><p id="gateStatus">권한 확인 중…</p><a href="index.html">← 테스터 센터</a><small>Tester / Developer 전용</small></div>
+</section>
+<main id="showroom" hidden>
+ <header class="top"><a href="index.html" class="back">← 테스터 센터</a><div class="brand"><strong>NPC · 인물 에셋 테스트</strong><span>인물 V4 · 의상 · LOD · 동작</span></div><button type="button" id="full" title="전체 화면">⛶ 전체 화면</button></header>
+ <div class="layout">
+  <aside class="catalog" aria-label="인물 설정">
+   <div class="catalog-section">
+    <h3>프리셋 (플레이어 4종)</h3>
+    <div class="preset-grid" id="presets"></div>
+   </div>
+   <div class="catalog-section">
+    <h3>LOD · 메시</h3>
+    <div class="lod-row" id="lodRow">
+     <button type="button" data-lod="3" aria-pressed="true">LOD3 플레이어</button>
+     <button type="button" data-lod="2" aria-pressed="false">LOD2 근거리 NPC</button>
+     <button type="button" data-lod="1" aria-pressed="false">LOD1 중거리 NPC</button>
+    </div>
+    <div class="mesh-stats" id="meshStats" style="margin-top:7px">삼각형 <b id="triCount">0</b> · 버텍스 <b id="vtxCount">0</b><br>메시 <b id="meshCount">0</b>개 · <span id="lodLabel">LOD3</span></div>
+   </div>
+   <div class="part-selects">
+    <label>피부 <select id="selSkin"></select></label>
+    <label>헤어 <select id="selHair"></select></label>
+    <label>모발색 <select id="selHairColor"></select></label>
+    <label>성별 프레임 <select id="selFrame"><option value="m">남성</option><option value="f">여성</option></select></label>
+    <label class="wide">상의 <select id="selTop"></select></label>
+    <label class="wide">하의 <select id="selBottom"></select></label>
+    <label class="wide">신발 <select id="selShoes"></select></label>
+   </div>
+   <div class="catalog-section">
+    <h3>소품 (슬롯별 1개 · 클릭 토글)</h3>
+   </div>
+   <div id="accList"></div>
+  </aside>
+  <section class="view">
+   <div id="stage"><canvas id="scene" aria-label="3D 인물 모델"></canvas>
+    <div id="npcStageInfo"><h1 id="outfitTitle">—</h1><p id="outfitDesc"></p></div>
+    <div id="animBadge">대기</div>
+    <div id="meshStatsOverlay">삼각형 <b id="triOverlay">0</b> · 버텍스 <b id="vtxOverlay">0</b></div>
+    <div id="loading" role="status" hidden>인물 생성 중…</div>
+    <div class="view-controls"><button type="button" data-cam="full" aria-pressed="true">전신</button><button type="button" data-cam="face">얼굴 정면</button><button type="button" data-cam="faceSide">얼굴 측면</button><button type="button" data-cam="upper">상반신</button><button type="button" data-cam="back">후면</button><button type="button" data-cam="shoes">신발</button></div>
+    <p class="hint">드래그 회전 · 휠/핀치 확대 · ←/→ 프리셋 전환 · R 랜덤 코디</p>
+    <button id="zoomIn" class="zoom plus" aria-label="확대">+</button><button id="zoomOut" class="zoom minus" aria-label="축소">−</button>
+   </div>
+   <div class="overview">
+    <div class="spec-lines" style="border-left:0;padding-left:0;grid-template-columns:repeat(2,minmax(0,1fr))">
+     <p><b>키/체형</b><span id="infoBody"></span></p><p><b>피부</b><span id="infoSkin"></span></p>
+     <p><b>헤어</b><span id="infoHair"></span></p><p><b>소품</b><span id="infoAcc"></span></p>
+     <p style="grid-column:1/-1"><b>코디</b><span id="infoOutfit"></span></p>
+    </div>
+   </div>
+   <div class="control-panel">
+    <div class="actions" role="group" aria-label="동작 테스트">
+     <button type="button" data-motion="idle" aria-pressed="true">대기</button>
+     <button type="button" data-motion="walk" aria-pressed="false">걷기</button>
+     <button type="button" data-motion="run" aria-pressed="false">달리기</button>
+     <button type="button" data-motion="jump" aria-pressed="false">점프</button>
+     <button type="button" data-motion="phone" aria-pressed="false">전화</button>
+     <button type="button" data-motion="hit" aria-pressed="false">💥 피격(혈흔)</button>
+     <button type="button" data-motion="dead" aria-pressed="false">☠️ 사망(쓰러짐)</button>
+     <button type="button" data-motion="stun" aria-pressed="false">⚡ 기절(스턴건)</button>
+    </div>
+    <div class="secondary">
+     <button type="button" id="wire" aria-pressed="false">🕸️ 와이어프레임</button>
+     <button type="button" id="auto" aria-pressed="false">↻ 자동 회전</button>
+     <button type="button" id="lightDay" aria-pressed="true">☀️ 낮</button>
+     <button type="button" id="lightEve" aria-pressed="false">🌇 저녁</button>
+     <button type="button" id="lightNight" aria-pressed="false">🌙 밤</button>
+     <span class="weapon-hold-row">🔫 무기 파지 <select id="weaponSel" aria-label="무기 파지 미리보기"></select></span>
+    </div>
+   </div>
+  </section>
+ </div>
+ <p class="foot">구체적 스킨 탐험 인물 V4 (8개 두개골 변형 · 눈꺼풀 모프 · IK 보행 · LOD3/2/1) · 의상 카탈로그 · NPC 전투 동작 미리보기</p>
+</main>
+<script type="module" src="../assets/js/npc-showroom/main.js?v=20261228v4weapons1"></script>
+</body></html>

@@ -15,6 +15,8 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   };
   const cam = { yaw: Math.PI, pitch: 0.24, dist: 4.6, targetDist: 4.6, shoulder: 0.62, fov: 62 };
   const state = { runToggle: false, sprint: false, fly: false, pointerLock: false, fps: 0, quality: 'high' };
+  let armedProvider = () => false; // 무기 장착 중에는 R(장전)·F(발사)를 무기 입력에 양보
+  const isArmed = () => { try { return !!armedProvider(); } catch { return false; } };
   const keys = new Set();
   const joy = { x: 0, y: 0, active: false };
   let jumpQueued = false, jumpHeld = false;
@@ -31,8 +33,8 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
     if (e.code === 'Space' && !e.repeat) { jumpQueued = true; jumpHeld = true; }
-    if (e.code === 'KeyR' && !e.repeat) setSprint(!state.sprint);
-    if (e.code === 'KeyF' && !e.repeat) setFly(!state.fly);
+    if (e.code === 'KeyR' && !e.repeat && !isArmed()) setSprint(!state.sprint);
+    if (e.code === 'KeyF' && !e.repeat && !isArmed()) setFly(!state.fly);
     if (e.code === 'KeyC' && !e.repeat) resetCamera();
     if (e.code === 'KeyP' && !e.repeat) togglePointerLock();
   };
@@ -363,5 +365,6 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   return {
     player, cam, state, keys, joy, update, travelToLandmark, setView, attachMobile,
     setSprint, setFly, resetCamera, togglePointerLock, getState, placeAt, dispose,
+    setArmedProvider: (fn) => { armedProvider = fn || (() => false); },
   };
 }

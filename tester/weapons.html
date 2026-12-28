@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171b22">
+<title>총기 도감 &amp; 모션 쇼룸 | 테스터 센터</title>
+<link rel="stylesheet" href="../assets/css/weapons.css?v=20261228v4weapons1">
+<script src="../assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+<section id="gate" class="gate" role="status">
+ <div><h1>총기 도감 &amp; 모션 쇼룸</h1><p id="gateStatus">권한 확인 중…</p><a href="index.html">← 테스터 센터</a><small>Tester / Developer 전용</small></div>
+</section>
+<main id="showroom" hidden>
+ <header class="top"><a href="index.html" class="back">← 테스터 센터</a><div class="brand"><strong>총기 도감 &amp; 모션 쇼룸</strong><span>GTA5 총기 50종 3D · 발사 · 장전</span></div><button type="button" id="full" title="전체 화면">⛶ 전체 화면</button></header>
+ <div class="layout">
+  <aside class="catalog" aria-label="총기 선택">
+   <div class="catalog-top"><div class="catalog-title"><b>총기 목록</b><span id="quantity"></span></div><input type="search" id="search" placeholder="총기 이름 검색 (한글/영문)" aria-label="총기 이름 검색"><div id="filters" role="group" aria-label="총기 분류"></div></div>
+   <div id="weaponList"></div>
+  </aside>
+  <section class="view">
+   <div id="stage"><canvas id="scene" aria-label="3D 총기 모델"></canvas>
+    <div class="weapon-info"><div id="category"></div><h1 id="name"></h1><span id="english"></span></div>
+    <div id="dummyBadge">🎯 더미 타깃 표시 중</div>
+    <div class="slowBadge">🐢 0.25× 슬로우모션</div>
+    <div id="loading" role="status" hidden>총기 모델 생성 중…</div>
+    <div id="hitMarkerShow" aria-hidden="true">✕</div>
+    <div class="view-controls"><button type="button" data-cam="orbit" aria-pressed="true">360°</button><button type="button" data-cam="right">우측면</button><button type="button" data-cam="left">좌측면</button><button type="button" data-cam="front">총구</button><button type="button" data-cam="rear">후면</button><button type="button" data-cam="top">상부</button></div>
+    <p class="hint">드래그 회전 · 휠/핀치 확대 · 좌우 방향키로 총기 전환 · Q/E 장전 방식 미리보기(총기별)</p>
+    <button id="zoomIn" class="zoom plus" aria-label="확대">+</button><button id="zoomOut" class="zoom minus" aria-label="축소">−</button>
+   </div>
+   <div class="overview">
+    <div class="sizes six"><div><span>장탄수</span><b id="specAmmo"></b></div><div><span>연사속도</span><b id="specRpm"></b></div><div><span>발사방식</span><b id="specFire"></b></div><div><span>장전방식</span><b id="specReload"></b></div><div><span>반동</span><b id="specRecoil"></b></div><div><span>무게</span><b id="specWeight"></b></div></div>
+    <div class="spec-lines"><p><b>구경</b><span id="specCaliber"></span></p><p><b>작동</b><span id="specAction"></span></p><p><b>총열</b><span id="specBarrel"></span></p><p><b>탄속</b><span id="specVelocity"></span></p><p><b>원형</b><span id="specOrigin"></span></p><p id="specNote"></p></div>
+   </div>
+   <div class="control-panel">
+    <div class="actions" role="group" aria-label="발사·장전 모션 테스트">
+     <button type="button" id="fireSemi">💥 단발 발사</button>
+     <button type="button" id="fireAuto">🔥 연사 테스트</button>
+     <button type="button" id="reloadBtn">🔄 장전 모션</button>
+     <button type="button" id="slow" aria-pressed="false">🐢 슬로우 0.25×</button>
+     <button type="button" id="sound" aria-pressed="true">🔊 사운드 ON</button>
+     <button type="button" id="previewAvatar" aria-pressed="false">🧍 파지 아바타</button>
+     <button type="button" id="target" aria-pressed="true">🎯 더미 타깃</button>
+     <button type="button" id="auto" aria-pressed="false">↻ 자동 회전</button>
+    </div>
+   </div>
+  </section>
+ </div>
+ <p class="foot">GTA5 총기 50종 절차적 3D 모델 · 발사/장전 모션 · 이펙트/사운드 테스트 전용 (본 게임 판정과 분리)</p>
+</main>
+<script type="module" src="../assets/js/weapons/main.js?v=20261228v4weapons1"></script>
+</body></html>

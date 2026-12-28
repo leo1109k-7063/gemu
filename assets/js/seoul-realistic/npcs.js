@@ -1,8 +1,9 @@
 // 🚶 유동인구(보행자) NPC — 서울 인도·광장·한강공원·랜드마크 주변 스트리밍 (데스크톱 96 / 모바일 48)
 // 플레이어와 같은 아바타·의상 시스템(wardrobe)을 공유하고, 각 NPC는 서로 겹치지 않는 코디를 착용한다.
-// 가까움(<42m) 풀 디테일 · 중거리(<102m) 경량 LOD · 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
+// 근거리 NPC(PC 18m / 모바일 11m)는 중간 밀도의 얼굴·피부·의상(LOD2), 중거리는 저밀도 LOD1, 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
+// 전투: NPC HP·피격(헤드샷/몸통)·비틀거림·넉백·유혈(파티클은 combat/effects)·사망 쓰러짐·기절(스턴건)·시체 정리 후 리스폰.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from './avatar.js?v=20261228human3';
+import { createAvatar } from './avatar.js?v=20261228v4weapons1';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from './wardrobe.js?v=20261224npc1';
@@ -173,6 +174,10 @@ export function createNPCs(scene, opts = {}) {
       speed: 1.1 + rng() * 0.55, phase: rng() * TAU,
       lod: 0, chatWith: -1, phone: mode === 'phone', lookAround: mode === 'idle',
       headLook: null, animAcc: 0,
+      // ---- 전투 상태 ----
+      hp: 100, maxHp: 100, state: 'alive',
+      staggerT: 0, knockVx: 0, knockVz: 0,
+      deadT: 0, deadKind: null, deadTimer: 0, stunTimer: 0, hitCount: 0,
     };
     npcs.push(n);
   }
@@ -341,6 +346,7 @@ export function createNPCs(scene, opts = {}) {
       for (const n of npcs) {
         const dx = n.x - px, dz = n.z - pz;
         if (dx * dx + dz * dz > recycleR * recycleR) {
+          if (n.state !== 'alive') { respawnNpc(n); continue; }
           if (n.mode === 'chat' && n.chatWith >= 0 && n.chatWith < n.idx) continue;
           spawnOne(n, cands, px, pz);
         }
@@ -353,10 +359,47 @@ export function createNPCs(scene, opts = {}) {
       let dx = n.x - px, dz = n.z - pz;
       let d2 = dx * dx + dz * dz;
 
+      // ---------- 피격·사망·기절 상태 처리 ----------
+      if (n.state !== 'alive') {
+        if (n.knockVx !== 0 || n.knockVz !== 0) {
+          n.x += n.knockVx * dt; n.z += n.knockVz * dt;
+          const decay = Math.exp(-dt * (n.state === 'stun' ? 8 : 4.5));
+          n.knockVx *= decay; n.knockVz *= decay;
+          if (Math.abs(n.knockVx) < 0.03) n.knockVx = 0;
+          if (Math.abs(n.knockVz) < 0.03) n.knockVz = 0;
+          n.x = clamp(n.x, -WORLD_HALF, WORLD_HALF); n.z = clamp(n.z, -WORLD_HALF, WORLD_HALF);
+          if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);
+          else n.y = world.heightAt(n.x, n.z) + 0.17;
+        }
+        if (n.state === 'dying') {
+          n.deadT = Math.min(1, n.deadT + dt / 0.5);
+          if (n.deadT >= 1) { n.state = 'dead'; n.deadTimer = 0; }
+        } else if (n.state === 'dead') {
+          n.deadTimer += dt;
+          if (n.deadTimer > CORPSE_TIME) { respawnNpc(n); }
+        } else if (n.state === 'stun') {
+          n.stunTimer -= dt;
+          n.deadT = Math.min(1, n.deadT + dt / 0.32);
+          if (n.stunTimer <= 0) { n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.staggerT = 0.4; }
+        }
+        if (n.staggerT > 0) n.staggerT = Math.max(0, n.staggerT - dt);
+      }
+
       // ---------- 이동 ----------
       const activeR = (midR + 25) * (midR + 25);
       let moving = false;
-      if (d2 < activeR) {
+      if (n.state === 'alive' && n.staggerT > 0) {
+        // 피격 비틀거림(넉백 이동만)
+        if (n.knockVx !== 0 || n.knockVz !== 0) {
+          n.x += n.knockVx * dt; n.z += n.knockVz * dt;
+          const decay = Math.exp(-dt * 7);
+          n.knockVx *= decay; n.knockVz *= decay;
+          if (Math.abs(n.knockVx) < 0.03) n.knockVx = 0;
+          if (Math.abs(n.knockVz) < 0.03) n.knockVz = 0;
+          if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);
+        }
+        n.staggerT = Math.max(0, n.staggerT - dt);
+      } else if (n.state === 'alive' && d2 < activeR) {
         if (n.mode === 'walk') {
           if (n.walkKind === 'road' && n.info) {
             // 플레이어 근접 회피 + 감속
@@ -415,9 +458,10 @@ export function createNPCs(scene, opts = {}) {
       g.position.set(n.x, n.y, n.z);
       g.rotation.y = n.yaw;
 
+      const alive = n.state === 'alive';
       const distP = Math.sqrt(d2);
       // 플레이어 응시(가까울 때)
-      if (distP < 6.5 && !n.phone && n.mode !== 'chat' && level === 2) {
+      if (alive && distP < 6.5 && !n.phone && n.mode !== 'chat' && level === 2) {
         const ang = Math.atan2(px - n.x, pz - n.z);
         n.headLook = wrapAngle(ang - n.yaw);
       } else n.headLook = null;
@@ -428,20 +472,96 @@ export function createNPCs(scene, opts = {}) {
         const dtA = dt * every;
         n.animAcc += dtA;
         n.avatar.update(dtA, {
-          phase: n.phase, moving: n.mode === 'walk' ? moving || n.pauseT <= 0 : false,
-          running: false, onGround: true, vy: 0, speed: n.speed,
-          facingYaw: n.yaw, phone: n.phone, chat: n.mode === 'chat', lookAround: n.lookAround,
+          phase: n.phase, moving: alive && n.mode === 'walk' ? moving || n.pauseT <= 0 : false,
+          running: false, onGround: alive, vy: 0, speed: n.speed,
+          facingYaw: n.yaw, phone: alive && n.phone, chat: alive && n.mode === 'chat', lookAround: alive && n.lookAround,
           headLook: n.headLook,
+          deadT: n.deadT || 0, deadKind: n.deadKind, stun: n.state === 'stun',
+          hurt: n.staggerT > 0 && alive ? Math.min(1, n.staggerT / 0.32) : 0,
         });
       }
     }
+  }
+
+  /* ---------- 피격 · 사망 · 기절 · 리스폰 API ---------- */
+  const CORPSE_TIME = 14; // 시체 정리까지 (초) — 이후 밀도 유지 리스폰
+
+  function respawnNpc(n) {
+    n.hp = n.maxHp; n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.deadTimer = 0;
+    n.staggerT = 0; n.knockVx = 0; n.knockVz = 0; n.stunTimer = 0;
+    const px = lastPx ?? 0, pz = lastPz ?? 190;
+    let cands = collectCandidates(px, pz, spawnMin + 6, spawnMax);
+    if (cands.road.length + cands.area.length < 6) cands = collectCandidates(px, pz, 14, spawnMax + 120);
+    const pool = [...cands.road, ...cands.area];
+    if (pool.length) {
+      const nd = pool[Math.floor(rng() * pool.length)];
+      n.x = nd.x; n.y = nd.y; n.z = nd.z;
+      if (nd.kind === 'road') {
+        n.walkKind = 'road'; n.info = nd.info; n.off = nd.off; n.s = nd.s; n.side = nd.side;
+        n.dir = rng() < 0.5 ? 1 : -1; n.nudge = 0; n.pauseT = 0;
+        n.yaw = Math.atan2(nd.tx * n.dir, nd.tz * n.dir);
+      } else {
+        n.walkKind = 'area'; n.info = null; n.home = nd; n.roam = nd.roam;
+        n.x = nd.x + (rng() - 0.5) * 1.5; n.z = nd.z + (rng() - 0.5) * 1.5;
+        n.y = nd.y; n.yaw = rng() * TAU; n.pauseT = 0.5;
+        n.tx = n.x; n.tz = n.z;
+      }
+      if (n.mode === 'chat') { n.mode = 'idle'; n.lookAround = true; n.phone = false; }
+      n.phone = n.mode === 'phone'; n.lookAround = n.mode === 'idle' || n.lookAround;
+    } else {
+      n.x = clamp(px + (rng() - 0.5) * 60, -WORLD_HALF, WORLD_HALF); n.z = clamp(pz + (rng() - 0.5) * 60, -WORLD_HALF, WORLD_HALF);
+      n.y = world.heightAt(n.x, n.z) + 0.14; n.walkKind = 'area';
+    }
+    n.lod = 0; n.animAcc = 0; n.headLook = null;
+    n.avatar.setLOD(0);
+  }
+
+  // NPC 피격 처리 — info: { damage, part: 'head'|'body'|'leg', dir:{x,z}, stun, stunTime, explosive }
+  function hitNpc(n, info = {}) {
+    if (!n) return { hit: false };
+    if (n.state === 'dead' || n.state === 'dying') return { hit: true, already: true, killed: false, hp: n.hp, state: n.state };
+    const dir = info.dir || { x: 0, z: 1 };
+    if (info.stun) {
+      n.state = 'stun'; n.stunTimer = Math.max(n.stunTimer, info.stunTime ?? 5);
+      n.deadKind = 'stun'; n.deadT = Math.min(0.35, n.deadT + 0.15);
+      n.knockVx += dir.x * 1.4; n.knockVz += dir.z * 1.4; n.staggerT = 0.4;
+      n.hitCount++;
+      return { hit: true, killed: false, stunned: true, hp: n.hp, state: n.state };
+    }
+    if (n.state === 'stun') { n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.stunTimer = 0; }
+    const dmg = Math.max(0, info.damage ?? 20);
+    n.hp = Math.max(0, n.hp - dmg);
+    n.hitCount++;
+    const knock = info.explosive ? 5.5 : (info.part === 'head' ? 1.7 : 1.1);
+    n.knockVx += dir.x * knock; n.knockVz += dir.z * knock;
+    n.staggerT = Math.max(n.staggerT, info.explosive ? 0.55 : 0.34);
+    if (n.hp <= 0) {
+      n.state = 'dying'; n.deadT = 0; n.deadKind = info.explosive ? 'blast' : 'shot'; n.deadTimer = 0;
+      n.knockVx += dir.x * (info.explosive ? 6.5 : 2.4); n.knockVz += dir.z * (info.explosive ? 6.5 : 2.4);
+      // 죽은 NPC의 위치 기준 바닥 높이 보정
+      if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);
+      return { hit: true, killed: true, head: info.part === 'head', hp: 0, state: n.state, x: n.x, y: n.y, z: n.z };
+    }
+    return { hit: true, killed: false, head: info.part === 'head', hp: n.hp, state: n.state, x: n.x, y: n.y, z: n.z };
+  }
+
+  function reviveAll() {
+    for (const n of npcs) {
+      if (n.state !== 'alive') { n.hp = n.maxHp; n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.stunTimer = 0; n.staggerT = 0; n.knockVx = n.knockVz = 0; }
+    }
+  }
+
+  function combatStats() {
+    let alive = 0, dying = 0, dead = 0, stun = 0;
+    for (const n of npcs) { if (n.state === 'alive') alive++; else if (n.state === 'stun') stun++; else if (n.state === 'dead') dead++; else dying++; }
+    return { alive, dying, dead, stun };
   }
 
   /* ---------- 통계·디버그 ---------- */
   function getStats() {
     const tops = new Set(), bottoms = new Set(), shoes = new Set(), hair = new Set(), accSet = new Set(), sigs = new Set();
     let longSleeve = 0, shortSleeve = 0, sleeveless = 0, pants = 0, shorts = 0, skirts = 0;
-    let near = 0, mid = 0, walk = 0, idle = 0, phone = 0, chat = 0, withAcc = 0, totalAcc = 0;
+    let near = 0, mid = 0, walk = 0, idle = 0, phone = 0, chat = 0, withAcc = 0, totalAcc = 0, dead = 0, dying = 0, stunned = 0;
     for (const n of npcs) {
       const o = n.outfit;
       tops.add(o.top.id); bottoms.add(o.bottom.id); shoes.add(o.shoes.id); hair.add(o.hair.style); sigs.add(n.signature);
@@ -449,6 +569,7 @@ export function createNPCs(scene, opts = {}) {
       if (o.bottom.kind === 'pants') pants++; else if (o.bottom.kind === 'shorts') shorts++; else skirts++;
       if (n.lod === 2) near++; else if (n.lod === 1) mid++;
       if (n.mode === 'walk') walk++; else if (n.mode === 'phone') phone++; else if (n.mode === 'chat') chat++; else idle++;
+      if (n.state === 'dead') dead++; else if (n.state === 'dying') dying++; else if (n.state === 'stun') stunned++;
       for (const a of o.accessories) accSet.add(a.id);
       if (o.accessories.length) { withAcc++; totalAcc += o.accessories.length; }
     }
@@ -459,7 +580,7 @@ export function createNPCs(scene, opts = {}) {
       sleeveMix: { long: longSleeve, short: shortSleeve, sleeveless },
       bottomMix: { pants, shorts, skirts },
       withAccessory: withAcc, totalAccessories: totalAcc,
-      nodeCount: nodes.length,
+      nodeCount: nodes.length, dead, dying, stunned,
     };
   }
   function getPedestrians() {
@@ -475,10 +596,11 @@ export function createNPCs(scene, opts = {}) {
       accessories: n.outfit.accessories.map((a) => a.id),
       frame: n.outfit.frame, build: n.outfit.build, height: n.outfit.height, skin: n.outfit.skin,
       summary: outfitSummary(n.outfit), signature: n.signature,
+      hp: n.hp, maxHp: n.maxHp, state: n.state, deadT: +(n.deadT || 0).toFixed(2), stunTimer: +Math.max(0, n.stunTimer || 0).toFixed(1),
     }));
   }
   function setPaused(v) { paused = !!v; }
   function refresh() { spawnAll(lastPx ?? 0, lastPz ?? 190); }
 
-  return { group, npcs, nodes, update, getStats, getPedestrians, setPaused, refresh, count };
+  return { group, npcs, nodes, update, getStats, getPedestrians, setPaused, refresh, count, hitNpc, reviveAll, respawnNpc, combatStats, CORPSE_TIME };
 }

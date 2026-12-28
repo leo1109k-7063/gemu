@@ -400,9 +400,29 @@ export function createWorld(scene, renderer, opts = {}) {
   // 권역별로 고르게 퍼지도록 셔플 후 상한까지 선택
   candidates.sort((a, b) => a.key - b.key);
   const chosen = candidates.slice(0, MAXB);
+  const buildingBoxes = []; // 총기 피격 판정용 건물 OBB 목록 (x,z,baseY,w,h,d,yaw)
   for (const c of chosen) {
-    pushBuilding(c.style, c.x, terrainHeight(c.x, c.z) - 0.6, c.z, c.w, c.h, c.dp, c.yaw, c.tint);
+    const baseY = terrainHeight(c.x, c.z) - 0.6;
+    pushBuilding(c.style, c.x, baseY, c.z, c.w, c.h, c.dp, c.yaw, c.tint);
+    buildingBoxes.push({ x: c.x, z: c.z, baseY, w: c.w, h: c.h, d: c.dp, yaw: c.yaw, cy: baseY + c.h / 2 });
     buildingTotal++;
+  }
+  // 공간 해시 (판정 시 주변 후보만 검사)
+  const bHash = new Map();
+  const bCell = 120;
+  for (let i = 0; i < buildingBoxes.length; i++) {
+    const b = buildingBoxes[i];
+    const r = Math.hypot(b.w, b.d) * 0.5 + 1;
+    for (let gx = Math.floor((b.x - r) / bCell); gx <= Math.floor((b.x + r) / bCell); gx++) {
+      for (let gz = Math.floor((b.z - r) / bCell); gz <= Math.floor((b.z + r) / bCell); gz++) {
+        const k = gx + ',' + gz;
+        if (!bHash.has(k)) bHash.set(k, []);
+        bHash.get(k).push(i);
+      }
+    }
+  }
+  function buildingsNear(x, z) {
+    return bHash.get(Math.floor(x / bCell) + ',' + Math.floor(z / bCell)) || [];
   }
   const buildingMeshes = [];
   for (const n of bStyleNames) {
@@ -664,6 +684,7 @@ export function createWorld(scene, renderer, opts = {}) {
     group, scene, terrain, waterMat, roads, landmarks: landmarksApi, landmarkViews,
     setTimeOfDay, get time() { return currentTime; }, TIME_PRESETS, groundInfo, heightAt,
     update, setQuality, dispose,
+    buildings: buildingBoxes, buildingsNear,
     stats: {
       buildings: buildingTotal, candidates: candidates.length, trees: treeCount, roads: roads.roadInfos.length,
       lamps: roads.lampCount, signs: roads.signCount, cars: roads.traffic.count,

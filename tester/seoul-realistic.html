@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101820">
 <title>🌆 구체적 스킨 탐험 | 테스터 센터</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌆%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/seoul-realistic.css?v=20261224npc1">
+<link rel="stylesheet" href="../assets/css/seoul-realistic.css?v=20261228v4weapons1">
 <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -29,7 +29,7 @@
   <div class="load-card">
     <div class="load-badge">🌆</div>
     <h1>구체적 스킨 탐험</h1>
-    <p class="load-sub">GTA6식 서울 3D · 유동인구·실차 교통 · GTA급 의상 · 7km 실척 서울</p>
+    <p class="load-sub">GTA6식 서울 3D · 유동인구·실차 교통 · GTA급 의상 · 총기 50종 · 7km 실척 서울</p>
     <p id="loadText">불러오는 중…</p>
     <div class="load-track"><i id="loadBar"></i></div>
     <small>서울 실제 지리 압축 · 한강 교량 10개 · 랜드마크 8종 · 테스트 기능</small>
@@ -52,6 +52,7 @@
     </select>
   </label>
   <button type="button" id="btnAvatar" title="외형 / 의상 선택">🧥 외형</button>
+  <button type="button" id="btnWeapon" title="Tab — 무기 선택 (GTA5 총기 50종)">🔫 무기</button>
   <button type="button" id="btnMap" title="M — 전체 지도">🗺️ 지도</button>
   <button type="button" id="btnSprint" title="R — 질주 40m/s 토글">⚡ 질주</button>
   <button type="button" id="btnFly" title="F — 자유 비행 토글">🕊️ 비행</button>
@@ -82,8 +83,30 @@
     <button type="button" id="avatarClose" aria-label="외형 패널 닫기">✕</button>
   </header>
   <div id="avatarList"></div>
-  <small class="panel-note">실사람 비율 · 연속 인체 메시 · 관절 스키닝 및 의상</small>
+  <small class="panel-note">실사람 비율 · 절차적 피부 · 입체 모발 · IK 보행</small>
 </aside>
+
+<!-- 무기 패널 (GTA5 총기 50종) -->
+<aside id="weaponPanel" class="panel hidden" aria-label="무기 선택">
+  <header class="panel-head">
+    <b>🔫 무기 50종</b>
+    <button type="button" id="weaponClose" aria-label="무기 패널 닫기">✕</button>
+  </header>
+  <div id="weaponTabs" role="tablist" aria-label="무기 카테고리"></div>
+  <div id="weaponList"></div>
+  <small class="panel-note">1~7 카테고리 · Tab 패널 · R 장전 · F/좌클릭 발사 · Q/E 교체 · 0 맨손</small>
+</aside>
+
+<!-- 무기 HUD -->
+<section id="weaponHud" class="panel hidden" aria-label="무기 상태">
+  <div class="wh-top"><span id="whCat" class="badge">권총</span><b id="whName">피스톨</b><span id="whEn"></span></div>
+  <div class="wh-ammo"><b id="whAmmo">0</b><span id="whReserve">/ 0</span></div>
+  <div class="wh-meta"><span id="whMode"></span></div>
+  <div id="whReloadBar"><i id="whReloadFill"></i></div>
+</section>
+
+<!-- 크로스헤어 + 히트마커 -->
+<div id="crosshair" class="hidden" aria-hidden="true"><i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i><i id="hitMarker"></i></div>
 
 <!-- 전체 지도 -->
 <div id="bigmap" class="hidden" role="dialog" aria-label="서울 전체 지도">
@@ -104,7 +127,7 @@
 </div>
 
 <div id="flightHud" class="panel">🕊️ <b>자유 비행 40m/s</b> · Space 상승 · C 하강 · F 종료</div>
-<div id="hint">드래그: 시점 회전 &nbsp;|&nbsp; 휠: 줌 &nbsp;|&nbsp; WASD/방향키: 이동 &nbsp;|&nbsp; Shift: 달리기 &nbsp;|&nbsp; Space: 점프 &nbsp;|&nbsp; R: 질주 40m/s &nbsp;|&nbsp; F: 비행 &nbsp;|&nbsp; M: 전체지도 &nbsp;|&nbsp; P: 시점고정</div>
+<div id="hint">드래그: 시점 회전 | 휠: 줌 | WASD: 이동 | Shift: 달리기 | Space: 점프 | <b>Tab</b> 무기 패널 | <b>1~7</b> 카테고리 | <b>R</b> 장전 | <b>F</b>/좌클릭 발사 | <b>Q/E</b> 무기 교체 | <b>0</b> 맨손 | 맨손: R 질주 · F 비행 | M 지도 | P 시점고정</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <!-- 모바일 조작 -->
@@ -115,9 +138,12 @@
     <button type="button" id="btnSprintM" class="m-btn">질주</button>
     <button type="button" id="btnFlyM" class="m-btn">비행</button>
     <button type="button" id="btnJump" class="m-btn jump">점프</button>
+    <button type="button" id="btnFireM" class="m-btn fire">발사</button>
+    <button type="button" id="btnReloadM" class="m-btn">장전</button>
+    <button type="button" id="btnWeaponM" class="m-btn">무기</button>
   </div>
 </div>
 
-<script type="module" src="../assets/js/seoul-realistic/main.js?v=20261228human3"></script>
+<script type="module" src="../assets/js/seoul-realistic/main.js?v=20261228v4weapons1"></script>
 </body>
 </html>

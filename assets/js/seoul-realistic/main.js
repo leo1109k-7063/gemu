@@ -5,11 +5,14 @@ import {
   landmarks, landmarkById, districts, riverSamples, riverHalfWidth, saetSamples, SAET_HALF, parks,
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
 } from './map.js?v=20261224npc1';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261224npc1';
-import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228human3';
-import { createControls } from './controls.js?v=20261224npc1';
-import { createNPCs } from './npcs.js?v=20261228human3';
+import { createWorld, TIME_PRESETS } from './world.js?v=20261228v4weapons1';
+import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228v4weapons1';
+import { createControls } from './controls.js?v=20261228v4weapons1';
+import { createNPCs } from './npcs.js?v=20261228v4weapons1';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
+import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228v4weapons1';
+import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261228v4weapons1';
+import { createCombat } from './combat.js?v=20261228v4weapons1';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -189,13 +192,36 @@ async function start() {
     controls.travelToLandmark('gwanghwamun');
     controls.cam.targetDist = 5.4; controls.cam.dist = 5.4; controls.cam.pitch = 0.16;
 
+    // ---- 총기 시스템: 이펙트 풀 · Web Audio · 무기 소유/모션(아바타 가슴 weaponMount 부착) ----
+    const sfx = new WeaponSfx();
+    const effects = createWeaponEffects(scene, { low: softwareGL });
+    let combat = null;
+    const weapons = createWeaponSystem({
+      scene, camera, mount: rig.weaponMount, effects, sfx,
+      groundAt: (x, z) => world.heightAt(x, z),
+      autoReload: true,
+      onFire: (info) => (combat ? combat.fireShot(info) : null),
+      onEvent: () => { updateWeaponHud(false); },
+    });
+    controls.setArmedProvider(() => weapons.currentlyArmed());
+
     setLoading('서울 유동인구와 실차 교통을 준비하는 중…', 0.8);
     await nextFrame();
     const npcs = createNPCs(scene, { world, mobile: mobileLike, count: mobileLike ? 48 : 96, start: { x: controls.player.x, z: controls.player.z } });
     if (world.roads.traffic.recenter) world.roads.traffic.recenter(controls.player.x, controls.player.z);
+    combat = createCombat({ scene, camera, world, npcs, effects, sfx, controls, onHitMarker: flashHitMarker });
 
+    // UI + character quality levels: graphics normal retains near-player face detail but uses lower geometry.
+    let quality = softwareGL ? 'normal' : 'high';
+    const qBtn = $('btnQuality');
+    const applyQuality = () => {
+      world.setQuality(quality, renderer);
+      rig.setLOD(quality === 'high' ? 3 : 2);
+      if (qBtn) qBtn.textContent = quality === 'high' ? '🎚️ 높음' : '🎚️ 보통';
+    };
     // UI 연결
     buildUI();
+    buildWeaponUI();
 
     controls.attachMobile({
       joyEl: $('joy'), knobEl: $('joyKnob'), jumpEl: $('btnJump'), runEl: $('btnRun'),
@@ -233,19 +259,13 @@ async function start() {
         b.addEventListener('click', () => setAvatar(p.id));
         al.append(b);
       }
-      $('btnAvatar').addEventListener('click', () => { $('avatarPanel').classList.toggle('hidden'); $('quick').classList.add('collapsed'); });
+      $('btnAvatar').addEventListener('click', () => { $('avatarPanel').classList.toggle('hidden'); $('quick').classList.add('collapsed'); $('weaponPanel')?.classList.add('hidden'); });
       $('avatarClose').addEventListener('click', () => $('avatarPanel').classList.add('hidden'));
       // 질주 · 비행 · 시점고정 · 품질
       $('btnSprint').addEventListener('click', () => controls.setSprint(!controls.state.sprint));
       $('btnFly').addEventListener('click', () => controls.setFly(!controls.state.fly));
       $('btnLock').addEventListener('click', () => controls.togglePointerLock());
-      let quality = softwareGL ? 'normal' : 'high';
-      const qBtn = $('btnQuality');
-      const applyQuality = () => {
-        world.setQuality(quality, renderer);
-        qBtn.textContent = quality === 'high' ? '🎚️ 높음' : '🎚️ 보통';
-      };
-      qBtn.addEventListener('click', () => { quality = quality === 'high' ? 'normal' : 'high'; applyQuality(); toast('그래픽 품질: ' + (quality === 'high' ? '높음' : '보통')); });
+      qBtn?.addEventListener('click', () => { quality = quality === 'high' ? 'normal' : 'high'; applyQuality(); toast('그래픽 품질: ' + (quality === 'high' ? '높음' : '보통')); });
       if (softwareGL) applyQuality();
 
       // 전체 지도
@@ -256,8 +276,142 @@ async function start() {
         const tag = e.target?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (e.code === 'KeyM') { if ($('bigmap').classList.contains('hidden')) openBigMap(); else $('bigmap').classList.add('hidden'); }
-        if (e.code === 'Escape') { $('bigmap').classList.add('hidden'); $('avatarPanel').classList.add('hidden'); }
+        if (e.code === 'Escape') { $('bigmap').classList.add('hidden'); $('avatarPanel').classList.add('hidden'); $('weaponPanel')?.classList.add('hidden'); }
+        // ---- 총기 입력 (무기 장착 중 R=장전 · F/좌클릭=발사, 맨손이면 기존 R=질주 · F=비행 유지) ----
+        if (e.code === 'Tab') { e.preventDefault(); toggleWeaponPanel(); return; }
+        if (e.code === 'KeyR' && weapons.currentlyArmed()) { e.preventDefault(); if (!e.repeat) { sfx.ensure(); weapons.startReload(); } return; }
+        if (e.code === 'KeyF' && weapons.currentlyArmed()) { e.preventDefault(); if (!e.repeat) { sfx.ensure(); weapons.setTrigger(true); } return; }
+        if (e.code === 'KeyQ' && !e.repeat) { cycleWeapon(-1); return; }
+        if (e.code === 'KeyE' && !e.repeat) { cycleWeapon(1); return; }
+        if (e.code === 'Digit0' && !e.repeat) { equipWeapon(null); return; }
+        if (/^Digit[1-7]$/.test(e.code) && !e.repeat) { const c = WEAPON_CATEGORIES[+e.code.slice(5)]; if (c) selectCategory(c.id, true); }
       });
+      window.addEventListener('keyup', (e) => { if (e.code === 'KeyF') weapons.setTrigger(false); });
+    }
+
+    /* ---------- 무기 UI (GTA식 무기 패널 · 탄약 HUD · 크로스헤어 · 히트마커) ---------- */
+    // buildWeaponUI()가 선언문보다 먼저 호출되므로 var로 호이스팅 (TDZ 방지)
+    var weaponCat = 'pistol';
+    var weaponHudCache = {};
+    var lastCatWeapon = {};
+
+    function flashHitMarker(info = {}) {
+      const hm = $('hitMarker'); const ch = $('crosshair');
+      if (hm) {
+        hm.textContent = '✕';
+        hm.className = 'show' + (info.kill ? ' kill' : info.head ? ' head' : info.stun ? ' stun' : '');
+        clearTimeout(flashHitMarker._t);
+        flashHitMarker._t = setTimeout(() => { hm.className = ''; }, 340);
+      }
+      if (ch) { ch.classList.remove('pulse'); void ch.offsetWidth; ch.classList.add('pulse'); }
+      window.__SEOUL_LAST_HIT__ = { ...info, at: Date.now() };
+    }
+
+    function toggleWeaponPanel(force) {
+      const p = $('weaponPanel'); if (!p) return;
+      const open = force !== undefined ? !!force : p.classList.contains('hidden');
+      p.classList.toggle('hidden', !open);
+      if (open) { $('avatarPanel').classList.add('hidden'); $('quick').classList.add('collapsed'); }
+      $('btnWeapon')?.classList.toggle('on', open);
+    }
+
+    function renderWeaponList() {
+      const list = $('weaponList'); if (!list) return;
+      list.replaceChildren();
+      const curId = weapons.getState().id;
+      if (weaponCat === 'fist') {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'w-card' + (!curId ? ' on' : ''); b.dataset.id = 'fist';
+        b.innerHTML = `<b>✊ 맨손 <em>Unarmed</em></b><small>무기 해제 · 기본 이동/질주/비행 (R 질주 · F 비행)</small>`;
+        b.addEventListener('click', () => equipWeapon(null));
+        list.append(b);
+      } else {
+        for (const w of weaponsByCategory(weaponCat)) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'w-card' + (curId === w.id ? ' on' : ''); b.dataset.id = w.id;
+          b.innerHTML = `<b>${w.name} <em>${w.en}</em></b><small>탄 ${w.ammo} · ${FIRE_MODE_LABEL[w.fireMode]} · ${RELOAD_MODE_LABEL[w.reload]} · 데미지 ${w.damage}</small>`;
+          b.addEventListener('click', () => equipWeapon(w.id));
+          list.append(b);
+        }
+      }
+      document.querySelectorAll('#weaponTabs button').forEach((b) => b.classList.toggle('on', b.dataset.cat === weaponCat));
+    }
+
+    function selectCategory(cat, equip) {
+      weaponCat = cat;
+      renderWeaponList();
+      if (equip) {
+        if (cat === 'fist') equipWeapon(null);
+        else { const id = lastCatWeapon[cat] || weaponsByCategory(cat)[0]?.id; if (id) equipWeapon(id); }
+      }
+    }
+
+    function equipWeapon(id) {
+      try { sfx.ensure(); } catch {}
+      const d = weapons.equip(id || null);
+      if (d) { lastCatWeapon[d.cat] = d.id; weaponCat = d.cat; }
+      renderWeaponList();
+      updateWeaponHud(true);
+      if (d) toast(`🔫 ${d.name} · ${FIRE_MODE_LABEL[d.fireMode]} · ${RELOAD_MODE_LABEL[d.reload]}`, 1600);
+      else toast('✊ 맨손', 1100);
+      return d;
+    }
+
+    function cycleWeapon(dir) {
+      const cur = weapons.getState().id;
+      let idx = WEAPONS.findIndex((w) => w.id === cur);
+      if (idx < 0) idx = dir > 0 ? -1 : 0;
+      const next = WEAPONS[(idx + dir + WEAPONS.length) % WEAPONS.length];
+      if (next) equipWeapon(next.id);
+    }
+
+    function updateWeaponHud(force) {
+      const s = weapons.getState();
+      const hud = $('weaponHud'); if (!hud) return;
+      hud.classList.toggle('hidden', !s.id);
+      const ch = $('crosshair'); if (ch) ch.classList.toggle('hidden', !s.id);
+      if (!s.id) return;
+      const set = (id, val) => { if (force || weaponHudCache[id] !== val) { weaponHudCache[id] = val; const el = $(id); if (el) el.textContent = val; } };
+      set('whName', s.name);
+      set('whEn', s.en);
+      set('whCat', CATEGORY_BY_ID[s.cat]?.ko || s.cat || '');
+      set('whAmmo', String(s.ammo));
+      set('whReserve', '/ ' + s.reserve);
+      set('whMode', s.fireModeLabel + ' · ' + s.reloadLabel);
+      const bar = $('whReloadFill'), barWrap = $('whReloadBar');
+      const rl = s.reloading;
+      if (barWrap) barWrap.classList.toggle('on', !!rl);
+      if (bar && rl) bar.style.width = Math.round(Math.min(1, rl.t) * 100) + '%';
+      else if (bar) bar.style.width = '0%';
+      hud.classList.toggle('empty', s.ammo === 0 && !rl);
+    }
+
+    function buildWeaponUI() {
+      const tabs = $('weaponTabs');
+      if (!tabs) return;
+      tabs.replaceChildren();
+      for (const c of WEAPON_CATEGORIES) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.cat = c.id; b.title = c.en;
+        b.innerHTML = `${c.icon} ${c.ko}`;
+        b.addEventListener('click', () => selectCategory(c.id, false));
+        tabs.append(b);
+      }
+      renderWeaponList();
+      $('btnWeapon')?.addEventListener('click', () => toggleWeaponPanel());
+      $('weaponClose')?.addEventListener('click', () => toggleWeaponPanel(false));
+      // 모바일 조작 버튼
+      const bf = $('btnFireM'), br = $('btnReloadM'), bw = $('btnWeaponM');
+      if (bf) {
+        bf.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.ensure(); weapons.setTrigger(true); });
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) bf.addEventListener(ev, () => weapons.setTrigger(false));
+      }
+      if (br) br.addEventListener('click', () => { sfx.ensure(); weapons.startReload(); });
+      if (bw) bw.addEventListener('click', () => toggleWeaponPanel());
+      // 좌클릭 발사 (캔버스) — 드래그 시점 회전은 기존 controls 가 그대로 처리
+      const cv = $('scene');
+      cv.addEventListener('pointerdown', (e) => { if (e.button === 0 && weapons.currentlyArmed()) { sfx.ensure(); weapons.setTrigger(true); } });
+      for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => weapons.setTrigger(false));
+      const hint = $('hint');
+      if (hint) hint.innerHTML = '드래그: 시점 회전 | 휠: 줌 | WASD: 이동 | Shift: 달리기 | Space: 점프 | <b>Tab</b> 무기 패널 | <b>1~7</b> 카테고리 | <b>R</b> 장전 | <b>F</b>/좌클릭 발사 | <b>Q/E</b> 무기 교체 | <b>0</b> 맨손 | 맨손: R 질주 · F 비행 | M 지도 | P 시점고정';
+      updateWeaponHud(true);
     }
 
     let baseMap = null, bigMapBase = null;
@@ -497,17 +651,30 @@ async function start() {
         camera.position.set(freeCam.pos[0], freeCam.pos[1], freeCam.pos[2]);
         camera.lookAt(freeCam.target[0], freeCam.target[1], freeCam.target[2]);
         if (Math.abs(camera.fov - freeCam.fov) > 0.01) { camera.fov = freeCam.fov; camera.updateProjectionMatrix(); }
-        rig.update(dt, { phase: 0, moving: false, running: false, onGround: true, vy: 0, speed: 0, facingYaw: p.facingYaw });
+        weapons.update(dt);
+        rig.update(dt, { phase: 0, moving: false, running: false, onGround: true, vy: 0, speed: 0, facingYaw: p.facingYaw, hold: weapons.getHold() });
       } else {
         controls.update(dt);
+        // 무기 장착 중 정지 상태에서는 카메라(조준점) 방향으로 몸을 돌린다 (GTA식 조준)
+        if (weapons.currentlyArmed() && !p.moving && !p.swim && !controls.state.fly) {
+          const ta = controls.cam.yaw + Math.PI;
+          let da = ((ta - p.facingYaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          p.facingYaw += da * Math.min(1, dt * 10);
+          rig.group.rotation.y = p.facingYaw;
+        }
+        weapons.update(dt);
         rig.update(dt, {
           phase: p.phase, moving: p.moving, running: p.running, onGround: p.onGround,
           vy: p.vy, speed: controls.state.sprint ? 20 : p.speed, facingYaw: p.facingYaw, swim: p.swim,
+          hold: weapons.getHold(),
         });
       }
+      combat.update(dt);
+      effects.update(dt);
       npcs.update(dt, controls.player);
       world.update(dt, camera);
       drawMinimap();
+      updateWeaponHud(false);
       uiAcc += dt;
       if (uiAcc > 0.12) { uiAcc = 0; updateHud(); drawBigMapPlayer(); }
       renderer.render(scene, camera);
@@ -522,6 +689,11 @@ async function start() {
       npcs, setRandomAvatar, randomOutfit, outfitSummary, presetOutfit, wardrobeCatalog: catalogStats(),
       getPedestrians: () => npcs.getPedestrians(), npcStats: () => npcs.getStats(),
       focusNpc, viewLandmark, setFreeCam, clearFreeCam,
+      weapons, effects, sfx, combat, equipWeapon, selectCategory, cycleWeapon, flashHitMarker, toggleWeaponPanel,
+      getWeaponState: () => weapons.getState(),
+      getCombatStats: () => (combat ? combat.getStats() : null),
+      getEffectStats: () => effects.stats(),
+      weaponCatalog: { total: WEAPONS.length, categories: weaponCategoryStats(), ids: WEAPONS.map((w) => w.id) },
       setQuality: (q) => { quality = q; applyQuality(); },
       getState: () => ({ ...controls.getState(), time: world.time, preset: rig.preset, fps: fpsVal, freeCam: !!freeCam, stats: world.stats, npcStats: npcs.getStats(), carStats: world.roads.traffic.getStats ? world.roads.traffic.getStats() : null }),
       errors: window.__SEOUL_REAL_ERRORS__,

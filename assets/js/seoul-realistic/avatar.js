@@ -1,9 +1,12 @@
-// 🧍 구체적 스킨 아바타 v3 — 연속 인체 표면·관절 스키닝·자연스러운 의상 실루엣
+// 🧍 구체적 스킨 아바타 v4 — 해부학적 얼굴·절차적 PBR 재질·IK 보행·맞춤 의복
 // 플레이어와 NPC가 동일한 아바타·의상 시스템을 공유한다. (wardrobe.js 카탈로그 + 공유 지오메트리/재질 캐시)
 import * as T from '../landing/vendor/three.module.min.js';
-import { faceVariant, headSurface, eyePatch, browPatch, mouthPatch, nostrilPatch, earSurface, earInset,
-  torsoSurface, neckSurface, pelvisSurface, skirtSurface, armSurface, legSurface, shortsSurface,
-  makeFlex, handSurface, fingerSurface, shoeSurface, hairSurface, hairFall, reducedSurface, pantsPanel, makePantsFlex } from './human-geometry.js?v=20261228human3';
+import { torsoSurface, neckSurface, skirtSurface, armSurface, legSurface,
+  makeFlex, handSurface, fingerSurface, shoeSurface, reducedSurface, pantsPanel, makePantsFlex,
+  jacketPanel, jacketLapel, tailoredNeck, tailoredPocket, zipperBand, zipperTeeth,
+  tailorSeam, tailoredTie, tieKnot } from './human-geometry.js?v=20261228v4weapons1';
+import { identity, realisticHead, faceMaps, bodyMaps, irisTexture, eyeGlobe, eyelid, eyeLine, lips, beardStubble,
+  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228v4weapons1';
 import {
   SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
   AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,
@@ -11,6 +14,7 @@ import {
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mix=(a,b,t)=>a+(b-a)*t;
 const hex = (n) => '#' + (n >>> 0 & 0xffffff).toString(16).padStart(6, '0');
 
 export const AVATAR_PRESETS = AVATAR_PRESET_DEFS;
@@ -129,40 +133,71 @@ function tileTex(fabric) {
 const matCache = new Map();
 const cachedMat = (key, make) => { if (!matCache.has(key)) matCache.set(key, make()); return matCache.get(key); };
 
-function clothMat(fabric, colorHex) {
-  const rough = fabric === 'leather' ? 0.28 : fabric === 'suit' ? 0.72 : fabric === 'denim' ? 0.86 : fabric === 'knit' ? 0.93 : fabric === 'sunset' ? 0.6 : 0.82;
-  const metal = fabric === 'leather' ? 0.14 : 0.02;
-  return cachedMat(`cl|${fabric}|${colorHex}`, () => new T.MeshStandardMaterial({ map: tileTex(fabric), color: colorHex, roughness: rough, metalness: metal, bumpMap: tileTex(fabric), bumpScale: fabric === 'knit' ? .0015 : .00055 }));
+const fabricMicroCache=new Map();
+function microFabric(fabric){
+  if(fabricMicroCache.has(fabric))return fabricMicroCache.get(fabric);
+  const W=192,H=192, arr=new Uint8Array(W*H*4);
+  const leather=fabric==='leather',knit=fabric==='knit',denim=fabric==='denim'||fabric==='suit',rib=fabric==='corduroy';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    let n=((Math.imul(x+71,374761393)^Math.imul(y+89,668265263))>>>0);n=Math.imul(n^(n>>>13),1274126177);const rand=((n^(n>>>16))>>>0)/4294967295;
+    const weave=leather?Math.sin(x*.7+Math.sin(y*.9))*Math.cos(y*.92+Math.sin(x*.4)):
+      knit?.75*Math.sin(x*Math.PI/5)*Math.cos(y*Math.PI/3):rib?Math.cos(x*TAU/8):denim?.65*Math.sin((x+y)*TAU/5)+.20*Math.cos((x-y)*TAU/3):Math.sin(x*TAU/3)*Math.cos(y*TAU/3);
+    let val=Math.round(128+weave*27+(rand-.5)*32);const i=(y*W+x)*4;arr[i]=arr[i+1]=arr[i+2]=val;arr[i+3]=255;
+  }
+  const t=new T.DataTexture(arr,W,H,T.RGBAFormat);t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=T.RepeatWrapping;t.needsUpdate=true;
+  fabricMicroCache.set(fabric,t);return t;
+}
+function clothMat(fabric,colorHex) {
+  const leather=fabric==='leather', rough=leather?.43:fabric==='knit'?.91:fabric==='suit'?.77:.83;
+  const fabricColor=new T.Color(colorHex);
+  return cachedMat('cl4|'+fabric+'|'+colorHex,()=>new T.MeshPhysicalMaterial({map:tileTex(fabric),color:fabricColor,vertexColors:true,
+    roughness:rough,metalness:0,bumpMap:microFabric(fabric),bumpScale:leather?.00050:fabric==='knit'?.0012:.00072,
+    sheen:leather?0:.16,sheenColor:new T.Color(0x767474),sheenRoughness:.85,specularIntensity:leather?.50:.30}));
 }
 function skinMat(tone) {
-  const s = SKIN_BY_ID[tone] || SKIN_TONES[2];
-  return cachedMat(`sk|${tone}`, () => new T.MeshStandardMaterial({ color: s.color, roughness: 0.62, metalness: 0.0 }));
+  const s=SKIN_BY_ID[tone]||SKIN_TONES[2], tex=bodyMaps();
+  return cachedMat('sk4|'+tone,()=>new T.MeshPhysicalMaterial({color:s.color,map:tex.map,roughness:.64,bumpMap:tex.bump,bumpScale:.00022,metalness:0,ior:1.43,specularIntensity:.38}));
 }
-function faceMat(tone) {
-  const s=SKIN_BY_ID[tone] || SKIN_TONES[2];
-  return cachedMat('face|'+tone,()=>new T.MeshStandardMaterial({color:s.color,vertexColors:true,roughness:.69,metalness:0}));
+function faceMat(tone,variant,beard=false) {
+  const s=SKIN_BY_ID[tone]||SKIN_TONES[2],tex=faceMaps(variant,beard);
+  return cachedMat('face4|'+tone+'|'+variant+'|'+beard,()=>new T.MeshPhysicalMaterial({color:s.color,vertexColors:true,map:tex.map,roughness:.95,roughnessMap:tex.rough,
+    bumpMap:tex.bump,bumpScale:.00036,metalness:0,ior:1.43,specularIntensity:.42,clearcoat:.025,clearcoatRoughness:.68}));
 }
-function skinShade(tone,kind) {
-  const s=SKIN_BY_ID[tone] || SKIN_TONES[2];
-  const c=new T.Color(s.color);
-  if(kind==='ear')c.lerp(new T.Color(s.lip),.30);
-  else if(kind==='rim')c.multiplyScalar(.53);
-  else if(kind==='line')c.lerp(new T.Color(s.lip),.55).multiplyScalar(.54);
-  return cachedMat('shade|'+tone+kind,()=>new T.MeshStandardMaterial({color:c,roughness:.78,side:T.DoubleSide}));
+function lidMat(tone){
+  const s=SKIN_BY_ID[tone]||SKIN_TONES[2];
+  return cachedMat('lid4|'+tone,()=>new T.MeshPhysicalMaterial({color:new T.Color(s.color).multiplyScalar(.925),vertexColors:true,roughness:.61,ior:1.43,specularIntensity:.35,side:T.DoubleSide}));
+}
+function skinShade(tone,kind){
+  const s=SKIN_BY_ID[tone]||SKIN_TONES[2],c=new T.Color(s.color);
+  if(kind==='ear')c.lerp(new T.Color(s.lip),.20);
+  else if(kind==='rim')c.lerp(new T.Color(s.lip),.18).multiplyScalar(.33);
+  else if(kind==='line')c.lerp(new T.Color(s.lip),.65).multiplyScalar(.39);
+  return cachedMat('shade4|'+tone+kind,()=>new T.MeshStandardMaterial({color:c,roughness:.76,side:T.DoubleSide}));
 }
 function lipMat(tone) {
-  const s = SKIN_BY_ID[tone] || SKIN_TONES[2];
-  return cachedMat(`lip|${tone}`, () => new T.MeshStandardMaterial({ color: new T.Color(s.color).lerp(new T.Color(s.lip),.50), roughness: 0.64, side:T.DoubleSide }));
+  const s=SKIN_BY_ID[tone]||SKIN_TONES[2];
+  return cachedMat('lip4|'+tone,()=>new T.MeshPhysicalMaterial({color:new T.Color(s.color).lerp(new T.Color(s.lip),.58),vertexColors:true,roughness:.65,clearcoat:.045,clearcoatRoughness:.52,side:T.DoubleSide,specularIntensity:.38}));
 }
-function hairMat(color) { return cachedMat(`hr|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.67, metalness: 0.0, side:T.DoubleSide })); }
-function hairShellMat(color) { return cachedMat('hs|'+color,()=>new T.MeshStandardMaterial({color,vertexColors:true,roughness:.68,side:T.DoubleSide})); }
+function hairMat(color) {return cachedMat('hr4|'+color,()=>new T.MeshPhysicalMaterial({color,vertexColors:true,roughness:.71,metalness:0,specularIntensity:.24,anisotropy:.20,side:T.DoubleSide}));}
+function hairShellMat(color) {const maps=hairMaps();return cachedMat('hs4|'+color,()=>new T.MeshPhysicalMaterial({color,vertexColors:true,map:maps.map,bumpMap:maps.bump,bumpScale:.00043,roughness:.67,metalness:0,specularIntensity:.30,anisotropy:.22,side:T.DoubleSide}));}
+function eyeMaterial(color){return cachedMat('eye4|'+color,()=>new T.MeshPhysicalMaterial({map:irisTexture(color),color:0xffffff,roughness:.29,clearcoat:.21,clearcoatRoughness:.26,ior:1.38,specularIntensity:.55,side:T.DoubleSide}));}
+const lodMaterialCache=new WeakMap();
+function lodMaterial(mat,tier){
+  if(tier>=3||!mat.isMeshPhysicalMaterial)return mat;
+  let info=lodMaterialCache.get(mat);if(!info){info={};lodMaterialCache.set(mat,info);}
+  if(info[tier])return info[tier];
+  const m=new T.MeshStandardMaterial({color:mat.color,map:mat.map,roughness:mat.roughness,metalness:mat.metalness,
+    vertexColors:mat.vertexColors,side:mat.side,transparent:mat.transparent,opacity:mat.opacity,depthWrite:mat.depthWrite,
+    roughnessMap:tier===2?mat.roughnessMap:null,bumpMap:tier===2?mat.bumpMap:null,bumpScale:mat.bumpScale*.7});
+  info[tier]=m;return m;
+}
 function detailMat(color) { return cachedMat(`dt|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.05 })); }
 function metalMat(color = 0xc9ccd0) { return cachedMat(`mt|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.85 })); }
 function shoeMat(style, color) {
   const leather = style === 'chelsea_boots' || style === 'dress_shoes';
-  return cachedMat(`sh|${style}|${color}`, () => new T.MeshStandardMaterial({ color, roughness: leather ? 0.32 : 0.68, metalness: leather ? 0.12 : 0.03 }));
+  return cachedMat(`sh|${style}|${color}`, () => new T.MeshStandardMaterial({ color,vertexColors:true,roughness:leather?.47:.74,metalness:0,bumpMap:microFabric(leather?'leather':'solid'),bumpScale:.00040 }));
 }
-function soleMat(color) { return cachedMat(`so|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.85 })); }
+function soleMat(color) { return cachedMat(`so|${color}`, () => new T.MeshStandardMaterial({ color, roughness: 0.85,vertexColors:true })); }
 function lensMat(color, dark) {
   return cachedMat(`ln|${color}|${dark ? 1 : 0}`, () => new T.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.35, transparent: true, opacity: dark ? 0.9 : 0.34, depthWrite: false }));
 }
@@ -588,6 +623,45 @@ function shadowParts() {
 }
 
 /* =====================================================================
+   무기 파지용 2본 IK (가슴 로컬 좌표: 어깨→팔꿈치 0.29m, 팔꿈치→손바닥 0.34m)
+   ===================================================================== */
+const _ikD = new T.Vector3(), _ikP = new T.Vector3(), _ikU = new T.Vector3(), _ikL = new T.Vector3();
+const _ikW = new T.Vector3(), _ikY = new T.Vector3(), _ikX = new T.Vector3();
+const _ikM = new T.Matrix4(), _ikQ = new T.Quaternion(), _ikQ2 = new T.Quaternion(), _ikE = new T.Euler();
+const _ikT = new T.Vector3();
+function solveArmIK(shoulder, elbow, wrist, target, pole, k) {
+  if (k <= 0.001) return;
+  const S = shoulder.position, L1 = 0.29, L2 = 0.34;
+  _ikD.copy(target).sub(S);
+  let L = _ikD.length();
+  if (L < 1e-4) return;
+  _ikD.multiplyScalar(1 / L);
+  L = clamp(L, 0.07, L1 + L2 - 0.008);
+  _ikT.copy(S).addScaledVector(_ikD, L);
+  const cosA = clamp((L1 * L1 + L * L - L2 * L2) / (2 * L1 * L), -1, 1);
+  const A = Math.acos(cosA);
+  _ikP.copy(pole); _ikP.addScaledVector(_ikD, -_ikP.dot(_ikD));
+  if (_ikP.lengthSq() < 1e-6) _ikP.set(1, -1, 0).addScaledVector(_ikD, -_ikD.x);
+  _ikP.normalize();
+  _ikU.copy(_ikD).multiplyScalar(Math.cos(A)).addScaledVector(_ikP, Math.sin(A)).normalize();
+  _ikL.copy(_ikT).sub(S).addScaledVector(_ikU, -L1).normalize();
+  const cb = clamp(_ikU.dot(_ikL), -1, 1);
+  const b = Math.acos(cb);
+  _ikW.copy(_ikL).addScaledVector(_ikU, -cb);
+  if (_ikW.lengthSq() < 1e-6) _ikW.set(0, 0, 1);
+  _ikW.normalize();
+  _ikY.copy(_ikU).multiplyScalar(-1);
+  _ikX.crossVectors(_ikY, _ikW).normalize();
+  _ikM.makeBasis(_ikX, _ikY, _ikW);
+  _ikQ.setFromRotationMatrix(_ikM);
+  shoulder.quaternion.slerp(_ikQ, k);
+  _ikQ2.setFromEuler(_ikE.set(-b, 0, 0));
+  elbow.quaternion.slerp(_ikQ2, k);
+  _ikQ2.identity();
+  wrist.quaternion.slerp(_ikQ2, k);
+}
+
+/* =====================================================================
    아바타 생성
    ===================================================================== */
 export function createAvatar(opts = {}) {
@@ -609,6 +683,7 @@ export function createAvatar(opts = {}) {
   const elbowR = new T.Group(); elbowR.position.y = -0.29; shoulderR.add(elbowR);
   const wristL = new T.Group(); wristL.position.y = -0.26; elbowL.add(wristL);
   const wristR = new T.Group(); wristR.position.y = -0.26; elbowR.add(wristR);
+  const weaponMount = new T.Group(); weaponMount.name = 'weaponMount'; chest.add(weaponMount);
   const hipL = new T.Group(); hipL.position.set(-0.092, -0.02, 0); hips.add(hipL);
   const hipR = new T.Group(); hipR.position.set(0.092, -0.02, 0); hips.add(hipR);
   const kneeL = new T.Group(); kneeL.position.y = -0.42; hipL.add(kneeL);
@@ -628,8 +703,8 @@ export function createAvatar(opts = {}) {
   hipL.add(anchors.hipL); hipR.add(anchors.hipR); kneeL.add(anchors.kneeL); kneeR.add(anchors.kneeR);
   ankleL.add(anchors.ankleL); ankleR.add(anchors.ankleR);
 
-  const detailNodes = [], flexNodes = [], eyeNodes = [];
-  let lod=2;
+  const detailNodes = [], flexNodes = [], eyeNodes = [], fingers = [];
+  let lod=3;
   let swingK = 1;
   let lastDesc = null;
 
@@ -638,21 +713,22 @@ export function createAvatar(opts = {}) {
       const a = anchors[k];
       while (a.children.length) a.remove(a.children[0]);
     }
-    detailNodes.length = 0; flexNodes.length = 0; eyeNodes.length = 0;
+    detailNodes.length = 0; flexNodes.length = 0; eyeNodes.length = 0; fingers.length = 0;
   }
   function add(anchor, geo, mat, o = {}) {
     const m = new T.Mesh(geo, mat);
     if (o.x !== undefined || o.y !== undefined || o.z !== undefined) m.position.set(o.x || 0, o.y || 0, o.z || 0);
     if (o.rx || o.ry || o.rz) m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
     if (o.sx !== undefined || o.sy !== undefined || o.sz !== undefined) m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
-    if(geo.userData.grid){m.userData.highGeometry=geo;m.userData.lowGeometry=reducedSurface(geo);}
+    m.userData.highMaterial=mat;
+    if(geo.userData.grid&&!geo.morphAttributes?.position?.length){m.userData.highGeometry=geo;m.userData.medGeometry=reducedSurface(geo,2);m.userData.lowGeometry=reducedSurface(geo,3);}
     anchor.add(m);
     if (o.detail) detailNodes.push(m);
     return m;
   }
   function flex(anchor, geometry, material, joint, follow) {
     const f=makeFlex(geometry,material,joint);
-    f.mesh.userData.highGeometry=geometry;f.mesh.userData.lowGeometry=reducedSurface(geometry);
+    f.mesh.userData.highMaterial=material;f.mesh.userData.highGeometry=geometry;f.mesh.userData.medGeometry=reducedSurface(geometry,2);f.mesh.userData.lowGeometry=reducedSurface(geometry,3);
     anchor.add(f.mesh); flexNodes.push({bone:f.bone,follow});
     return f.mesh;
   }
@@ -667,12 +743,12 @@ export function createAvatar(opts = {}) {
     const frameW = (f ? 0.9 : 1.0) * buildW;
     model.scale.set(frameW, heightK, frameW);
     // Preserve head breadth across body builds (no exaggerated squash).
-    head.scale.set(1/frameW,1,1/frameW);
+    head.scale.set((f?.975:1)/frameW,1,(f?.975:1)/frameW);
     neck.scale.set(1,1,1);
     hips.scale.set(f ? 0.97 : 1, 1, f ? 0.98 : 1);
     chest.scale.set(1, 1, 1);
-    shoulderL.position.x = -0.187;
-    shoulderR.position.x = 0.187;
+    shoulderL.position.x = -0.181;
+    shoulderR.position.x = 0.181;
     hipL.position.x = -0.092;
     hipR.position.x = 0.092;
 
@@ -681,7 +757,7 @@ export function createAvatar(opts = {}) {
     const topDef = TOP_BY_ID[desc.top.id] || TOP_BY_ID.tee;
     const bottomDef = BOTTOM_BY_ID[desc.bottom.id] || BOTTOM_BY_ID.slim_jeans;
     const shoeDef = SHOE_BY_ID[desc.shoes.id] || SHOE_BY_ID.canvas_sneakers;
-    const G = tg(), D = dg();
+    const D = dg();
 
     const mTop = clothMat(desc.top.fabric, desc.top.color);
     const mAccent = clothMat('solid', desc.top.accent ?? 0xffffff);
@@ -707,27 +783,27 @@ export function createAvatar(opts = {}) {
     else if (topId === 'crop_top') mainKey = 'crop_main';
     else if (topId === 'tank_top' || topId === 'knit_vest') mainKey = 'vest_main';
     else if (topId === 'knit_sweater') mainKey = 'oversized_main';
-    const coreStyle=mainKey==='crop_main'?'crop':mainKey==='vest_main'?'vest':mainKey==='oversized_main'?'oversized':mainKey==='trench_main'||mainKey==='longcoat_main'?'coat':'tee';
-    add(anchors.spine,torsoSurface(coreStyle),mTop);
-    // Add jacket tailoring as thin fabric overlays instead of thick floating blocks.
-    if(topDef.detail?.lapel){
-      const lapels=merged('lapels-real',[
-        B(.037,.183,.008,-.049,.280,.114,0,.09,.23),B(.037,.183,.008,.049,.280,.114,0,-.09,-.23)
-      ]);add(anchors.spine,lapels,mTop,{detail:true});
+    const coreStyle=mainKey==='crop_main'?'crop':mainKey==='vest_main'?'vest':mainKey==='oversized_main'?'oversized':mainKey==='trench_main'||mainKey==='longcoat_main'?'coat':mainKey==='blazer_main'?'blazer':['vice_jacket','bomber','denim_jacket','leather_biker','track_jacket'].includes(topId)?'jacket':'tee';
+    const frame=f?'f':'m';
+    add(anchors.spine,torsoSurface(coreStyle,frame),mTop);
+    const seamColor=new T.Color(desc.top.color).multiplyScalar(.54);
+    const seamMat=cachedMat('seam4|'+desc.top.color,()=>new T.MeshStandardMaterial({color:seamColor,roughness:.93,side:T.DoubleSide}));
+    const topDetails=topDef.detail||{};
+    if(coreStyle!=='vest')for(const side of [-1,1])add(anchors.spine,tailorSeam(coreStyle,frame,'shoulder',side),seamMat,{detail:true});
+    if(['jacket','blazer','coat'].includes(coreStyle)){
+      for(const side of [-1,1])add(anchors.spine,tailorSeam(coreStyle,frame,'front',side),seamMat,{detail:true});
     }
-    if(topDef.detail?.tail==='long')add(anchors.hips,skirtSurface(true,false),mTop);
-
-
-    // 이너 V/셔츠/타이
-    if (desc.top.inner != null && (topDef.detail?.lapel || topDef.detail?.innerV || topId === 'knit_vest')) {
-      if (topId === 'cardigan' || topId === 'knit_vest') add(anchors.spine, D.inner_strip(), mInner);
-      else add(anchors.spine, D.shirtV(), mInner);
-      if (topId === 'knit_vest') add(anchors.spine, D.inner_collar(), mInner, { detail: true });
+    if(desc.top.inner!=null && (topDetails.lapel||topDetails.innerV||topId==='knit_vest'))
+      add(anchors.spine,jacketPanel(coreStyle,frame,'inner'),mInner);
+    if(topDetails.lapel) for(const side of [-1,1]){
+      const m=cachedMat('lapel4|'+desc.top.color+'|'+desc.top.fabric,()=>new T.MeshStandardMaterial({map:tileTex(desc.top.fabric),color:new T.Color(desc.top.color).multiplyScalar(.82),roughness:.74,side:T.DoubleSide}));
+      add(anchors.spine,jacketLapel(coreStyle,frame,side),m,{detail:true});
     }
-    if (desc.top.tie) {
-      if (topDef.bowtie) add(anchors.spine, D.bowtie(), mTie);
-      else add(anchors.spine, D.tie(), mTie);
+    if(desc.top.tie){
+      if(topDef.bowtie)add(anchors.spine,D.bowtie(),mTie,{detail:true});
+      else{add(anchors.spine,tailoredTie(coreStyle,frame),mTie,{detail:true});add(anchors.spine,tieKnot(coreStyle,frame),mTie,{detail:true});}
     }
+    if(topDetails.tail==='long')add(anchors.hips,skirtSurface(true,false),mTop);
     // 디테일
     if(topDef.detail?.hood){
       const hood=merged('folded_hood_real',[S(.105,0,.321,-.090,1.08,.55,.73),C(TOR(.078,.022,8,26,Math.PI),0,.361,-.078,1,1,1,Math.PI/2,0,Math.PI)]);
@@ -736,62 +812,47 @@ export function createAvatar(opts = {}) {
     }
     if (topDef.detail?.kangaroo) add(anchors.spine, D.kangaroo(), mTop, { sy:.82,sz:.36,z:.003,detail: true });
     if(topDef.detail?.hem) add(anchors.spine,D.hem_band(),mTop,{y:-.080,sx:1.16,sy:.56,sz:1.03,detail:true});
-    if (topDef.detail?.zip) add(anchors.spine, D.zip(), mZip, { sx:.55,sz:.55,z:.016,detail: true });
-    if (topDef.detail?.pockets) add(anchors.spine, D.pockets(), mTop, { sy:.48,sz:.55,z:.000,detail: true });
-    if (topDef.detail?.buttons) add(anchors.spine, D.buttons3(), mZip, { sx:.60,sy:1,sz:.50,z:.007,detail: true });
-    if (topDef.detail?.collar && (topId === 'tee' || topId === 'striped_tee' || topId === 'polo' || topId === 'hawaiian_shirt' || topId === 'knit_sweater')) {
-      add(anchors.spine,D.collar_ring(),mTop,{y:.056,sx:.82,sz:.82,sy:.65,detail:true});
+    if(topDetails.zip){
+      add(anchors.spine,zipperBand(coreStyle,frame),seamMat,{detail:true});
+      add(anchors.spine,zipperTeeth(coreStyle,frame),mZip,{detail:true});
     }
+    if(topDetails.pockets)for(const side of [-1,1])add(anchors.spine,tailoredPocket(coreStyle,frame,side,topId==='denim_jacket'),seamMat,{detail:true});
+    if (topDef.detail?.buttons) add(anchors.spine, D.buttons3(), mZip, { sx:.60,sy:1,sz:.50,z:.007,detail: true });
+    if(topDetails.collar||['tee','striped_tee','polo','knit_sweater','track_jacket','vice_jacket'].includes(topId))add(anchors.spine,tailoredNeck(coreStyle,frame,topId==='polo'?'polo':topId==='oversized_hood'?'hood':'round'),mTop,{detail:true});
     if (topDef.detail?.belt) add(anchors.spine, D.belt(), mAccent, { detail: true });
     if (topDef.detail?.buckle) add(anchors.spine, D.buckle(), mZip, { detail: true });
     if (topId === 'crop_top') add(anchors.spine, D.waist_skin(), mSkin, { detail: true });
 
     /* ===== 목·머리 ===== */
     add(anchors.chest, neckSurface(), mSkin);
-    const variant=faceVariant(desc);
-    const face=add(anchors.head, headSurface(variant),faceMat(skin.id));
-    face.userData.lowFace=headSurface(variant,true);
-    face.userData.highFace=face.geometry;
+    const variant=identity(desc);
+    const face=add(anchors.head,realisticHead(variant),faceMat(skin.id,variant,!!desc.beard));
+    face.userData.lowFace=realisticHead(variant,true);face.userData.highFace=face.geometry;
+    const mLid=lidMat(skin.id),mIris=eyeMaterial(desc.eye||0x3b2c20),mEyeLine=skinShade(skin.id,'rim');
     for(const side of [-1,1]){
-      add(anchors.head,earSurface(side),mSkin);
-      add(anchors.head,earInset(side),skinShade(skin.id,'ear'),{detail:true});
-      add(anchors.head,eyePatch(variant,side,'rim'),skinShade(skin.id,'rim'),{detail:true});
-      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'white'),eyeWhiteMat(),{detail:true}));
-      const irisColor=desc.eye || 0x392c22;
-      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'iris'),irisMat(irisColor),{detail:true}));
-      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'pupil'),pupilMat(),{detail:true}));
-      eyeNodes.push(add(anchors.head,eyePatch(variant,side,'glint'),detailMat(0xe7e5df),{detail:true}));
-      add(anchors.head,browPatch(variant,side),mHair,{detail:true});
-      add(anchors.head,nostrilPatch(variant,side),skinShade(skin.id,'rim'),{detail:true});
-    }
-    add(anchors.head,mouthPatch(variant,'lip'),mLip,{detail:true});
-    add(anchors.head,mouthPatch(variant,'line'),skinShade(skin.id,'line'),{detail:true});
-    if(desc.beard) {
-      // Close-cropped facial hair along jaw; avoid the old spherical chin.
-      add(anchors.head,beardGeo(),mHair,{sx:.88,sy:.45,sz:.82,y:-.017,z:.006,detail:true});
-    }
-    const hat=(desc.accessories||[]).find(a=>a.slot==='head');
-    const covered=hat && ['baseball_cap','beanie','bucket_hat'].includes(hat.id);
-    const style=desc.hair.style;
-    add(anchors.head,hairSurface(covered?'buzz':style),hairShellMat(desc.hair.color));
-    if(['bob','long_straight','wavy_medium'].includes(style))add(anchors.head,hairFall(style),hairShellMat(desc.hair.color));
-    if(!covered && ['tied','bun','twin_tails','spiky','mohawk','curly','side_part','short_crop'].includes(style)){
-      const locks=[];
-      if(style==='bun')locks.push(S(.045,0,.139,-.085,1,.9,1));
-      else if(style==='tied')locks.push(S(.038,0,.091,-.108),C(CAP(.026,.13),0,-.019,-.127,1,1,.87,.24));
-      else if(style==='twin_tails')for(const sign of [-1,1])locks.push(C(CAP(.025,.16),sign*.105,-.065,-.028,1,1,.85,.18,0,-sign*.15));
-      else if(style==='curly')for(let i=0;i<36;i++){
-        const a=i*2.399963,r=Math.sqrt(i/36)*.078;
-        locks.push(S(.025,Math.cos(a)*r,.158-r*.61,Math.sin(a)*r-.008,1,.68,1));
-      } else if(style==='mohawk'||style==='spiky')for(let i=0;i<9;i++){
-        const x=style==='mohawk'?0:Math.sin(i*1.8)*.045;
-        locks.push(S(.032,x,.162-.012*Math.abs(i-4)/4,.064-i*.017,.70,1.25,.74,-.38,0,-x*3));
-      } else if(style==='side_part'){
-        locks.push(S(.063,.023,.154,.025,1.08,.22,1.04,-.14,0,-.16));
+      add(anchors.head,earBack(variant,side),mSkin);
+      add(anchors.head,realisticEar(variant,side),mLid,{detail:true});
+      eyeNodes.push(add(anchors.head,eyeGlobe(variant,side),mIris,{detail:true}));
+      for(const upper of [true,false]){
+        eyeNodes.push(add(anchors.head,eyelid(variant,side,upper),mLid,{detail:true}));
+        eyeNodes.push(add(anchors.head,eyeLine(variant,side,upper),mEyeLine,{detail:true}));
       }
-      if(locks.length)add(anchors.head,merged('real_locks_'+style,locks),mHair);
+      add(anchors.head,eyebrow(variant,side),mHair,{detail:true});
+      add(anchors.head,nostril(variant,side),mEyeLine,{detail:true});
     }
-
+    add(anchors.head,lips(variant,'upper'),mLip,{detail:true});
+    add(anchors.head,lips(variant,'lower'),mLip,{detail:true});
+    add(anchors.head,lips(variant,'line'),skinShade(skin.id,'line'),{detail:true});
+    const hat=(desc.accessories||[]).find(a=>a.slot==='head');
+    const covered=hat&&['baseball_cap','beanie','bucket_hat'].includes(hat.id);
+    const style=desc.hair.style;
+    const scalp=covered?'buzz':style;
+    add(anchors.head,scalpHair(scalp,variant),hairShellMat(desc.hair.color));
+    if(scalp!=='buzz')add(anchors.head,hairStrands(scalp,variant),mHair,{detail:true});
+    if(['bob','long_straight','wavy_medium'].includes(style))add(anchors.head,longHair(style,variant),hairShellMat(desc.hair.color));
+    if(['bun','tied','twin_tails'].includes(style))for(const g of tiedHair(style,variant))add(anchors.head,g,hairShellMat(desc.hair.color));
+    if(desc.beard)add(anchors.head,beardStubble(variant),mHair,{detail:true});
+    
     /* ===== 액세서리: 머리/얼굴 ===== */
     const accBySlot = {};
     for (const a of desc.accessories || []) accBySlot[a.slot] = a;
@@ -828,7 +889,7 @@ export function createAvatar(opts = {}) {
     if (accBySlot.torso) {
       const a = accBySlot.torso;
       if (a.id === 'crossbody_bag') {
-        add(anchors.spine, ACC_GEO.crossbodyStrap(), detailMat(0x15171b), { detail: true });
+        add(anchors.spine, ACC_GEO.crossbodyStrap(), detailMat(0x15171b), { sy:.94,y:-.016,detail: true });
         add(anchors.spine, ACC_GEO.crossbodyBag(), clothMat('leather', a.color), { detail: true });
       } else if (a.id === 'backpack') {
         add(anchors.spine, ACC_GEO.backpack(), clothMat('solid', a.color), { detail: true });
@@ -838,8 +899,8 @@ export function createAvatar(opts = {}) {
     /* ===== 팔 ===== */
     function buildArm(side, shA, elA, wrA) {
       const follow=side<0?elbowL:elbowR;
-      flex(shA,armSurface(armSleeve==='long'?'long':'skin'),armSleeve==='long'?mSleeve:mSkin,.29,follow);
-      if(armSleeve==='short')add(shA,armSurface('short'),mSleeve);
+      flex(shA,armSurface(armSleeve==='long'?'long':'skin',side),armSleeve==='long'?mSleeve:mSkin,.29,follow);
+      if(armSleeve==='short')add(shA,armSurface('short',side),mSleeve);
       if(armSleeve==='long')add(elA,ARM_GEO.cuff(),mSleeve,{sx:.71,sz:.72,detail:true});
       if (armExtras.stripeSleeve) {
         add(shA, D.stripe_upper(), mAccent, { x: side * 0.057, y: -0.145, z: 0, sx:.55,sz:.62,detail: true });
@@ -849,9 +910,11 @@ export function createAvatar(opts = {}) {
       add(wrA,handSurface(),mSkin,{sx:.88,sz:.9});
       for(let i=0;i<4;i++){
         const x=side*(-.023+i*.015),len=[.049,.058,.060,.050][i],r=[.0071,.0075,.008,.0076][i];
-        add(wrA,fingerSurface(len,r),mSkin,{x,y:-.083+Math.abs(i-1.5)*.002,z:.004,rx:-.27-i*.03,rz:side*(i-1.5)*.028,detail:true});
+        const digit=add(wrA,fingerSurface(len,r),mSkin,{x,y:-.083+Math.abs(i-1.5)*.002,z:.004,rx:-.18-i*.042,rz:side*(i-1.5)*.028,detail:true});
+        fingers.push({mesh:digit,base:digit.rotation.x,side,thumb:false});
       }
-      add(wrA,fingerSurface(.045,.010),mSkin,{x:side*-.028,y:-.037,z:.011,rx:-.34,rz:-side*.52,detail:true});
+      const thumb=add(wrA,fingerSurface(.045,.010),mSkin,{x:side*-.028,y:-.037,z:.011,rx:-.34,rz:-side*.52,detail:true});
+      fingers.push({mesh:thumb,base:thumb.rotation.x,side,thumb:true});
     }
     buildArm(-1, anchors.shoulderL, anchors.elbowL, anchors.wristL);
     buildArm(1, anchors.shoulderR, anchors.elbowR, anchors.wristR);
@@ -874,7 +937,7 @@ export function createAvatar(opts = {}) {
       if(!pants)flex(hpA,legSurface('skin'),mSkin,.42,knee);
       if(pants||bottomDef.kind==='shorts'){
         const geometry=pantsPanel(side,bottomDef.id,!pants),f=makePantsFlex(geometry,mBottom,side);
-        f.mesh.userData.highGeometry=geometry;f.mesh.userData.lowGeometry=reducedSurface(geometry);
+        f.mesh.userData.highMaterial=mBottom;f.mesh.userData.highGeometry=geometry;f.mesh.userData.medGeometry=reducedSurface(geometry,2);f.mesh.userData.lowGeometry=reducedSurface(geometry,3);
         anchors.hips.add(f.mesh);flexNodes.push({bone:f.hip,follow:side<0?hipL:hipR},{bone:f.knee,follow:knee});
       }
       if (pants) {
@@ -889,14 +952,14 @@ export function createAvatar(opts = {}) {
         const sg=shoeGeos(style);
         add(anA,sg.main,shoeMat(style,desc.shoes.color));add(anA,sg.skin,mSkin);
       }else{
-        add(anA,shoeSurface(style),shoeMat(style,desc.shoes.color));
+        add(anA,shoeSurface(style,false,side),shoeMat(style,desc.shoes.color));
         if(['hightop_sneakers','running_shoes','canvas_sneakers','dress_shoes'].includes(style)){
           const laces=[];
           for(let i=0;i<4;i++)laces.push(B(.054-i*.004,.003,.006,0,.017-i*.006,.038+i*.014,0,0,(i%2?.08:-.08)));
           add(anA,merged('laces-real',laces),detailMat(desc.shoes.accent??0xd5d2ce),{detail:true});
         }
       }
-      add(anA,shoeSurface(style,true),soleMat(desc.shoes.sole));
+      add(anA,shoeSurface(style,true,side),soleMat(desc.shoes.sole));
     }
     buildLeg(-1, anchors.hipL, anchors.kneeL, anchors.ankleL);
     buildLeg(1, anchors.hipR, anchors.kneeR, anchors.ankleR);
@@ -917,7 +980,7 @@ export function createAvatar(opts = {}) {
     else if (bottomDef.kind === 'shorts') swingK = 0.9;
     else swingK = 1;
     if (topDef.detail?.tail === 'long') swingK = Math.min(swingK, 0.78);
-    if(lod===1)setLOD(1);
+    if(lod<3)setLOD(lod);
     return desc;
   }
 
@@ -938,11 +1001,17 @@ export function createAvatar(opts = {}) {
     lod=level;
     const show=level>=2;
     for(const n of detailNodes)n.visible=show;
-    model.traverse(n=>{if(n.userData.lowFace)n.geometry=show?n.userData.highFace:n.userData.lowFace;else if(n.userData.lowGeometry)n.geometry=show?n.userData.highGeometry:n.userData.lowGeometry;});
+    model.traverse(n=>{
+      const d=n.userData;if(d.lowFace)n.geometry=level>=3?d.highFace:level===2?d.medGeometry:d.lowFace;
+      else if(d.lowGeometry)n.geometry=level>=3?d.highGeometry:level===2?d.medGeometry:d.lowGeometry;
+      if(d.highMaterial)n.material=lodMaterial(d.highMaterial,level);
+    });
   }
 
   /* ---------- 애니메이션 ---------- */
-  let t = 0, lean = 0, prevYaw = 0;
+  let t = 0, lean = 0, prevYaw = 0, holdK = 0;
+  const poleR = new T.Vector3(0.8, -1, -0.35), poleL = new T.Vector3(-0.8, -1, -0.35);
+  const holdTargetR = new T.Vector3(), holdTargetL = new T.Vector3();
   const joints=[hips,spine,chest,head,shoulderL,shoulderR,elbowL,elbowR,wristL,wristR,hipL,hipR,kneeL,kneeR,ankleL,ankleR];
   const previous=new Float32Array(joints.length*3);
   
@@ -957,7 +1026,7 @@ export function createAvatar(opts = {}) {
     const speedK = clamp((m.speed || 0) / 11, 0, 1.3);
     const phase = m.phase || 0;
     const airborne = !onGround;
-    let thighAmp = 0, armAmp = 0, kneeAmp = 0, bob = 0;
+    let armAmp = 0, bob = 0;
 
     if (airborne) {
       const up = clamp((m.vy || 0) / 12, -1, 1);
@@ -973,19 +1042,31 @@ export function createAvatar(opts = {}) {
       head.rotation.x = -0.06; head.rotation.y = 0; head.rotation.z = 0;
     } else if (moving) {
       const run = running || speedK > 0.75;
-      thighAmp = (run ? 0.76 : 0.42) * swingK;
-      kneeAmp = (run ? 1.30 : 0.65) * Math.min(1, swingK + 0.1);
-      armAmp = run ? 0.64 : 0.28;
-      bob = (run ? 0.032 : 0.014) * Math.min(1, swingK + 0.2);
-      const sp = Math.sin(phase), cp = Math.cos(phase);
-      hipL.rotation.x = -sp * thighAmp;
-      hipR.rotation.x = sp * thighAmp;
-      kneeL.rotation.x = Math.max(0, Math.sin(phase + 1.0)) * kneeAmp + (run ? 0.12 : 0.04);
-      kneeR.rotation.x = Math.max(0, Math.sin(phase + Math.PI + 1.0)) * kneeAmp + (run ? 0.12 : 0.04);
-      kneeL.rotation.y = 0; kneeR.rotation.y = 0;
-      ankleL.rotation.x = Math.sin(phase + 0.5) * 0.22 - 0.05;
-      ankleR.rotation.x = -Math.sin(phase + 0.5) * 0.22 - 0.05;
-      hipL.rotation.z = 0; hipR.rotation.z = 0;
+      const cycle=((phase/TAU)%1+1)%1,sp=Math.sin(phase),cp=Math.cos(phase);
+      const stride=(run?.35:.235)*swingK,stance=run?.47:.62;
+      const standY=run?.916:.952;
+      bob=run?.028:.012;
+      hips.position.y=standY+bob*(.35+.65*Math.abs(Math.cos(phase)));
+      const foot=(offset,hip,knee,ankle)=>{
+        const q=(cycle+offset)%1;
+        let z,lift=0,pitch=0;
+        if(q<stance){
+          const u=q/stance;z=mix(stride,-stride,u);
+          pitch=-.18*Math.exp(-((u/.18)**2))+.29*Math.exp(-(((u-1)/.18)**2));
+        }else{
+          const u=(q-stance)/(1-stance);z=mix(-stride,stride,u*u*(3-2*u));
+          lift=(run?.21:.095)*Math.sin(u*Math.PI)**1.25;
+          pitch=.30*(1-u)-.18*u;
+        }
+        const down=hips.position.y-.02-.110-lift-.08*Math.abs(Math.sin(pitch));
+        const L1=.42,L2=.43,maxD=L1+L2-.0007,dist=Math.min(maxD,Math.hypot(down,z));
+        const a=Math.atan2(-z,down),k=Math.acos(clamp((dist*dist-L1*L1-L2*L2)/(2*L1*L2),-1,1));
+        hip.rotation.x=a-Math.atan2(L2*Math.sin(k),L1+L2*Math.cos(k));
+        knee.rotation.x=k;ankle.rotation.x=pitch-hip.rotation.x-k;
+        hip.rotation.z=(hip===hipL?-.015:.015)+.012*cp;knee.rotation.y=0;
+      };
+      foot(0,hipL,kneeL,ankleL);foot(.5,hipR,kneeR,ankleR);
+      armAmp=run?.60:.34;
       shoulderL.rotation.x = sp * armAmp;
       shoulderR.rotation.x = -sp * armAmp;
       shoulderL.rotation.z = -0.10 - (run ? 0.06 : 0);
@@ -993,18 +1074,20 @@ export function createAvatar(opts = {}) {
       elbowL.rotation.x = -(run ? 0.9 : 0.35) - Math.max(0, sp) * (run ? 0.5 : 0.15);
       elbowR.rotation.x = -(run ? 0.9 : 0.35) - Math.max(0, -sp) * (run ? 0.5 : 0.15);
       elbowL.rotation.z = 0; elbowR.rotation.z = 0;
-      hips.position.y = 0.98 + Math.abs(Math.sin(phase)) * bob - 0.01;
+
       hips.rotation.y = sp * (run ? 0.12 : 0.07);
       hips.rotation.z = cp * 0.035;
-      spine.rotation.x = run ? 0.16 : 0.045;
+      spine.rotation.x = run ? 0.15 : 0.045;
       spine.rotation.y = -sp * (run ? 0.12 : 0.06);
       spine.rotation.z = 0;
       chest.rotation.y = sp * 0.05;
+      wristL.rotation.x=-.08-.1*Math.max(0,sp);wristR.rotation.x=-.08-.1*Math.max(0,-sp);
       head.rotation.x = run ? -0.1 : -0.02;
       head.rotation.y = -sp * 0.04;
       head.rotation.z = 0;
     } else {
       const br = Math.sin(t * 1.7) * 0.5 + 0.5;
+      wristL.rotation.z=.035;wristR.rotation.z=-.035;wristL.rotation.x=0;wristR.rotation.x=0;
       const sway = Math.sin(t * 0.7) * 0.5 + 0.5;
       hipL.rotation.x = 0.02; hipR.rotation.x = -0.03;
       hipL.rotation.z = -0.025; hipR.rotation.z = 0.025;
@@ -1056,7 +1139,7 @@ export function createAvatar(opts = {}) {
       head.rotation.y += clamp(m.headLook, -0.8, 0.8) * (moving ? 0.7 : 1);
     }
     // Smooth state transitions, forearm/knee skinning follows the exact same articulated pose.
-    const alpha=1-Math.exp(-Math.max(0,dt)*15);
+    const alpha=1-Math.exp(-Math.max(0,dt)*(moving?23:12));
     for(let i=0;i<joints.length;i++){
       const r=joints[i].rotation,j=i*3;
       r.set(previous[j]+(r.x-previous[j])*alpha,previous[j+1]+(r.y-previous[j+1])*alpha,previous[j+2]+(r.z-previous[j+2])*alpha);
@@ -1071,14 +1154,64 @@ export function createAvatar(opts = {}) {
         return base-.11*Math.cos(p)-Math.max(.19*Math.sin(p),-.08*Math.sin(p));
       };
       const y=-Math.min(footY(hipL,kneeL,ankleL),footY(hipR,kneeR,ankleR));
-      const correction=clamp(y-hips.position.y,-.065,.025);
-      hips.position.y+=correction*.67;
+      const correction=clamp(y-hips.position.y,-.060,.045);
+      hips.position.y+=correction*(moving?.91:.90);
+    }
+    // ---------- 무기 파지 IK (양손이 무기 그립을 정확히 잡도록) ----------
+    const hold = m.hold;
+    holdK += ((hold && hold.active !== false ? 1 : 0) - holdK) * Math.min(1, dt * 12);
+    if (holdK > 0.004 && hold && hold.right && hold.left) {
+      holdTargetR.set(hold.right[0], hold.right[1], hold.right[2]);
+      holdTargetL.set(hold.left[0], hold.left[1], hold.left[2]);
+      solveArmIK(shoulderR, elbowR, wristR, holdTargetR, poleR, holdK);
+      solveArmIK(shoulderL, elbowL, wristL, holdTargetL, poleL, holdK);
     }
     for(const f of flexNodes)f.bone.rotation.copy(f.follow.rotation);
-    // Natural very brief blink; close only the eye overlays (face sockets stay stable).
-    const blinkTime=(t+((lastDesc?.hair?.color||0)%11)*.31)%4.6;
-    const blinking=blinkTime>4.48;
-    if(lod>=2)for(const e of eyeNodes)e.visible=!blinking;
+    const blinkCycle=3.4+(((lastDesc?.hair?.color||0)%17)/16)*2.2;
+    const blinkTime=(t+((lastDesc?.hair?.color||0)%11)*.31)%blinkCycle;
+    const bt=blinkTime-(blinkCycle-.18),blink=bt<0?0:Math.sin(Math.PI*clamp(bt/.18,0,1))**1.35;
+    if(lod>=2){
+      for(const e of eyeNodes)if(e.morphTargetInfluences)e.morphTargetInfluences[0]=blink;
+      const held=(lastDesc?.accessories||[]).some(a=>a.slot==='hand');
+      const armedHold = holdK > 0.5;
+      for(const f of fingers){
+        const grip=f.side>0&&(held||m.phone||armedHold)?(f.thumb?.11:.61):(f.side<0&&armedHold)?(f.thumb?.09:.5):moving&&running?(f.thumb?.05:.28):.035;
+        f.mesh.rotation.x=f.base-grip+.025*Math.sin(t*1.2);
+      }
+    }
+    // ---------- 피격 사망·기절·비틀거림 포즈 (GTA 스타일) ----------
+    const deadRaw = clamp(m.deadT || 0, 0, 1);
+    if (deadRaw > 0) {
+      const de = deadRaw * deadRaw * (3 - 2 * deadRaw);
+      if (m.deadKind === 'stun' || m.stun) {
+        const jitter = Math.sin(t * 55) * 0.05 * (1 - deadRaw * 0.4);
+        hips.position.y = Math.max(0.5, hips.position.y - 0.46 * de);
+        kneeL.rotation.x = 0.06 + 1.75 * de; kneeR.rotation.x = 0.08 + 1.55 * de;
+        hipL.rotation.x = -0.95 * de; hipR.rotation.x = -0.72 * de;
+        spine.rotation.x = 0.45 * de + jitter; head.rotation.x = 0.35 * de;
+        shoulderL.rotation.x = 0.1 + jitter; shoulderR.rotation.x = 0.1 - jitter;
+        shoulderL.rotation.z = -0.3 * de; shoulderR.rotation.z = 0.3 * de;
+        elbowL.rotation.x = -0.25; elbowR.rotation.x = -0.25;
+        model.position.x = Math.sin(t * 46) * 0.022 * de; model.position.z = Math.cos(t * 39) * 0.016 * de;
+      } else {
+        model.rotation.x = -Math.PI * 0.5 * de;
+        model.position.y = 0.16 * de; model.position.z = -0.14 * de; model.position.x = 0;
+        shoulderL.rotation.z = -0.095 - 0.85 * de; shoulderR.rotation.z = 0.095 + 0.85 * de;
+        shoulderL.rotation.x = 0.06 - 0.35 * de; shoulderR.rotation.x = -0.02 - 0.22 * de;
+        elbowL.rotation.x = -0.13 - 0.25 * de; elbowR.rotation.x = -0.12 + 0.2 * de;
+        hipL.rotation.x = 0.02 - 0.16 * de; hipR.rotation.x = -0.03 + 0.12 * de;
+        kneeL.rotation.x = 0.06 + 0.24 * de; kneeR.rotation.x = 0.08 + 0.1 * de;
+        head.rotation.x = 0.1 * de; head.rotation.z = 0.22 * de;
+      }
+    } else {
+      model.rotation.x = 0; model.position.x = 0; model.position.y = 0; model.position.z = 0;
+    }
+    if (m.hurt > 0 && deadRaw <= 0 && holdK < 0.5) {
+      const h = clamp(m.hurt, 0, 1);
+      spine.rotation.x -= 0.28 * h; head.rotation.x -= 0.2 * h;
+      spine.rotation.z += Math.sin(t * 30) * 0.08 * h;
+      shoulderL.rotation.z -= 0.32 * h; shoulderR.rotation.z += 0.32 * h;
+    }
     // 방향 전환 기울기
     const yaw = m.facingYaw ?? prevYaw;
     const dy = ((yaw - prevYaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -1092,7 +1225,7 @@ export function createAvatar(opts = {}) {
   if (!opts.deferOutfit) setPreset(opts.preset || 'vice');
 
   return {
-    group: root, model, shadow, setPreset, setOutfit, setLOD, update,
+    group: root, model, shadow, weaponMount, setPreset, setOutfit, setLOD, update,
     get preset() { return current; },
     get outfit() { return lastDesc; },
     presets: AVATAR_PRESETS,
