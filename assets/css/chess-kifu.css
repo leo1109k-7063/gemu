@@ -1,0 +1,206 @@
+/* =========================================================
+   체스 내 기보(복기) 모달 — 2026-12-29
+   chess.html · chess-2.html 공용 (assets/js/chess-kifu.js)
+   ========================================================= */
+.ck-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(11, 18, 32, .5);
+  overflow-y: auto;
+}
+.ck-backdrop[hidden] { display: none !important; }
+.ck-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: min(92vh, 820px);
+  overflow-y: auto;
+  padding: 16px 16px 14px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 26px 60px rgba(11, 18, 32, .32);
+  color: #1e293b;
+  text-align: left;
+}
+.ck-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ck-head h2 { margin: 0; font-size: 1.1rem; font-weight: 900; color: #0b1220; }
+.ck-x {
+  min-height: 30px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ck-x:hover { background: #f1f5fd; }
+.ck-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ck-count { color: #475569; font-size: .76rem; font-weight: 800; }
+.ck-list { display: grid; gap: 7px; max-height: min(62vh, 520px); overflow-y: auto; padding-right: 2px; }
+.ck-empty {
+  margin: 0;
+  padding: 18px 10px;
+  border-radius: 12px;
+  background: #f8fafd;
+  border: 1px dashed #cbd5e1;
+  color: #64748b;
+  font-size: .82rem;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+}
+.ck-item {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f8fafd;
+  border: 1px solid #dde6f3;
+}
+.ck-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1e293b;
+  font: inherit;
+  font-size: .82rem;
+  text-align: left;
+  cursor: pointer;
+}
+.ck-item-main b { font-weight: 800; font-size: .84rem; line-height: 1.35; overflow-wrap: anywhere; }
+.ck-meta-line { color: #64748b; font-size: .72rem; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.ck-result-line { color: #334155; font-size: .72rem; font-weight: 800; line-height: 1.4; }
+.ck-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: .68rem;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.ck-badge.win { background: #e8f8ee; border-color: #a7e3bd; color: #166534; }
+.ck-badge.lose { background: #fdecec; border-color: #f5b9b9; color: #b91c1c; }
+.ck-badge.draw { background: #eef2f7; border-color: #cbd5e1; color: #475569; }
+.ck-badge.ing { background: #fff7e8; border-color: #f6d9a4; color: #92400e; }
+.ck-badge.white { background: #fff; border-color: #94a3b8; color: #1e293b; }
+.ck-badge.black { background: #1e293b; border-color: #0f172a; color: #f8fafc; }
+.ck-item-actions { display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; justify-content: center; }
+.ck-mini {
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ck-mini:hover:not(:disabled) { border-color: #93b0ea; background: #f5f9ff; }
+.ck-mini.is-danger { color: #b91c1c; border-color: #f3c1c1; }
+.ck-mini.is-primary { background: #2457E6; border-color: #2457E6; color: #fff; }
+.ck-mini:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 복기 뷰어 */
+.ck-info { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.ck-info-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ck-info-top b { font-size: .86rem; font-weight: 800; color: #0f172a; }
+.ck-board-wrap { width: 100%; max-width: min(100%, 440px); margin: 0 auto 8px; }
+.ck-svg { display: block; width: 100%; height: auto; border-radius: 12px; overflow: hidden; }
+.ck-svg .ck-lt { fill: #EEF3FB; }
+.ck-svg .ck-dk { fill: #8EA7D6; }
+.ck-svg .ck-last { fill: rgba(255, 196, 77, .55); }
+.ck-svg .ck-chk { fill: rgba(239, 68, 68, .55); }
+.ck-svg .ck-coord { font: 700 13px system-ui, -apple-system, sans-serif; fill: #64748b; text-anchor: middle; }
+.ck-svg .ck-pc { font: 900 60px "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", "Apple Symbols", serif; }
+.ck-svg .ck-pc.w { fill: #ffffff; stroke: #1b2a4a; stroke-width: 1.6; paint-order: stroke fill; }
+.ck-svg .ck-pc.b { fill: #1d2a49; stroke: #dbe6ff; stroke-width: 1.2; paint-order: stroke fill; }
+.ck-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
+.ck-nav button {
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.ck-nav button:hover { border-color: #93b0ea; background: #f5f9ff; }
+.ck-nav button[aria-pressed="true"] { background: #2457E6; border-color: #2457E6; color: #fff; }
+.ck-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: #334155;
+  font-size: .78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ck-meta #ck-lastmove { color: #64748b; font-size: .72rem; }
+.ck-slider { width: 100%; margin: 8px 0 6px; accent-color: #2457E6; }
+.ck-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
+.ck-tools #ck-back { margin-left: auto; }
+.ck-moves {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: #f8fafd;
+  border: 1px solid #e0e8f4;
+  font-size: .76rem;
+}
+.ck-mv-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+  padding: 1px 0;
+}
+.ck-mv-n { color: #64748b; font-weight: 800; font-size: .7rem; text-align: right; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.ck-mv {
+  min-height: 26px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #1e293b;
+  font: inherit;
+  font-size: .74rem;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.ck-mv:hover { background: #eef4ff; border-color: #c7d9ff; }
+.ck-mv.is-current { background: #2457E6; border-color: #2457E6; color: #fff; }
+.ck-mv-ph { min-height: 26px; }
+
+@media (max-width: 560px) {
+  .ck-backdrop { padding: 8px; align-items: flex-start; }
+  .ck-card { padding: 13px 10px 12px; border-radius: 18px; max-height: calc(100vh - 16px); }
+  .ck-item { flex-direction: column; }
+  .ck-item-actions { flex-direction: row; justify-content: flex-end; }
+  .ck-nav button { min-height: 42px; }
+  .ck-moves { max-height: 112px; }
+}

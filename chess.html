@@ -233,6 +233,7 @@
   </style>
 
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
+  <link rel="stylesheet" href="assets/css/chess-kifu.css?v=20261229kifu1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
 
@@ -241,6 +242,7 @@
   <header class="new-head">
     <h1 id="page-title">♟️ 체스</h1>
     <div class="cx-head-actions">
+      <button id="btn-kifu" class="btn btn-line" type="button">📜 내 기보</button>
       <button id="btn-skin" class="btn btn-line" type="button">🎨 스킨</button>
       <a class="btn btn-line" href="classic-game-center.html">← 게임 센터</a>
       <a class="btn btn-line" href="index.html">홈으로</a>
@@ -403,6 +405,7 @@
           <div class="cx-actions">
             <button id="act-flip" class="btn btn-line" type="button">🔄 판 뒤집기</button>
             <button id="act-undo" class="btn btn-line" type="button">↩️ 무르기 <span id="chess-undo-count">(-)</span></button>
+            <button id="act-kifu" class="btn btn-line" type="button">📜 기보 저장</button>
             <button id="act-draw" class="btn btn-line" type="button" hidden>🤝 무승부 제안</button>
             <button id="act-resign" class="btn btn-danger" type="button">🏳️ 기권</button>
             <button id="act-new" class="btn btn-line" type="button">🆕 새 게임</button>
@@ -1242,6 +1245,7 @@ return { Position: Position, moveUci: moveUci, START_FEN: START_FEN, sqName: sqN
 
 <script src="assets/js/undo-tool.js"></script>
 <script type="module">
+import * as ChessKifu from './assets/js/chess-kifu.js?v=20261229kifu1';
 /* ============================================================
    앱 코드
    ============================================================ */
@@ -1756,6 +1760,7 @@ function newPosition() {
   G.pos = new E.Position();
   G.pos.setFen(E.START_FEN);
   G.hist = []; G.sans = []; G.over = false; G.result = null; G.rated = false; G.heloMatchId = newHeloMatchId();
+  G.kifuGid = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   G.selected = null; G.legal = []; G.last = null; G.thinking = false; G.animSq = null;
   G.aiSamples = []; G.aiLiveHelo = G.level; G.aiEffectiveLevel = G.level;
   G.allLegal = G.pos.legalMoves();
@@ -1929,6 +1934,7 @@ function finishGame(out) {
   else if (win === G.myColor) { head = '승리! 🎉'; text = REASON_TEXT[out.reason] || ''; }
   else { head = '패배'; text = REASON_TEXT[out.reason] || ''; }
   G.result = { head, text: `${head} — ${text}`, winner: win, reason: out.reason };
+  try { ChessKifu.saveFromGame(G, kifuMeta(), { finished: true }); } catch (err) { console.warn('[chess-kifu] save failed', err); }
   $('result-h').textContent = head;
   $('result-s').textContent = text + (win === -1 ? '' : ` (${win ? '흑' : '백'} 승)`);
   $('helo-report').hidden = true;
@@ -2664,6 +2670,28 @@ ChessSkins.onChange((kind) => {
   });
   localClick('result-again', startLocalGame);
 }
+
+/* ============================================================
+   내 기보(복기) — 체스 기보 자동 저장 · 수동 저장 · 뷰어
+   ============================================================ */
+function kifuMeta() {
+  return {
+    gid: G.kifuGid,
+    mode: G.mode,
+    level: G.level,
+    myColor: G.mode === 'local' ? null : G.myColor,
+    myName: G.mode === 'ai' ? (heloAccountName || profileNickname() || '나') : (G.online?.myName || profileNickname() || '나'),
+    oppName: G.online?.oppName || null
+  };
+}
+ChessKifu.initChessKifu({ engine: E, toast });
+$('btn-kifu').addEventListener('click', () => ChessKifu.openChessKifu());
+$('act-kifu').addEventListener('click', () => {
+  if (!G.hist.length) { toast('아직 둔 수가 없어요.'); return; }
+  const rec = ChessKifu.saveFromGame(G, kifuMeta(), { finished: G.over && !!G.result });
+  if (rec) toast(`📜 기보에 저장했어요 — ${ChessKifu.summary(rec)}`);
+  else toast('기보를 저장하지 못했어요 (저장 공간 부족).');
+});
 
 /* 시작 */
 $('my-name').value = '';

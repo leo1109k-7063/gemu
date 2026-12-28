@@ -32,6 +32,7 @@ const S = {
   resultOpen: false,
   rewardKey: null,
   matchId: null,
+  kifuGid: null,
   scoringBusy: false,
   online: {
     room: null, rooms: [], sig: null, busy: false,
@@ -127,6 +128,612 @@ function isLoggedIn() {
 function newMatchId() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
   return `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+}
+function newGid() {
+  return `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/* ---------- 로컬 저장(계정별 localStorage) — 게임 저장 · 내 기보 ---------- */
+const SAVE_LIMIT = 5;
+const KIFU_LIMIT = 50;
+const lsJson = {
+  get(key, dflt) { try { const raw = localStorage.getItem(key); return raw == null ? dflt : JSON.parse(raw); } catch { return dflt; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } },
+  del(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
+};
+function dataOwner() {
+  const nick = String(getSession()?.nickname || '').trim().toLowerCase();
+  return nick ? `user:${nick}` : 'guest';
+}
+const savesKey = () => `gemu-baduk-saves-v1:${dataOwner()}`;
+const kifuKey = () => `gemu-baduk-kifu-v1:${dataOwner()}`;
+const pad2 = (n) => String(n).padStart(2, '0');
+function fmtStamp(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function serializeGame(g) {
+  return {
+    size: g.size, ruleId: g.ruleId, komi: g.komi,
+    board: Array.from(g.board), turn: g.turn,
+    captures: { 1: Number(g.captures?.[1] || 0), 2: Number(g.captures?.[2] || 0) },
+    passes: g.passes || 0, lastMove: g.lastMove ?? -1, ko: g.ko ?? -1,
+    prevBoardKey: g.prevBoardKey || null, moveCount: g.moveCount || 0,
+    moves: (g.moves || []).map(m => ({ color: m.color, pos: m.pos, captured: m.captured || 0, selfCaptured: m.selfCaptured || 0, pass: !!m.pass })),
+    handicap: (g.handicap || []).slice(), status: g.status || 'playing',
+    dead: (g.dead || []).slice(), result: g.result ? JSON.parse(JSON.stringify(g.result)) : null
+  };
+}
+function deserializeGame(o) {
+  if (!o || !Array.isArray(o.board)) return null;
+  const n = Number(o.size);
+  if (!E.BOARD_SIZES.includes(n) || o.board.length !== n * n) return null;
+  const ruleId = E.RULE_IDS.includes(o.ruleId) ? o.ruleId : 'korean';
+  const st = E.initState({ size: n, rule: ruleId, handicap: [] });
+  st.board = Uint8Array.from(o.board.map(v => (v === E.BLACK || v === E.WHITE) ? v : 0));
+  st.turn = o.turn === E.WHITE ? E.WHITE : E.BLACK;
+  st.captures = { 1: Number(o.captures?.[1] || 0), 2: Number(o.captures?.[2] || 0) };
+  st.passes = Number(o.passes || 0);
+  st.lastMove = Number.isInteger(o.lastMove) ? o.lastMove : -1;
+  st.ko = Number.isInteger(o.ko) ? o.ko : -1;
+  st.prevBoardKey = typeof o.prevBoardKey === 'string' ? o.prevBoardKey : null;
+  st.moveCount = Number(o.moveCount || 0);
+  st.moves = Array.isArray(o.moves) ? o.moves.map(m => ({ color: m.color === E.WHITE ? E.WHITE : E.BLACK, pos: Number(m.pos), captured: Number(m.captured || 0), selfCaptured: Number(m.selfCaptured || 0), pass: !!m.pass })) : [];
+  st.handicap = Array.isArray(o.handicap) ? o.handicap.map(Number).filter(i => i >= 0 && i < n * n) : [];
+  st.status = ['playing', 'scoring', 'finished'].includes(o.status) ? o.status : 'playing';
+  st.dead = Array.isArray(o.dead) ? o.dead.map(Number).filter(i => i >= 0 && i < n * n) : [];
+  st.result = o.result || null;
+  if (typeof o.komi === 'number') st.komi = o.komi;
+  return st;
+}
+function rebuildUndoStack(rec) {
+  const g = deserializeGame(rec.game);
+  if (!g) return [];
+  let st = E.initState({ size: g.size, rule: g.ruleId, handicap: g.handicap });
+  const stack = [];
+  const humanColor = rec.mode === 'ai' ? rec.playerColor : null;
+  for (const m of g.moves) {
+    const isHuman = rec.mode !== 'ai' || m.color === humanColor;
+    if (isHuman) stack.push(E.cloneState(st));
+    const r = m.pass ? E.applyPass(st) : E.applyMove(st, m.pos);
+    if (!r.ok) break;
+    st = r.state;
+  }
+  return stack;
+}
+
+function loadSaves() {
+  const a = lsJson.get(savesKey(), []);
+  return Array.isArray(a) ? a.filter(x => x && x.id && x.game) : [];
+}
+function persistSaves(list) { return lsJson.set(savesKey(), list.slice(0, SAVE_LIMIT)); }
+function upsertSave(rec) {
+  const list = loadSaves().filter(x => x.id !== rec.id);
+  list.push(rec);
+  list.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+  return persistSaves(list);
+}
+function deleteSaveById(id) {
+  if (!id) return;
+  persistSaves(loadSaves().filter(x => x.id !== id));
+}
+
+function loadKifu() {
+  const a = lsJson.get(kifuKey(), []);
+  return Array.isArray(a) ? a.filter(x => x && x.id && Array.isArray(x.moves)) : [];
+}
+function persistKifu(list) { return lsJson.set(kifuKey(), list.slice(0, KIFU_LIMIT)); }
+function upsertKifu(rec) {
+  if (!rec) return false;
+  const list = loadKifu().filter(x => x.id !== rec.id);
+  list.push(rec);
+  list.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+  return persistKifu(list);
+}
+
+function saveModeLine(rec) {
+  if (rec.mode === 'ai') return `🤖 AI ${rec.level}단계 · 내 돌 ${rec.playerColor === E.WHITE ? '백 ○' : '흑 ●'}`;
+  if (rec.mode === 'local') return '👥 로컬 2인 대전';
+  const p = rec.players || {};
+  return `🌐 온라인 · 흑 ${p.black || '흑'} vs 백 ${p.white || '백'}`;
+}
+function saveSummary(rec) {
+  const g = rec.game || {};
+  const rule = E.getRule(rec.ruleId);
+  const parts = [`${rec.size}×${rec.size}`, `${rule.name} 룰`];
+  if (rec.mode === 'ai') parts.push(`AI ${rec.level}단계`);
+  else if (rec.mode === 'local') parts.push('로컬 2인');
+  if (g.handicap?.length) parts.push(`접바둑 ${g.handicap.length}점`);
+  parts.push(`${g.moveCount || 0}수`);
+  parts.push(fmtStamp(rec.savedAt));
+  return parts.join(' · ');
+}
+
+function buildSaveRecord() {
+  const g = S.game;
+  if (!g || S.mode === 'online') return null;
+  if (!S.kifuGid) S.kifuGid = newGid();
+  return {
+    v: 1, id: S.kifuGid, savedAt: new Date().toISOString(),
+    mode: S.mode, size: g.size, ruleId: g.ruleId,
+    level: S.mode === 'ai' ? S.level : null,
+    colorPref: S.colorPref,
+    playerColor: S.playerColor === E.WHITE ? E.WHITE : E.BLACK,
+    matchId: S.matchId || null,
+    game: serializeGame(g),
+    winHistory: (S.winHistory || []).map(h => ({ move: Number(h.move) || 0, pBlack: Number(Number(h.pBlack).toFixed(4)) })),
+    lastQuality: S.lastQuality || null
+  };
+}
+
+function saveCurrentGame(manual = false) {
+  if (S.mode === 'online' || !S.game) return false;
+  if (S.game.status !== 'playing' && S.game.status !== 'scoring') return false;
+  const rec = buildSaveRecord();
+  if (!rec) return false;
+  const ok = upsertSave(rec);
+  refreshSaveUi();
+  if (manual) toast(ok ? `💾 저장했어요 — ${saveSummary(rec)}` : '저장하지 못했어요 (저장 공간 부족).', ok ? 'ok' : 'err');
+  return ok;
+}
+function syncSaveAfterChange() {
+  if (S.mode === 'online' || !S.game) { refreshSaveUi(); return; }
+  const g = S.game;
+  const touched = !!g && (g.moves || []).some(m => S.mode !== 'ai' || m.color === S.playerColor);
+  if ((g.status === 'playing' || g.status === 'scoring') && touched) saveCurrentGame(false);
+  else refreshSaveUi();
+}
+
+function refreshSaveUi() {
+  const resumeBtn = $('bd-resume-btn');
+  if (!resumeBtn) return;
+  const saves = loadSaves();
+  const online = S.mode === 'online';
+  const g = S.game;
+  const curSaved = saves.find(x => x.id === S.kifuGid);
+  const canSave = !online && !!g && (g.status === 'playing' || g.status === 'scoring');
+  $('bd-save-btn').disabled = !canSave;
+  resumeBtn.disabled = saves.length === 0;
+  resumeBtn.textContent = saves.length > 1 ? `⏯ 이어하기 (${saves.length})` : '⏯ 이어하기';
+  $('bd-save-delete-btn').disabled = !(curSaved || saves.length);
+  const sumEl = $('bd-save-summary');
+  if (!saves.length) {
+    sumEl.classList.remove('is-on');
+    sumEl.textContent = '저장된 판이 없어요. 진행 중에 💾 게임 저장을 누르면 언제든 이어서 둘 수 있어요.';
+  } else {
+    sumEl.classList.add('is-on');
+    sumEl.innerHTML = `⏯ 마지막 저장: <b>${esc(saveSummary(saves[0]))}</b>${curSaved ? ' · 지금 판 저장됨' : ''}`;
+  }
+  const kifuSaveBtn = $('bd-kifu-save-btn');
+  if (kifuSaveBtn) kifuSaveBtn.disabled = online || !g || !(g.moves?.length);
+}
+
+function resumeSave(save) {
+  if (!save) return;
+  const g = deserializeGame(save.game);
+  if (!g) { toast('저장된 판을 불러오지 못했어요.', 'err'); return; }
+  cancelAI();
+  closeResult();
+  S.resultOpen = false;
+  if (S.mode === 'online' && S.online.room) leaveOnlineRoom(true);
+  stopOnlineTimers();
+  S.online.room = null;
+  S.online.sig = null;
+  S.mode = save.mode === 'local' ? 'local' : 'ai';
+  S.ruleId = E.RULE_IDS.includes(save.ruleId) ? save.ruleId : g.ruleId;
+  S.size = g.size;
+  if (S.mode === 'ai' && Number(save.level) >= 1 && Number(save.level) <= 10) S.level = Number(save.level);
+  if (['black', 'white', 'random'].includes(save.colorPref)) S.colorPref = save.colorPref;
+  savePrefs();
+  S.playerColor = S.mode === 'ai' ? (save.playerColor === E.WHITE ? E.WHITE : E.BLACK) : null;
+  S.game = g;
+  S.undoStack = rebuildUndoStack(save);
+  if (Array.isArray(save.winHistory) && save.winHistory.length) {
+    S.winHistory = save.winHistory.map(h => ({ move: Number(h.move) || 0, pBlack: Math.max(0, Math.min(1, Number(h.pBlack) || 0.5)) }));
+  } else {
+    pushInitialWin(g);
+  }
+  S.lastQuality = save.lastQuality || null;
+  S.estimateOn = false;
+  S.hoverPos = -1;
+  S.rewardKey = null;
+  S.matchId = save.matchId || null;
+  S.kifuGid = save.id;
+  S.aiThinking = false;
+  updateModeTabs();
+  updateAll();
+  closeSaveModal();
+  toast(`⏯ 저장한 판을 이어서 둡니다 — ${saveSummary(save)}`);
+  if (S.game.status === 'playing' && S.mode === 'ai' && S.game.turn !== S.playerColor) scheduleAIMove();
+}
+
+function openSaveModal() {
+  renderSaveList(loadSaves());
+  $('bd-save-modal').hidden = false;
+}
+function closeSaveModal() { const m = $('bd-save-modal'); if (m) m.hidden = true; }
+function renderSaveList(list) {
+  const box = $('bd-save-list');
+  if (!box) return;
+  if (!list.length) { box.innerHTML = '<p class="bd-kifu-empty">저장된 판이 없어요.</p>'; return; }
+  box.innerHTML = list.map(s => `<div class="bd-kifu-item">
+      <div class="bd-kifu-item-main is-static">
+        <b>${esc(saveModeLine(s))}</b>
+        <span class="bd-kifu-meta">${esc(saveSummary(s))}</span>
+      </div>
+      <div class="bd-kifu-item-actions">
+        <button type="button" class="bd-mini-btn is-primary" data-resume-id="${esc(s.id)}">⏯ 이어하기</button>
+        <button type="button" class="bd-mini-btn is-danger" data-del-save="${esc(s.id)}">삭제</button>
+      </div>
+    </div>`).join('');
+}
+function onResumeClick() {
+  const saves = loadSaves();
+  if (!saves.length) { toast('저장된 판이 없어요.'); return; }
+  if (saves.length === 1) resumeSave(saves[0]);
+  else openSaveModal();
+}
+function onSaveDeleteClick() {
+  const saves = loadSaves();
+  if (!saves.length) return;
+  const cur = saves.find(x => x.id === S.kifuGid);
+  if (cur) {
+    deleteSaveById(cur.id);
+    refreshSaveUi();
+    toast('이 판의 저장을 삭제했어요.');
+  } else if (saves.length === 1) {
+    deleteSaveById(saves[0].id);
+    refreshSaveUi();
+    closeSaveModal();
+    toast('저장된 판을 삭제했어요.');
+  } else {
+    openSaveModal();
+  }
+}
+
+/* ---------- 기보 기록 ---------- */
+function kifuResultText(g, winnerColor, rule) {
+  const r = g.result || {};
+  const wName = winnerColor === E.BLACK ? '흑' : winnerColor === E.WHITE ? '백' : '무승부';
+  if (r.reason === 'resign') return `${r.resignedBy === 'black' ? '흑' : '백'} 기권 · ${wName} 승`;
+  if (r.reason === 'leave') return '상대 나감 · ' + (winnerColor ? `${wName} 승` : '무승부');
+  if (!winnerColor) return '무승부';
+  const diff = Number(r.diff) || 0;
+  const unit = E.pointUnit(rule.id);
+  let t = `${wName} ${Math.abs(diff).toFixed(1)}${unit} 승`;
+  if (r.tieApplied) t += rule.tie === 'white' ? ' (동점 → 백 승)' : ' (동점 → 흑 승)';
+  return t;
+}
+function buildKifuRecord() {
+  const g = S.game;
+  if (!g || !g.moves?.length) return null;
+  const rule = E.getRule(g.ruleId);
+  const finished = g.status === 'finished' && !!g.result;
+  const room = S.mode === 'online' ? S.online.room : null;
+  if (!S.kifuGid) S.kifuGid = newGid();
+  let players;
+  if (S.mode === 'ai') {
+    players = {
+      black: S.playerColor === E.BLACK ? '나' : `AI ${S.level}단계`,
+      white: S.playerColor === E.WHITE ? '나' : `AI ${S.level}단계`
+    };
+  } else if (S.mode === 'local') {
+    players = { black: '플레이어 1 (흑)', white: '플레이어 2 (백)' };
+  } else {
+    players = { black: room ? nickOf(room, 'black') : '흑', white: room ? nickOf(room, 'white') : '백' };
+  }
+  const rec = {
+    v: 1, id: S.kifuGid, savedAt: new Date().toISOString(),
+    mode: S.mode, size: g.size, ruleId: g.ruleId,
+    level: S.mode === 'ai' ? S.level : null,
+    playerColor: S.mode === 'ai' ? S.playerColor : (S.mode === 'online' ? S.playerColor : null),
+    handicap: (g.handicap || []).slice(), komi: g.komi,
+    players,
+    status: finished ? 'finished' : (g.status === 'scoring' ? 'scoring' : 'playing'),
+    moveCount: g.moves.length,
+    moves: g.moves.map(m => ({ color: m.color, pos: Number(m.pos), pass: !!m.pass, captured: Number(m.captured || 0) })),
+    result: null
+  };
+  if (finished) {
+    const r = g.result;
+    const winnerColor = r.winnerColor || (r.winner === 'black' ? E.BLACK : r.winner === 'white' ? E.WHITE : 0);
+    rec.result = {
+      winner: winnerColor === E.BLACK ? 'black' : winnerColor === E.WHITE ? 'white' : 'draw',
+      winnerColor, reason: r.reason || 'score', resignedBy: r.resignedBy || null,
+      tieApplied: !!r.tieApplied, black: r.black ?? null, white: r.white ?? null,
+      diff: r.diff ?? null, unit: E.pointUnit(rule.id),
+      text: kifuResultText(g, winnerColor, rule)
+    };
+  }
+  return rec;
+}
+function saveKifuOnFinish() {
+  const g = S.game;
+  if (!g || g.status !== 'finished' || !g.moves?.length) {
+    if (S.kifuGid) deleteSaveById(S.kifuGid);
+    refreshSaveUi();
+    return;
+  }
+  if (g.status === 'finished' && !S.kifuGid) S.kifuGid = newGid();
+  const rec = buildKifuRecord();
+  if (rec) {
+    if (upsertKifu(rec)) deleteSaveById(rec.id);
+  }
+  refreshSaveUi();
+}
+function saveKifuManual() {
+  if (S.mode === 'online') return;
+  const rec = buildKifuRecord();
+  if (!rec) { toast('저장할 수순이 없어요.', 'err'); return; }
+  if (upsertKifu(rec)) toast(`📜 기보에 저장했어요 — ${kifuSummary(rec)}`);
+  else toast('기보를 저장하지 못했어요 (저장 공간 부족).', 'err');
+}
+function kifuOutcome(rec) {
+  if (rec.status !== 'finished' || !rec.result) return { cls: 'ing', label: rec.status === 'scoring' ? '🧮 계가 중' : '⏸ 진행 중' };
+  const r = rec.result;
+  if (r.winnerColor === 0) return { cls: 'draw', label: '🤝 무승부' };
+  if (rec.mode === 'ai' || rec.mode === 'online') {
+    const win = r.winnerColor === rec.playerColor;
+    return win ? { cls: 'win', label: '🏆 승리' } : { cls: 'lose', label: '😢 패배' };
+  }
+  return { cls: r.winnerColor === E.BLACK ? 'black' : 'white', label: r.winnerColor === E.BLACK ? '흑 승' : '백 승' };
+}
+function kifuSummary(rec) {
+  const rule = E.getRule(rec.ruleId);
+  const out = kifuOutcome(rec);
+  return `${rec.size}×${rec.size} · ${rule.name} 룰 · ${rec.moveCount}수 · ${out.label}`;
+}
+
+/* ---------- 기보 뷰어(복기) ---------- */
+const KV = { rec: null, snaps: [], idx: 0, timer: null, numbers: true, open: false };
+const kifuBg = { key: '', canvas: null };
+
+function replayRecord(rec) {
+  let st = E.initState({ size: rec.size, rule: rec.ruleId, handicap: rec.handicap || [] });
+  const snaps = [E.cloneState(st)];
+  for (const m of rec.moves || []) {
+    let r;
+    if (m.pass) r = E.applyPass(st);
+    else r = E.applyMove(st, m.pos);
+    if (!r.ok) break;
+    st = r.state;
+    snaps.push(E.cloneState(st));
+  }
+  return snaps;
+}
+function renderKifuList() {
+  const list = loadKifu();
+  const box = $('bd-kifu-list');
+  $('bd-kifu-count').textContent = list.length ? `총 ${list.length}판 (최근 ${KIFU_LIMIT}판 보관)` : '';
+  $('bd-kifu-clear-all').disabled = !list.length;
+  if (!list.length) {
+    box.innerHTML = '<p class="bd-kifu-empty">아직 저장된 기보가 없어요.<br>대국이 끝나면 자동으로 기보가 저장되고, 진행 중에도 📜 기보 저장으로 남길 수 있어요.</p>';
+    return;
+  }
+  box.innerHTML = list.map(rec => {
+    const out = kifuOutcome(rec);
+    const rule = E.getRule(rec.ruleId);
+    const han = rec.handicap?.length ? ` · 접바둑 ${rec.handicap.length}점` : '';
+    const resTxt = rec.result?.text ? `<span class="bd-kifu-result">${esc(rec.result.text)}</span>` : '';
+    return `<div class="bd-kifu-item">
+      <button type="button" class="bd-kifu-item-main" data-kifu-open="${esc(rec.id)}">
+        <span class="bd-kifu-badge ${out.cls}">${esc(out.label)}</span>
+        <b>${esc(saveModeLine(rec))}</b>
+        <span class="bd-kifu-meta">${esc(fmtStamp(rec.savedAt))} · ${rec.size}×${rec.size} · ${esc(rule.name)} 룰${han} · ${rec.moveCount}수</span>
+        ${resTxt}
+      </button>
+      <div class="bd-kifu-item-actions">
+        <button type="button" class="bd-mini-btn" data-kifu-open="${esc(rec.id)}">복기</button>
+        <button type="button" class="bd-mini-btn" data-kifu-sgf="${esc(rec.id)}">SGF</button>
+        <button type="button" class="bd-mini-btn is-danger" data-kifu-del="${esc(rec.id)}">삭제</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openKifuModal() {
+  stopKvPlay();
+  KV.rec = null;
+  KV.snaps = [];
+  KV.idx = 0;
+  KV.open = true;
+  renderKifuList();
+  $('bd-kifu-list-view').hidden = false;
+  $('bd-kifu-view').hidden = true;
+  $('bd-kifu-modal').hidden = false;
+}
+function closeKifuModal() {
+  stopKvPlay();
+  $('bd-kifu-modal').hidden = true;
+  KV.open = false;
+  KV.rec = null;
+}
+function kifuInfoHTML(rec) {
+  const out = kifuOutcome(rec);
+  const rule = E.getRule(rec.ruleId);
+  const han = rec.handicap?.length ? ` · 접바둑 ${rec.handicap.length}점` : '';
+  return `<div class="bd-kifu-info-top"><span class="bd-kifu-badge ${out.cls}">${esc(out.label)}</span><b>${esc(saveModeLine(rec))}</b></div>
+    <span class="bd-kifu-meta">${esc(fmtStamp(rec.savedAt))} · ${rec.size}×${rec.size} · ${esc(rule.name)} 룰${han} · 총 ${rec.moveCount}수</span>
+    ${rec.result?.text ? `<span class="bd-kifu-result">${esc(rec.result.text)}</span>` : ''}`;
+}
+function openKifuViewer(id) {
+  const rec = loadKifu().find(x => x.id === id);
+  if (!rec) { toast('기보를 찾지 못했어요.', 'err'); renderKifuList(); return; }
+  stopKvPlay();
+  KV.rec = rec;
+  KV.snaps = replayRecord(rec);
+  KV.idx = 0;
+  KV.numbers = $('bd-kv-numbers').checked;
+  $('bd-kifu-list-view').hidden = true;
+  $('bd-kifu-view').hidden = false;
+  $('bd-kifu-info').innerHTML = kifuInfoHTML(rec);
+  const slider = $('bd-kv-slider');
+  slider.min = '0';
+  slider.max = String(Math.max(0, KV.snaps.length - 1));
+  slider.value = '0';
+  renderKvMoves();
+  updateKv();
+}
+function renderKvMoves() {
+  const rec = KV.rec;
+  const box = $('bd-kv-moves');
+  if (!rec) { box.innerHTML = ''; return; }
+  const n = rec.size;
+  box.innerHTML = (rec.moves || []).map((m, i) => {
+    const label = m.pass ? '패스' : E.indexToCoord(n, m.pos);
+    return `<button type="button" class="bd-kv-mv ${m.color === E.BLACK ? 'black' : 'white'}" data-kv-jump="${i + 1}" title="${i + 1}수 ${colorName(m.color)} ${esc(label)}"><b>${i + 1}</b>${m.color === E.BLACK ? '●' : '○'} ${esc(label)}</button>`;
+  }).join('');
+}
+function updateKv() {
+  const rec = KV.rec;
+  if (!rec) return;
+  const N = KV.snaps.length - 1;
+  KV.idx = Math.max(0, Math.min(N, KV.idx));
+  const snap = KV.snaps[KV.idx];
+  $('bd-kv-slider').value = String(KV.idx);
+  $('bd-kv-counter').textContent = `${KV.idx} / ${N}수`;
+  $('bd-kv-caps').textContent = `흑 사석 ${snap?.captures?.[E.BLACK] || 0} · 백 사석 ${snap?.captures?.[E.WHITE] || 0}`;
+  const lastM = KV.idx > 0 ? rec.moves[KV.idx - 1] : null;
+  $('bd-kv-lastmove').textContent = !lastM ? '시작 국면'
+    : lastM.pass ? `${KV.idx}수 ${colorName(lastM.color)} 패스`
+    : `${KV.idx}수 ${colorName(lastM.color)} ${E.indexToCoord(rec.size, lastM.pos)}${lastM.captured ? ` · ${lastM.captured}점 따냄` : ''}`;
+  const box = $('bd-kv-moves');
+  [...box.querySelectorAll('.bd-kv-mv')].forEach(b => {
+    const on = Number(b.dataset.kvJump) === KV.idx;
+    b.classList.toggle('is-current', on);
+    if (on) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+  const cur = box.querySelector('.bd-kv-mv.is-current');
+  if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  drawKifuBoard();
+}
+function kvGoto(i) { if (!KV.rec) return; KV.idx = i; updateKv(); }
+function kvStep(d) { if (!KV.rec) return; KV.idx += d; updateKv(); }
+function stopKvPlay() {
+  if (KV.timer) { clearInterval(KV.timer); KV.timer = null; }
+  const b = $('bd-kv-play');
+  if (b) { b.textContent = '▶'; b.setAttribute('aria-pressed', 'false'); }
+}
+function toggleKvPlay() {
+  if (!KV.rec) return;
+  if (KV.timer) { stopKvPlay(); return; }
+  const N = KV.snaps.length - 1;
+  if (N <= 0) return;
+  if (KV.idx >= N) KV.idx = 0;
+  const b = $('bd-kv-play');
+  b.textContent = '⏸';
+  b.setAttribute('aria-pressed', 'true');
+  updateKv();
+  KV.timer = setInterval(() => {
+    if (!KV.rec || KV.idx >= KV.snaps.length - 1) { stopKvPlay(); return; }
+    KV.idx++;
+    updateKv();
+  }, 650);
+}
+function drawKifuBoard() {
+  const canvasEl = $('bd-kifu-canvas');
+  if (!canvasEl || !KV.rec) return;
+  const rect = canvasEl.getBoundingClientRect();
+  const cssW = Math.round(rect.width);
+  if (cssW < 40) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const px = Math.round(cssW * dpr);
+  if (canvasEl.width !== px || canvasEl.height !== px) { canvasEl.width = px; canvasEl.height = px; }
+  const snap = KV.snaps[KV.idx];
+  if (!snap) return;
+  const n = snap.size;
+  const showCoords = S.showCoords;
+  const key = `${cssW}|${dpr}|${n}|${showCoords}`;
+  if (!kifuBg.canvas || kifuBg.key !== key) {
+    kifuBg.canvas = buildBoardBackground(cssW, dpr, n, showCoords);
+    kifuBg.key = key;
+  }
+  const c = canvasEl.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, canvasEl.width, canvasEl.height);
+  c.drawImage(kifuBg.canvas, 0, 0);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { margin, cell } = boardMetrics(cssW, n, showCoords);
+  const pt = (i) => [margin + (i % n) * cell, margin + Math.floor(i / n) * cell];
+  for (let i = 0; i < n * n; i++) {
+    const v = snap.board[i];
+    if (!v) continue;
+    const [x, y] = pt(i);
+    drawStone(c, x, y, cell * 0.47, v, 1);
+  }
+  if (KV.numbers) {
+    const nums = new Map();
+    for (let k = 0; k < KV.idx; k++) {
+      const m = KV.rec.moves[k];
+      if (!m || m.pass || m.pos < 0) continue;
+      nums.set(m.pos, k + 1);
+    }
+    const fs = Math.max(9, cell * 0.42);
+    c.font = `800 ${fs}px system-ui, -apple-system, sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (const [pos, num] of nums) {
+      const v = snap.board[pos];
+      if (!v) continue;
+      const [x, y] = pt(pos);
+      c.fillStyle = v === E.BLACK ? '#f8fafc' : '#0f172a';
+      c.fillText(String(num), x, y + fs * 0.05);
+    }
+  }
+  const lastM = KV.idx > 0 ? KV.rec.moves[KV.idx - 1] : null;
+  if (lastM && !lastM.pass && lastM.pos >= 0 && snap.board[lastM.pos]) {
+    const [x, y] = pt(lastM.pos);
+    c.beginPath();
+    c.arc(x, y, cell * 0.46, 0, Math.PI * 2);
+    c.lineWidth = Math.max(2, cell * 0.085);
+    c.strokeStyle = '#ef4444';
+    c.stroke();
+  }
+}
+
+/* ---------- SGF 내보내기 ---------- */
+function buildSgf(rec) {
+  const letters = 'abcdefghijklmnopqrs';
+  const pt = (pos) => letters[pos % rec.size] + letters[Math.floor(pos / rec.size)];
+  const escSgf = (s) => String(s ?? '').replace(/[\\\]]/g, c => '\\' + c);
+  const ruleName = { korean: 'Korean', japanese: 'Japanese', chinese: 'Chinese', ing: 'Ing', student: 'Student' }[rec.ruleId] || 'Korean';
+  const d = new Date(rec.savedAt);
+  const date = Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  let s = `(;GM[1]FF[4]CA[UTF-8]AP[gemu:baduk]SZ[${rec.size}]KM[${rec.komi ?? E.getRule(rec.ruleId).komi}]RU[${ruleName}]`;
+  if (rec.players) s += `PB[${escSgf(rec.players.black)}]PW[${escSgf(rec.players.white)}]`;
+  if (date) s += `DT[${date}]`;
+  if (rec.result) {
+    let re = '0';
+    if (rec.result.winnerColor === E.BLACK) re = 'B+' + (rec.result.reason === 'score' && rec.result.diff != null ? Math.abs(Number(rec.result.diff)).toFixed(1) : 'R');
+    else if (rec.result.winnerColor === E.WHITE) re = 'W+' + (rec.result.reason === 'score' && rec.result.diff != null ? Math.abs(Number(rec.result.diff)).toFixed(1) : 'R');
+    s += `RE[${re}]`;
+  }
+  if (rec.handicap?.length) s += 'AB' + rec.handicap.map(i => `[${pt(i)}]`).join('');
+  for (const m of rec.moves || []) {
+    s += `;${m.color === E.BLACK ? 'B' : 'W'}${m.pass ? '[]' : `[${pt(m.pos)}]`}`;
+  }
+  return s + ')';
+}
+function downloadSgf(rec) {
+  if (!rec) return;
+  try {
+    const blob = new Blob([buildSgf(rec)], { type: 'application/x-go-sgf;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const d = new Date(rec.savedAt);
+    const stamp = Number.isNaN(d.getTime()) ? 'game' : `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gemu-baduk-${stamp}-${String(rec.id).slice(-6)}.sgf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast('📜 SGF 파일을 내려받았어요.');
+  } catch {
+    toast('SGF를 내보내지 못했어요.', 'err');
+  }
 }
 
 /* ---------- 보상 (108 SQL: gemu_baduk_claim_reward) ---------- */
@@ -813,6 +1420,7 @@ function updateSettingsUI() {
   $('bd-ai-settings').hidden = S.mode !== 'ai';
   $('bd-settings-card').hidden = S.mode === 'online' || !!(S.game && S.game.status === 'scoring');
   $('bd-tools-card').hidden = S.mode === 'online' && !S.online.room;
+  $('bd-save-card').hidden = S.mode === 'online';
   $('bd-online-card').hidden = S.mode !== 'online';
 }
 
@@ -843,6 +1451,7 @@ function updateAll() {
   updateTools();
   renderScoringPanel();
   updateRewardNote();
+  refreshSaveUi();
   requestDraw();
 }
 
@@ -861,6 +1470,7 @@ function startNewGame() {
   S.hoverPos = -1;
   S.rewardKey = null;
   S.matchId = null;
+  S.kifuGid = newGid();
 
   if (S.mode === 'ai') {
     const level = S.level;
@@ -903,6 +1513,7 @@ function afterMove(r, meta = {}) {
   } else if (g.status === 'finished') {
     handleFinished();
   }
+  syncSaveAfterChange();
   updateAll();
   if (S.mode === 'ai' && S.game.status === 'playing' && S.game.turn !== S.playerColor) {
     scheduleAIMove();
@@ -977,6 +1588,7 @@ function undoMove() {
   S.lastQuality = null;
   S.hoverPos = -1;
   if (S.game.status === 'scoring') S.game = E.exitScoring(S.game);
+  syncSaveAfterChange();
   updateAll();
 }
 
@@ -1017,6 +1629,7 @@ function enterScoringLocal() {
   S.game = E.enterScoring(g);
   S.hoverPos = -1;
   handleEnterScoringLocal();
+  syncSaveAfterChange();
   updateAll();
 }
 
@@ -1026,6 +1639,7 @@ function cancelScoringLocal() {
   if (S.mode === 'online') { onlineAction('rescore'); return; }
   S.game = E.exitScoring(g);
   toast('계가를 취소하고 계속 둡니다.');
+  syncSaveAfterChange();
   updateAll();
 }
 
@@ -1046,6 +1660,7 @@ function autoDeadStones() {
   const next = E.cloneState(g);
   next.dead = E.suggestDeadStones(g);
   S.game = next;
+  syncSaveAfterChange();
   renderScoringPanel();
   requestDraw();
 }
@@ -1067,6 +1682,7 @@ function scoringClick(idx) {
   if (g.board[idx] === E.EMPTY) return;
   if (S.mode === 'online') { onlineToggleDead(idx); return; }
   S.game = E.toggleDeadGroup(g, idx);
+  syncSaveAfterChange();
   renderScoringPanel();
   requestDraw();
 }
@@ -1081,6 +1697,7 @@ function closeResult() {
 function handleFinished() {
   const g = S.game;
   if (!g || g.status !== 'finished' || !g.result) return;
+  saveKifuOnFinish();
   const r = g.result;
   const rule = E.getRule(g.ruleId || r.ruleId);
   const unit = E.pointUnit(rule.id);
@@ -1417,6 +2034,7 @@ function handleRoomUpdate(v) {
         S.rewardKey = null;
         S.lastScore = null;
         S.estimateOn = false;
+        S.kifuGid = null;
       }
       if (v.status === 'scoring') S.estimateOn = false;
       if (v.status === 'finished' && prevStatus !== 'finished') {
@@ -1821,11 +2439,86 @@ function init() {
     }
   });
 
+  // 저장 · 기보 버튼
+  $('bd-save-btn').addEventListener('click', () => saveCurrentGame(true));
+  $('bd-resume-btn').addEventListener('click', onResumeClick);
+  $('bd-save-delete-btn').addEventListener('click', onSaveDeleteClick);
+  $('bd-kifu-save-btn').addEventListener('click', saveKifuManual);
+  $('bd-kifu-btn').addEventListener('click', openKifuModal);
+  $('bd-result-kifu').addEventListener('click', openKifuModal);
+  $('bd-save-close').addEventListener('click', closeSaveModal);
+  $('bd-save-modal').addEventListener('click', (ev) => { if (ev.target === $('bd-save-modal')) closeSaveModal(); });
+  $('bd-save-list').addEventListener('click', (ev) => {
+    const r = ev.target.closest('[data-resume-id]');
+    if (r) { const s = loadSaves().find(x => x.id === r.dataset.resumeId); if (s) resumeSave(s); return; }
+    const d = ev.target.closest('[data-del-save]');
+    if (d) {
+      deleteSaveById(d.dataset.delSave);
+      const list = loadSaves();
+      renderSaveList(list);
+      refreshSaveUi();
+      toast('저장된 판을 삭제했어요.');
+      if (!list.length) closeSaveModal();
+    }
+  });
+  $('bd-kifu-close').addEventListener('click', closeKifuModal);
+  $('bd-kifu-modal').addEventListener('click', (ev) => { if (ev.target === $('bd-kifu-modal')) closeKifuModal(); });
+  $('bd-kifu-list').addEventListener('click', (ev) => {
+    const del = ev.target.closest('[data-kifu-del]');
+    if (del) {
+      persistKifu(loadKifu().filter(x => x.id !== del.dataset.kifuDel));
+      renderKifuList();
+      toast('기보를 삭제했어요.');
+      return;
+    }
+    const sgf = ev.target.closest('[data-kifu-sgf]');
+    if (sgf) { const rec = loadKifu().find(x => x.id === sgf.dataset.kifuSgf); if (rec) downloadSgf(rec); return; }
+    const open = ev.target.closest('[data-kifu-open]');
+    if (open) openKifuViewer(open.dataset.kifuOpen);
+  });
+  $('bd-kifu-clear-all').addEventListener('click', () => {
+    if (!loadKifu().length) return;
+    if (!confirm('저장된 기보를 모두 삭제할까요? 되돌릴 수 없어요.')) return;
+    lsJson.del(kifuKey());
+    renderKifuList();
+    toast('기보를 모두 삭제했어요.');
+  });
+  $('bd-kv-first').addEventListener('click', () => { stopKvPlay(); kvGoto(0); });
+  $('bd-kv-prev').addEventListener('click', () => { stopKvPlay(); kvStep(-1); });
+  $('bd-kv-play').addEventListener('click', toggleKvPlay);
+  $('bd-kv-next').addEventListener('click', () => { stopKvPlay(); kvStep(1); });
+  $('bd-kv-last').addEventListener('click', () => { stopKvPlay(); kvGoto(KV.snaps.length - 1); });
+  $('bd-kv-slider').addEventListener('input', (ev) => { stopKvPlay(); kvGoto(Number(ev.target.value)); });
+  $('bd-kv-numbers').addEventListener('change', (ev) => { KV.numbers = ev.target.checked; drawKifuBoard(); });
+  $('bd-kv-moves').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-kv-jump]');
+    if (!b) return;
+    stopKvPlay();
+    kvGoto(Number(b.dataset.kvJump));
+  });
+  $('bd-kv-back').addEventListener('click', () => {
+    stopKvPlay();
+    KV.rec = null;
+    renderKifuList();
+    $('bd-kifu-view').hidden = true;
+    $('bd-kifu-list-view').hidden = false;
+  });
+  $('bd-kv-sgf').addEventListener('click', () => { if (KV.rec) downloadSgf(KV.rec); });
+  window.addEventListener('keydown', (ev) => {
+    if ($('bd-kifu-modal').hidden) return;
+    if (ev.key === 'Escape') { if (KV.rec) $('bd-kv-back').click(); else closeKifuModal(); return; }
+    if (!KV.rec) return;
+    if (ev.key === 'ArrowLeft') { ev.preventDefault(); stopKvPlay(); kvStep(-1); }
+    else if (ev.key === 'ArrowRight') { ev.preventDefault(); stopKvPlay(); kvStep(1); }
+    else if (ev.key === 'Home') { ev.preventDefault(); stopKvPlay(); kvGoto(0); }
+    else if (ev.key === 'End') { ev.preventDefault(); stopKvPlay(); kvGoto(KV.snaps.length - 1); }
+  });
+
   // 리사이즈
   if (window.ResizeObserver) {
     try { new ResizeObserver(() => requestDraw()).observe(canvas.parentElement); } catch { /* ignore */ }
   }
-  window.addEventListener('resize', requestDraw);
+  window.addEventListener('resize', () => { requestDraw(); if (!$('bd-kifu-modal').hidden) drawKifuBoard(); });
 
   // 탭/모드 초기화
   updateModeTabs();

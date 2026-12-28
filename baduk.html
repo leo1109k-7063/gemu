@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
   <link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
-  <link rel="stylesheet" href="assets/css/baduk.css?v=20261228baduk1">
+  <link rel="stylesheet" href="assets/css/baduk.css?v=20261229baduk2">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -24,6 +24,7 @@
       <div class="cg-head-actions">
         <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
         <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-line" id="bd-kifu-btn" type="button">📜 내 기보</button>
         <button class="btn btn-primary" id="bd-new-game" type="button">새 대국</button>
       </div>
     </header>
@@ -159,8 +160,19 @@
             <button id="bd-score-btn" type="button">🧮 계가하기</button>
             <button id="bd-pass-btn" type="button">➡️ 패스</button>
             <button id="bd-undo-btn" type="button">↩️ 무르기</button>
-            <button id="bd-resign-btn" type="button" class="is-danger bd-tool-wide">🏳️ 기권</button>
+            <button id="bd-kifu-save-btn" type="button">📜 기보 저장</button>
+            <button id="bd-resign-btn" type="button" class="is-danger">🏳️ 기권</button>
           </div>
+        </section>
+
+        <section class="cg-card" id="bd-save-card">
+          <p class="cg-label">게임 저장 · 이어하기 (AI · 로컬)</p>
+          <div class="bd-tools bd-save-tools">
+            <button id="bd-save-btn" type="button" class="is-primary">💾 게임 저장</button>
+            <button id="bd-resume-btn" type="button">⏯ 이어하기</button>
+            <button id="bd-save-delete-btn" type="button" class="bd-tool-wide">🗑 저장 삭제</button>
+          </div>
+          <p class="bd-save-summary" id="bd-save-summary" role="status" aria-live="polite">저장된 판이 없어요.</p>
         </section>
       </aside>
     </div>
@@ -177,12 +189,69 @@
       <p class="bd-reward-line" id="bd-result-reward" role="status" aria-live="polite"></p>
       <div class="cg-btns">
         <button class="btn btn-primary" id="bd-result-restart" type="button">새 대국</button>
+        <button class="btn btn-line" id="bd-result-kifu" type="button">📜 기보 보기</button>
         <a class="btn btn-line" id="bd-result-center" href="classic-game-center.html">← 클래식 게임 센터</a>
         <a class="btn btn-line" href="index.html">← 홈</a>
       </div>
     </div>
   </div>
 
-  <script type="module" src="assets/js/pages/baduk.js?v=20261228baduk1"></script>
+  <!-- 저장된 판 목록 모달 -->
+  <div id="bd-save-modal" class="cg-result-overlay bd-result-overlay bd-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="bd-save-title" hidden>
+    <div class="bd-result-card bd-kifu-card">
+      <div class="bd-modal-head">
+        <h2 id="bd-save-title">💾 저장된 판</h2>
+        <button type="button" class="bd-chip-btn bd-modal-x" id="bd-save-close">닫기</button>
+      </div>
+      <p class="bd-kifu-lead">이어서 둘 판을 선택하세요. (최근 5판까지 저장)</p>
+      <div id="bd-save-list" class="bd-kifu-list"></div>
+    </div>
+  </div>
+
+  <!-- 내 기보 모달 -->
+  <div id="bd-kifu-modal" class="cg-result-overlay bd-result-overlay bd-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="bd-kifu-title" hidden>
+    <div class="bd-result-card bd-kifu-card">
+      <div class="bd-modal-head">
+        <h2 id="bd-kifu-title">📜 내 기보</h2>
+        <button type="button" class="bd-chip-btn bd-modal-x" id="bd-kifu-close">닫기</button>
+      </div>
+
+      <div id="bd-kifu-list-view">
+        <div class="bd-kifu-toolbar">
+          <span id="bd-kifu-count" class="bd-kifu-count"></span>
+          <button type="button" class="bd-mini-btn is-danger" id="bd-kifu-clear-all">전체 삭제</button>
+        </div>
+        <div id="bd-kifu-list" class="bd-kifu-list"></div>
+      </div>
+
+      <div id="bd-kifu-view" hidden>
+        <div class="bd-kifu-info" id="bd-kifu-info"></div>
+        <div class="bd-kifu-board-wrap">
+          <canvas id="bd-kifu-canvas" width="520" height="520" aria-label="기보 바둑판"></canvas>
+        </div>
+        <div class="bd-kv-row">
+          <button type="button" id="bd-kv-first" aria-label="처음으로" title="처음">|&lt;</button>
+          <button type="button" id="bd-kv-prev" aria-label="이전 수" title="이전">&lt;</button>
+          <button type="button" id="bd-kv-play" aria-label="자동 재생" aria-pressed="false" title="자동 재생">▶</button>
+          <button type="button" id="bd-kv-next" aria-label="다음 수" title="다음">&gt;</button>
+          <button type="button" id="bd-kv-last" aria-label="끝으로" title="끝">&gt;|</button>
+        </div>
+        <div class="bd-kv-meta">
+          <span id="bd-kv-counter">0 / 0수</span>
+          <span id="bd-kv-caps">흑 사석 0 · 백 사석 0</span>
+        </div>
+        <input type="range" id="bd-kv-slider" class="bd-kv-slider" min="0" max="0" value="0" aria-label="수순 슬라이더">
+        <p class="bd-kv-lastmove" id="bd-kv-lastmove"></p>
+        <div class="bd-kv-tools">
+          <label class="bd-kv-num-toggle"><input type="checkbox" id="bd-kv-numbers" checked> 수순 번호 표시</label>
+          <button type="button" class="bd-mini-btn" id="bd-kv-sgf">SGF 내보내기</button>
+          <button type="button" class="bd-mini-btn" id="bd-kv-back">← 목록</button>
+        </div>
+        <div id="bd-kv-moves" class="bd-kv-moves" aria-label="수순 목록"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/pages/baduk.js?v=20261229baduk2"></script>
 </body>
 </html>
