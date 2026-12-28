@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>바둑 | 클래식 게임 센터</title>
+
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
+  <link rel="stylesheet" href="assets/css/baduk.css?v=20261228baduk1">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
+  <script src="assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+  <main class="bd-shell">
+    <header class="cg-head bd-head">
+      <h1>
+        ⚫ 바둑
+        <span class="bd-rule-badge" id="bd-head-rule-badge">한국 룰 · 집 계산 · 덤 6.5집</span>
+      </h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+        <button class="btn btn-primary" id="bd-new-game" type="button">새 대국</button>
+      </div>
+    </header>
+
+    <div class="bd-mode-tabs" id="bd-mode-tabs" role="tablist" aria-label="대전 모드">
+      <button type="button" role="tab" data-mode="ai" aria-selected="true">🤖 AI 대전</button>
+      <button type="button" role="tab" data-mode="local" aria-selected="false">👥 로컬 대전</button>
+      <button type="button" role="tab" data-mode="online" aria-selected="false">🌐 온라인 대전</button>
+    </div>
+
+    <!-- 대국 방송 HUD -->
+    <section class="bd-hud" id="bd-hud" aria-label="실시간 대국 방송 HUD">
+      <div class="bd-hud-top">
+        <div class="bd-hud-side black">
+          <span class="bd-stone-dot black" aria-hidden="true"></span>
+          <div>
+            <b>흑 ●</b>
+            <span id="hud-black-name">플레이어</span>
+          </div>
+          <strong id="hud-black-pct">50.0%</strong>
+        </div>
+        <div class="bd-hud-mid">
+          <span class="bd-hud-rule" id="hud-rule-chip">한국 룰 · 덤 6.5집</span>
+          <span class="bd-hud-lead" id="hud-lead">예상 균형 0.0집</span>
+          <span class="bd-quality-badge" id="hud-quality" hidden>보통</span>
+        </div>
+        <div class="bd-hud-side white">
+          <strong id="hud-white-pct">50.0%</strong>
+          <div>
+            <b>백 ○</b>
+            <span id="hud-white-name">AI</span>
+          </div>
+          <span class="bd-stone-dot white" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="bd-bar" role="img" aria-label="흑 대 백 실시간 승률 게이지">
+        <div class="bd-bar-black" id="hud-bar-black" style="width:50%"></div>
+        <div class="bd-bar-mid" aria-hidden="true"></div>
+      </div>
+
+      <div class="bd-graph-wrap">
+        <span class="bd-graph-label">수순별 흑 승률</span>
+        <span class="bd-graph-50">50%</span>
+        <svg id="hud-graph" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="수순별 흑 승률 변화 그래프"></svg>
+      </div>
+
+      <div class="bd-hud-foot">
+        <span>📺 실시간 자체 형세 분석 기반 추정치 · 방송용 승률 (참고용)</span>
+        <span id="hud-rule-foot"></span>
+      </div>
+    </section>
+
+    <div class="bd-layout">
+      <section class="cg-card bd-board-card">
+        <div class="bd-board-topbar">
+          <span class="bd-turn-line" id="bd-turn-line">새 대국을 준비하고 있어요</span>
+          <span id="bd-move-count">0수</span>
+          <span class="bd-capture-line" id="bd-capture-line">흑 사석 0 · 백 사석 0</span>
+          <button class="bd-chip-btn bd-hud-toggle" id="hud-toggle" type="button" aria-pressed="true">📺 HUD 끄기</button>
+        </div>
+
+        <div class="bd-board-wrap" id="bd-board-wrap">
+          <canvas id="bd-canvas" width="640" height="640" aria-label="바둑판 — 교차점을 누르면 착수합니다"></canvas>
+          <div class="bd-board-loading" id="bd-board-loading" hidden>AI가 수를 읽는 중…</div>
+        </div>
+
+        <div class="bd-board-foot">
+          <div class="bd-score-summary" id="bd-score-summary" hidden></div>
+          <label class="bd-coord-toggle">
+            <input type="checkbox" id="bd-show-coords"> 좌표 표시
+          </label>
+        </div>
+      </section>
+
+      <aside class="bd-side">
+        <section class="cg-card bd-status-card">
+          <p class="cg-label">대국 상태</p>
+          <p class="cg-status" id="bd-status" role="status" aria-live="polite">새 대국을 준비하고 있어요.</p>
+          <p class="cg-note" id="bd-status-sub"></p>
+          <p class="cg-note" id="bd-reward-note"></p>
+        </section>
+
+        <section class="cg-card bd-online" id="bd-online-card" hidden>
+          <div id="bd-online-lobby"></div>
+          <div id="bd-online-room" hidden></div>
+        </section>
+
+        <section class="cg-card" id="bd-settings-card">
+          <p class="cg-label">룰 <span id="bd-rule-hint"></span></p>
+          <div class="bd-rule-grid" id="bd-rule-buttons" role="group" aria-label="바둑 룰 선택"></div>
+          <p class="bd-rule-desc" id="bd-rule-desc"></p>
+
+          <p class="cg-label bd-mt">판 크기</p>
+          <div class="bd-seg" id="bd-size-buttons" role="group" aria-label="판 크기 선택">
+            <button type="button" data-size="9" aria-pressed="false">9×9<small>입문·빠름</small></button>
+            <button type="button" data-size="13" aria-pressed="true">13×13<small>중급</small></button>
+            <button type="button" data-size="19" aria-pressed="false">19×19<small>정식</small></button>
+          </div>
+
+          <div id="bd-ai-settings">
+            <p class="cg-label bd-mt">AI 난이도 <span id="bd-level-label">1단계</span></p>
+            <div class="bd-level-grid" id="bd-level-buttons" role="group" aria-label="AI 난이도 10단계"></div>
+            <p class="bd-level-note" id="bd-level-note"></p>
+
+            <p class="cg-label bd-mt">내 돌</p>
+            <div class="bd-seg" id="bd-color-buttons" role="group" aria-label="내 돌 선택">
+              <button type="button" data-color="black" aria-pressed="true">흑 ●</button>
+              <button type="button" data-color="white" aria-pressed="false">백 ○</button>
+              <button type="button" data-color="random" aria-pressed="false">랜덤</button>
+            </div>
+          </div>
+          <p class="cg-note">설정을 바꾸면 새 대국이 시작돼요.</p>
+        </section>
+
+        <section class="cg-card bd-scoring-card" id="bd-scoring-card" hidden>
+          <p class="cg-label">종국 계가 <span id="bd-scoring-rule"></span></p>
+          <p class="cg-note" style="margin-top:0">
+            바둑판에서 <b>죽은 돌(사석)</b>을 누르면 그 묶음 전체가 죽은 돌로 X 표시됩니다. 다시 누르면 살아있는 돌로 되돌립니다.
+          </p>
+          <div class="bd-breakdown" id="bd-breakdown"></div>
+          <div class="cg-btns">
+            <button id="bd-auto-dead" class="btn btn-line" type="button">✨ 죽은 돌 자동 추정</button>
+            <button id="bd-score-confirm" class="btn btn-primary" type="button">계가 확정</button>
+            <button id="bd-score-cancel" class="btn btn-line" type="button">다시 두기 (계가 취소)</button>
+          </div>
+        </section>
+
+        <section class="cg-card" id="bd-tools-card">
+          <p class="cg-label">대국 도구</p>
+          <div class="bd-tools">
+            <button id="bd-estimate-btn" type="button" aria-pressed="false">📊 형세판단</button>
+            <button id="bd-score-btn" type="button">🧮 계가하기</button>
+            <button id="bd-pass-btn" type="button">➡️ 패스</button>
+            <button id="bd-undo-btn" type="button">↩️ 무르기</button>
+            <button id="bd-resign-btn" type="button" class="is-danger bd-tool-wide">🏳️ 기권</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- 결과 모달 -->
+  <div id="bd-result-modal" class="cg-result-overlay bd-result-overlay" role="dialog" aria-modal="true" aria-labelledby="bd-result-title" hidden>
+    <div class="bd-result-card">
+      <div class="bd-result-icon" id="bd-result-icon" aria-hidden="true">🎉</div>
+      <h2 id="bd-result-title">대국 종료</h2>
+      <p class="bd-result-sub" id="bd-result-sub"></p>
+      <div class="bd-result-score" id="bd-result-score"></div>
+      <p class="bd-result-rule" id="bd-result-rule"></p>
+      <p class="bd-reward-line" id="bd-result-reward" role="status" aria-live="polite"></p>
+      <div class="cg-btns">
+        <button class="btn btn-primary" id="bd-result-restart" type="button">새 대국</button>
+        <a class="btn btn-line" id="bd-result-center" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="assets/js/pages/baduk.js?v=20261228baduk1"></script>
+</body>
+</html>

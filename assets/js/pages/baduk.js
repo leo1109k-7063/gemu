@@ -1,0 +1,1839 @@
+// =========================================================
+// 바둑 페이지 (baduk.html) — 2026-12-28
+//  · AI 대전(10단계 · 1~3단계 접바둑/흑 고정) · 로컬 2인 · 온라인 실시간 대전
+//  · 룰 5종(한국/일본/중국/응씨/학생) · 형세판단 · 종국 계가 · 방송 HUD(승률/그래프/배지)
+// =========================================================
+import * as E from '../baduk-engine.js?v=20261228baduk1';
+import { getSession, getBankToken, saveSession } from '../game-api.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const colorName = (c) => (c === E.BLACK ? '흑' : c === E.WHITE ? '백' : '?');
+const PREF_KEY = 'gemu-baduk-prefs-v1';
+
+const S = {
+  mode: 'ai',
+  ruleId: 'korean',
+  size: 13,
+  level: 1,
+  colorPref: 'black',
+  showCoords: false,
+  hud: true,
+  game: null,
+  playerColor: E.BLACK,
+  aiThinking: false,
+  aiGen: 0,
+  undoStack: [],
+  winHistory: [],
+  lastQuality: null,
+  estimateOn: false,
+  hoverPos: -1,
+  resultOpen: false,
+  rewardKey: null,
+  matchId: null,
+  scoringBusy: false,
+  online: {
+    room: null, rooms: [], sig: null, busy: false,
+    listTimer: null, pollTimer: null, deadTimer: null,
+    status: '', pollBusy: false, suppressPollUntil: 0
+  }
+};
+
+/* ---------- 설정 ---------- */
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    if (E.RULE_IDS.includes(p.ruleId)) S.ruleId = p.ruleId;
+    if ([9, 13, 19].includes(Number(p.size))) S.size = Number(p.size);
+    if (Number(p.level) >= 1 && Number(p.level) <= 10) S.level = Number(p.level);
+    if (['black', 'white', 'random'].includes(p.colorPref)) S.colorPref = p.colorPref;
+    if (typeof p.showCoords === 'boolean') S.showCoords = p.showCoords;
+    if (typeof p.hud === 'boolean') S.hud = p.hud;
+  } catch { /* ignore */ }
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify({
+      ruleId: S.ruleId, size: S.size, level: S.level,
+      colorPref: S.colorPref, showCoords: S.showCoords, hud: S.hud
+    }));
+  } catch { /* ignore */ }
+}
+
+/* ---------- 토스트 ---------- */
+let toastTimer = null;
+function toast(msg, kind = 'ok') {
+  let el = document.getElementById('bd-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'bd-toast';
+    el.className = 'cg-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.dataset.kind = kind;
+  el.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el?.remove(); }, 3400);
+}
+function toastForReason(reason) {
+  if (reason === 'occupied') toast('이미 돌이 있는 자리예요.', 'err');
+  else if (reason === 'ko') toast('패(Ko) — 바로 되따낼 수 없어요.', 'err');
+  else if (reason === 'suicide') toast('자살수는 둘 수 없어요.', 'err');
+  else if (reason === 'not_playing') toast('지금은 착수할 수 없어요.', 'err');
+}
+
+/* ---------- Supabase RPC ---------- */
+const RPC_BASE = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/`;
+async function sbRpc(name, body) {
+  let resp;
+  try {
+    resp = await fetch(RPC_BASE + name, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    const e = new Error('서버에 연결하지 못했어요.');
+    e.code = 'NETWORK';
+    throw e;
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    const code = data?.message || data?.details || data?.hint || `HTTP ${resp.status}`;
+    const e = new Error(code);
+    e.code = code;
+    e.status = resp.status;
+    throw e;
+  }
+  if (data && data.ok === false && !('granted_coins' in data)) {
+    const code = data.message || data.code || '요청에 실패했어요.';
+    const e = new Error(code);
+    e.code = code;
+    throw e;
+  }
+  return data;
+}
+
+function isLoggedIn() {
+  return Boolean(getBankToken() && getSession()?.nickname);
+}
+function newMatchId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+}
+
+/* ---------- 보상 (108 SQL: gemu_baduk_claim_reward) ---------- */
+async function claimBadukReward(mode, outcome, matchId) {
+  const profile = getSession();
+  const token = getBankToken();
+  if (!profile?.nickname || !token) return { ok: false, loggedIn: false };
+  try {
+    const res = await sbRpc('gemu_baduk_claim_reward', {
+      p_token: token, p_mode: mode, p_outcome: outcome, p_match_id: matchId
+    });
+    if (res?.ok) {
+      const cur = getSession();
+      if (cur) {
+        cur.coins = Math.max(Number(cur.coins) || 0, Number(res.coins) || 0);
+        cur.xp = Math.max(Number(cur.xp) || 0, Number(res.xp) || 0);
+        saveSession(cur);
+        window.dispatchEvent?.(new CustomEvent('gemu-xp-updated', { detail: res }));
+      }
+    }
+    return { ...res, loggedIn: true };
+  } catch (e) {
+    const raw = String(e?.code || e?.message || e || '');
+    if (/Could not find the function|PGRST202|schema cache|HTTP 404|does not exist/i.test(raw)) {
+      return { ok: false, loggedIn: true, notReady: true };
+    }
+    return { ok: false, loggedIn: true, message: raw };
+  }
+}
+
+/* ---------- AI Web Worker ---------- */
+let aiWorker = null;
+let aiWorkerFailed = false;
+let aiReqId = 0;
+const aiPending = new Map();
+
+function getAIWorker() {
+  if (aiWorker || aiWorkerFailed) return aiWorker;
+  try {
+    aiWorker = new Worker(new URL('../baduk-ai-worker.js?v=20261228baduk1', import.meta.url), { type: 'module' });
+    aiWorker.onmessage = (ev) => {
+      const d = ev.data || {};
+      const cb = aiPending.get(d.id);
+      if (!cb) return;
+      aiPending.delete(d.id);
+      cb(d.ok ? { pos: d.pos, pass: d.pass, stats: d.stats } : null);
+    };
+    aiWorker.onerror = () => {
+      aiWorkerFailed = true;
+      try { aiWorker?.terminate(); } catch { /* ignore */ }
+      aiWorker = null;
+      for (const [, cb] of aiPending) cb(null);
+      aiPending.clear();
+    };
+  } catch {
+    aiWorkerFailed = true;
+    aiWorker = null;
+  }
+  return aiWorker;
+}
+
+function askAI(snapshot, level, seed, timeLimit) {
+  return new Promise((resolve) => {
+    const w = getAIWorker();
+    if (!w) {
+      setTimeout(() => {
+        try { resolve(E.chooseAIMove(snapshot, level, { seed, timeLimitMs: timeLimit })); }
+        catch { resolve(null); }
+      }, 40);
+      return;
+    }
+    const id = ++aiReqId;
+    let done = false;
+    const finish = (res) => {
+      if (done) return;
+      done = true;
+      aiPending.delete(id);
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const timer = setTimeout(() => {
+      // 워커 응답이 없으면 메인 스레드에서 짧게 계산해 폴백
+      try { finish(E.chooseAIMove(snapshot, level, { seed, timeLimitMs: Math.min(timeLimit, 650) })); }
+      catch { finish(null); }
+    }, timeLimit + 2500);
+    aiPending.set(id, finish);
+    try {
+      w.postMessage({ id, state: snapshot, level, seed, timeLimitMs: timeLimit });
+    } catch {
+      try { finish(E.chooseAIMove(snapshot, level, { seed, timeLimitMs: timeLimit })); }
+      catch { finish(null); }
+    }
+  });
+}
+
+function cancelAI() {
+  S.aiGen++;
+  S.aiThinking = false;
+}
+
+function fallbackMove(state) {
+  const n = state.size;
+  for (let i = 0; i < n * n; i++) {
+    if (state.board[i] !== E.EMPTY) continue;
+    const r = E.applyMove(state, i);
+    if (r.ok) return r;
+  }
+  return E.applyPass(state);
+}
+
+/* ---------- 캔버스 렌더러 ---------- */
+const canvas = $('bd-canvas');
+const ctx = canvas.getContext('2d');
+const bgCache = { key: '', canvas: null };
+let rafId = 0;
+
+function roundRectPath(c, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rr, y);
+  c.arcTo(x + w, y, x + w, y + h, rr);
+  c.arcTo(x + w, y + h, x, y + h, rr);
+  c.arcTo(x, y + h, x, y, rr);
+  c.arcTo(x, y, x + w, y, rr);
+  c.closePath();
+}
+
+function boardMetrics(cssW, n, showCoords) {
+  const margin = cssW * (showCoords ? 0.068 : 0.045);
+  const cell = (cssW - margin * 2) / (n - 1);
+  return { margin, cell };
+}
+
+function buildBoardBackground(cssW, dpr, n, showCoords) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(cssW * dpr);
+  c.height = Math.round(cssW * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const rad = Math.max(10, cssW * 0.032);
+  g.save();
+  roundRectPath(g, 0, 0, cssW, cssW, rad);
+  g.clip();
+  // 나무 바탕
+  const grad = g.createLinearGradient(0, 0, cssW, cssW);
+  grad.addColorStop(0, '#e2b56e');
+  grad.addColorStop(0.45, '#d5a258');
+  grad.addColorStop(1, '#bf8b42');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, cssW, cssW);
+  // 나뭇결
+  let seed = 1234567 + n * 97;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const lines = Math.round(cssW * 0.16);
+  for (let i = 0; i < lines; i++) {
+    const y = rnd() * cssW;
+    const amp = cssW * 0.012 * (rnd() * 0.8 + 0.2);
+    const len = cssW * (0.35 + rnd() * 0.65);
+    const x0 = rnd() * cssW * 0.4 - 30;
+    g.beginPath();
+    g.moveTo(x0, y);
+    g.bezierCurveTo(x0 + len * 0.3, y + amp * (rnd() * 2 - 1), x0 + len * 0.6, y + amp * (rnd() * 2 - 1), x0 + len, y + amp * (rnd() * 2 - 1) * 0.4);
+    g.strokeStyle = rnd() < 0.5
+      ? `rgba(94,57,17,${(0.045 + rnd() * 0.08).toFixed(3)})`
+      : `rgba(255,235,190,${(0.045 + rnd() * 0.08).toFixed(3)})`;
+    g.lineWidth = 0.6 + rnd() * 1.4;
+    g.stroke();
+  }
+  // 은은한 광택/비네트
+  const vg = g.createRadialGradient(cssW / 2, cssW / 2, cssW * 0.25, cssW / 2, cssW / 2, cssW * 0.78);
+  vg.addColorStop(0, 'rgba(255,255,255,0.10)');
+  vg.addColorStop(0.7, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(60,35,8,0.20)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, cssW, cssW);
+  g.restore();
+  // 바깥 테두리
+  g.lineWidth = Math.max(2, cssW * 0.013);
+  g.strokeStyle = '#855520';
+  roundRectPath(g, 1, 1, cssW - 2, cssW - 2, rad);
+  g.stroke();
+  // 격자
+  const { margin, cell } = boardMetrics(cssW, n, showCoords);
+  g.strokeStyle = 'rgba(56,32,6,.84)';
+  g.lineWidth = Math.max(1, Math.min(2, cell * 0.045));
+  for (let i = 0; i < n; i++) {
+    const p = margin + i * cell;
+    g.beginPath(); g.moveTo(margin, p); g.lineTo(cssW - margin, p); g.stroke();
+    g.beginPath(); g.moveTo(p, margin); g.lineTo(p, cssW - margin); g.stroke();
+  }
+  g.lineWidth = Math.max(1.5, cell * 0.07);
+  g.strokeStyle = 'rgba(56,32,6,.9)';
+  g.strokeRect(margin, margin, cssW - margin * 2, cssW - margin * 2);
+  // 화점(星)
+  const sr = Math.max(2, cell * 0.1);
+  g.fillStyle = 'rgba(48,28,6,.92)';
+  for (const [r, cc] of E.starPoints(n)) {
+    const x = margin + cc * cell, y = margin + r * cell;
+    g.beginPath(); g.arc(x, y, sr, 0, Math.PI * 2); g.fill();
+  }
+  // 좌표
+  if (showCoords) {
+    const fs = Math.max(8, cell * 0.4);
+    g.font = `700 ${fs}px system-ui, -apple-system, sans-serif`;
+    g.fillStyle = 'rgba(66,40,10,.92)';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const letters = 'ABCDEFGHJKLMNOPQRST';
+    const off = margin * 0.46;
+    for (let i = 0; i < n; i++) {
+      const x = margin + i * cell;
+      g.fillText(letters[i], x, cssW - off);
+      g.fillText(letters[i], x, off);
+      const y = margin + i * cell;
+      g.fillText(String(n - i), off, y);
+      g.fillText(String(n - i), cssW - off, y);
+    }
+  }
+  return c;
+}
+
+function drawStone(c, x, y, r, color, alpha = 1) {
+  c.save();
+  c.globalAlpha = alpha;
+  // 그림자
+  c.beginPath();
+  c.arc(x + r * 0.09, y + r * 0.15, r * 1.02, 0, Math.PI * 2);
+  c.fillStyle = 'rgba(28,16,4,.34)';
+  c.fill();
+  const grad = c.createRadialGradient(x - r * 0.35, y - r * 0.38, r * 0.08, x, y, r);
+  if (color === E.BLACK) {
+    grad.addColorStop(0, '#6b7280');
+    grad.addColorStop(0.36, '#2b313c');
+    grad.addColorStop(1, '#070a10');
+  } else {
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.6, '#f3f5f8');
+    grad.addColorStop(1, '#c2cbd8');
+  }
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = grad;
+  c.fill();
+  c.lineWidth = Math.max(1, r * 0.07);
+  c.strokeStyle = color === E.BLACK ? 'rgba(0,0,0,.65)' : 'rgba(118,130,148,.68)';
+  c.stroke();
+  c.beginPath();
+  c.ellipse(x - r * 0.3, y - r * 0.35, r * 0.32, r * 0.2, -0.6, 0, Math.PI * 2);
+  c.fillStyle = color === E.BLACK ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.88)';
+  c.fill();
+  c.restore();
+}
+
+function canPlaceNow() {
+  const g = S.game;
+  if (!g || g.status !== 'playing') return false;
+  if (S.mode === 'ai') return !S.aiThinking && g.turn === S.playerColor;
+  if (S.mode === 'local') return true;
+  if (S.mode === 'online') return !S.online.busy && !!S.online.room && S.online.room.status === 'playing' && g.turn === S.playerColor;
+  return false;
+}
+
+function drawBoard() {
+  if (!ctx) return;
+  const rect = canvas.getBoundingClientRect();
+  const cssW = Math.round(rect.width);
+  if (cssW < 40) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const px = Math.round(cssW * dpr);
+  if (canvas.width !== px || canvas.height !== px) {
+    canvas.width = px;
+    canvas.height = px;
+  }
+  const n = S.game ? S.game.size : S.size;
+  const showCoords = S.showCoords;
+  const key = `${cssW}|${dpr}|${n}|${showCoords}`;
+  if (!bgCache.canvas || bgCache.key !== key) {
+    bgCache.canvas = buildBoardBackground(cssW, dpr, n, showCoords);
+    bgCache.key = key;
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bgCache.canvas, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { margin, cell } = boardMetrics(cssW, n, showCoords);
+  const pt = (idx) => [margin + (idx % n) * cell, margin + Math.floor(idx / n) * cell];
+  const g = S.game;
+
+  canvas.classList.toggle('is-disabled', !g || g.status === 'finished' || (S.mode === 'online' && !S.online.room));
+  canvas.classList.toggle('is-scoring', !!g && g.status === 'scoring');
+
+  if (!g) return;
+
+  // 1) 영역 오버레이 (형세판단 / 종국 계가)
+  let owner = null;
+  if (g.status === 'scoring') {
+    owner = E.computeScore(g, g.dead).owner;
+  } else if (S.estimateOn && g.status === 'playing') {
+    owner = E.estimatePosition(g).owner;
+  }
+  if (owner) {
+    for (let i = 0; i < n * n; i++) {
+      const own = owner[i];
+      if (!own) continue;
+      const isDead = g.status === 'scoring' && (g.dead || []).includes(i);
+      if (g.board[i] !== E.EMPTY && !isDead) continue; // 형세판단은 빈 점만 표시
+      const [x, y] = pt(i);
+      const s = cell * (g.status === 'scoring' ? 0.58 : 0.46);
+      ctx.save();
+      roundRectPath(ctx, x - s / 2, y - s / 2, s, s, Math.min(3, s * 0.2));
+      if (own === E.BLACK) {
+        ctx.fillStyle = g.status === 'scoring' ? 'rgba(15,23,42,.72)' : 'rgba(15,23,42,.55)';
+        ctx.fill();
+      } else {
+        ctx.fillStyle = g.status === 'scoring' ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.8)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15,23,42,.5)';
+        ctx.lineWidth = Math.max(1, cell * 0.055);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 2) 돌
+  const deadSet = g.status === 'scoring' ? new Set(g.dead || []) : null;
+  for (let i = 0; i < n * n; i++) {
+    const v = g.board[i];
+    if (!v) continue;
+    const [x, y] = pt(i);
+    const dim = deadSet && deadSet.has(i);
+    drawStone(ctx, x, y, cell * 0.47, v, dim ? 0.48 : 1);
+  }
+
+  // 3) 최근 수 표시
+  if (g.status === 'playing' && g.lastMove >= 0 && g.board[g.lastMove]) {
+    const [x, y] = pt(g.lastMove);
+    const isBlack = g.board[g.lastMove] === E.BLACK;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(2.2, cell * 0.115), 0, Math.PI * 2);
+    ctx.fillStyle = isBlack ? '#f8fafc' : '#0f172a';
+    ctx.fill();
+  }
+
+  // 4) 죽은 돌 X 표시
+  if (deadSet) {
+    for (const i of deadSet) {
+      if (g.board[i] === E.EMPTY) continue;
+      const [x, y] = pt(i);
+      const rr = cell * 0.31;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(220,38,38,.95)';
+      ctx.lineWidth = Math.max(2, cell * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(x - rr, y - rr); ctx.lineTo(x + rr, y + rr);
+      ctx.moveTo(x + rr, y - rr); ctx.lineTo(x - rr, y + rr);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 5) 호버 미리보기
+  if (canPlaceNow() && S.hoverPos >= 0 && g.board[S.hoverPos] === E.EMPTY) {
+    const sim = E.simulateMove(g, S.hoverPos);
+    if (sim.ok) {
+      const [x, y] = pt(S.hoverPos);
+      const hc = S.mode === 'local' ? g.turn : S.playerColor;
+      drawStone(ctx, x, y, cell * 0.47, hc, 0.45);
+    }
+  }
+}
+
+function requestDraw() {
+  if (rafId) return;
+  rafId = requestAnimationFrame(() => {
+    rafId = 0;
+    try { drawBoard(); } catch (err) { console.error('[baduk] draw error', err); }
+  });
+}
+
+function canvasPointToIndex(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const cssW = rect.width;
+  if (!cssW) return -1;
+  const n = S.game ? S.game.size : S.size;
+  const { margin, cell } = boardMetrics(cssW, n, S.showCoords);
+  const x = ev.clientX - rect.left;
+  const y = ev.clientY - rect.top;
+  const c = Math.round((x - margin) / cell);
+  const r = Math.round((y - margin) / cell);
+  if (r < 0 || r >= n || c < 0 || c >= n) return -1;
+  const dx = x - (margin + c * cell);
+  const dy = y - (margin + r * cell);
+  if (Math.hypot(dx, dy) > cell * 0.74) return -1;
+  return r * n + c;
+}
+
+/* ---------- 스코어/HUD ---------- */
+function pushInitialWin(g) {
+  const w = E.winProbability(g);
+  S.winHistory = [{ move: 0, pBlack: w.pBlack }];
+}
+
+function hudName(color) {
+  if (S.mode === 'ai') {
+    return color === S.playerColor ? `나 (${colorName(color)})` : `AI ${S.level}단계 (${colorName(color)})`;
+  }
+  if (S.mode === 'local') return color === E.BLACK ? '플레이어 1' : '플레이어 2';
+  if (S.mode === 'online' && S.online.room) {
+    const nick = nickOf(S.online.room, color === E.BLACK ? 'black' : 'white');
+    const isMe = S.online.room.you?.color === (color === E.BLACK ? 'black' : 'white');
+    return `${nick}${isMe ? ' (나)' : ''}`;
+  }
+  return colorName(color);
+}
+
+function drawWinGraph() {
+  const svg = $('hud-graph');
+  if (!svg) return;
+  const rect = svg.getBoundingClientRect();
+  const W = Math.max(180, Math.round(rect.width || 300));
+  const H = Math.max(28, Math.round(rect.height || 60));
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const hist = S.winHistory.length ? S.winHistory : [{ move: 0, pBlack: 0.5 }];
+  const n = hist.length;
+  const padX = 7, padTop = 6, padBot = 6;
+  const xOf = (i) => (n <= 1 ? W / 2 : padX + (i / (n - 1)) * (W - padX * 2));
+  const yOf = (p) => padTop + (1 - Math.max(0.01, Math.min(0.99, p))) * (H - padTop - padBot);
+  let d = '';
+  hist.forEach((h, i) => {
+    d += (i === 0 ? 'M' : 'L') + xOf(i).toFixed(1) + ' ' + yOf(h.pBlack).toFixed(1) + ' ';
+  });
+  const area = n > 1
+    ? d + `L ${xOf(n - 1).toFixed(1)} ${H - padBot} L ${xOf(0).toFixed(1)} ${H - padBot} Z`
+    : '';
+  const lx = xOf(n - 1).toFixed(1);
+  const ly = yOf(hist[n - 1].pBlack).toFixed(1);
+  svg.innerHTML =
+    `<line class="bd-graph-base" x1="0" y1="${(H / 2).toFixed(1)}" x2="${W}" y2="${(H / 2).toFixed(1)}"/>` +
+    (area ? `<path class="bd-graph-area" d="${area}"/>` : '') +
+    `<path class="bd-graph-line" d="${d}"/>` +
+    `<circle class="bd-graph-dot" cx="${lx}" cy="${ly}" r="3.4"/>`;
+}
+
+function updateHud() {
+  const hud = $('bd-hud');
+  const toggle = $('hud-toggle');
+  const show = S.hud && !!S.game;
+  if (!show) {
+    hud.hidden = true;
+    toggle.setAttribute('aria-pressed', 'false');
+    toggle.textContent = '📺 HUD 켜기';
+    return;
+  }
+  hud.hidden = false;
+  toggle.setAttribute('aria-pressed', 'true');
+  toggle.textContent = '📺 HUD 끄기';
+  const g = S.game;
+  const rule = E.getRule(g.ruleId);
+  const win = E.winProbability(g);
+  const pB = win.pBlack;
+  $('hud-black-pct').textContent = `흑 ${(pB * 100).toFixed(1)}%`;
+  $('hud-white-pct').textContent = `백 ${((1 - pB) * 100).toFixed(1)}%`;
+  $('hud-bar-black').style.width = `${(pB * 100).toFixed(2)}%`;
+  $('hud-black-name').textContent = hudName(E.BLACK);
+  $('hud-white-name').textContent = hudName(E.WHITE);
+  $('hud-rule-chip').textContent = `${rule.name} 룰 · 덤 ${E.komiText(rule.id)}${rule.tie === 'white' ? ' · 동점 백 승' : rule.tie === 'black' ? ' · 동점 흑 승' : ''}`;
+  $('hud-rule-foot').textContent = `${g.size}×${g.size}${g.handicap?.length ? ` · 접바둑 ${g.handicap.length}점` : ''}`;
+  $('hud-lead').textContent = `예상 ${E.formatLead(win, rule.id)}`;
+  const q = $('hud-quality');
+  if (S.lastQuality) {
+    q.hidden = false;
+    q.className = `bd-quality-badge ${S.lastQuality.cls}`;
+    const sign = S.lastQuality.swing >= 0 ? '+' : '';
+    q.textContent = `${colorName(S.lastQuality.color)} 수 · ${S.lastQuality.label} ${sign}${(S.lastQuality.swing * 100).toFixed(1)}%p`;
+  } else {
+    q.hidden = true;
+  }
+  drawWinGraph();
+}
+
+function updateScoreSummary() {
+  const el = $('bd-score-summary');
+  const g = S.game;
+  if (!g || g.status !== 'playing' || !S.estimateOn) {
+    el.hidden = true;
+    return;
+  }
+  const est = E.estimatePosition(g);
+  const rule = E.getRule(g.ruleId);
+  const unit = est.unit;
+  const diff = est.diff;
+  const lead = Math.abs(diff) < 0.05 ? '균형 0.0' + unit : `${diff > 0 ? '흑' : '백'} +${Math.abs(diff).toFixed(1)}${unit}`;
+  el.hidden = false;
+  el.innerHTML = `📊 <b>형세판단 (${esc(rule.name)} 룰 · ${rule.scoring === 'area' ? '면적' : '집'} 계산 · 덤 ${esc(E.komiText(rule.id))})</b><br>` +
+    `예상 흑 <b class="black">${est.blackTotal.toFixed(1)}${unit}</b> / 예상 백 <b class="white">${est.whiteTotal.toFixed(1)}${unit}</b> · 차이 <b>${lead}</b> ` +
+    `<span style="font-weight:600;color:#64748b">(영향력 기반 추정치)</span>`;
+}
+
+function renderScoringPanel() {
+  const card = $('bd-scoring-card');
+  const g = S.game;
+  const isScoring = !!(g && g.status === 'scoring');
+  card.hidden = !isScoring;
+  if (!isScoring) return;
+  const score = E.computeScore(g, g.dead);
+  const rule = E.getRule(score.ruleId);
+  const unit = score.unit;
+  $('bd-scoring-rule').textContent = `— ${rule.name} 룰`;
+  const tieNote = score.tieApplied
+    ? (score.ruleId === 'student' ? ' · 동점(무승부) → 학생 룰: 백 승' : ' · 동점 → 응씨 룰: 흑 승')
+    : '';
+  let html = '';
+  if (score.scoring === 'area') {
+    html += `<div class="bd-bd-row black"><span>흑 ● 돌 ${score.liveBlack} + 집 ${score.blackTerritory}</span><span>${score.blackTotal}${unit}</span></div>`;
+    html += `<div class="bd-bd-row white"><span>백 ○ 돌 ${score.liveWhite} + 집 ${score.whiteTerritory} + 덤 ${score.komi}</span><span>${score.whiteTotal}${unit}</span></div>`;
+  } else {
+    html += `<div class="bd-bd-row black"><span>흑 ● 집 ${score.blackTerritory} + 따낸 돌 ${score.capturedByBlack} + 죽은 백돌 ${score.deadWhite}</span><span>${score.blackTotal}${unit}</span></div>`;
+    html += `<div class="bd-bd-row white"><span>백 ○ 집 ${score.whiteTerritory} + 따낸 돌 ${score.capturedByWhite} + 죽은 흑돌 ${score.deadBlack} + 덤 ${score.komi}</span><span>${score.whiteTotal}${unit}</span></div>`;
+  }
+  const diff = score.diff;
+  const winnerTxt = score.winner === 'black' ? '흑 승' : score.winner === 'white' ? '백 승' : '무승부';
+  const leadTxt = Math.abs(diff) < 0.001 ? '동점' : `${diff > 0 ? '흑' : '백'} +${Math.abs(diff).toFixed(1)}${unit}`;
+  html += `<div class="bd-bd-row"><span>차이 ${leadTxt} → <b>${winnerTxt}</b>${tieNote}</span><span>${g.dead.length}사석 지정</span></div>`;
+  if (score.neutral > 0) html += `<div class="bd-bd-note">중립(집 아님) ${score.neutral}점</div>`;
+  html += `<div class="bd-bd-note">${esc(rule.desc)}</div>`;
+  if (S.mode === 'online' && S.online.room) {
+    const conf = S.online.room.state?.score_confirm || {};
+    const mine = S.playerColor === E.BLACK ? '1' : '2';
+    const other = S.playerColor === E.BLACK ? '2' : '1';
+    const yes = (k) => Boolean(conf[k] ?? conf[Number(k)]);
+    html += `<div class="bd-bd-note">내 계가 확인: ${yes(mine) ? '✅ 완료' : '⏳ 대기'} · 상대 확인: ${yes(other) ? '✅ 완료' : '⏳ 대기'}</div>`;
+  }
+  $('bd-breakdown').innerHTML = html;
+  $('bd-score-confirm').textContent = S.mode === 'online' ? '✅ 계가 확인 보내기 (양쪽 확인 시 확정)' : '계가 확정';
+  $('bd-auto-dead').hidden = false;
+}
+
+/* ---------- 상태 텍스트 ---------- */
+function updateRewardNote() {
+  const el = $('bd-reward-note');
+  if (!el) return;
+  const logged = isLoggedIn();
+  const base = 'AI 1~3단계 6코인·6XP / 4~7단계 10·10 / 8~10단계 15·15 · 로컬 2·2 · 온라인 10·10';
+  el.textContent = logged
+    ? `🪙 승리 보상: ${base}`
+    : `로그인하면 승리 시 코인·XP를 받을 수 있어요. (${base})`;
+}
+
+function updateStatus() {
+  const g = S.game;
+  const st = $('bd-status');
+  const sub = $('bd-status-sub');
+  const turnLine = $('bd-turn-line');
+  const moveCount = $('bd-move-count');
+  const captureLine = $('bd-capture-line');
+  if (S.mode === 'online' && !S.online.room) {
+    st.className = 'cg-status';
+    st.textContent = isLoggedIn() ? '온라인 대전 로비' : '온라인 대전은 로그인이 필요해요';
+    sub.textContent = isLoggedIn()
+      ? '방을 만들거나, 방 코드로 참가하거나, 빠른 매칭을 눌러 주세요.'
+      : '홈 화면에서 로그인한 뒤 다시 들어와 주세요.';
+    turnLine.className = 'bd-turn-line';
+    turnLine.textContent = '🌐 온라인 대전 대기 중';
+    moveCount.textContent = '0수';
+    captureLine.textContent = '흑 사석 0 · 백 사석 0';
+    return;
+  }
+  if (S.mode === 'online' && S.online.room && S.online.room.status === 'waiting') {
+    st.className = 'cg-status';
+    st.textContent = '상대를 기다리는 중이에요…';
+    sub.textContent = `방 코드 ${S.online.room.code} · ${E.ruleBadge(S.online.room.rule)} · ${S.online.room.board_size}×${S.online.room.board_size}`;
+    turnLine.className = 'bd-turn-line';
+    turnLine.textContent = `🔑 방 코드 ${S.online.room.code}를 알려 주세요`;
+    moveCount.textContent = '0수';
+    captureLine.textContent = '흑 사석 0 · 백 사석 0';
+    return;
+  }
+  if (!g) {
+    st.className = 'cg-status';
+    st.textContent = '새 대국을 준비하고 있어요.';
+    sub.textContent = '';
+    return;
+  }
+  const turnName = g.turn === E.BLACK ? '흑 ●' : '백 ○';
+  if (g.status === 'playing') {
+    let main = '';
+    let subline = '';
+    let thinking = false;
+    if (S.mode === 'ai') {
+      thinking = S.aiThinking || g.turn !== S.playerColor;
+      if (S.aiThinking) main = '🤔 AI가 수를 읽는 중…';
+      else if (g.turn === S.playerColor) main = `${turnName} 차례 — 내가 둘 차례예요 (${S.level}단계)`;
+      else main = `${turnName} 차례 — AI 차례`;
+      subline = `${E.ruleBadge(g.ruleId)} · ${g.size}×${g.size}${g.handicap?.length ? ` · 접바둑 ${g.handicap.length}점` : ''}`;
+    } else if (S.mode === 'local') {
+      main = `${turnName} 차례입니다.`;
+      subline = `${E.ruleBadge(g.ruleId)} · ${g.size}×${g.size} · 같은 기기에서 2인 대전`;
+    } else {
+      const myTurn = g.turn === S.playerColor;
+      thinking = !myTurn;
+      main = myTurn
+        ? `내 차례 (${g.turn === E.BLACK ? '흑' : '백'}) — 바둑판을 눌러 착수`
+        : `상대 차례 (${g.turn === E.BLACK ? '흑' : '백'})`;
+      subline = S.online.room ? `${E.ruleBadge(S.online.room.rule)} · 방 코드 ${S.online.room.code}` : '';
+    }
+    if (g.passes === 1) subline += ' · 연속 패스 1/2';
+    st.className = 'cg-status';
+    st.textContent = main;
+    sub.textContent = subline;
+    turnLine.className = 'bd-turn-line' + (thinking ? ' is-thinking' : '');
+    if (S.mode === 'ai') {
+      turnLine.textContent = S.aiThinking ? '🤔 AI 생각 중…' : (g.turn === S.playerColor ? `${turnName} 내 차례` : `${turnName} AI 차례`);
+    } else {
+      turnLine.textContent = `${turnName} 차례`;
+    }
+  } else if (g.status === 'scoring') {
+    st.className = 'cg-status';
+    st.textContent = S.mode === 'online' ? '🧮 종국 계가 — 양쪽 확인을 기다리고 있어요' : '🧮 종국 계가 — 죽은 돌을 눌러 표시하세요';
+    sub.textContent = `${E.ruleBadge(g.ruleId)} · 죽은 돌을 누르면 그 묶음 전체가 X 표시됩니다.`;
+    turnLine.className = 'bd-turn-line';
+    turnLine.textContent = '🧮 종국 계가 중';
+  } else if (g.status === 'finished') {
+    const r = g.result || {};
+    const winTxt = r.winner === 'black' ? '흑 승' : r.winner === 'white' ? '백 승' : '대국 종료';
+    st.className = 'cg-status';
+    st.textContent = `🏁 대국 종료 — ${winTxt}${r.reason === 'resign' ? ' (기권)' : ''}`;
+    sub.textContent = `${E.ruleBadge(g.ruleId)} · 새 대국을 누르면 다시 시작합니다.`;
+    turnLine.className = 'bd-turn-line';
+    turnLine.textContent = '🏁 대국 종료';
+  }
+  moveCount.textContent = `${g.moveCount}수`;
+  const cb = g.captures?.[1] || 0, cw = g.captures?.[2] || 0;
+  captureLine.textContent = `흑 사석 ${cb} · 백 사석 ${cw}${g.dead?.length ? ` · 죽은 돌 ${g.dead.length}` : ''}`;
+}
+
+/* ---------- 설정 UI ---------- */
+let ruleButtons = [], sizeButtons = [], levelButtons = [], colorButtons = [];
+
+function buildSettingControls() {
+  $('bd-rule-buttons').innerHTML = E.RULE_IDS.map(id =>
+    `<button type="button" data-rule="${id}" aria-pressed="false">${esc(E.getRule(id).name)}</button>`).join('');
+  ruleButtons = [...$('bd-rule-buttons').querySelectorAll('button[data-rule]')];
+
+  const lvHtml = [];
+  for (let lv = 1; lv <= 10; lv++) {
+    const info = E.aiLevelInfo(lv);
+    const hc = E.isHandicapLevel(lv);
+    lvHtml.push(`<button type="button" data-level="${lv}" class="${hc ? 'is-handicap' : ''}" aria-pressed="false">${lv}단계<small>${hc ? '접바둑' : '호선'}</small></button>`);
+  }
+  $('bd-level-buttons').innerHTML = lvHtml.join('');
+  levelButtons = [...$('bd-level-buttons').querySelectorAll('button[data-level]')];
+
+  sizeButtons = [...$('bd-size-buttons').querySelectorAll('button[data-size]')];
+  colorButtons = [...$('bd-color-buttons').querySelectorAll('button[data-color]')];
+}
+
+function updateSettingsUI() {
+  $('bd-head-rule-badge').textContent = E.ruleBadge(S.ruleId);
+  ruleButtons.forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.rule === S.ruleId));
+    b.disabled = S.mode === 'online';
+  });
+  $('bd-rule-desc').textContent = E.getRule(S.ruleId).desc;
+  sizeButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.size) === S.size)));
+  levelButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.level) === S.level)));
+  const info = E.aiLevelInfo(S.level);
+  $('bd-level-label').textContent = info.name;
+  const isHc = E.isHandicapLevel(S.level);
+  const note = $('bd-level-note');
+  if (isHc) {
+    const cnt = E.handicapCount(S.level, S.size);
+    note.textContent = `1~3단계는 흑 고정 · 접바둑(미리 돌 배치) 적용 — ${S.size}×${S.size} 화점에 흑돌 ${cnt}개를 미리 깔고 AI(백)가 먼저 둡니다.`;
+    note.classList.remove('is-even');
+  } else {
+    note.textContent = `${info.name}: 호선(미리 돌 없음) · ${info.tag} · 흑/백/랜덤 선택 가능`;
+    note.classList.add('is-even');
+  }
+  colorButtons.forEach(b => {
+    b.disabled = isHc;
+    b.setAttribute('aria-pressed', String(isHc ? b.dataset.color === 'black' : b.dataset.color === S.colorPref));
+  });
+  $('bd-ai-settings').hidden = S.mode !== 'ai';
+  $('bd-settings-card').hidden = S.mode === 'online' || !!(S.game && S.game.status === 'scoring');
+  $('bd-tools-card').hidden = S.mode === 'online' && !S.online.room;
+  $('bd-online-card').hidden = S.mode !== 'online';
+}
+
+function updateTools() {
+  const g = S.game;
+  const onlineLobby = S.mode === 'online' && !S.online.room;
+  const playing = !!g && g.status === 'playing';
+  const myTurn = playing && (
+    S.mode === 'local' ||
+    (S.mode === 'online'
+      ? (!!S.online.room && S.online.room.status === 'playing' && g.turn === S.playerColor && !S.online.busy)
+      : (g.turn === S.playerColor && !S.aiThinking))
+  );
+  const estBtn = $('bd-estimate-btn');
+  estBtn.disabled = !g || g.status === 'finished' || onlineLobby;
+  estBtn.setAttribute('aria-pressed', String(S.estimateOn));
+  $('bd-score-btn').disabled = !playing || S.aiThinking || (S.mode === 'online' && (S.online.busy || !S.online.room || S.online.room.status !== 'playing'));
+  $('bd-pass-btn').disabled = !myTurn;
+  $('bd-undo-btn').disabled = S.mode === 'online' || !g || S.aiThinking || g.status !== 'playing' || S.undoStack.length === 0;
+  $('bd-resign-btn').disabled = !g || g.status === 'finished' || onlineLobby || (S.mode === 'online' && S.online.busy);
+}
+
+function updateAll() {
+  updateSettingsUI();
+  updateStatus();
+  updateHud();
+  updateScoreSummary();
+  updateTools();
+  renderScoringPanel();
+  updateRewardNote();
+  requestDraw();
+}
+
+/* ---------- 게임 진행 (AI·로컬) ---------- */
+function startNewGame() {
+  if (S.mode === 'online') {
+    if (S.online.room) leaveOnlineRoom(false);
+    return;
+  }
+  cancelAI();
+  closeResult();
+  S.resultOpen = false;
+  S.undoStack = [];
+  S.lastQuality = null;
+  S.estimateOn = false;
+  S.hoverPos = -1;
+  S.rewardKey = null;
+  S.matchId = null;
+
+  if (S.mode === 'ai') {
+    const level = S.level;
+    const hc = E.handicapIndices(level, S.size);
+    let pColor;
+    if (E.isHandicapLevel(level)) pColor = E.BLACK;
+    else if (S.colorPref === 'white') pColor = E.WHITE;
+    else if (S.colorPref === 'random') pColor = Math.random() < 0.5 ? E.BLACK : E.WHITE;
+    else pColor = E.BLACK;
+    S.playerColor = pColor;
+    const g = E.initState({ size: S.size, rule: S.ruleId, handicap: hc });
+    S.game = g;
+    pushInitialWin(g);
+    updateAll();
+    if (g.turn !== pColor) scheduleAIMove();
+  } else {
+    S.playerColor = null;
+    const g = E.initState({ size: S.size, rule: S.ruleId });
+    S.game = g;
+    pushInitialWin(g);
+    updateAll();
+  }
+}
+
+function afterMove(r, meta = {}) {
+  const prevStatus = S.game?.status;
+  S.game = r.state;
+  const g = S.game;
+  const win = E.winProbability(g);
+  const prevP = S.winHistory.length ? S.winHistory[S.winHistory.length - 1].pBlack : win.pBlack;
+  const lastMove = g.moves[g.moves.length - 1];
+  if (lastMove) {
+    S.lastQuality = { color: lastMove.color, ...E.evaluateMoveQuality(prevP, win.pBlack, lastMove.color) };
+  }
+  S.winHistory.push({ move: g.moveCount, pBlack: win.pBlack });
+  S.hoverPos = -1;
+  if (g.status === 'scoring') {
+    if (prevStatus === 'playing') toast('두 번 연속 패스 — 종국 계가로 들어갑니다.');
+    handleEnterScoringLocal();
+  } else if (g.status === 'finished') {
+    handleFinished();
+  }
+  updateAll();
+  if (S.mode === 'ai' && S.game.status === 'playing' && S.game.turn !== S.playerColor) {
+    scheduleAIMove();
+  }
+}
+
+async function scheduleAIMove() {
+  if (S.aiThinking) return;
+  const g = S.game;
+  if (!g || g.status !== 'playing' || S.mode !== 'ai') return;
+  const aiColor = 3 - S.playerColor;
+  if (g.turn !== aiColor) return;
+  S.aiThinking = true;
+  updateAll();
+  const gen = ++S.aiGen;
+  const snapshot = E.cloneState(g);
+  const level = S.level;
+  const timeLimit = E.aiLevelInfo(level).timeMs;
+  const seed = (Date.now() ^ Math.imul(g.moveCount + 1, 2654435761)) >>> 0;
+  await new Promise(res => setTimeout(res, 120));
+  if (gen !== S.aiGen) return;
+  let res = await askAI(snapshot, level, seed, timeLimit);
+  if (gen !== S.aiGen) return;
+  if (!res || (!res.pass && !Number.isInteger(res.pos))) {
+    try { res = E.chooseAIMove(snapshot, level, { seed, timeLimitMs: Math.min(timeLimit, 700) }); }
+    catch { res = null; }
+  }
+  if (gen !== S.aiGen) return;
+  S.aiThinking = false;
+  if (!S.game || S.game.moveCount !== snapshot.moveCount) { updateAll(); return; }
+  let r;
+  if (res && res.pass) r = E.applyPass(S.game);
+  else if (res && Number.isInteger(res.pos)) r = E.applyMove(S.game, res.pos);
+  else r = fallbackMove(S.game);
+  if (!r.ok) r = fallbackMove(S.game);
+  if (!r.ok && S.game.status === 'playing') r = E.applyPass(S.game);
+  if (!r.ok) { updateAll(); return; }
+  afterMove(r, { isAI: true });
+}
+
+function humanPlace(pos) {
+  const g = S.game;
+  if (!g || g.status !== 'playing' || S.aiThinking) return;
+  if (S.mode === 'ai' && g.turn !== S.playerColor) return;
+  if (g.board[pos] !== E.EMPTY) return;
+  const sim = E.simulateMove(g, pos);
+  if (!sim.ok) { toastForReason(sim.reason); return; }
+  S.undoStack.push({ state: E.cloneState(g), winLen: S.winHistory.length });
+  const r = E.applyMove(g, pos);
+  if (!r.ok) { S.undoStack.pop(); return; }
+  afterMove(r, { isAI: false });
+}
+
+function humanPass() {
+  const g = S.game;
+  if (!g || g.status !== 'playing' || S.aiThinking) return;
+  if (S.mode === 'ai' && g.turn !== S.playerColor) return;
+  S.undoStack.push({ state: E.cloneState(g), winLen: S.winHistory.length });
+  const r = E.applyPass(g);
+  if (!r.ok) { S.undoStack.pop(); return; }
+  afterMove(r, { isAI: false });
+}
+
+function undoMove() {
+  if (S.mode === 'online') return;
+  if (S.aiThinking || !S.game) return;
+  if (S.game.status !== 'playing' && S.game.status !== 'scoring') return;
+  if (!S.undoStack.length) { toast('무를 수 있는 수가 없어요.'); return; }
+  const snap = S.undoStack.pop();
+  S.game = snap.state;
+  S.winHistory = S.winHistory.slice(0, snap.winLen);
+  S.lastQuality = null;
+  S.hoverPos = -1;
+  if (S.game.status === 'scoring') S.game = E.exitScoring(S.game);
+  updateAll();
+}
+
+function humanResign() {
+  if (S.mode === 'online') {
+    const room = S.online.room;
+    if (!room || room.status === 'finished' || room.status === 'waiting') return;
+    if (!confirm('기권하시겠습니까? 상대의 승리로 처리됩니다.')) return;
+    onlineAction('resign');
+    return;
+  }
+  const g = S.game;
+  if (!g || g.status === 'finished') return;
+  const who = S.mode === 'ai' ? S.playerColor : g.turn;
+  const label = S.mode === 'ai' ? '기권' : `${colorName(who)} 플레이어 기권`;
+  if (!confirm(`${label}하시겠습니까?`)) return;
+  cancelAI();
+  S.game = E.resign(g, who);
+  if (S.game.status === 'finished') handleFinished();
+  updateAll();
+}
+
+function toggleEstimate() {
+  if (!S.game || S.game.status === 'finished') return;
+  S.estimateOn = !S.estimateOn;
+  updateAll();
+}
+
+function handleEnterScoringLocal() {
+  S.estimateOn = false;
+  renderScoringPanel();
+}
+
+function enterScoringLocal() {
+  const g = S.game;
+  if (!g || g.status !== 'playing' || S.aiThinking) return;
+  if (S.mode === 'ai' && g.turn !== S.playerColor) { toast('AI 차례예요.'); return; }
+  S.game = E.enterScoring(g);
+  S.hoverPos = -1;
+  handleEnterScoringLocal();
+  updateAll();
+}
+
+function cancelScoringLocal() {
+  const g = S.game;
+  if (!g || g.status !== 'scoring') return;
+  if (S.mode === 'online') { onlineAction('rescore'); return; }
+  S.game = E.exitScoring(g);
+  toast('계가를 취소하고 계속 둡니다.');
+  updateAll();
+}
+
+function autoDeadStones() {
+  const g = S.game;
+  if (!g || g.status !== 'scoring') return;
+  if (S.mode === 'online') {
+    const dead = E.suggestDeadStones(g);
+    const next = E.cloneState(g);
+    next.dead = dead;
+    S.game = next;
+    renderScoringPanel();
+    requestDraw();
+    clearTimeout(S.online.deadTimer);
+    S.online.deadTimer = setTimeout(() => sendSetDead(dead), 120);
+    return;
+  }
+  const next = E.cloneState(g);
+  next.dead = E.suggestDeadStones(g);
+  S.game = next;
+  renderScoringPanel();
+  requestDraw();
+}
+
+function confirmScore() {
+  const g = S.game;
+  if (!g || g.status !== 'scoring') return;
+  if (S.mode === 'online') { onlineAction('confirm_score'); return; }
+  const fin = E.finishByScore(g);
+  S.game = fin.state;
+  S.lastScore = fin.score;
+  handleFinished();
+  updateAll();
+}
+
+function scoringClick(idx) {
+  const g = S.game;
+  if (!g || g.status !== 'scoring') return;
+  if (g.board[idx] === E.EMPTY) return;
+  if (S.mode === 'online') { onlineToggleDead(idx); return; }
+  S.game = E.toggleDeadGroup(g, idx);
+  renderScoringPanel();
+  requestDraw();
+}
+
+/* ---------- 결과 모달 · 보상 ---------- */
+function closeResult() {
+  const m = $('bd-result-modal');
+  if (m) m.hidden = true;
+  S.resultOpen = false;
+}
+
+function handleFinished() {
+  const g = S.game;
+  if (!g || g.status !== 'finished' || !g.result) return;
+  const r = g.result;
+  const rule = E.getRule(g.ruleId || r.ruleId);
+  const unit = E.pointUnit(rule.id);
+  const winnerColor = r.winnerColor || (r.winner === 'black' ? E.BLACK : r.winner === 'white' ? E.WHITE : 0);
+  let outcome = 'draw';
+  let myWin = false;
+  if (S.mode === 'ai') {
+    myWin = winnerColor === S.playerColor;
+    outcome = winnerColor === 0 ? 'draw' : (myWin ? 'win' : 'lose');
+  } else if (S.mode === 'local') {
+    outcome = 'win';
+    myWin = winnerColor === E.BLACK;
+  } else {
+    myWin = winnerColor === S.playerColor;
+    outcome = winnerColor === 0 ? 'draw' : (myWin ? 'win' : 'lose');
+  }
+  const icon = $('bd-result-icon'), title = $('bd-result-title'), sub = $('bd-result-sub');
+  const sc = $('bd-result-score'), rl = $('bd-result-rule'), rew = $('bd-result-reward');
+  icon.textContent = winnerColor === 0 ? '🤝' : (S.mode === 'local' ? (winnerColor === E.BLACK ? '⚫' : '⚪') : (myWin ? '🏆' : '😢'));
+  if (S.mode === 'local') title.textContent = `${winnerColor === E.BLACK ? '흑' : '백'} 승리!`;
+  else if (S.mode === 'online') title.textContent = winnerColor === 0 ? '무승부' : (myWin ? '승리! 🎉' : '패배…');
+  else title.textContent = winnerColor === 0 ? '무승부' : (myWin ? '승리! 🎉' : '패배…');
+  let subTxt = r.reason === 'resign' ? `${r.resignedBy === 'black' ? '흑' : '백'} 기권으로 종료` : r.reason === 'leave' ? '상대가 나가 기권 처리' : '종국 계가 결과';
+  if (r.tieApplied) subTxt += rule.tie === 'white' ? ' · 동점(무승부) → 학생 룰에 따라 백 승' : ' · 동점 → 응씨 룰에 따라 흑 승';
+  sub.textContent = subTxt;
+  let lines = '';
+  if (r.black != null && r.white != null) {
+    const diffVal = Number(r.diff) || 0;
+    lines += `<div><b>흑 ● ${Number(r.black).toFixed(1)}${unit}</b> &nbsp;vs&nbsp; <b>백 ○ ${Number(r.white).toFixed(1)}${unit}</b></div>`;
+    lines += `<div>차이 ${diffVal > 0 ? '흑' : diffVal < 0 ? '백' : ''} +${Math.abs(diffVal).toFixed(1)}${unit}${r.tieApplied ? ' (동점)' : ''} · ${rule.scoring === 'area' ? '면적(돌+집) 계산' : '집(영토+사석) 계산'}</div>`;
+    const bd = S.lastScore || r.breakdown;
+    if (bd) {
+      if (rule.scoring === 'area') {
+        lines += `<div class="bd-result-rule">흑 돌 ${bd.liveBlack} + 집 ${bd.blackTerritory} / 백 돌 ${bd.liveWhite} + 집 ${bd.whiteTerritory} + 덤 ${r.komi}</div>`;
+      } else {
+        lines += `<div class="bd-result-rule">흑 집 ${bd.blackTerritory} + 따낸 돌 ${bd.capturedByBlack} + 죽은 백돌 ${bd.deadWhite} / 백 집 ${bd.whiteTerritory} + 따낸 돌 ${bd.capturedByWhite} + 죽은 흑돌 ${bd.deadBlack} + 덤 ${r.komi}</div>`;
+      }
+    }
+  } else {
+    lines += `<div>기권으로 종료 · ${r.resignedBy === 'black' ? '흑' : '백'} 기권 → ${r.winner === 'black' ? '흑' : '백'} 승</div>`;
+  }
+  sc.innerHTML = lines;
+  rl.textContent = E.ruleBadge(rule.id) + (g.handicap?.length ? ` · 접바둑 ${g.handicap.length}점` : '');
+  const modal = $('bd-result-modal');
+  modal.hidden = false;
+  S.resultOpen = true;
+
+  const modeKey = S.mode === 'ai'
+    ? (S.level <= 3 ? 'ai_easy' : S.level <= 7 ? 'ai_medium' : 'ai_hard')
+    : S.mode;
+  const key = `${S.mode === 'online' ? (S.online.room?.id || 'room') : S.mode}:${g.moveCount}:${r.reason}:${modeKey}:${r.winner}`;
+  if (S.rewardKey === key) return;
+  S.rewardKey = key;
+  rew.textContent = '';
+  if (!isLoggedIn()) {
+    rew.textContent = '로그인하면 코인과 XP를 받을 수 있어요.';
+    return;
+  }
+  rew.textContent = '🪙 보상 확인 중…';
+  const matchId = S.matchId || (S.matchId = newMatchId());
+  claimBadukReward(modeKey, outcome, matchId).then(res => {
+    if (!rew.isConnected) return;
+    if (res.notReady) rew.textContent = '보상 지급 기능이 준비 중이에요. (관리자: 108 SQL 운영 적용)';
+    else if (res.loggedIn === false) rew.textContent = '로그인하면 코인과 XP를 받을 수 있어요.';
+    else if (res.ok && res.duplicate) rew.textContent = '이미 보상을 받은 판이에요.';
+    else if (res.ok) rew.textContent = `🪙 +${res.granted_coins || 0} 코인 · ⭐ +${res.granted_xp || 0} XP 지급!`;
+    else rew.textContent = `보상 지급 실패: ${res.message || '준비 중'}`;
+  });
+}
+
+/* ---------- 온라인 대전 ---------- */
+const ERR_TEXT = {
+  BDL_BAD_RULE: '룰이 올바르지 않아요.',
+  BDL_BAD_SIZE: '판 크기가 올바르지 않아요.',
+  BDL_ROOM_NOT_FOUND: '방을 찾을 수 없어요. 코드를 확인해 주세요.',
+  BDL_ROOM_CLOSED: '이미 시작했거나 닫힌 방이에요.',
+  BDL_ROOM_FULL: '방이 가득 찼어요.',
+  BDL_NOT_IN_ROOM: '이 방에 참가하지 않았어요.',
+  BDL_NOT_PLAYING: '지금은 진행 중인 대국이 없어요.',
+  BDL_NOT_YOUR_TURN: '내 차례가 아니에요.',
+  BDL_BAD_ACTION: '잘못된 요청이에요.',
+  BDL_ILLEGAL_MOVE: '지금은 그 자리에 둘 수 없어요.',
+  BDL_NOT_SCORING: '지금은 계가 단계가 아니에요.',
+  BDL_BAD_DEAD: '죽은 돌 정보가 올바르지 않아요.',
+  BDL_NEED_PLAYERS: '두 사람이 모여야 시작할 수 있어요.',
+  BDL_NOT_FINISHED: '아직 대국이 끝나지 않았어요.',
+  BDL_ALREADY_PLAYING: '이미 진행 중인 대국이에요.',
+  BDL_BAD_SCORE: '계가 결과가 올바르지 않아요.',
+  BDL_ROOM_CODE_FAILED: '방 코드를 만들지 못했어요. 다시 시도해 주세요.',
+  BANK_AUTH_REQUIRED: '게임 계정 로그인이 필요해요. 홈에서 로그인한 뒤 다시 열어 주세요.'
+};
+const NOT_READY_MSG = '온라인 대전 서버가 아직 준비되지 않았어요. (관리자: 108_baduk_multi_and_rewards_I.sql 운영 적용 대기)';
+function isMissingFn(e) {
+  const s = String(e?.code || e?.message || '');
+  return /Could not find the function|PGRST202|schema cache|HTTP 404|does not exist/i.test(s);
+}
+function onlineErrorText(e) {
+  if (isMissingFn(e)) return NOT_READY_MSG;
+  const code = e?.code || e?.message || '';
+  if (ERR_TEXT[code]) return ERR_TEXT[code];
+  if (/AUTH|BANK/i.test(code)) return '게임 계정 로그인이 필요해요. 홈에서 로그인한 뒤 다시 열어 주세요.';
+  return code || '요청에 실패했어요.';
+}
+
+const BdlApi = {
+  listRooms: () => sbRpc('gemu_bdl_list_rooms', { p_token: getBankToken() }),
+  createRoom: (rule, size) => sbRpc('gemu_bdl_create_room', { p_token: getBankToken(), p_rule: rule, p_size: size }),
+  joinRoom: code => sbRpc('gemu_bdl_join_room', { p_token: getBankToken(), p_code: code }),
+  quickMatch: (rule, size) => sbRpc('gemu_bdl_quick_match', { p_token: getBankToken(), p_rule: rule, p_size: size }),
+  state: roomId => sbRpc('gemu_bdl_state', { p_token: getBankToken(), p_room_id: roomId }),
+  action: (roomId, action, payload = {}) => sbRpc('gemu_bdl_action', { p_token: getBankToken(), p_room_id: roomId, p_action: action, p_payload: payload }),
+  leave: roomId => sbRpc('gemu_bdl_leave_room', { p_token: getBankToken(), p_room_id: roomId })
+};
+
+function nickOf(room, color) {
+  const p = (room?.players || []).find(x => x.color === color);
+  return p?.nickname || (color === 'black' ? '흑' : '백');
+}
+
+function setOnlineStatus(text) {
+  S.online.status = text || '';
+  const a = document.getElementById('bd-online-status');
+  if (a) a.textContent = S.online.status;
+  const b = document.getElementById('bd-online-room-status');
+  if (b) b.textContent = S.online.status;
+}
+
+function renderRoomsList() {
+  const box = document.getElementById('bd-online-rooms');
+  if (!box) return;
+  if (!S.online.rooms.length) {
+    box.innerHTML = '<p class="bd-empty">대기 중인 방이 없어요. 첫 방을 만들어 보세요!</p>';
+    return;
+  }
+  box.innerHTML = S.online.rooms.map(r => {
+    const rule = E.getRule(r.rule);
+    return `<div class="bd-room-item">
+      <div>
+        <b>${esc(r.code)}</b>
+        <div class="bd-room-meta">${esc(rule.name)} 룰 · ${r.board_size}×${r.board_size} · ${esc(r.host_nickname || '호스트')} (${r.players_count}/${r.max_players})</div>
+      </div>
+      <button type="button" data-join-code="${esc(r.code)}">참가</button>
+    </div>`;
+  }).join('');
+}
+
+function renderOnlineLobby() {
+  const card = $('bd-online-card');
+  const lobbyEl = $('bd-online-lobby');
+  const roomEl = $('bd-online-room');
+  if (S.mode !== 'online') return;
+  card.hidden = false;
+  roomEl.hidden = true;
+  lobbyEl.hidden = false;
+  if (!isLoggedIn()) {
+    lobbyEl.innerHTML = `
+      <p class="cg-label">🌐 실시간 온라인 대전</p>
+      <p class="bd-login-note">온라인 대전은 게임 계정 로그인이 필요해요.</p>
+      <p class="cg-note" style="margin-top:0">홈 화면에서 로그인한 뒤 다시 들어와 주세요.</p>
+      <a class="btn btn-line" href="index.html" style="width:100%;margin-top:8px">← 홈에서 로그인</a>`;
+    return;
+  }
+  if (!lobbyEl.dataset.ready) {
+    lobbyEl.innerHTML = `
+      <p class="cg-label">🌐 실시간 온라인 대전 <span id="bd-online-me"></span></p>
+      <div class="bd-online-grid">
+        <div class="bd-online-block">
+          <h3>방 만들기 (내가 흑 ●)</h3>
+          <div class="bd-online-row">
+            <select id="bd-online-rule" class="bd-select" aria-label="온라인 룰">
+              ${E.RULE_IDS.map(id => `<option value="${id}">${esc(E.getRule(id).name)} 룰 · 덤 ${esc(E.komiText(id))}</option>`).join('')}
+            </select>
+            <select id="bd-online-size" class="bd-select" aria-label="온라인 판 크기">
+              <option value="9">9×9 입문</option>
+              <option value="13">13×13 중급</option>
+              <option value="19">19×19 정식</option>
+            </select>
+          </div>
+          <p class="bd-empty" id="bd-online-rule-desc" style="margin:4px 0 6px"></p>
+          <button type="button" class="btn btn-primary" id="bd-online-create" style="width:100%;min-height:40px">방 만들기</button>
+        </div>
+        <div class="bd-online-block">
+          <h3>방 코드로 참가</h3>
+          <div class="bd-online-row">
+            <input id="bd-online-code" class="bd-input bd-code-input" maxlength="6" placeholder="6자리 코드" aria-label="방 코드" autocapitalize="characters" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-line" id="bd-online-join">참가</button>
+          </div>
+          <h3 style="margin-top:8px">빠른 매칭</h3>
+          <p class="bd-empty" style="margin:0 0 6px">같은 룰·판 크기의 대기방에 바로 들어가요. 없으면 새 방을 만들어 드려요.</p>
+          <button type="button" class="btn btn-line" id="bd-online-quick" style="width:100%;min-height:40px">빠른 매칭</button>
+        </div>
+        <div class="bd-online-block">
+          <div class="bd-room-head"><h3 style="margin:0">대기방 목록</h3><button type="button" class="bd-chip-btn bd-hud-toggle" id="bd-online-refresh">새로고침</button></div>
+          <div class="bd-room-list" id="bd-online-rooms"><p class="bd-empty">불러오는 중…</p></div>
+        </div>
+      </div>
+      <p class="cg-note" id="bd-online-status" role="status" aria-live="polite"></p>`;
+    lobbyEl.dataset.ready = '1';
+  }
+  const meEl = document.getElementById('bd-online-me');
+  if (meEl) meEl.textContent = `${getSession()?.nickname || ''} 님`;
+  const selRule = document.getElementById('bd-online-rule');
+  const selSize = document.getElementById('bd-online-size');
+  if (selRule && !selRule.dataset.touched) selRule.value = S.ruleId;
+  if (selSize) selSize.value = String(S.size);
+  updateOnlineRuleDesc();
+  renderRoomsList();
+  setOnlineStatus(S.online.status);
+}
+
+function updateOnlineRuleDesc() {
+  const sel = document.getElementById('bd-online-rule');
+  const el = document.getElementById('bd-online-rule-desc');
+  if (!sel || !el) return;
+  el.textContent = E.ruleBadge(sel.value);
+}
+
+function renderOnlineRoom() {
+  const room = S.online.room;
+  const card = $('bd-online-card'), lobbyEl = $('bd-online-lobby'), roomEl = $('bd-online-room');
+  if (!room) return;
+  card.hidden = false;
+  lobbyEl.hidden = true;
+  roomEl.hidden = false;
+  const me = room.you || {};
+  const bn = nickOf(room, 'black');
+  const wn = nickOf(room, 'white');
+  const playing = room.status === 'playing';
+  const turn = room.state?.turn;
+  roomEl.innerHTML = `
+    <div class="bd-room-head">
+      <div><p class="cg-label" style="margin:0">🌐 온라인 대전 방</p><span class="bd-room-code">${esc(room.code)}</span></div>
+      <button type="button" class="bd-chip-btn bd-hud-toggle" id="bd-online-leave">방 나가기</button>
+    </div>
+    <p class="bd-empty" style="margin:6px 0 4px">${esc(E.ruleBadge(room.rule))} · ${room.board_size}×${room.board_size}</p>
+    <div class="bd-room-players">
+      <div class="bd-room-player${playing && turn === 1 ? ' is-turn' : ''}">
+        <span class="bd-stone-dot black" aria-hidden="true" style="width:14px;height:14px"></span>
+        <span>흑 ${esc(bn)}${me.color === 'black' ? ' (나)' : ''}</span>
+        ${playing && turn === 1 ? '<span class="bd-muted">둘 차례</span>' : ''}
+      </div>
+      <div class="bd-room-player${playing && turn === 2 ? ' is-turn' : ''}">
+        <span class="bd-stone-dot white" aria-hidden="true" style="width:14px;height:14px"></span>
+        <span>백 ${esc(wn)}${me.color === 'white' ? ' (나)' : ''}</span>
+        ${playing && turn === 2 ? '<span class="bd-muted">둘 차례</span>' : ''}
+      </div>
+    </div>
+    ${room.status === 'waiting' ? `<p class="bd-login-note">상대를 기다리는 중이에요. 방 코드 <b>${esc(room.code)}</b>를 친구에게 알려 주세요!</p>` : ''}
+    ${room.status === 'finished' ? `<button type="button" class="btn btn-primary" id="bd-online-rematch" style="width:100%;min-height:40px;margin-bottom:6px">↻ 다시 두기 (재대국 · 흑백 교대)</button>` : ''}
+    ${room.status === 'scoring' ? `<p class="bd-empty" style="margin:4px 0">🧮 종국 계가 중 — 바둑판에서 죽은 돌을 누르고 <b>계가 확인</b>을 눌러 주세요.</p>` : ''}
+    <p class="cg-note" id="bd-online-room-status" style="margin-top:4px">${esc(S.online.status || '')}</p>`;
+}
+
+function roomSig(v) {
+  const rs = v.state || {};
+  return [
+    v.id, v.status, rs.moveCount, rs.turn, (rs.dead || []).join(','),
+    rs.result ? JSON.stringify(rs.result) : '',
+    rs.score_confirm ? JSON.stringify(rs.score_confirm) : '',
+    (v.players || []).map(p => p.nickname).join('/')
+  ].join('|');
+}
+
+function gameFromRoom(room) {
+  const n = room.board_size;
+  const rule = E.getRule(room.rule);
+  const rs = room.state || {};
+  const st = E.initState({ size: n, rule: rule.id });
+  st.board = Uint8Array.from(Array.isArray(rs.board) ? rs.board : new Array(n * n).fill(0));
+  st.turn = rs.turn === 2 ? 2 : 1;
+  st.captures = { 1: Number(rs.captures?.[1] || rs.captures?.black || 0), 2: Number(rs.captures?.[2] || rs.captures?.white || 0) };
+  st.passes = Number(rs.passes || 0);
+  st.lastMove = rs.lastMove != null ? Number(rs.lastMove) : -1;
+  st.ko = rs.ko != null ? Number(rs.ko) : -1;
+  st.prevBoardKey = rs.prevBoardKey || null;
+  st.moveCount = Number(rs.moveCount || 0);
+  st.moves = Array.isArray(rs.moves) ? rs.moves.map(m => ({ ...m })) : [];
+  st.handicap = [];
+  st.status = room.status === 'finished' ? 'finished' : room.status === 'scoring' ? 'scoring' : room.status === 'playing' ? 'playing' : 'waiting';
+  st.dead = Array.isArray(rs.dead) ? rs.dead.map(Number) : [];
+  st.result = rs.result || null;
+  st.komi = rule.komi;
+  return st;
+}
+
+function buildWinHistoryFromRoom(room) {
+  const rs = room.state || {};
+  let st = E.initState({ size: room.board_size, rule: room.rule });
+  const hist = [{ move: 0, pBlack: E.winProbability(st).pBlack }];
+  for (const m of rs.moves || []) {
+    const r = m.pass ? E.applyPass(st) : E.applyMove(st, Number(m.pos));
+    if (!r.ok) break;
+    st = r.state;
+    hist.push({ move: st.moveCount, pBlack: E.winProbability(st).pBlack });
+  }
+  return hist;
+}
+
+function lastQualityFromHistory(hist, moves) {
+  if (hist.length < 2 || !moves.length) return null;
+  const prev = hist[hist.length - 2].pBlack;
+  const cur = hist[hist.length - 1].pBlack;
+  const last = moves[moves.length - 1];
+  return { color: last.color === 2 ? E.WHITE : E.BLACK, ...E.evaluateMoveQuality(prev, cur, last.color === 2 ? E.WHITE : E.BLACK) };
+}
+
+function handleRoomUpdate(v) {
+  if (!v || !v.id) return;
+  const prev = S.online.room;
+  const prevStatus = prev?.status;
+  const prevId = prev?.id;
+  const sig = roomSig(v);
+  const changed = S.online.sig !== sig || prevId !== v.id;
+  S.online.room = v;
+  S.ruleId = v.rule;
+  S.size = v.board_size;
+  if (changed) {
+    S.online.sig = sig;
+    if (v.status === 'waiting') {
+      S.game = null;
+      S.winHistory = [];
+      S.lastQuality = null;
+      S.undoStack = [];
+    } else {
+      S.game = gameFromRoom(v);
+      S.winHistory = buildWinHistoryFromRoom(v);
+      S.lastQuality = lastQualityFromHistory(S.winHistory, v.state?.moves || []);
+      S.playerColor = v.you?.color === 'white' ? E.WHITE : E.BLACK;
+      S.undoStack = [];
+      if (v.status === 'playing' && (prevStatus === 'finished' || prevStatus === 'scoring' || prevId !== v.id)) {
+        closeResult();
+        S.resultOpen = false;
+        S.matchId = null;
+        S.rewardKey = null;
+        S.lastScore = null;
+        S.estimateOn = false;
+      }
+      if (v.status === 'scoring') S.estimateOn = false;
+      if (v.status === 'finished' && prevStatus !== 'finished') {
+        S.estimateOn = false;
+        handleFinished();
+      }
+    }
+    renderOnlineRoom();
+  } else {
+    const el = document.getElementById('bd-online-room-status');
+    if (el) el.textContent = S.online.status || '';
+  }
+  updateAll();
+}
+
+function stopOnlineTimers() {
+  if (S.online.listTimer) clearInterval(S.online.listTimer);
+  if (S.online.pollTimer) clearInterval(S.online.pollTimer);
+  S.online.listTimer = null;
+  S.online.pollTimer = null;
+  clearTimeout(S.online.deadTimer);
+}
+
+async function refreshOnlineList(silent = true) {
+  if (!isLoggedIn() || S.mode !== 'online' || S.online.room) return;
+  try {
+    const res = await BdlApi.listRooms();
+    S.online.rooms = Array.isArray(res?.rooms) ? res.rooms : [];
+    renderRoomsList();
+  } catch (e) {
+    const msg = onlineErrorText(e);
+    if (!silent) setOnlineStatus(msg);
+    if (isMissingFn(e)) {
+      const box = document.getElementById('bd-online-rooms');
+      if (box) box.innerHTML = `<p class="bd-empty">${esc(msg)}</p>`;
+    }
+  }
+}
+
+function startLobbyListTimer() {
+  if (S.online.listTimer) clearInterval(S.online.listTimer);
+  refreshOnlineList(true);
+  S.online.listTimer = setInterval(() => {
+    if (document.hidden || S.mode !== 'online' || S.online.room || S.online.busy) return;
+    refreshOnlineList(true);
+  }, 4000);
+}
+
+function startOnlinePolling() {
+  if (S.online.pollTimer) clearInterval(S.online.pollTimer);
+  S.online.pollTimer = setInterval(() => {
+    if (document.hidden || S.online.busy || S.mode !== 'online' || !S.online.room) return;
+    pollRoomOnce();
+  }, 1200);
+}
+
+async function pollRoomOnce() {
+  const room = S.online.room;
+  if (!room || S.online.pollBusy || S.online.busy) return;
+  if (Date.now() < S.online.suppressPollUntil) return;
+  S.online.pollBusy = true;
+  try {
+    const v = await BdlApi.state(room.id);
+    if (S.online.room && S.online.room.id === room.id && !S.online.busy) handleRoomUpdate(v);
+  } catch (e) {
+    if (isMissingFn(e)) setOnlineStatus(onlineErrorText(e));
+  } finally {
+    S.online.pollBusy = false;
+  }
+}
+
+async function onlineRun(label, fn) {
+  if (S.online.busy) return;
+  if (!isLoggedIn()) {
+    setOnlineStatus('게임 계정 로그인이 필요해요. 홈에서 로그인한 뒤 다시 열어 주세요.');
+    toast('로그인이 필요해요.', 'err');
+    return;
+  }
+  S.online.busy = true;
+  setOnlineStatus(label);
+  try {
+    const room = await fn();
+    S.online.busy = false;
+    setOnlineStatus('');
+    if (room && room.id) {
+      if (S.online.listTimer) { clearInterval(S.online.listTimer); S.online.listTimer = null; }
+      handleRoomUpdate(room);
+      startOnlinePolling();
+    }
+  } catch (e) {
+    S.online.busy = false;
+    const msg = onlineErrorText(e);
+    setOnlineStatus(msg);
+    toast(msg, 'err');
+    if (isMissingFn(e)) renderOnlineLobby();
+  }
+}
+
+async function onlineCreate() {
+  const rule = document.getElementById('bd-online-rule')?.value || S.ruleId;
+  const size = Number(document.getElementById('bd-online-size')?.value || S.size);
+  await onlineRun('방을 만드는 중…', () => BdlApi.createRoom(rule, size));
+}
+
+async function onlineJoin(codeRaw) {
+  const code = String(codeRaw || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    toast('방 코드는 영문·숫자 6자리예요.', 'err');
+    document.getElementById('bd-online-code')?.focus();
+    return;
+  }
+  await onlineRun('방에 참가하는 중…', () => BdlApi.joinRoom(code));
+}
+
+async function onlineQuick() {
+  const rule = document.getElementById('bd-online-rule')?.value || S.ruleId;
+  const size = Number(document.getElementById('bd-online-size')?.value || S.size);
+  await onlineRun('빠른 매칭 중…', () => BdlApi.quickMatch(rule, size));
+}
+
+async function leaveOnlineRoom(silent = false) {
+  const room = S.online.room;
+  if (!room) return;
+  const playing = room.status === 'playing' || room.status === 'scoring';
+  if (!silent && playing && !confirm('대국 중 나가면 기권 처리돼요. 나가시겠어요?')) return;
+  S.online.room = null;
+  S.online.sig = null;
+  S.game = null;
+  S.winHistory = [];
+  S.lastQuality = null;
+  S.online.rooms = [];
+  closeResult();
+  S.resultOpen = false;
+  S.matchId = null;
+  S.rewardKey = null;
+  clearTimeout(S.online.deadTimer);
+  try { if (isLoggedIn()) await BdlApi.leave(room.id); } catch { /* ignore */ }
+  renderOnlineLobby();
+  startLobbyListTimer();
+  updateAll();
+}
+
+async function onlineAction(action, payload = {}) {
+  const room = S.online.room;
+  if (!room || S.online.busy) return;
+  S.online.busy = true;
+  updateTools();
+  try {
+    const v = await BdlApi.action(room.id, action, payload);
+    S.online.busy = false;
+    setOnlineStatus('');
+    handleRoomUpdate(v);
+  } catch (e) {
+    S.online.busy = false;
+    const msg = onlineErrorText(e);
+    toast(msg, 'err');
+    setOnlineStatus(msg);
+    updateTools();
+    if (['place', 'pass', 'score_request', 'confirm_score', 'rescore'].includes(action)) pollRoomOnce();
+  }
+}
+
+async function onlinePlace(pos) {
+  const room = S.online.room;
+  if (!room || room.status !== 'playing' || !S.game || S.online.busy) return;
+  if (S.game.turn !== S.playerColor) { toast('상대 차례예요.'); return; }
+  const sim = E.simulateMove(S.game, pos);
+  if (!sim.ok) { toastForReason(sim.reason); return; }
+  await onlineAction('place', { pos });
+}
+
+function onlineToggleDead(pos) {
+  const room = S.online.room;
+  const g = S.game;
+  if (!room || room.status !== 'scoring' || !g) return;
+  if (g.board[pos] === E.EMPTY) return;
+  const grp = E.getGroup(g.board, g.size, pos);
+  const set = new Set(g.dead || []);
+  const allDead = grp.stones.every(s => set.has(s));
+  for (const s of grp.stones) { if (allDead) set.delete(s); else set.add(s); }
+  const next = E.cloneState(g);
+  next.dead = Array.from(set).sort((a, b) => a - b);
+  S.game = next;
+  renderScoringPanel();
+  requestDraw();
+  clearTimeout(S.online.deadTimer);
+  const dead = next.dead;
+  S.online.suppressPollUntil = Date.now() + 500;
+  S.online.deadTimer = setTimeout(() => sendSetDead(dead), 160);
+}
+
+async function sendSetDead(dead) {
+  const room = S.online.room;
+  if (!room || room.status !== 'scoring') return;
+  S.online.suppressPollUntil = Date.now() + 600;
+  try {
+    const v = await BdlApi.action(room.id, 'set_dead', { dead });
+    if (S.online.room && S.online.room.id === v.id) {
+      S.online.room = v;
+      S.online.sig = roomSig(v);
+      const conf = v.state?.score_confirm;
+      if (conf) renderScoringPanel();
+      updateStatus();
+    }
+  } catch (e) {
+    toast(onlineErrorText(e), 'err');
+  }
+}
+
+/* ---------- 캔버스 상호작용 ---------- */
+function handleBoardClick(idx) {
+  if (S.mode === 'online') {
+    const room = S.online.room;
+    if (!room) { toast('온라인 방에 참가하면 대국할 수 있어요.'); return; }
+    if (S.game && S.game.status === 'scoring') { scoringClick(idx); return; }
+    if (room.status !== 'playing' || !S.game) return;
+    if (S.game.turn !== S.playerColor) { toast('상대 차례예요.'); return; }
+    if (S.game.board[idx] !== E.EMPTY) return;
+    onlinePlace(idx);
+    return;
+  }
+  const g = S.game;
+  if (!g) return;
+  if (g.status === 'scoring') { scoringClick(idx); return; }
+  if (g.status !== 'playing') return;
+  if (S.aiThinking) return;
+  if (S.mode === 'ai' && g.turn !== S.playerColor) { toast('AI 차례예요.'); return; }
+  if (g.board[idx] !== E.EMPTY) return;
+  humanPlace(idx);
+}
+
+canvas.addEventListener('click', (ev) => {
+  const idx = canvasPointToIndex(ev);
+  if (idx < 0) return;
+  handleBoardClick(idx);
+});
+canvas.addEventListener('pointermove', (ev) => {
+  if (ev.pointerType === 'touch') return;
+  const idx = canvasPointToIndex(ev);
+  const val = idx >= 0 && canPlaceNow() && S.game && S.game.status === 'playing' && S.game.board[idx] === E.EMPTY ? idx : -1;
+  if (val !== S.hoverPos) { S.hoverPos = val; requestDraw(); }
+});
+canvas.addEventListener('pointerleave', () => {
+  if (S.hoverPos !== -1) { S.hoverPos = -1; requestDraw(); }
+});
+
+/* ---------- 모드 전환 ---------- */
+function updateModeTabs() {
+  [...$('bd-mode-tabs').querySelectorAll('button[data-mode]')].forEach(btn => {
+    btn.setAttribute('aria-selected', String(btn.dataset.mode === S.mode));
+  });
+}
+
+function setMode(mode) {
+  if (mode === S.mode) return;
+  if (S.mode === 'online' && S.online.room) leaveOnlineRoom(true);
+  cancelAI();
+  S.mode = mode;
+  updateModeTabs();
+  if (mode === 'online') {
+    S.game = null;
+    S.winHistory = [];
+    S.lastQuality = null;
+    S.online.room = null;
+    S.online.sig = null;
+    S.online.status = '';
+    renderOnlineLobby();
+    startLobbyListTimer();
+    startOnlinePolling();
+    updateAll();
+  } else {
+    stopOnlineTimers();
+    S.online.room = null;
+    S.online.sig = null;
+    startNewGame();
+  }
+}
+
+/* ---------- 초기화 ---------- */
+function ensureOnlineLobbyShell() {
+  // 로그인 상태가 바뀌어도 내부 로비가 다시 그려지도록
+  const lobby = $('bd-online-lobby');
+  if (lobby) lobby.dataset.ready = '';
+}
+
+function init() {
+  loadPrefs();
+  buildSettingControls();
+  $('bd-show-coords').checked = S.showCoords;
+
+  // 규칙/크기/난이도/색 버튼
+  $('bd-rule-buttons').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-rule]');
+    if (!b || S.mode === 'online') return;
+    S.ruleId = b.dataset.rule;
+    savePrefs();
+    startNewGame();
+  });
+  $('bd-size-buttons').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-size]');
+    if (!b) return;
+    S.size = Number(b.dataset.size);
+    savePrefs();
+    if (S.mode === 'online') { const sel = document.getElementById('bd-online-size'); if (sel) sel.value = String(S.size); return; }
+    startNewGame();
+  });
+  $('bd-level-buttons').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-level]');
+    if (!b) return;
+    S.level = Number(b.dataset.level);
+    savePrefs();
+    if (S.mode === 'ai') startNewGame();
+    else updateAll();
+  });
+  $('bd-color-buttons').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-color]');
+    if (!b || b.disabled) return;
+    S.colorPref = b.dataset.color;
+    savePrefs();
+    if (S.mode === 'ai') startNewGame();
+  });
+  $('bd-show-coords').addEventListener('change', (ev) => {
+    S.showCoords = ev.target.checked;
+    savePrefs();
+    bgCache.key = '';
+    requestDraw();
+  });
+
+  // 모드 탭
+  $('bd-mode-tabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-mode]');
+    if (b) setMode(b.dataset.mode);
+  });
+
+  // 헤더 버튼
+  $('bd-new-game').addEventListener('click', () => {
+    if (S.mode === 'online') {
+      if (S.online.room) leaveOnlineRoom(false);
+      else { renderOnlineLobby(); refreshOnlineList(false); }
+      return;
+    }
+    startNewGame();
+  });
+  $('hud-toggle').addEventListener('click', () => {
+    S.hud = !S.hud;
+    savePrefs();
+    updateHud();
+    requestDraw();
+  });
+
+  // 도구 버튼
+  $('bd-estimate-btn').addEventListener('click', toggleEstimate);
+  $('bd-score-btn').addEventListener('click', () => {
+    if (S.mode === 'online') onlineAction('score_request');
+    else enterScoringLocal();
+  });
+  $('bd-pass-btn').addEventListener('click', () => {
+    if (S.mode === 'online') onlineAction('pass');
+    else humanPass();
+  });
+  $('bd-undo-btn').addEventListener('click', undoMove);
+  $('bd-resign-btn').addEventListener('click', humanResign);
+
+  // 계가 패널
+  $('bd-auto-dead').addEventListener('click', autoDeadStones);
+  $('bd-score-confirm').addEventListener('click', confirmScore);
+  $('bd-score-cancel').addEventListener('click', cancelScoringLocal);
+
+  // 결과 모달
+  $('bd-result-restart').addEventListener('click', () => {
+    if (S.mode === 'online' && S.online.room && S.online.room.status === 'finished') {
+      onlineAction('rematch');
+      closeResult();
+      S.resultOpen = false;
+    } else {
+      startNewGame();
+    }
+  });
+
+  // 온라인 카드 위임
+  $('bd-online-card').addEventListener('click', (ev) => {
+    const t = ev.target;
+    if (t.closest('#bd-online-create')) { onlineCreate(); return; }
+    if (t.closest('#bd-online-join')) { onlineJoin(document.getElementById('bd-online-code')?.value); return; }
+    if (t.closest('#bd-online-quick')) { onlineQuick(); return; }
+    if (t.closest('#bd-online-refresh')) { refreshOnlineList(false); return; }
+    if (t.closest('#bd-online-leave')) { leaveOnlineRoom(false); return; }
+    if (t.closest('#bd-online-rematch')) { onlineAction('rematch'); return; }
+    const jc = t.closest('[data-join-code]');
+    if (jc) { onlineJoin(jc.dataset.joinCode); }
+  });
+  $('bd-online-card').addEventListener('change', (ev) => {
+    if (ev.target?.id === 'bd-online-rule') {
+      ev.target.dataset.touched = '1';
+      updateOnlineRuleDesc();
+    }
+  });
+  $('bd-online-card').addEventListener('keydown', (ev) => {
+    if (ev.target?.id === 'bd-online-code' && ev.key === 'Enter') {
+      ev.preventDefault();
+      onlineJoin(ev.target.value);
+    }
+  });
+
+  // 리사이즈
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(() => requestDraw()).observe(canvas.parentElement); } catch { /* ignore */ }
+  }
+  window.addEventListener('resize', requestDraw);
+
+  // 탭/모드 초기화
+  updateModeTabs();
+  startNewGame();
+
+  // 검증·디버그용 읽기 핸들 (화면 동작에는 영향 없음)
+  window.__baduk__ = { state: S, engine: E };
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
