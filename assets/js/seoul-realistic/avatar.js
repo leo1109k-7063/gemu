@@ -4,9 +4,9 @@ import * as T from '../landing/vendor/three.module.min.js';
 import { torsoSurface, neckSurface, skirtSurface, armSurface, legSurface,
   makeFlex, handSurface, fingerSurface, shoeSurface, reducedSurface, pantsPanel, makePantsFlex,
   jacketPanel, jacketLapel, tailoredNeck, tailoredHem, tailoredPocket, zipperBand, zipperTeeth,
-  tailorSeam, tailoredTie, tieKnot, crossbodyStrap, backpackStrap } from './human-geometry.js?v=20261228human4fix2';
+  tailorSeam, tailoredTie, tieKnot, crossbodyStrap, backpackStrap } from './human-geometry.js?v=20261228human4fix3';
 import { identity, realisticHead, faceMaps, bodyMaps, irisTexture, eyeGlobe, eyelid, eyeLine, lips, beardStubble,
-  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228human4fix2';
+  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228human4fix3';
 import {
   SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
   AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,

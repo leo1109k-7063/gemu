@@ -32,15 +32,17 @@ function surf(rows,cols,fn,reverse=false,morph=false){
 }
 // y, half-width, forward radius from centre, back radius from centre, depth centre.
 // A narrower mandible; forehead, temporal bone and cranial vault have distinct profiles.
-// V4.2: lower face is compressed further (menton -.064), the mandible runs from a soft
-// gonion up to the chin, the brow/nasion/forehead follow the real side silhouette, and the
-// occipital volume peaks at eye level then tapers smoothly into the nape.
+// V4.3: the V4.2 front-face planes had been pulled back too far (flat/sunken midface with a
+// beak-like nose). The forward radii and depth centres are restored through forehead, brow,
+// cheek, mouth and chin so the side profile sweeps in one soft convex curve, the chin keeps
+// the shorter V4.2 mandible but sits forward again, and the occipital volume still peaks at
+// eye level then tapers into the nape.
 const SHAPE=[
- [-.064,.0008,.001,.002,.038],[-.058,.023,.024,.028,.030],
- [-.049,.044,.040,.066,.024],[-.036,.060,.052,.064,.014],
- [-.016,.070,.066,.066,.004],[.004,.074,.068,.078,-.002],
- [.026,.078,.074,.088,-.007],[.048,.079,.078,.098,-.010],
- [.073,.078,.082,.099,-.012],[.095,.080,.091,.097,-.012],
+ [-.064,.0010,.003,.003,.039],[-.058,.026,.032,.030,.030],
+ [-.049,.047,.052,.066,.024],[-.036,.062,.064,.064,.014],
+ [-.016,.071,.071,.066,.004],[.004,.075,.071,.078,-.004],
+ [.026,.079,.078,.088,-.008],[.048,.079,.086,.098,-.010],
+ [.072,.078,.089,.099,-.012],[.095,.080,.091,.097,-.012],
  [.117,.077,.087,.091,-.013],[.139,.063,.077,.078,-.014],
  [.156,.041,.048,.052,-.014],[.166,.019,.025,.027,-.014],[.171,.0005,.001,.001,-.014]
 ];
@@ -58,40 +60,41 @@ function profile(y,id){
 const eyeCenter=(id,side)=>side*(.0325+(id%4-1.5)*.0010);
 const eyeY=(id,side)=>.054+(id>=4?.001:0)+side*(id%4-1.5)*.00030;
 // Midline nose projection (metres) from columella base up to nasion.
-// The dorsum runs clearly forward from a soft nasion, ends in a short rounded tip,
-// and the columella turns back under the alae into the philtrum.
-const NOSE_RIDGE=[[-.013,0],[-.009,.0035],[-.005,.0125],[-.001,.0215],[.003,.0275],[.009,.0295],[.014,.0268],[.020,.0205],[.027,.0145],[.035,.0098],[.044,.0058],[.051,.0018],[.057,0]];
+// V4.3: a softer, shorter dorsum grown from the restored face plane — the bridge starts at
+// the sellion (upper-lid level), rises evenly to a rounded tip and turns back under the alae.
+const NOSE_RIDGE=[[-.014,0],[-.010,.0035],[-.006,.0125],[-.002,.0170],[.002,.0215],[.006,.0235],[.010,.0228],[.015,.0198],[.020,.0170],[.027,.0138],[.035,.0102],[.044,.0062],[.052,.0020],[.058,0]];
 function noseRidge(x,y,k,f){
- const h=spline(NOSE_RIDGE,clamp(y,-.013,.057))[0]*(f?.86:1);
- const w=mix(.0140+k*.0005,.0098+k*.0005,sm(clamp((y-.006)/.044,0,1)))*(f?.93:1);
+ const h=spline(NOSE_RIDGE,clamp(y,-.014,.058))[0]*(f?.86:1);
+ const w=mix(.0155+k*.0005,.0115+k*.0005,sm(clamp((y-.006)/.044,0,1)))*(f?.93:1);
  return h*Math.exp(-((Math.abs(x)/w)**2));
 }
 function faceFeatures(x,y,id){
  const f=id>=4,k=id%4,ax=Math.abs(x),cx=Math.abs(eyeCenter(id,1)),ey=eyeY(id,Math.sign(x)||1);
- const cheek=G(ax-.048,.024)*G(y-.022,.025),temple=G(ax-.066,.014)*G(y-.074,.024);
+ const cheek=G(ax-.047,.025)*G(y-.023,.026),temple=G(ax-.066,.014)*G(y-.074,.024);
  const orbit=G(ax-cx,.020)*G(y-ey,.0155);
  const innerEye=G(ax-(cx-.015),.007)*G(y-ey,.011);
  const brow=G(ax-.032,.028)*G(y-.076,.0125);
- const glabella=.0042*G(x,.013)*G(y-.076,.011);
- const forehead=.0030*G(x,.050)*G(y-.104,.030);
- const nasion=-.0032*G(x,.010)*G(y-.044,.009);
- // Projecting nose: dorsum, rounded tip, alar wings with a crease instead of a flat patch.
+ const glabella=.0038*G(x,.013)*G(y-.076,.011);
+ const forehead=.0022*G(x,.050)*G(y-.104,.030);
+ // Sellion sits at the upper-lid level with only a soft dip; the V4.2 notch at .044 was cut too deep.
+ const nasion=-.0015*G(x,.012)*G(y-.057,.010);
+ // Soft projecting nose: dorsum, rounded tip, alar wings with a crease instead of a flat patch.
  const nose=noseRidge(x,y,k,f);
- const tipRound=(f?.0028:.0034)*G(x,.015)*G(y-.006,.009);
- const alae=(f?.0084:.0102+k*.0004)*G(ax-.0138,.0068)*G(y-.0005,.0082)-.0044*G(ax-.0202,.0038)*G(y+.001,.008);
- const snout=.0034*G(x,.027)*G(y+.005,.015);
+ const tipRound=(f?.0022:.0026)*G(x,.015)*G(y-.006,.009);
+ const alae=(f?.0080:.0094+k*.0004)*G(ax-.0138,.0068)*G(y-.0005,.0082)-.0040*G(ax-.0202,.0038)*G(y+.001,.008);
+ const snout=.0032*G(x,.027)*G(y+.004,.016);
  const philtrum=.0016*G(ax-.0045,.0028)*G(y+.010,.008)-.0022*G(x,.0030)*G(y+.011,.007);
- const mouth=.0098*G(x,.030)*G(y+.020,.014);
- const chin=(f?.0056:.0074)*G(x,.031)*G(y+.050,.016);
+ const mouth=.0100*G(x,.030)*G(y+.020,.014);
+ const chin=(f?.0074:.0094)*G(x,.031)*G(y+.049,.016);
  const underlip=-.0042*G(x,.020)*G(y+.035,.007);
  const foldX=.019+Math.max(0,-y)*.42;
- const ns=-.0025*G(ax-foldX,.0042)*G(y+.012,.017);
+ const ns=-.0022*G(ax-foldX,.0042)*G(y+.012,.017);
  // Mandible border: a soft ridge from the gonion up to the chin, with the submandibular
  // plane falling away just under it so the jawline reads instead of blending into the neck.
  const yJ=-.050+.026*sm(clamp(ax/.056,0,1));
- const jawEdge=.0032*G(y-yJ,.0075)*sm((ax+.006)/.022);
- const subJaw=-.0038*G(y-(yJ-.017),.011)*sm((ax-.004)/.028);
- return .010*cheek-.0055*temple-.0140*orbit-.0028*innerEye+(f?.0042:.0065)*brow+glabella+forehead+nasion+nose+tipRound+alae+snout+philtrum+mouth+chin+underlip+ns+jawEdge+subJaw;
+ const jawEdge=.0024*G(y-yJ,.0075)*sm((ax+.006)/.022);
+ const subJaw=-.0020*G(y-(yJ-.017),.011)*sm((ax-.004)/.028);
+ return .0115*cheek-.0040*temple-.0135*orbit-.0026*innerEye+(f?.0040:.0062)*brow+glabella+forehead+nasion+nose+tipRound+alae+snout+philtrum+mouth+chin+underlip+ns+jawEdge+subJaw;
 }
 export function faceZ(x,y,id){
  const [r,d,,c]=profile(y,id),co=Math.sqrt(Math.max(0,1-(x/Math.max(r,.0001))**2));

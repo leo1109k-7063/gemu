@@ -1,8 +1,8 @@
 // 🔥 총기 발사·장전 모션 + 이펙트 풀(섬광/연기/탄피/트레이서/폭발/스파크/전기아크/폭죽/유혈/혈흔·탄흔 데칼) + Web Audio 절차적 합성
 // createWeaponEffects(scene) · WeaponSfx · createWeaponSystem({ scene, camera, mount, effects, sfx, onFire, ... })
 import * as T from '../landing/vendor/three.module.min.js';
-import { WEAPON_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix2';
-import { buildWeapon, disposeWeapon, defaultHoldPose } from './weapons.js?v=20261228human4fix2';
+import { WEAPON_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix3';
+import { buildWeapon, disposeWeapon, defaultHoldPose } from './weapons.js?v=20261228human4fix3';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
