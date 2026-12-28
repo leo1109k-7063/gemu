@@ -29,6 +29,12 @@ const S = {
   lastQuality: null,
   estimateOn: false,
   hoverPos: -1,
+  // 2026-12-29: 19×19 오클릭 방지 — 확대/팬 보기 상태 + 착수 확인(가상 착수 → 확정)
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  previewPos: -1,
+  confirmMode: false,
   resultOpen: false,
   rewardKey: null,
   matchId: null,
@@ -43,6 +49,8 @@ const S = {
 
 /* ---------- 설정 ---------- */
 function loadPrefs() {
+  // 저장된 선택이 없으면 터치 기기(모바일)에서 착수 확인을 기본 ON
+  S.confirmMode = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   try {
     const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
     if (E.RULE_IDS.includes(p.ruleId)) S.ruleId = p.ruleId;
@@ -51,13 +59,15 @@ function loadPrefs() {
     if (['black', 'white', 'random'].includes(p.colorPref)) S.colorPref = p.colorPref;
     if (typeof p.showCoords === 'boolean') S.showCoords = p.showCoords;
     if (typeof p.hud === 'boolean') S.hud = p.hud;
+    if (typeof p.confirmMode === 'boolean') S.confirmMode = p.confirmMode;
   } catch { /* ignore */ }
 }
 function savePrefs() {
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify({
       ruleId: S.ruleId, size: S.size, level: S.level,
-      colorPref: S.colorPref, showCoords: S.showCoords, hud: S.hud
+      colorPref: S.colorPref, showCoords: S.showCoords, hud: S.hud,
+      confirmMode: S.confirmMode
     }));
   } catch { /* ignore */ }
 }
@@ -338,10 +348,12 @@ function resumeSave(save) {
   S.lastQuality = save.lastQuality || null;
   S.estimateOn = false;
   S.hoverPos = -1;
+  S.previewPos = -1;
   S.rewardKey = null;
   S.matchId = save.matchId || null;
   S.kifuGid = save.id;
   S.aiThinking = false;
+  resetZoom();
   updateModeTabs();
   updateAll();
   closeSaveModal();
@@ -862,7 +874,11 @@ function roundRectPath(c, x, y, w, h, r) {
 }
 
 function boardMetrics(cssW, n, showCoords) {
-  const margin = cssW * (showCoords ? 0.068 : 0.045);
+  // 2026-12-29: 여백을 교차점 간격에 맞춰 최소화 — 가장자리 돌이 잘리지 않을 만큼만 남긴다.
+  //  (예전 4.5% 고정은 19×19에서 판을 불필요하게 좁혔다.)
+  let margin = (cssW / (2 * n)) * 1.04;
+  if (showCoords) margin = Math.max(margin, cssW / (2 * n) + cssW * 0.022, cssW * 0.05);
+  margin = Math.max(margin, 8);
   const cell = (cssW - margin * 2) / (n - 1);
   return { margin, cell };
 }
@@ -1009,23 +1025,31 @@ function drawBoard() {
   }
   const n = S.game ? S.game.size : S.size;
   const showCoords = S.showCoords;
-  const key = `${cssW}|${dpr}|${n}|${showCoords}`;
+  const z = S.zoom || 1;
+  // 확대 중에도 배경이 또렷하도록 배경 해상도만 배율만큼 올린다(상한 6배, 0.25 단위로 양자화).
+  const bgScale = Math.max(0.5, Math.min(6, Math.ceil(dpr * z * 4) / 4));
+  const key = `${cssW}|${bgScale}|${n}|${showCoords}`;
   if (!bgCache.canvas || bgCache.key !== key) {
-    bgCache.canvas = buildBoardBackground(cssW, dpr, n, showCoords);
+    bgCache.canvas = buildBoardBackground(cssW, bgScale, n, showCoords);
     bgCache.key = key;
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bgCache.canvas, 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 보기 변환: 화면(CSS px) = 판 좌표 × zoom + pan
+  ctx.save();
+  ctx.translate(S.panX, S.panY);
+  ctx.scale(z, z);
+  ctx.drawImage(bgCache.canvas, 0, 0, cssW, cssW);
   const { margin, cell } = boardMetrics(cssW, n, showCoords);
   const pt = (idx) => [margin + (idx % n) * cell, margin + Math.floor(idx / n) * cell];
   const g = S.game;
 
   canvas.classList.toggle('is-disabled', !g || g.status === 'finished' || (S.mode === 'online' && !S.online.room));
   canvas.classList.toggle('is-scoring', !!g && g.status === 'scoring');
+  canvas.classList.toggle('is-zoomed', z > 1.0001);
 
-  if (!g) return;
+  if (!g) { ctx.restore(); return; }
 
   // 1) 영역 오버레이 (형세판단 / 종국 계가)
   let owner = null;
@@ -1096,8 +1120,8 @@ function drawBoard() {
     }
   }
 
-  // 5) 호버 미리보기
-  if (canPlaceNow() && S.hoverPos >= 0 && g.board[S.hoverPos] === E.EMPTY) {
+  // 5) 호버 미리보기 (마우스 호버가 있을 때만 · 착수 확인 미리보기 중에는 숨김)
+  if (canPlaceNow() && S.previewPos < 0 && S.hoverPos >= 0 && g.board[S.hoverPos] === E.EMPTY) {
     const sim = E.simulateMove(g, S.hoverPos);
     if (sim.ok) {
       const [x, y] = pt(S.hoverPos);
@@ -1105,6 +1129,41 @@ function drawBoard() {
       drawStone(ctx, x, y, cell * 0.47, hc, 0.45);
     }
   }
+
+  // 6) 착수 확인(가상 착수) 미리보기 — 반통명 돌 + 십자선 + 고리
+  if (S.previewPos >= 0 && g.status === 'playing' && g.board[S.previewPos] === E.EMPTY) {
+    const sim = E.simulateMove(g, S.previewPos);
+    if (sim.ok) {
+      const [x, y] = pt(S.previewPos);
+      const pc = S.mode === 'local' ? g.turn : S.playerColor;
+      ctx.save();
+      // 십자선 (판 끝까지) — 어느 교차점인지 한눈에 표시
+      ctx.strokeStyle = 'rgba(37,99,235,.8)';
+      ctx.lineWidth = Math.max(1, cell * 0.05);
+      ctx.setLineDash([Math.max(3, cell * 0.22), Math.max(2, cell * 0.16)]);
+      ctx.beginPath();
+      ctx.moveTo(x, margin); ctx.lineTo(x, cssW - margin);
+      ctx.moveTo(margin, y); ctx.lineTo(cssW - margin, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 강조 고리
+      ctx.beginPath();
+      ctx.arc(x, y, cell * 0.64, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(2, cell * 0.08);
+      ctx.strokeStyle = '#2563eb';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, cell * 0.64, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1, cell * 0.035);
+      ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      ctx.stroke();
+      ctx.restore();
+      // 반통명 미리보기 돌
+      drawStone(ctx, x, y, cell * 0.47, pc, 0.62);
+    }
+  }
+
+  ctx.restore();
 }
 
 function requestDraw() {
@@ -1115,21 +1174,63 @@ function requestDraw() {
   });
 }
 
-function canvasPointToIndex(ev) {
+// 화면 좌표(클라이언트 px) → 판 기본 좌표(확대·팬 반영)
+function clientToBase(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
   const cssW = rect.width;
-  if (!cssW) return -1;
-  const n = S.game ? S.game.size : S.size;
+  if (!cssW || !rect.height) return null;
+  const x = (clientX - rect.left) * (cssW / rect.width);
+  const y = (clientY - rect.top) * (cssW / rect.height);
+  return { x: (x - S.panX) / S.zoom, y: (y - S.panY) / S.zoom, cssW };
+}
+
+function nearestIntersection(bx, by, cssW, n) {
   const { margin, cell } = boardMetrics(cssW, n, S.showCoords);
-  const x = ev.clientX - rect.left;
-  const y = ev.clientY - rect.top;
-  const c = Math.round((x - margin) / cell);
-  const r = Math.round((y - margin) / cell);
-  if (r < 0 || r >= n || c < 0 || c >= n) return -1;
-  const dx = x - (margin + c * cell);
-  const dy = y - (margin + r * cell);
-  if (Math.hypot(dx, dy) > cell * 0.74) return -1;
-  return r * n + c;
+  const c = Math.round((bx - margin) / cell);
+  const r = Math.round((by - margin) / cell);
+  if (r < 0 || r >= n || c < 0 || c >= n) return { idx: -1 };
+  const dx = bx - (margin + c * cell);
+  const dy = by - (margin + r * cell);
+  return { idx: r * n + c, r, c, dist: Math.hypot(dx, dy), cell, margin };
+}
+
+function canvasPointToIndex(ev) {
+  const p = clientToBase(ev.clientX, ev.clientY);
+  if (!p) return -1;
+  const n = S.game ? S.game.size : S.size;
+  const near = nearestIntersection(p.x, p.y, p.cssW, n);
+  if (near.idx < 0) return -1;
+  if (near.dist > near.cell * 0.74) return -1;
+  return near.idx;
+}
+
+// 착수용 스냅: 가장 가까운 교차점이 돌이 있는 자리면 반경 안의 가장 가까운 빈 교차점으로 보정
+function resolveTapIndex(clientX, clientY) {
+  const p = clientToBase(clientX, clientY);
+  if (!p) return -1;
+  const g = S.game;
+  const n = g ? g.size : S.size;
+  const near = nearestIntersection(p.x, p.y, p.cssW, n);
+  if (near.idx < 0) return -1;
+  const radius = near.cell * 0.74;
+  if (near.dist > radius) return -1;
+  if (g && g.status === 'playing' && g.board[near.idx] !== E.EMPTY) {
+    let best = -1, bestD = Infinity;
+    const { margin, cell } = near;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const rr = near.r + dr, cc = near.c + dc;
+        if (rr < 0 || rr >= n || cc < 0 || cc >= n) continue;
+        const ii = rr * n + cc;
+        if (g.board[ii] !== E.EMPTY) continue;
+        const d = Math.hypot(p.x - (margin + cc * cell), p.y - (margin + rr * cell));
+        if (d <= radius * 0.96 && d < bestD) { bestD = d; best = ii; }
+      }
+    }
+    if (best >= 0) return best;
+  }
+  return near.idx;
 }
 
 /* ---------- 스코어/HUD ---------- */
@@ -1449,6 +1550,7 @@ function updateAll() {
   updateHud();
   updateScoreSummary();
   updateTools();
+  syncConfirmBar();
   renderScoringPanel();
   updateRewardNote();
   refreshSaveUi();
@@ -1468,9 +1570,11 @@ function startNewGame() {
   S.lastQuality = null;
   S.estimateOn = false;
   S.hoverPos = -1;
+  S.previewPos = -1;
   S.rewardKey = null;
   S.matchId = null;
   S.kifuGid = newGid();
+  resetZoom();
 
   if (S.mode === 'ai') {
     const level = S.level;
@@ -1507,6 +1611,7 @@ function afterMove(r, meta = {}) {
   }
   S.winHistory.push({ move: g.moveCount, pBlack: win.pBlack });
   S.hoverPos = -1;
+  S.previewPos = -1;
   if (g.status === 'scoring') {
     if (prevStatus === 'playing') toast('두 번 연속 패스 — 종국 계가로 들어갑니다.');
     handleEnterScoringLocal();
@@ -1587,6 +1692,7 @@ function undoMove() {
   S.winHistory = S.winHistory.slice(0, snap.winLen);
   S.lastQuality = null;
   S.hoverPos = -1;
+  S.previewPos = -1;
   if (S.game.status === 'scoring') S.game = E.exitScoring(S.game);
   syncSaveAfterChange();
   updateAll();
@@ -2266,20 +2372,249 @@ function handleBoardClick(idx) {
   humanPlace(idx);
 }
 
-canvas.addEventListener('click', (ev) => {
-  const idx = canvasPointToIndex(ev);
+/* ---------- 확대·축소(줌) · 드래그 이동(팸) · 착수 확인 · 터치 제어 ---------- */
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 5;
+const ZOOM_STEP = 1.5;
+const TAP_MOVE_PX = 9;       // 이보다 적게 움직이면 탭(착수)으로 본다
+const TAP_MAX_MS = 800;
+const ptrs = new Map();      // pointerId → {x, y}
+let dragState = null;        // { id, sx, sy, t, moved, panning }
+let pinchState = null;       // { d0, z0, bx, by }
+
+function canvasCssW() {
+  const r = canvas.getBoundingClientRect();
+  return r.width;
+}
+
+function clampPan(cssW) {
+  const z = S.zoom;
+  if (!(z > 1.0001)) { S.zoom = 1; S.panX = 0; S.panY = 0; return; }
+  const minP = cssW * (1 - z);
+  S.panX = Math.min(0, Math.max(minP, S.panX));
+  S.panY = Math.min(0, Math.max(minP, S.panY));
+}
+
+function fmtZoom(z) {
+  const r = Math.round(z * 10) / 10;
+  return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)}×`;
+}
+
+function applyZoom(newZoom, fx, fy) {
+  const cssW = canvasCssW();
+  if (!cssW) return;
+  const z0 = S.zoom;
+  const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, newZoom));
+  // 초점(fx, fy — 캔버스 CSS 좌표) 아래의 판 좌표가 그대로 머물도록 팬을 조정
+  const bx = (fx - S.panX) / z0;
+  const by = (fy - S.panY) / z0;
+  S.zoom = nz;
+  S.panX = fx - bx * nz;
+  S.panY = fy - by * nz;
+  clampPan(cssW);
+  syncViewUi();
+  requestDraw();
+}
+
+function zoomBy(factor, fx, fy) {
+  const cssW = canvasCssW() || 1;
+  applyZoom(S.zoom * factor, fx ?? cssW / 2, fy ?? cssW / 2);
+}
+
+function resetZoom() {
+  S.zoom = 1; S.panX = 0; S.panY = 0;
+  syncViewUi();
+  requestDraw();
+}
+
+function syncViewUi() {
+  const z = S.zoom || 1;
+  const zoomed = z > 1.0001;
+  canvas.classList.toggle('is-zoomed', zoomed);
+  const lbl = $('bd-zoom-label');
+  if (lbl) lbl.textContent = fmtZoom(z);
+  const out = $('bd-zoom-out'), rst = $('bd-zoom-reset'), inn = $('bd-zoom-in');
+  if (out) out.disabled = !zoomed;
+  if (rst) rst.disabled = !zoomed && S.panX === 0 && S.panY === 0;
+  if (inn) inn.disabled = z >= ZOOM_MAX - 0.001;
+}
+
+function coordLabel(idx, n) {
+  const letters = 'ABCDEFGHJKLMNOPQRST';
+  return `${letters[idx % n]}${n - Math.floor(idx / n)}`;
+}
+
+function cancelPreview() {
+  if (S.previewPos === -1) return;
+  S.previewPos = -1;
+  syncConfirmBar();
+  requestDraw();
+}
+
+function syncConfirmBar() {
+  const bar = $('bd-confirm-bar');
+  if (!bar) return;
+  const g = S.game;
+  let idx = S.previewPos;
+  if (idx >= 0) {
+    const ok = !!g && g.status === 'playing' && g.board[idx] === E.EMPTY && canPlaceNow() && E.simulateMove(g, idx).ok;
+    if (!ok) idx = -1;
+  }
+  if (idx < 0) {
+    S.previewPos = -1;
+    if (!bar.hidden) bar.hidden = true;
+    return;
+  }
+  const n = g.size;
+  const pc = S.mode === 'local' ? g.turn : S.playerColor;
+  const txt = $('bd-confirm-text');
+  if (txt) {
+    txt.innerHTML = `<span class="bd-confirm-stone ${pc === E.BLACK ? 'black' : 'white'}" aria-hidden="true"></span>`
+      + ` <span><b>${esc(coordLabel(idx, n))}</b> · ${pc === E.BLACK ? '흑' : '백'} — 여기에 놓을까요?</span>`;
+  }
+  bar.hidden = false;
+  const btn = $('bd-confirm-place');
+  if (btn) {
+    const occupied = g.board[idx] !== E.EMPTY;
+    btn.disabled = occupied;
+    btn.textContent = occupied ? '이미 돌이 있어요' : '여기에 놓기';
+  }
+}
+
+function confirmPreviewPlace() {
+  const idx = S.previewPos;
   if (idx < 0) return;
+  const g = S.game;
+  if (!g || g.status !== 'playing' || !canPlaceNow()) { syncConfirmBar(); return; }
+  S.previewPos = -1;
   handleBoardClick(idx);
+  syncConfirmBar();
+  requestDraw();
+}
+
+// 탭(클릭) 한 번 처리 — 착수 확인 모드에서는 첫 탭=미리보기, 같은 자리 다시 탭=확정
+function handleBoardTap(clientX, clientY) {
+  const idx = resolveTapIndex(clientX, clientY);
+  if (idx < 0) {
+    if (S.previewPos >= 0) cancelPreview();
+    return;
+  }
+  const g = S.game;
+  if (!g) return;
+  if (g.status === 'scoring') { scoringClick(idx); return; }
+  if (g.status !== 'playing') return;
+  if (!canPlaceNow() || !S.confirmMode) {
+    if (!canPlaceNow()) { handleBoardClick(idx); return; }
+    if (S.previewPos >= 0) { S.previewPos = -1; syncConfirmBar(); }
+    handleBoardClick(idx);
+    return;
+  }
+  if (S.previewPos === idx) { confirmPreviewPlace(); return; }
+  if (g.board[idx] !== E.EMPTY) { toastForReason('occupied'); return; }
+  const sim = E.simulateMove(g, idx);
+  if (!sim.ok) { toastForReason(sim.reason); return; }
+  S.previewPos = idx;
+  S.hoverPos = -1;
+  syncConfirmBar();
+  requestDraw();
+}
+
+canvas.addEventListener('pointerdown', (ev) => {
+  if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+  try { canvas.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+  ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (ptrs.size === 1) {
+    dragState = {
+      id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, t: performance.now(),
+      moved: false, panning: S.zoom > 1.0001, lx: ev.clientX, ly: ev.clientY
+    };
+  } else if (ptrs.size === 2) {
+    // 두 손가락: 핀치 줌 준비 (이후 탭으로 처리되지 않게 dragState 해제)
+    dragState = null;
+    const [a, b] = [...ptrs.values()];
+    const r = canvas.getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - r.left;
+    const my = (a.y + b.y) / 2 - r.top;
+    pinchState = {
+      d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      z0: S.zoom,
+      bx: (mx - S.panX) / S.zoom,
+      by: (my - S.panY) / S.zoom
+    };
+    S.hoverPos = -1;
+  }
 });
+
 canvas.addEventListener('pointermove', (ev) => {
-  if (ev.pointerType === 'touch') return;
-  const idx = canvasPointToIndex(ev);
-  const val = idx >= 0 && canPlaceNow() && S.game && S.game.status === 'playing' && S.game.board[idx] === E.EMPTY ? idx : -1;
-  if (val !== S.hoverPos) { S.hoverPos = val; requestDraw(); }
+  if (!ptrs.has(ev.pointerId)) {
+    // 마우스·펜 호버 미리보기
+    if (ev.pointerType === 'touch') return;
+    const idx = canvasPointToIndex(ev);
+    const val = idx >= 0 && canPlaceNow() && S.previewPos < 0 && S.game && S.game.status === 'playing' && S.game.board[idx] === E.EMPTY ? idx : -1;
+    if (val !== S.hoverPos) { S.hoverPos = val; requestDraw(); }
+    return;
+  }
+  ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+  if (ptrs.size >= 2 && pinchState) {
+    if (ev.cancelable) ev.preventDefault();
+    const [a, b] = [...ptrs.values()];
+    const r = canvas.getBoundingClientRect();
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinchState.z0 * dist / pinchState.d0));
+    const mx = (a.x + b.x) / 2 - r.left;
+    const my = (a.y + b.y) / 2 - r.top;
+    S.zoom = nz;
+    S.panX = mx - pinchState.bx * nz;
+    S.panY = my - pinchState.by * nz;
+    clampPan(r.width);
+    syncViewUi();
+    requestDraw();
+    return;
+  }
+  if (dragState && dragState.id === ev.pointerId) {
+    if (!dragState.moved && Math.hypot(ev.clientX - dragState.sx, ev.clientY - dragState.sy) > TAP_MOVE_PX) {
+      dragState.moved = true;
+      dragState.lx = dragState.sx;
+      dragState.ly = dragState.sy;
+    }
+    if (dragState.moved && dragState.panning) {
+      // 임계를 넘은 순간부터 시작점 기준으로 전체 이동량을 반영해 어긋나지 않게 한다.
+      const pdx = ev.clientX - dragState.lx, pdy = ev.clientY - dragState.ly;
+      dragState.lx = ev.clientX;
+      dragState.ly = ev.clientY;
+      S.panX += pdx; S.panY += pdy;
+      clampPan(canvasCssW());
+      requestDraw();
+    }
+  }
 });
+
+function endPointer(ev, cancelled) {
+  if (!ptrs.has(ev.pointerId)) return;
+  ptrs.delete(ev.pointerId);
+  if (ptrs.size < 2) pinchState = null;
+  if (dragState && dragState.id === ev.pointerId) {
+    const d = dragState;
+    dragState = null;
+    if (!cancelled && !d.moved && performance.now() - d.t < TAP_MAX_MS) {
+      handleBoardTap(ev.clientX, ev.clientY);
+    }
+  }
+  if (ptrs.size === 0) { dragState = null; pinchState = null; }
+}
+canvas.addEventListener('pointerup', (ev) => endPointer(ev, false));
+canvas.addEventListener('pointercancel', (ev) => endPointer(ev, true));
 canvas.addEventListener('pointerleave', () => {
   if (S.hoverPos !== -1) { S.hoverPos = -1; requestDraw(); }
 });
+// 두 손가락 핀치에서 브라우저 페이지 확대/스크롤로 새지 않게
+function touchmovePreventPinch() {
+  canvas.addEventListener('touchmove', (ev) => {
+    if (ev.touches && ev.touches.length >= 2 && ev.cancelable) ev.preventDefault();
+  }, { passive: false });
+}
+touchmovePreventPinch();
 
 /* ---------- 모드 전환 ---------- */
 function updateModeTabs() {
@@ -2296,6 +2631,7 @@ function setMode(mode) {
   updateModeTabs();
   if (mode === 'online') {
     S.game = null;
+    S.previewPos = -1;
     S.winHistory = [];
     S.lastQuality = null;
     S.online.room = null;
@@ -2324,6 +2660,7 @@ function init() {
   loadPrefs();
   buildSettingControls();
   $('bd-show-coords').checked = S.showCoords;
+  $('bd-confirm-mode').checked = S.confirmMode;
 
   // 규칙/크기/난이도/색 버튼
   $('bd-rule-buttons').addEventListener('click', (ev) => {
@@ -2387,6 +2724,18 @@ function init() {
 
   // 도구 버튼
   $('bd-estimate-btn').addEventListener('click', toggleEstimate);
+  // 보기 도구 — 확대/축소/초기화 · 착수 확인
+  $('bd-zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
+  $('bd-zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
+  $('bd-zoom-reset').addEventListener('click', resetZoom);
+  $('bd-confirm-mode').addEventListener('change', (ev) => {
+    S.confirmMode = ev.target.checked;
+    savePrefs();
+    if (!S.confirmMode) cancelPreview();
+    toast(S.confirmMode ? '착수 확인 켜짐 — 첫 탭은 미리보기, 같은 자리 다시 탭하면 놓여요.' : '착수 확인 꺼짐 — 탭하면 바로 놓여요.');
+  });
+  $('bd-confirm-place').addEventListener('click', confirmPreviewPlace);
+  $('bd-confirm-cancel').addEventListener('click', cancelPreview);
   $('bd-score-btn').addEventListener('click', () => {
     if (S.mode === 'online') onlineAction('score_request');
     else enterScoringLocal();
@@ -2516,16 +2865,36 @@ function init() {
 
   // 리사이즈
   if (window.ResizeObserver) {
-    try { new ResizeObserver(() => requestDraw()).observe(canvas.parentElement); } catch { /* ignore */ }
+    try { new ResizeObserver(() => { clampPan(canvasCssW()); requestDraw(); }).observe(canvas.parentElement); } catch { /* ignore */ }
   }
-  window.addEventListener('resize', () => { requestDraw(); if (!$('bd-kifu-modal').hidden) drawKifuBoard(); });
+  window.addEventListener('resize', () => { clampPan(canvasCssW()); requestDraw(); if (!$('bd-kifu-modal').hidden) drawKifuBoard(); });
 
   // 탭/모드 초기화
   updateModeTabs();
   startNewGame();
+  syncViewUi();
+  syncConfirmBar();
 
   // 검증·디버그용 읽기 핸들 (화면 동작에는 영향 없음)
-  window.__baduk__ = { state: S, engine: E };
+  window.__baduk__ = {
+    state: S, engine: E,
+    view: { zoomBy, resetZoom, applyZoom },
+    geometry: {
+      point: (idx) => {
+        const r = canvas.getBoundingClientRect();
+        const n = S.game ? S.game.size : S.size;
+        const { margin, cell } = boardMetrics(r.width, n, S.showCoords);
+        const bx = margin + (idx % n) * cell, by = margin + Math.floor(idx / n) * cell;
+        return { x: r.left + S.panX + bx * S.zoom, y: r.top + S.panY + by * S.zoom, cell: cell * S.zoom, cssW: r.width };
+      },
+      metrics: () => {
+        const r = canvas.getBoundingClientRect();
+        const n = S.game ? S.game.size : S.size;
+        const { margin, cell } = boardMetrics(r.width, n, S.showCoords);
+        return { n, cssW: r.width, margin, cell, zoom: S.zoom, panX: S.panX, panY: S.panY };
+      }
+    }
+  };
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

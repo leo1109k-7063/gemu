@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
   <link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
-  <link rel="stylesheet" href="assets/css/baduk.css?v=20261229baduk2">
+  <link rel="stylesheet" href="assets/css/baduk.css?v=20261229baduk3">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -88,8 +88,28 @@
         </div>
 
         <div class="bd-board-wrap" id="bd-board-wrap">
-          <canvas id="bd-canvas" width="640" height="640" aria-label="바둑판 — 교차점을 누르면 착수합니다"></canvas>
+          <canvas id="bd-canvas" width="640" height="640" aria-label="바둑판 — 교차점을 누르면 착수합니다. 확대 중에는 드래그로 판을 이동합니다"></canvas>
           <div class="bd-board-loading" id="bd-board-loading" hidden>AI가 수를 읽는 중…</div>
+        </div>
+
+        <!-- 판 확대·축소(핀치/버튼) · 드래그 이동(팬) · 착수 확인 -->
+        <div class="bd-view-bar" id="bd-view-bar">
+          <div class="bd-zoom-group" role="group" aria-label="판 확대·축소">
+            <button type="button" class="bd-zoom-btn" id="bd-zoom-out" aria-label="축소" title="축소">🔍−</button>
+            <span class="bd-zoom-label" id="bd-zoom-label" aria-live="polite">1×</span>
+            <button type="button" class="bd-zoom-btn" id="bd-zoom-in" aria-label="확대" title="확대">🔍+</button>
+            <button type="button" class="bd-zoom-reset" id="bd-zoom-reset" title="배율 초기화 (1×)">1×</button>
+          </div>
+          <label class="bd-confirm-toggle" title="첫 탭은 미리보기, 같은 자리를 한 번 더 탭하면 착수합니다">
+            <input type="checkbox" id="bd-confirm-mode"> <span>착수 확인</span>
+          </label>
+        </div>
+        <div class="bd-confirm-bar" id="bd-confirm-bar" hidden role="status" aria-live="polite">
+          <span class="bd-confirm-text" id="bd-confirm-text"></span>
+          <span class="bd-confirm-actions">
+            <button type="button" class="bd-confirm-place" id="bd-confirm-place">여기에 놓기</button>
+            <button type="button" class="bd-confirm-cancel" id="bd-confirm-cancel">취소</button>
+          </span>
         </div>
 
         <div class="bd-board-foot">
@@ -229,6 +249,7 @@
         <div class="bd-kifu-board-wrap">
           <canvas id="bd-kifu-canvas" width="520" height="520" aria-label="기보 바둑판"></canvas>
         </div>
+        <div class="bd-kv-panel">
         <div class="bd-kv-row">
           <button type="button" id="bd-kv-first" aria-label="처음으로" title="처음">|&lt;</button>
           <button type="button" id="bd-kv-prev" aria-label="이전 수" title="이전">&lt;</button>
@@ -248,10 +269,11 @@
           <button type="button" class="bd-mini-btn" id="bd-kv-back">← 목록</button>
         </div>
         <div id="bd-kv-moves" class="bd-kv-moves" aria-label="수순 목록"></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="assets/js/pages/baduk.js?v=20261229baduk2"></script>
+  <script type="module" src="assets/js/pages/baduk.js?v=20261229baduk3"></script>
 </body>
 </html>

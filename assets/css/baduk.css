@@ -333,7 +333,8 @@
 .bd-board-wrap {
   position: relative;
   width: 100%;
-  max-width: min(100%, calc(100vh - 395px));
+  /* 2026-12-29: 19×19 판을 크게 — 예전 calc(100vh - 395px)는 1280×900에서 505px에 불과했다 */
+  max-width: min(100%, max(520px, calc(100vh - 220px)));
   min-width: 0;
   margin: 0 auto;
 }
@@ -345,10 +346,17 @@
   background: #c8934a;
   box-shadow: 0 10px 28px #3b2a1030, 0 2px 6px #3b2a1022;
   cursor: pointer;
-  touch-action: manipulation;
+  /* 1×일 때는 세로 스크롤 유지, 두 손가락 핀치와 더블탭 확대를 막는다 */
+  touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
+/* 확대 중에는 드래그로 판을 끌어 이동(팬) — 페이지 스크롤/확대와 충돌하지 않게 */
+#bd-canvas.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+#bd-canvas.is-zoomed:active { cursor: grabbing; }
 #bd-canvas.is-scoring { cursor: cell; }
 #bd-canvas.is-disabled { cursor: default; }
 
@@ -368,6 +376,119 @@
   pointer-events: none;
 }
 .bd-board-loading[hidden] { display: none; }
+
+/* ---------- 판 확대·축소(줌) · 착수 확인 — 2026-12-29 ---------- */
+.bd-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+.bd-zoom-group { display: inline-flex; align-items: center; gap: 4px; }
+.bd-zoom-btn,
+.bd-zoom-reset {
+  min-height: 34px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bd-zoom-btn:hover:not(:disabled),
+.bd-zoom-reset:hover:not(:disabled) { border-color: #93b0ea; background: #f5f9ff; }
+.bd-zoom-btn:disabled,
+.bd-zoom-reset:disabled { opacity: .45; cursor: not-allowed; }
+.bd-zoom-label {
+  min-width: 42px;
+  text-align: center;
+  color: #1d4ed8;
+  font-size: .8rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.bd-confirm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  border: 1px solid #c7d9ff;
+  background: #eef4ff;
+  color: #1e3a8a;
+  font-size: .8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bd-confirm-toggle input { width: 16px; height: 16px; accent-color: #2457E6; }
+.bd-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #eef4ff;
+  border: 1.5px solid #93b0ea;
+  color: #1e293b;
+  font-size: .82rem;
+  font-weight: 800;
+  line-height: 1.4;
+  box-shadow: 0 4px 14px #2457e61a;
+}
+.bd-confirm-bar[hidden] { display: none !important; }
+.bd-confirm-text { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.bd-confirm-text b { color: #1d4ed8; font-variant-numeric: tabular-nums; }
+.bd-confirm-stone {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.bd-confirm-stone.black { background: radial-gradient(circle at 35% 30%, #6b7280, #0b0f17 70%); border: 1px solid #0b0f17; }
+.bd-confirm-stone.white { background: radial-gradient(circle at 35% 30%, #fff, #d5dce6 75%); border: 1px solid #94a3b8; }
+.bd-confirm-actions { display: inline-flex; gap: 5px; margin-left: auto; }
+.bd-confirm-place {
+  min-height: 36px;
+  padding: 4px 14px;
+  border-radius: 10px;
+  border: 1px solid #2457E6;
+  background: #2457E6;
+  color: #fff;
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bd-confirm-place:hover:not(:disabled) { background: #1d4ed8; }
+.bd-confirm-place:disabled { opacity: .45; cursor: not-allowed; }
+.bd-confirm-cancel {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bd-confirm-cancel:hover { border-color: #93b0ea; background: #f5f9ff; }
 
 .bd-board-foot {
   display: flex;
@@ -728,7 +849,7 @@
 /* ---------- 반응형: 좁은 화면 ---------- */
 @media (max-width: 900px) {
   .bd-layout { grid-template-columns: minmax(0, 1fr); }
-  .bd-board-wrap { max-width: min(100%, 640px); }
+  .bd-board-wrap { max-width: min(100%, 720px); }
   .bd-side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .bd-side > .bd-status-card,
   .bd-side > .bd-scoring-card,
@@ -758,9 +879,23 @@
   .bd-hud-foot { font-size: .58rem; gap: 4px; }
   .bd-chip-btn { min-height: 26px; font-size: .62rem; padding: 2px 8px; }
   .bd-layout { gap: 8px; }
-  .bd-board-card { padding: 8px 8px 8px; border-radius: 14px; }
-  .bd-board-topbar { font-size: .7rem; margin-bottom: 4px; }
+  .bd-board-card {
+    margin-left: -10px;
+    margin-right: -10px;
+    padding: 8px 4px 8px;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+  .bd-board-topbar { font-size: .7rem; margin-bottom: 4px; padding: 0 6px; }
   .bd-board-topbar .bd-turn-line { font-size: .82rem; }
+  .bd-view-bar { padding: 0 3px; gap: 5px 6px; margin-top: 6px; }
+  .bd-zoom-btn, .bd-zoom-reset { min-height: 38px; padding: 3px 11px; font-size: .86rem; }
+  .bd-zoom-label { min-width: 38px; }
+  .bd-confirm-toggle { min-height: 38px; font-size: .84rem; padding: 3px 9px; }
+  .bd-confirm-bar { margin-left: 3px; margin-right: 3px; padding: 7px 9px; font-size: .8rem; }
+  .bd-confirm-place, .bd-confirm-cancel { min-height: 40px; }
+  .bd-board-foot { padding: 0 6px; }
   #bd-canvas { border-radius: 10px; }
   .bd-side { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .bd-side .cg-card { padding: 12px; border-radius: 14px; }
@@ -779,7 +914,7 @@
 /* 가로가 짧은 높은 화면(폴더블 접힘 등) 보완 */
 @media (max-height: 520px) and (orientation: landscape) {
   .bd-graph-wrap { height: 36px; }
-  .bd-board-wrap { max-width: min(100%, calc(100vh - 210px)); }
+  .bd-board-wrap { max-width: min(100%, calc(100vh - 240px)); }
   .bd-hud-foot { display: none; }
 }
 
@@ -811,6 +946,11 @@
   max-width: 560px;
   text-align: left;
   padding: 16px 16px 14px;
+}
+/* 내 기보 복기 모달은 더 넓게 — 19×19 수순이 뭉개지지 않게 (2026-12-29) */
+#bd-kifu-modal .bd-kifu-card {
+  max-width: 880px;
+  max-height: min(92vh, 900px);
 }
 .bd-modal-head {
   display: flex;
@@ -915,7 +1055,7 @@
 .bd-kifu-info-top b { font-size: .86rem; font-weight: 800; color: #0f172a; }
 .bd-kifu-board-wrap {
   width: 100%;
-  max-width: min(100%, 460px);
+  max-width: min(100%, 640px);
   margin: 0 auto 8px;
 }
 #bd-kifu-canvas {
@@ -966,6 +1106,32 @@
   border-radius: 10px;
   background: #f8fafd;
   border: 1px solid #e0e8f4;
+}
+/* 넓은 화면: 복기 뷰어를 2단(왼쪽 판 · 오른쪽 조작)으로 — 가로폭을 판에 최대한 사용 */
+@media (min-width: 760px) {
+  #bd-kifu-view:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 258px;
+    gap: 6px 14px;
+    align-items: start;
+  }
+  #bd-kifu-view .bd-kifu-info { grid-column: 1 / -1; }
+  #bd-kifu-view .bd-kifu-board-wrap {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: min(100%, 620px);
+    margin: 0 auto;
+  }
+  #bd-kifu-view .bd-kv-panel {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    padding: 8px;
+    border-radius: 12px;
+    background: #f8fafd;
+    border: 1px solid #e0e8f4;
+  }
+  #bd-kifu-view .bd-kv-moves { max-height: 190px; background: #fff; }
 }
 .bd-kv-mv {
   display: inline-flex;
