@@ -1,0 +1,109 @@
+/* 광고 겹침 스택(promo-stack.js) 공통 스타일 + 그린 센터 2시간 차단 오버레이
+   (index.html · casino-center.html · 카지노 게임 6종 · 다이내믹 광고 페이지에서 함께 사용)
+   · 맨 앞(promo-front) 카드만 조작할 수 있고, 뒤(promo-back) 카드는 흐리게 오프셋되어 드러납니다.
+   · .pledge-block 은 casino-api.js 가 만드는 도박 근절 서명 2시간 차단 오버레이입니다. */
+
+/* ---------- 겹침 스택 공통 ---------- */
+.promo-back {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
+.promo-back .dyn-promo-card,
+.promo-back .chess-promo-card,
+.promo-back .flight-promo-card {
+  transform: translate(15px, 17px);
+  filter: brightness(.85) saturate(.9);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 55%);
+}
+.dyn-promo-card,
+.chess-promo-card,
+.flight-promo-card {
+  transition: transform .22s ease, filter .22s ease, box-shadow .22s ease;
+}
+@media (max-width: 420px) {
+  .promo-back .dyn-promo-card,
+  .promo-back .chess-promo-card,
+  .promo-back .flight-promo-card {
+    transform: translate(10px, 12px);
+  }
+}
+
+/* ---------- 카지노 2시간 차단 오버레이 (회색) ---------- */
+.pledge-block {
+  position: fixed;
+  inset: 0;
+  z-index: 20050;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: rgb(10 11 13 / 88%);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  font-family: inherit;
+}
+.pledge-block[hidden] { display: none; }
+.pledge-block-card {
+  width: min(100%, 420px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 24px 20px 22px;
+  border-radius: 20px;
+  border: 1px solid #474e58;
+  background: linear-gradient(160deg, #343940 0%, #24282d 55%, #1a1d21 100%);
+  color: #e5e7eb;
+  text-align: center;
+  box-shadow: 0 26px 70px rgb(0 0 0 / 66%);
+}
+.pledge-block-badge {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #5b626d;
+  background: rgb(255 255 255 / 6%);
+  color: #cbd5e1;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .03em;
+}
+.pledge-block-title {
+  margin: 14px 0 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #f8fafc;
+  word-break: keep-all;
+}
+.pledge-block-time {
+  display: block;
+  margin-top: 6px;
+  font-size: 2.1rem;
+  font-weight: 900;
+  letter-spacing: .05em;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+  line-height: 1.15;
+}
+.pledge-block-desc {
+  margin: 12px 0 16px;
+  font-size: .84rem;
+  line-height: 1.55;
+  color: #a6aebb;
+  word-break: keep-all;
+}
+.pledge-block-desc b { color: #e5e7eb; }
+.pledge-block-home {
+  display: inline-block;
+  padding: 11px 18px;
+  border-radius: 12px;
+  border: 1px solid #5b626d;
+  background: #2b3037;
+  color: #f1f5f9;
+  font-size: .88rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+.pledge-block-home:active { transform: translateY(1px); }

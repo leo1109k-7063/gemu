@@ -108,157 +108,10 @@
       flex-wrap: wrap;
     }
 
-    /* 홈 화면 ACX 신규 상장 홍보 팝업 (네이버 지도 인앱 공지 스타일) */
-    .stock-promo-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 10000;
-      display: grid;
-      place-items: center;
-      padding: 16px;
-      background: rgb(15 23 42 / 58%);
-      -webkit-backdrop-filter: blur(2px);
-      backdrop-filter: blur(2px);
-    }
-    .stock-promo-backdrop[hidden] { display: none; }
-    .stock-promo-card {
-      width: min(100%, 352px);
-      max-height: calc(100vh - 32px);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      border-radius: 20px;
-      background: #fff;
-      color: #111827;
-      box-shadow: 0 24px 64px rgb(15 23 42 / 38%);
-      animation: stock-promo-in .24s cubic-bezier(.2, .9, .3, 1.15);
-    }
-    @keyframes stock-promo-in {
+    /* 중앙 모달 등장 애니메이션 (페널티 안내 등) */
+    @keyframes promo-card-in {
       from { opacity: 0; transform: translateY(14px) scale(.96); }
       to { opacity: 1; transform: none; }
-    }
-    .stock-promo-visual {
-      position: relative;
-      overflow: hidden;
-      padding: 20px 20px 18px;
-      background: linear-gradient(135deg, #0b3fae 0%, #1d6ff2 52%, #38bdf8 100%);
-      color: #fff;
-    }
-    .stock-promo-visual::after {
-      content: "";
-      position: absolute;
-      right: -46px;
-      top: -58px;
-      width: 170px;
-      height: 170px;
-      border-radius: 50%;
-      background: rgb(255 255 255 / 12%);
-    }
-    .stock-promo-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: rgb(255 255 255 / 18%);
-      border: 1px solid rgb(255 255 255 / 32%);
-      font-size: .74rem;
-      font-weight: 800;
-      letter-spacing: .02em;
-    }
-    .stock-promo-title {
-      position: relative;
-      z-index: 1;
-      margin: 12px 0 4px;
-      font-size: 1.4rem;
-      font-weight: 900;
-      line-height: 1.25;
-      letter-spacing: -.02em;
-    }
-    .stock-promo-sub {
-      position: relative;
-      z-index: 1;
-      margin: 0;
-      max-width: 210px;
-      font-size: .8rem;
-      font-weight: 600;
-      line-height: 1.4;
-      color: rgb(255 255 255 / 88%);
-    }
-    .stock-promo-chart {
-      position: absolute;
-      right: 10px;
-      bottom: 10px;
-      width: 108px;
-      height: 54px;
-      opacity: .95;
-    }
-    .stock-promo-body { padding: 18px 20px 16px; }
-    .stock-promo-list {
-      margin: 0 0 16px;
-      padding: 0;
-      list-style: none;
-      display: grid;
-      gap: 8px;
-    }
-    .stock-promo-list li {
-      display: flex;
-      gap: 8px;
-      align-items: flex-start;
-      font-size: .92rem;
-      line-height: 1.45;
-      color: #334155;
-    }
-    .stock-promo-list li::before {
-      content: "✓";
-      flex: 0 0 auto;
-      width: 18px;
-      height: 18px;
-      margin-top: 1px;
-      border-radius: 50%;
-      background: #e8f1ff;
-      color: #1d6ff2;
-      font-size: .72rem;
-      font-weight: 900;
-      display: grid;
-      place-items: center;
-    }
-    .stock-promo-go {
-      display: block;
-      width: 100%;
-      box-sizing: border-box;
-      padding: 14px 16px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #1d6ff2, #0b4bd6);
-      color: #fff;
-      font-size: 1rem;
-      font-weight: 800;
-      text-align: center;
-      text-decoration: none;
-      box-shadow: 0 8px 20px rgb(29 111 242 / 30%);
-    }
-    .stock-promo-go:active { transform: translateY(1px); }
-    .stock-promo-footer {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      border-top: 1px solid #e5e7eb;
-      background: #fff;
-    }
-    .stock-promo-footer button {
-      appearance: none;
-      border: 0;
-      background: transparent;
-      padding: 14px 8px;
-      font-family: inherit;
-      font-size: .92rem;
-      cursor: pointer;
-      color: #64748b;
-      font-weight: 600;
-    }
-    .stock-promo-footer button + button {
-      border-left: 1px solid #e5e7eb;
-      color: #111827;
-      font-weight: 800;
     }
 
     /* 홈 화면 페널티 안내 팝업 (주식 홍보 팝업과 같은 중앙 모달 · 페널티 우선) */
@@ -284,7 +137,7 @@
       background: #fff;
       color: #111827;
       box-shadow: 0 24px 64px rgb(15 23 42 / 40%);
-      animation: stock-promo-in .24s cubic-bezier(.2, .9, .3, 1.15);
+      animation: promo-card-in .24s cubic-bezier(.2, .9, .3, 1.15);
     }
     .penalty-notice-visual {
       position: relative;
@@ -465,7 +318,9 @@
     }
   </style>
 
-  <link rel="stylesheet" href="assets/css/gambling-promo.css?v=20261223gamb1">
+  <link rel="stylesheet" href="assets/css/promo-stack.css?v=20261228promo2">
+  <link rel="stylesheet" href="assets/css/chess-promo.css?v=20261228promo2">
+  <link rel="stylesheet" href="assets/css/flight-promo.css?v=20261228promo2">
   <link rel="stylesheet" href="assets/css/dynamic-promos.css?v=20261222popupads1">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
@@ -703,34 +558,6 @@
   </section>
 </main>
 
-<div id="stock-promo" class="stock-promo-backdrop" role="dialog" aria-modal="true" aria-labelledby="stock-promo-title" aria-describedby="stock-promo-desc" hidden>
-  <div class="stock-promo-card" id="stock-promo-card">
-    <div class="stock-promo-visual">
-      <span class="stock-promo-badge">NEW · 신규 상장</span>
-      <h2 class="stock-promo-title" id="stock-promo-title">육망성전자 · 선경기술<br>신규 상장!</h2>
-      <p class="stock-promo-sub">ACX 주식 시장에 두 종목이 새로 열렸어요</p>
-      <svg class="stock-promo-chart" viewBox="0 0 108 54" aria-hidden="true" focusable="false">
-        <path d="M4 46 L20 38 L36 42 L52 27 L68 31 L86 14 L104 6 V50 H4 Z" fill="rgba(255,255,255,.18)"/>
-        <path d="M2 48 H106" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1" stroke-dasharray="3 4"/>
-        <path d="M4 46 L20 38 L36 42 L52 27 L68 31 L86 14 L104 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="104" cy="6" r="4" fill="#fde047" stroke="#fff" stroke-width="2"/>
-      </svg>
-    </div>
-    <div class="stock-promo-body">
-      <ul class="stock-promo-list" id="stock-promo-desc">
-        <li>전자·반도체 육망성전자(HSEX) · 반도체 선경기술(SKTC) 거래 개시</li>
-        <li>실시간 시세 연동 · 캔들 차트로 바로 확인</li>
-        <li>은행 실버로 바로 매수·매도 — 기존 상장 종목과 함께 거래</li>
-      </ul>
-      <a class="stock-promo-go" id="stock-promo-go" href="stock.html">📈 신규 상장 종목 보러가기</a>
-    </div>
-    <div class="stock-promo-footer">
-      <button type="button" id="stock-promo-hide">하루 안 보기</button>
-      <button type="button" id="stock-promo-close">닫기</button>
-    </div>
-  </div>
-</div>
-
 <div id="penalty-notice" class="penalty-notice-backdrop" role="dialog" aria-modal="true" aria-labelledby="penalty-notice-title" hidden>
   <div class="penalty-notice-card">
     <div class="penalty-notice-visual">
@@ -752,8 +579,8 @@
 
 <script type="module" src="assets/js/pages/new-home.js?v=20261221penalty1"></script>
 <script type="module" src="assets/js/pages/penalty-notice.js?v=20261223green1"></script>
-<script type="module" src="assets/js/pages/stock-promo.js?v=20261222promo1"></script>
-<script type="module" src="assets/js/pages/gambling-promo.js?v=20261223green1"></script>
+<script type="module" src="assets/js/pages/chess-promo.js?v=20261228promo2"></script>
+<script type="module" src="assets/js/pages/flight-promo.js?v=20261228promo2"></script>
 <script type="module" src="assets/js/pages/dynamic-promos.js?v=20261222popupads1"></script>
 <script type="module" src="assets/js/pages/password-reset.js?v=20261209a"></script>
 <script type="module" src="assets/js/pages/home-version.js?v=20261209"></script>

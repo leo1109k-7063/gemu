@@ -1,8 +1,8 @@
 /* 92번 SQL — 개발자 등록 동적 팝업 광고 (홈·카지노·증권·은행)
    · 테마 6종(blue·gray·dark·green·amber·red) · 미디어(image/video) · 다크 패턴(작은 회색 ×·함정·카운트다운)
-   · 기존 stock-promo.js · gambling-promo.js 스타일은 건드리지 않고 promo-stack 위에서 함께 겹칩니다. */
+   · 체스·비행기 홍보 팝업과 promo-stack 위에서 함께 겹칩니다(같은 .promo-back 오프셋). */
 
-/* ---------- 겹침 스택 공통(기존 stock/gambling 카드에 이어 동적 카드도 같은 오프셋) ---------- */
+/* ---------- 겹침 스택 공통(체스·비행기 카드와 같은 오프셋) ---------- */
 .promo-back .dyn-promo-card {
   transform: translate(15px, 17px);
   filter: brightness(.85) saturate(.9);

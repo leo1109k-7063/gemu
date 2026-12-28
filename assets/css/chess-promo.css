@@ -1,0 +1,268 @@
+/* 아케이드 체스 홍보 팝업 (#chess-promo) — 홈(index.html) 전용 · promo-stack priority 30
+   · 아케이드 chess.html 에서 실제로 둔 대국 영상(assets/video/chess-promo.mp4)을 카드 안에서 muted 자동재생합니다.
+   · 다크 패턴 없음: 큰 [닫기] · [하루 안 보기] 버튼, Esc · 배경 클릭으로 닫힘. */
+
+.chess-promo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  display: grid;
+  place-items: center;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  background: rgb(10 14 30 / 74%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  font-family: inherit;
+  color: #111827;
+}
+.chess-promo-backdrop[hidden] { display: none; }
+
+.chess-promo-card {
+  position: relative;
+  width: min(100%, 404px);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #f8fafc;
+  color: #111827;
+  box-shadow: 0 28px 72px rgb(2 6 23 / 58%);
+  animation: chess-promo-in .26s cubic-bezier(.2, .9, .3, 1.15);
+  box-sizing: border-box;
+}
+@keyframes chess-promo-in {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- 머리말 ---------- */
+.chess-promo-head {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px 16px;
+  background: linear-gradient(150deg, #1e1b4b 0%, #312e81 55%, #4338ca 100%);
+  color: #fff;
+}
+.chess-promo-head::after {
+  content: "";
+  position: absolute;
+  right: -38px;
+  top: -44px;
+  width: 176px;
+  height: 176px;
+  border-radius: 26px;
+  background: repeating-conic-gradient(rgb(255 255 255 / 13%) 0% 25%, transparent 0% 50%) 0 0 / 44px 44px;
+  transform: rotate(14deg);
+  pointer-events: none;
+}
+.chess-promo-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 16%);
+  border: 1px solid rgb(255 255 255 / 30%);
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+.chess-promo-title {
+  position: relative;
+  z-index: 1;
+  margin: 12px 0 4px;
+  padding-right: 6px;
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.chess-promo-sub {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  max-width: 270px;
+  font-size: .82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 88%);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 본문 ---------- */
+.chess-promo-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #f8fafc;
+}
+
+.chess-promo-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 14%);
+}
+.chess-promo-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #e2e8f0;
+}
+.chess-promo-toggle,
+.chess-promo-play {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(15 23 42 / 72%);
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+}
+.chess-promo-toggle {
+  right: 8px;
+  bottom: 8px;
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+  line-height: 1;
+}
+.chess-promo-toggle:hover { background: rgb(15 23 42 / 88%); }
+.chess-promo-play {
+  inset: 0;
+  margin: auto;
+  width: 58px;
+  height: 58px;
+  font-size: 22px;
+  display: none;
+}
+.chess-promo-backdrop.is-paused .chess-promo-play { display: grid; }
+.chess-promo-toggle:focus-visible,
+.chess-promo-play:focus-visible,
+.chess-promo-cta:focus-visible,
+.chess-promo-footer button:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+
+.chess-promo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.chess-promo-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: .88rem;
+  line-height: 1.45;
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+.chess-promo-list li::before {
+  content: "✓";
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #e0e7ff;
+  color: #4338ca;
+  font-size: .72rem;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+
+.chess-promo-cta {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #4f46e5, #312e81);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 8px 20px rgb(49 46 129 / 30%);
+}
+.chess-promo-cta:active { transform: translateY(1px); }
+
+/* ---------- 꼬리말 ---------- */
+.chess-promo-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
+}
+.chess-promo-footer button {
+  appearance: none;
+  min-height: 46px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  font-family: inherit;
+  font-size: .92rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.chess-promo-footer button + button {
+  border-color: #1e1b4b;
+  background: #1e1b4b;
+  color: #fff;
+}
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width: 420px) {
+  .chess-promo-card { border-radius: 18px; }
+  .chess-promo-head { padding: 15px 16px 12px; }
+  .chess-promo-title { font-size: 1.18rem; margin: 8px 0 2px; }
+  .chess-promo-sub { font-size: .78rem; }
+  .chess-promo-body { padding: 12px 14px 12px; gap: 10px; }
+  .chess-promo-list li { font-size: .84rem; line-height: 1.4; }
+  .chess-promo-cta { padding: 12px 12px; font-size: .94rem; }
+  .chess-promo-footer { padding: 10px 14px 12px; gap: 6px; }
+  .chess-promo-footer button { min-height: 44px; font-size: .88rem; padding: 11px 6px; }
+}
+@media (max-width: 360px) {
+  .chess-promo-head { padding: 14px 14px 10px; }
+  .chess-promo-title { font-size: 1.08rem; }
+}
+@media (max-height: 560px) {
+  .chess-promo-head { padding-top: 12px; padding-bottom: 10px; }
+  .chess-promo-title { font-size: 1.12rem; margin: 6px 0 2px; }
+  .chess-promo-sub { font-size: .76rem; }
+  .chess-promo-body { padding: 10px 14px; gap: 8px; }
+  .chess-promo-stage { max-width: 340px; margin: 0 auto; }
+  .chess-promo-list { gap: 4px; }
+  .chess-promo-list li { font-size: .8rem; }
+  .chess-promo-cta { padding: 10px 12px; font-size: .9rem; }
+  .chess-promo-footer { padding: 8px 14px 10px; }
+  .chess-promo-footer button { min-height: 40px; padding: 9px 6px; }
+}

@@ -1,8 +1,9 @@
 // 92번 SQL: 개발자 탭에서 등록한 동적 팝업 광고 로더 · 렌더러
 //  · 홈(index.html, home) · 카지노(casino-center.html, casino) · 증권(stock.html, stock) · 은행(bank.html, bank)
 //    페이지의 data-promo-page 값으로 gemu_list_active_popup_ads 를 호출해 활성 광고를 불러옵니다.
-//  · 기존 stock-promo.js(priority 20)·gambling-promo.js(priority 10)와 promo-stack 으로 겹쳐 쌓입니다.
-//    (광고의 priority 가 클수록 위, 기본 15 → 신규 상장 아래·도박 근절 위)
+//  · 홈의 체스(priority 30)·비행기(priority 26) 홍보 팝업과 promo-stack 으로 겹쳐 쌓입니다.
+//    (광고의 priority 가 클수록 위, 기본 15 → 체스·비행기 광고 아래)
+//    ※ promo-stack.js 는 반드시 다른 페이지 스크립트와 같은 ?v= 로 import 해야 하나의 스택을 공유합니다.
 //  · 페널티 안내 팝업(84번)이 확인 중이거나 열려 있으면 gemu-penalty-check-done 이후에 표시합니다.
 //  · 제목·배지·부제·bullet·CTA 문구는 모두 textContent 로만 넣고, URL 은 https://·http://·안전한 상대경로만 허용합니다.
 //  · 테마 6종(blue·gray·dark·green·amber·red), 미디어 none·image·video(자동재생 muted 시도 + 소리 켜기/끄기)
@@ -13,7 +14,7 @@
 //      테스터 이상(skip_for_privileged && is_tester_or_above) — 큰 '닫기 ✕', Esc·배경 클릭 정상 닫기,
 //                     영상 컨트롤 바·건너뛰기 허용, trap_url 이동 없음.
 import { listActivePopupAds, getBankToken } from '../game-api.js?v=20261222popupads1';
-import { registerPromo, openPromo, closePromo, isPromoFront } from './promo-stack.js?v=20261222promo1';
+import { registerPromo, openPromo, closePromo, isPromoFront } from './promo-stack.js?v=20261228promo2';
 
 export const POPUP_THEMES = ['blue', 'gray', 'dark', 'green', 'amber', 'red'];
 export const POPUP_PAGES = ['home', 'casino', 'stock', 'bank'];

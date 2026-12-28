@@ -1,0 +1,280 @@
+/* 비행기 착륙시키기 3D 홍보 팝업 (#flight-promo) — 홈(index.html) 전용 · promo-stack priority 20
+   · 인천(ICN) 착륙 클리어 영상의 하이라이트(assets/video/flight-promo.mp4)를 muted 자동재생합니다.
+   · 다크 패턴 없음: 큰 [닫기] · [하루 안 보기] 버튼, Esc · 배경 클릭으로 닫힘. */
+
+.flight-promo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  background: rgb(8 20 40 / 74%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  font-family: inherit;
+  color: #0f172a;
+}
+.flight-promo-backdrop[hidden] { display: none; }
+
+.flight-promo-card {
+  position: relative;
+  width: min(100%, 404px);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #f0f9ff;
+  color: #0f172a;
+  box-shadow: 0 28px 72px rgb(2 6 23 / 58%);
+  animation: flight-promo-in .26s cubic-bezier(.2, .9, .3, 1.15);
+  box-sizing: border-box;
+}
+@keyframes flight-promo-in {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- 머리말 (하늘 그라데이션) ---------- */
+.flight-promo-head {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px 16px;
+  background: linear-gradient(155deg, #0c4a6e 0%, #0369a1 48%, #38bdf8 100%);
+  color: #fff;
+}
+.flight-promo-head::after {
+  content: "";
+  position: absolute;
+  right: -34px;
+  top: -30px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 14%);
+  box-shadow: -54px 58px 0 -18px rgb(255 255 255 / 12%), -18px 96px 0 -34px rgb(255 255 255 / 16%);
+  pointer-events: none;
+}
+.flight-promo-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+  border: 1px solid rgb(255 255 255 / 34%);
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+.flight-promo-title {
+  position: relative;
+  z-index: 1;
+  margin: 12px 0 4px;
+  padding-right: 6px;
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.flight-promo-sub {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  max-width: 270px;
+  font-size: .82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 90%);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 본문 ---------- */
+.flight-promo-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #f0f9ff;
+}
+
+.flight-promo-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0c4a6e;
+  border: 1px solid #bae6fd;
+  box-shadow: 0 8px 20px rgb(8 47 73 / 22%);
+}
+.flight-promo-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #0c4a6e;
+}
+.flight-promo-toggle,
+.flight-promo-play {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(12 30 52 / 74%);
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+}
+.flight-promo-toggle {
+  right: 8px;
+  bottom: 8px;
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+  line-height: 1;
+}
+.flight-promo-toggle:hover { background: rgb(12 30 52 / 90%); }
+.flight-promo-play {
+  inset: 0;
+  margin: auto;
+  width: 58px;
+  height: 58px;
+  font-size: 22px;
+  display: none;
+}
+.flight-promo-backdrop.is-paused .flight-promo-play { display: grid; }
+.flight-promo-toggle:focus-visible,
+.flight-promo-play:focus-visible,
+.flight-promo-cta:focus-visible,
+.flight-promo-footer button:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+
+.flight-promo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.flight-promo-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: .88rem;
+  line-height: 1.45;
+  color: #164e63;
+  overflow-wrap: anywhere;
+}
+.flight-promo-list li::before {
+  content: "✈";
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: .72rem;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+.flight-promo-fleet {
+  margin: -4px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #e0f2fe;
+  color: #075985;
+  font-size: .74rem;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.flight-promo-cta {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0ea5e9, #0369a1);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 8px 20px rgb(3 105 161 / 30%);
+}
+.flight-promo-cta:active { transform: translateY(1px); }
+
+/* ---------- 꼬리말 ---------- */
+.flight-promo-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid #bae6fd;
+  background: #fff;
+}
+.flight-promo-footer button {
+  appearance: none;
+  min-height: 46px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  font-family: inherit;
+  font-size: .92rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.flight-promo-footer button + button {
+  border-color: #0c4a6e;
+  background: #0c4a6e;
+  color: #fff;
+}
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width: 420px) {
+  .flight-promo-card { border-radius: 18px; }
+  .flight-promo-head { padding: 15px 16px 12px; }
+  .flight-promo-title { font-size: 1.18rem; margin: 8px 0 2px; }
+  .flight-promo-sub { font-size: .78rem; }
+  .flight-promo-body { padding: 12px 14px 12px; gap: 10px; }
+  .flight-promo-list li { font-size: .84rem; line-height: 1.4; }
+  .flight-promo-fleet { font-size: .7rem; }
+  .flight-promo-cta { padding: 12px 12px; font-size: .94rem; }
+  .flight-promo-footer { padding: 10px 14px 12px; gap: 6px; }
+  .flight-promo-footer button { min-height: 44px; font-size: .88rem; padding: 11px 6px; }
+}
+@media (max-width: 360px) {
+  .flight-promo-head { padding: 14px 14px 10px; }
+  .flight-promo-title { font-size: 1.08rem; }
+}
+@media (max-height: 560px) {
+  .flight-promo-head { padding-top: 12px; padding-bottom: 10px; }
+  .flight-promo-title { font-size: 1.12rem; margin: 6px 0 2px; }
+  .flight-promo-sub { font-size: .76rem; }
+  .flight-promo-body { padding: 10px 14px; gap: 8px; }
+  .flight-promo-stage { max-width: 340px; margin: 0 auto; }
+  .flight-promo-list { gap: 4px; }
+  .flight-promo-list li { font-size: .8rem; }
+  .flight-promo-cta { padding: 10px 12px; font-size: .9rem; }
+  .flight-promo-footer { padding: 8px 14px 10px; }
+  .flight-promo-footer button { min-height: 40px; padding: 9px 6px; }
+}
