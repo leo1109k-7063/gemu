@@ -2,7 +2,7 @@
 // 재질: 무광 폴리머 · 블루드/브러시드 스틸 · 우드 · 고무 · 황동/크롬 · 스코프 렌즈 · 에너지 코일 발광
 // buildWeapon(weaponId) -> { group, parts: { slide, bolt, pump, mag, cylinder, barrelCluster, rocket, trigger, muzzlePoint, ejectPoint, gripLeft, gripRight, ... }, meta }
 import * as T from '../landing/vendor/three.module.min.js';
-import { WEAPON_BY_ID, WEAPONS, WEAPON_CATEGORIES, CATEGORY_BY_ID } from './weapons-catalog.js?v=20261228human4fix1';
+import { WEAPON_BY_ID, WEAPONS, WEAPON_CATEGORIES, CATEGORY_BY_ID } from './weapons-catalog.js?v=20261228human4fix2';
 
 const TAU = Math.PI * 2;
 

@@ -5,14 +5,14 @@ import {
   landmarks, landmarkById, districts, riverSamples, riverHalfWidth, saetSamples, SAET_HALF, parks,
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
 } from './map.js?v=20261224npc1';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261228human4fix1';
-import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228human4fix1';
-import { createControls } from './controls.js?v=20261228human4fix1';
-import { createNPCs } from './npcs.js?v=20261228human4fix1';
+import { createWorld, TIME_PRESETS } from './world.js?v=20261228human4fix2';
+import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228human4fix2';
+import { createControls } from './controls.js?v=20261228human4fix2';
+import { createNPCs } from './npcs.js?v=20261228human4fix2';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
-import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix1';
-import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261228human4fix1';
-import { createCombat } from './combat.js?v=20261228human4fix1';
+import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix2';
+import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261228human4fix2';
+import { createCombat } from './combat.js?v=20261228human4fix2';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));

@@ -10,7 +10,7 @@ import {
   sidewalkTextures,
 } from './textures.js?v=20261224npc1';
 import { buildRoads } from './roads.js?v=20261224npc1';
-import { buildLandmarks } from './landmarks.js?v=20261224npc1';
+import { buildLandmarks } from './landmarks.js?v=20261228human4fix2';
 
 export const TIME_PRESETS = {
   golden: {
@@ -682,6 +682,7 @@ export function createWorld(scene, renderer, opts = {}) {
 
   return {
     group, scene, terrain, waterMat, roads, landmarks: landmarksApi, landmarkViews,
+    obstacleAt: (x, z, margin = 0) => landmarksApi.obstacleAt(x, z, margin),
     setTimeOfDay, get time() { return currentTime; }, TIME_PRESETS, groundInfo, heightAt,
     update, setQuality, dispose,
     buildings: buildingBoxes, buildingsNear,

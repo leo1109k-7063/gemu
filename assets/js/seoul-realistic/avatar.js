@@ -4,9 +4,9 @@ import * as T from '../landing/vendor/three.module.min.js';
 import { torsoSurface, neckSurface, skirtSurface, armSurface, legSurface,
   makeFlex, handSurface, fingerSurface, shoeSurface, reducedSurface, pantsPanel, makePantsFlex,
   jacketPanel, jacketLapel, tailoredNeck, tailoredHem, tailoredPocket, zipperBand, zipperTeeth,
-  tailorSeam, tailoredTie, tieKnot, crossbodyStrap } from './human-geometry.js?v=20261228human4fix1';
+  tailorSeam, tailoredTie, tieKnot, crossbodyStrap, backpackStrap } from './human-geometry.js?v=20261228human4fix2';
 import { identity, realisticHead, faceMaps, bodyMaps, irisTexture, eyeGlobe, eyelid, eyeLine, lips, beardStubble,
-  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228human4fix1';
+  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228human4fix2';
 import {
   SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
   AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,
@@ -604,7 +604,6 @@ const ACC_GEO = {
   crossbodyBag: () => merged('acc_cb_bag4', [B(0.078, 0.19, 0.21, -0.19, -0.06, 0.02, 0, 0, 0.05), B(0.084, 0.065, 0.22, -0.186, 0.015, 0.02, 0, 0, 0.05)]),
   backpack: () => merged('acc_backpack', [
     B(0.26, 0.33, 0.15, 0, 0.17, -0.195), B(0.19, 0.09, 0.05, 0, 0.28, -0.275),
-    B(0.04, 0.29, 0.02, -0.10, 0.22, 0.106), B(0.04, 0.29, 0.02, 0.10, 0.22, 0.106),
   ]),
   watch: () => merged('acc_watch', [C(CYL(0.049, 0.049, 0.026, 12), 0, -0.245, 0), B(0.03, 0.034, 0.012, 0, -0.245, 0.05)]),
   phoneBody: () => merged('acc_phone_body', [B(0.07, 0.145, 0.012, 0, -0.085, 0.032, -0.3, 0, 0)]),
@@ -897,6 +896,9 @@ export function createAvatar(opts = {}) {
         add(anchors.spine, ACC_GEO.crossbodyBag(), clothMat('leather', a.color), { detail: true });
       } else if (a.id === 'backpack') {
         add(anchors.spine, ACC_GEO.backpack(), clothMat('solid', a.color), { detail: true });
+        const mStrap = clothMat('solid', a.color);
+        add(anchors.spine, backpackStrap(coreStyle, frame, -1), mStrap, { detail: true });
+        add(anchors.spine, backpackStrap(coreStyle, frame, 1), mStrap, { detail: true });
       }
     }
 

@@ -3,7 +3,7 @@
 // 근거리 NPC(PC 18m / 모바일 11m)는 중간 밀도의 얼굴·피부·의상(LOD2), 중거리는 저밀도 LOD1, 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
 // 전투: NPC HP·피격(헤드샷/몸통)·비틀거림·넉백·유혈(파티클은 combat/effects)·사망 쓰러짐·기절(스턴건)·시체 정리 후 리스폰.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from './avatar.js?v=20261228human4fix1';
+import { createAvatar } from './avatar.js?v=20261228human4fix2';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from './wardrobe.js?v=20261224npc1';
@@ -362,18 +362,24 @@ export function createNPCs(scene, opts = {}) {
       // ---------- 피격·사망·기절 상태 처리 ----------
       if (n.state !== 'alive') {
         if (n.knockVx !== 0 || n.knockVz !== 0) {
-          n.x += n.knockVx * dt; n.z += n.knockVz * dt;
+          // 애물(화단·벤치 등) 안으로는 밀려 들어가지 않는다
+          const nx = n.x + n.knockVx * dt, nz = n.z + n.knockVz * dt;
+          if (!solidAt(nx, n.z, 0.20)) n.x = nx; else n.knockVx *= -0.15;
+          if (!solidAt(n.x, nz, 0.20)) n.z = nz; else n.knockVz *= -0.15;
           const decay = Math.exp(-dt * (n.state === 'stun' ? 8 : 4.5));
           n.knockVx *= decay; n.knockVz *= decay;
           if (Math.abs(n.knockVx) < 0.03) n.knockVx = 0;
           if (Math.abs(n.knockVz) < 0.03) n.knockVz = 0;
           n.x = clamp(n.x, -WORLD_HALF, WORLD_HALF); n.z = clamp(n.z, -WORLD_HALF, WORLD_HALF);
-          if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);
-          else n.y = world.heightAt(n.x, n.z) + 0.17;
+          syncCorpseGround(n);
         }
         if (n.state === 'dying') {
           n.deadT = Math.min(1, n.deadT + dt / 0.5);
-          if (n.deadT >= 1) { n.state = 'dead'; n.deadTimer = 0; }
+          if (n.deadT >= 1) {
+            n.state = 'dead'; n.deadTimer = 0;
+            // 쓰러진 뒤 몸이 장애물과 겹치면 방향/위치를 마지막으로 한 번 정리
+            if (corpseBlocked(n.x, n.z, n.yaw)) settleCorpse(n);
+          }
         } else if (n.state === 'dead') {
           n.deadTimer += dt;
           if (n.deadTimer > CORPSE_TIME) { respawnNpc(n); }
@@ -483,12 +489,54 @@ export function createNPCs(scene, opts = {}) {
     }
   }
 
+  /* ---------- 지면 장애물: 쓰러진 몸이 화단·벤치·가로수·가로등 속으로 파고들지 않도록 ---------- */
+  function solidAt(x, z, r = 0) {
+    const lm = world.landmarks;
+    return !!(lm && lm.obstacleAt && lm.obstacleAt(x, z, r));
+  }
+  function syncCorpseGround(n) {
+    if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);
+    else n.y = world.heightAt(n.x, n.z) + 0.17;
+  }
+  // Footprint of the fallen body: it tips over backwards, from the heel spot to the head behind.
+  function corpseBlocked(x, z, yaw) {
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const pts = [[0, 0], [0.12, 0], [0.4, 0], [0.85, 0], [1.3, 0], [1.72, 0]];
+    for (const [d] of pts) for (const w of [-0.42, 0, 0.42]) {
+      const px = x - fx * d + rx * w, pz = z - fz * d + rz * w;
+      if (solidAt(px, pz, 0.06)) return true;
+    }
+    return false;
+  }
+  // Try turning the fall direction first, then small slides, so the corpse settles on clear ground.
+  function settleCorpse(n) {
+    n.corpseAdjusted = 0;
+    if (!corpseBlocked(n.x, n.z, n.yaw) && !solidAt(n.x, n.z, 0.18)) return;
+    const baseYaw = n.yaw;
+    for (const off of [0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8, Math.PI]) {
+      if (!corpseBlocked(n.x, n.z, baseYaw + off) && !solidAt(n.x, n.z, 0.18)) { n.yaw = baseYaw + off; n.corpseAdjusted = 1; return; }
+    }
+    for (const r of [0.3, 0.55, 0.85, 1.15, 1.5, 1.9, 2.4]) {
+      for (let k = 0; k < 12; k++) {
+        const a = baseYaw + k * TAU / 12;
+        const cx = n.x + Math.sin(a) * r, cz = n.z + Math.cos(a) * r;
+        if (solidAt(cx, cz, 0.22)) continue;
+        for (const yaw of [baseYaw, baseYaw + 0.5, baseYaw - 0.5, baseYaw + Math.PI / 2, baseYaw - Math.PI / 2, baseYaw + Math.PI]) {
+          if (corpseBlocked(cx, cz, yaw)) continue;
+          n.x = clamp(cx, -WORLD_HALF, WORLD_HALF); n.z = clamp(cz, -WORLD_HALF, WORLD_HALF); n.yaw = yaw;
+          n.corpseAdjusted = 2; syncCorpseGround(n);
+          return;
+        }
+      }
+    }
+  }
+
   /* ---------- 피격 · 사망 · 기절 · 리스폰 API ---------- */
   const CORPSE_TIME = 14; // 시체 정리까지 (초) — 이후 밀도 유지 리스폰
 
   function respawnNpc(n) {
     n.hp = n.maxHp; n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.deadTimer = 0;
-    n.staggerT = 0; n.knockVx = 0; n.knockVz = 0; n.stunTimer = 0;
+    n.staggerT = 0; n.knockVx = 0; n.knockVz = 0; n.stunTimer = 0; n.corpseAdjusted = 0;
     const px = lastPx ?? 0, pz = lastPz ?? 190;
     let cands = collectCandidates(px, pz, spawnMin + 6, spawnMax);
     if (cands.road.length + cands.area.length < 6) cands = collectCandidates(px, pz, 14, spawnMax + 120);
@@ -540,6 +588,7 @@ export function createNPCs(scene, opts = {}) {
       n.knockVx += dir.x * (info.explosive ? 6.5 : 2.4); n.knockVz += dir.z * (info.explosive ? 6.5 : 2.4);
       // 죽은 NPC의 위치 기준 바닥 높이 보정
       if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);
+      settleCorpse(n);
       return { hit: true, killed: true, head: info.part === 'head', hp: 0, state: n.state, x: n.x, y: n.y, z: n.z };
     }
     return { hit: true, killed: false, head: info.part === 'head', hp: n.hp, state: n.state, x: n.x, y: n.y, z: n.z };
@@ -547,7 +596,7 @@ export function createNPCs(scene, opts = {}) {
 
   function reviveAll() {
     for (const n of npcs) {
-      if (n.state !== 'alive') { n.hp = n.maxHp; n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.stunTimer = 0; n.staggerT = 0; n.knockVx = n.knockVz = 0; }
+      if (n.state !== 'alive') { n.hp = n.maxHp; n.state = 'alive'; n.deadT = 0; n.deadKind = null; n.stunTimer = 0; n.staggerT = 0; n.knockVx = n.knockVz = 0; n.corpseAdjusted = 0; }
     }
   }
 
@@ -597,10 +646,11 @@ export function createNPCs(scene, opts = {}) {
       frame: n.outfit.frame, build: n.outfit.build, height: n.outfit.height, skin: n.outfit.skin,
       summary: outfitSummary(n.outfit), signature: n.signature,
       hp: n.hp, maxHp: n.maxHp, state: n.state, deadT: +(n.deadT || 0).toFixed(2), stunTimer: +Math.max(0, n.stunTimer || 0).toFixed(1),
+      corpseAdjusted: n.corpseAdjusted || 0, onObstacle: solidAt(n.x, n.z, 0),
     }));
   }
   function setPaused(v) { paused = !!v; }
   function refresh() { spawnAll(lastPx ?? 0, lastPz ?? 190); }
 
-  return { group, npcs, nodes, update, getStats, getPedestrians, setPaused, refresh, count, hitNpc, reviveAll, respawnNpc, combatStats, CORPSE_TIME };
+  return { group, npcs, nodes, update, getStats, getPedestrians, setPaused, refresh, count, hitNpc, reviveAll, respawnNpc, combatStats, CORPSE_TIME, corpseBlocked, settleCorpse, solidAt };
 }

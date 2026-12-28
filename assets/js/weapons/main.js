@@ -1,9 +1,9 @@
 // 🔫 총기 도감 & 모션 쇼룸 — GTA5 총기 50종 360° 회전·줌 · 발사(단발/연사)·장전 모션 재생 · 슬로우모션 · 사운드 · 파지 아바타 · 더미 타깃
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix1';
-import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261228human4fix1';
-import { createAvatar } from '../seoul-realistic/avatar.js?v=20261228human4fix1';
+import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix2';
+import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261228human4fix2';
+import { createAvatar } from '../seoul-realistic/avatar.js?v=20261228human4fix2';
 import { presetOutfit } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
 
 const $ = (id) => document.getElementById(id);

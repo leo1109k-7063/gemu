@@ -273,6 +273,41 @@ export function crossbodyStrap(style,frame,back=false){
     return {pos:[q[0]+Math.sin(a)*off,y,q[2]+Math.cos(a)*off],color:[.94,.94,.94]};
   }));
 }
+// V4.2 backpack shoulder strap: one continuous band that rides the torso surface from the
+// chest, over the shoulder ridge, and down the back, so it stays glued to the body in
+// standing, walking and fallen poses (replaces the old straight boxes that floated).
+export function backpackStrap(style,frame,side){
+  return cached('bpstrap4'+style+frame+side,()=>{
+    const rows=torsoRows(style,frame),N=36,W=.036;
+    const yLo=.185,yTop=.369,yBack=.248;
+    const rxAt=yy=>Math.max(interp(rows,clamp(yy,rows[0][0],.381))[0],.001);
+    const at=t=>{
+      if(t<=.46){
+        const u=t/.46,y=mix(yLo,yTop,u*.62+smooth(u)*.38),x=side*mix(.098,.086,smooth(u));
+        return [y,Math.asin(clamp(x/rxAt(y),-.985,.985))];
+      }
+      if(t<=.62){
+        const u=(t-.46)/.16,af=Math.asin(clamp(side*.086/rxAt(yTop),-.985,.985));
+        return [yTop+.0025*Math.sin(PI*u),mix(af,PI-af,smooth(u))];
+      }
+      const u=(t-.62)/.38,y=mix(yTop,yBack,u*.62+smooth(u)*.38),x=side*mix(.086,.100,smooth(u));
+      return [y,PI-Math.asin(clamp(x/rxAt(y),-.985,.985))];
+    };
+    const P=(y,a)=>{const q=bodyPoint(style,frame,clamp(y,rows[0][0]+.004,.381),a).pos;return new T.Vector3(q[0],q[1],q[2]);};
+    return surface(N,4,(v,u)=>{
+      const t=v,[y,a]=at(t),[y2,a2]=at(Math.min(1,t+.006)),[y1,a1]=at(Math.max(0,t-.006));
+      const p=P(y,a),tg=P(y2,a2).sub(P(y1,a1)).normalize(),ea=.02,ey=.001;
+      const dy=P(clamp(y+ey,rows[0][0],.381),a).sub(P(clamp(y-ey,rows[0][0],.381),a));
+      const da=P(y,a+ea).sub(P(y,a-ea));
+      const n=new T.Vector3().crossVectors(da,dy).normalize();
+      const b=new T.Vector3().crossVectors(n,tg).normalize();
+      const w=(u-.5)*W,off=.0056+.0012*Math.sin(PI*Math.min(1,t/.12))+.0012*Math.sin(PI*Math.max(0,(1-t)/.12));
+      const q=p.clone().addScaledVector(b,w).addScaledVector(n,off);
+      const shade=.95-.05*Math.abs(u-.5)*2;
+      return {pos:[q.x,q.y,q.z],color:[shade,shade,shade]};
+    },true);
+  });
+}
 // Ribbed hem band that hugs the torso surface instead of a floating cylinder (no z-fighting).
 export function tailoredHem(style,frame){
   return cached('hemrib4'+style+frame,()=>surface(6,54,(v,u)=>{
@@ -322,7 +357,8 @@ export function tieKnot(style,frame){
  return clothPatch('tieKnot',style,frame,(v,u)=>[(u-.5)*mix(.019,.027,v),mix(.315,.345,v),.007+.001*Math.sin(u*PI)],12,12);
 }
 export function neckSurface(){
-  return loft('neck-real',[[.058,.072,.062,0],[.105,.058,.051,-.002],[.139,.046,.043,-.002],[.177,.047,.045,.004],[.195,.053,.047,.009]],{rings:16,sides:25});
+  // V4.2: the upper cervical column sits slightly back so the chin overhangs it and the nape tapers in.
+  return loft('neck-real2',[[.058,.072,.062,0],[.105,.056,.050,0],[.139,.046,.042,-.004],[.177,.045,.042,-.004],[.195,.044,.038,-.003]],{rings:16,sides:25});
 }
 export function pelvisSurface(){
   return cached('pelvis-real2',()=>surface(22,36,(v,w)=>{

@@ -107,6 +107,16 @@ export function buildLandmarks(scene) {
   const group = new T.Group();
   group.name = 'landmarks';
   scene.add(group);
+  // Solid ground props (flowerbeds, benches, tree trunks, lamp poles, statue plinths) as
+  // world-space AABBs so fallen NPCs can be kept clear of them.
+  const obstacles = [];
+  const addObstacle = (x0, x1, z0, z1, top = 0) => obstacles.push({
+    x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top,
+  });
+  const obstacleAt = (px, pz, margin = 0) => {
+    for (const o of obstacles) if (px > o.x0 - margin && px < o.x1 + margin && pz > o.z0 - margin && pz < o.z1 + margin) return o;
+    return null;
+  };
   const nightMats = [];
   const nm = (mat, base = 1) => { nightMats.push({ mat, base }); return mat; };
   const views = {};
@@ -528,6 +538,7 @@ export function buildLandmarks(scene) {
       for (const s of [-1, 1]) {
         const cx = s * 4.48, L = 4.1, Wd = 1.18, h = 0.30, y0 = 0.14;
         // 경계석 4변
+        addObstacle(x + cx - Wd / 2, x + cx + Wd / 2, plazaZ + bz - L / 2, plazaZ + bz + L / 2, 0.62);
         bedCurb.push({ x: cx - Wd / 2 + 0.055, y: y0 + h / 2, z: bz, sx: 0.11, sy: h, sz: L });
         bedCurb.push({ x: cx + Wd / 2 - 0.055, y: y0 + h / 2, z: bz, sx: 0.11, sy: h, sz: L });
         bedCurb.push({ x: cx, y: y0 + h / 2, z: bz - L / 2 + 0.055, sx: Wd - 0.22, sy: h, sz: 0.11 });
@@ -559,6 +570,7 @@ export function buildLandmarks(scene) {
       const bz = -112 + k * 25;
       for (const s of [-1, 1]) {
         const cx = s * 3.12, y0 = 0.14;
+        addObstacle(x + cx - 0.34, x + cx + 0.34, plazaZ + bz - 0.84, plazaZ + bz + 0.84, 0.85);
         // 좌판 슬랫 4 (zx=깊이, z=길이 1.55)
         for (let i = 0; i < 4; i++) benchWood.push({ x: cx + (-0.19 + i * 0.125), y: y0 + 0.42, z: bz, sx: 0.10, sy: 0.038, sz: 1.55 });
         // 등받이 슬랫 2
@@ -580,6 +592,7 @@ export function buildLandmarks(scene) {
       const lz = -122 + k * 27;
       for (const s of [-1, 1]) {
         const lx = s * 8.72, y0 = 0.14;
+        addObstacle(x + lx - 0.14, x + lx + 0.14, plazaZ + lz - 0.14, plazaZ + lz + 0.14, 0.5);
         lampPoles.push({ x: lx, y: y0 + 2.15, z: lz, sx: 1, sy: 1, sz: 1 });
         lampHeads.push({ x: lx, y: y0 + 4.50, z: lz, sx: 1, sy: 1, sz: 1 });
         lampCaps.push({ x: lx, y: y0 + 4.78, z: lz, sx: 1, sy: 1, sz: 1 });
@@ -602,6 +615,7 @@ export function buildLandmarks(scene) {
       for (const s of [-1, 1]) {
         const tx = s * 6.75 + (hr(k * 7 + s) - 0.5) * 0.5, y0 = 0.14;
         const sc = 0.82 + hr(k * 3 + s * 5) * 0.35;
+        addObstacle(x + tx - 0.24, x + tx + 0.24, plazaZ + tz - 0.24, plazaZ + tz + 0.24, 0.4);
         treeTrunks.push({ x: tx, y: y0 + 1.05 * sc, z: tz, sx: sc, sy: sc, sz: sc });
         treeFoliage.push({ x: tx, y: y0 + 2.45 * sc, z: tz, sx: 1.15 * sc, sy: 1.05 * sc, sz: 1.15 * sc, ry: hr(k + s) * 6.28, color: shrubCols[(k + (s > 0 ? 1 : 0)) % shrubCols.length] });
         treeFoliage.push({ x: tx + 0.2 * sc, y: y0 + 3.05 * sc, z: tz - 0.1 * sc, sx: 0.78 * sc, sy: 0.80 * sc, sz: 0.78 * sc, ry: hr(k * 2 + s) * 6.28, color: shrubCols[(k + 2 + (s > 0 ? 1 : 0)) % shrubCols.length] });
@@ -612,6 +626,7 @@ export function buildLandmarks(scene) {
     inst(trunkGeo, M(0x5b4331, { rough: 0.92 }), treeTrunks);
     inst(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), treeFoliage, true);
     // 세종대왕 동상 (남쪽 끝?) — 광장 중앙 북쪽(광화문 가까이)
+    addObstacle(x - 3.2, x + 3.2, plazaZ - 22.3, plazaZ - 17.7, 2.6);
     const sej = new T.Group(); sej.position.set(0, 0.15, -20); pl.add(sej);
     box(sej, 6.2, 2.4, 4.4, 0, 1.2, 0, mats.granite);
     box(sej, 5.2, 0.5, 3.6, 0, 2.65, 0, mats.graniteDark);
@@ -1053,5 +1068,5 @@ export function buildLandmarks(scene) {
   // 자연광(낮)에선 발광 재질을 거의 꺼 둠
   setNight(0.1);
 
-  return { group, views, nightMats, setNight };
+  return { group, views, nightMats, setNight, obstacles, obstacleAt };
 }
