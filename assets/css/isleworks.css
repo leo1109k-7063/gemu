@@ -91,6 +91,26 @@ body {
 }
 .isle-btn-line:hover { background: #fff; color: #0B1220; }
 
+/* ---------- 멀티 연결 배지 ---------- */
+.isle-net-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #4E5868;
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(78, 88, 104, .2);
+  box-shadow: 0 6px 18px rgba(28, 39, 76, .06);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.isle-net-badge.on { color: #1E7A4B; border-color: rgba(30, 122, 75, .35); background: rgba(232, 250, 240, .85); }
+.isle-net-badge.off { color: #B23A2E; border-color: rgba(178, 58, 46, .35); background: rgba(255, 238, 235, .85); }
+
 /* ---------- 게임 컨테이너 카드 (아케이드 카드 둥근 모서리·그림자) ---------- */
 .isle-frame {
   position: relative;
@@ -174,6 +194,7 @@ body {
   .isle-head h1 { font-size: 1.25rem; }
   .isle-title { gap: 8px; }
   .isle-head-side .isle-sub { display: none; }
+  .isle-net-badge { font-size: 11px; padding: 4px 9px; }
   .isle-btn { min-height: 40px; padding: 0 14px; font-size: 13px; }
   .isle-frame { border-radius: 18px; }
 }
@@ -185,6 +206,7 @@ body {
   .isle-head h1 { font-size: 1.1rem; }
   .isle-btn { min-height: 34px; padding: 0 12px; font-size: 12px; }
   .isle-head-side .isle-sub { display: none; }
+  .isle-net-badge { font-size: 10px; padding: 3px 8px; }
   .isle-frame { border-radius: 16px; }
   .isle-gate-badge { width: 48px; height: 48px; font-size: 26px; border-radius: 14px; }
   .isle-gate { gap: 6px; padding: 14px; }

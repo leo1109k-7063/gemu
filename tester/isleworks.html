@@ -21,7 +21,7 @@
 #villageInfo{font-size:10px;line-height:1.25;color:#f2dea7;margin-top:4px;font-weight:650}#placeToggle,#rotateBtn{display:none;position:absolute;z-index:5;pointer-events:auto;border:1px solid #ffffff50;border-radius:9px;background:#153a33d9;color:#ebf5da;font-weight:750;padding:7px 9px;font-size:11px;touch-action:manipulation}body.touch #placeToggle{display:block;right:20px;bottom:245px}body.touch #rotateBtn.visible{display:block;right:20px;bottom:282px}#placeToggle.active{background:#d9ce87;color:#17332b}body.touch .topright button{padding:5px 7px}#target{max-width:80vw;white-space:normal;text-align:center}#workshopHint{display:none;position:absolute;top:calc(50% + 57px);left:50%;transform:translateX(-50%);font-size:10px;color:#eff1cb;text-shadow:0 1px 3px #000;background:#102a2280;padding:3px 6px;border-radius:4px;pointer-events:none}.tabs{flex-wrap:wrap;gap:4px}.tabs button{flex:1 1 85px;padding:8px 4px}.tabs button.context{display:none}.tabs button.context.visible{display:block}.inventoryDialog{height:min(750px,94dvh)}.mapPane,.signPane,.guideRow{grid-column:1/-1}.mapPane{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px}.mapCanvas{width:min(100%,320px);height:auto;image-rendering:pixelated;border-radius:12px;border:2px solid #d7c38b}.mapPane p{margin:0;font-size:12px}.signPane{display:flex;flex-direction:column;gap:10px}.signPane textarea{resize:vertical;min-height:100px;border:1px solid #ffffff26;background:#142d28;color:#fff;padding:12px;border-radius:9px;font:inherit}.guideRow{display:flex;flex-direction:column;gap:4px;padding:10px 12px;background:#ffffff09;border:1px solid #ffffff18;border-radius:10px;font-size:13px}.guideRow b{color:#dfd59b}.guideRow span{color:#d6e1ce;font-size:12px;line-height:1.5}body.touch .tabs button{flex-basis:65px;font-size:11px;padding:7px 2px}body.touch #workshopHint{display:none!important}@media(max-height:450px){body.touch #placeToggle{right:158px;bottom:70px}body.touch #rotateBtn.visible{right:158px;bottom:105px}}
 </style>
 <!-- ↓ 바깥 껍데기(헤더·권한 카드·게임 프레임)만 아케이드 기본 디자인 토큰 -->
-<link rel="stylesheet" href="../assets/css/isleworks.css?v=20261229isle1">
+<link rel="stylesheet" href="../assets/css/isleworks.css?v=20261229isle2">
 </head>
 <body>
 <main class="isle-shell">
@@ -31,6 +31,7 @@
       <h1>🏝️ IsleWorks</h1>
     </div>
     <div class="isle-head-side">
+      <span id="netBadge" class="isle-net-badge" aria-live="polite">● 멀티 연결 확인 중…</span>
       <span class="isle-sub">복셀 섬 공방 — 채굴·제작·거래·회로 자동화</span>
       <a class="isle-btn isle-btn-line" href="../index.html">← 아케이드</a>
     </div>
@@ -42,10 +43,11 @@
     <h2>IsleWorks</h2>
     <p id="gateStatus">권한 확인 중…</p>
     <div class="isle-gate-links">
+      <button id="gateRetry" class="isle-btn isle-btn-line" type="button" hidden>다시 연결</button>
       <a class="isle-btn isle-btn-line" href="index.html">← 테스터 센터</a>
       <a class="isle-btn isle-btn-line" href="../index.html">← 아케이드</a>
     </div>
-    <small>테스트 기능 · Tester / Developer 전용</small>
+    <small>멀티플레이 전용 · Tester / Developer 전용 · 창작 모드는 Developer만</small>
   </section>
 
   <!-- 게임 원본 DOM (zip 원문 그대로) — 권한 확인 후 표시 -->
@@ -57,10 +59,10 @@
   <div id="bottom"><div id="material">초지</div><div id="bar" class="panel"></div><div id="hint">WASD 이동 · SPACE 점프 · 좌클릭 길게 채굴/공격 · 우클릭 사용/설치 · I 가방 · M 지도 · R 장치 회전 · F 비행(창작)</div></div>
 </div>
 <button id="placeToggle">배치 전용</button><button id="rotateBtn">회전 ↻</button><div id="touchUI"><div id="stick"><div id="nub"></div></div><div id="actions"><button id="down" style="visibility:hidden">↓<small>하강</small></button><button id="jump" class="jump">↑<small>점프</small></button><button id="break">−<small>파괴</small></button><button id="place">＋<small>사용·설치</small></button></div></div>
-<div id="modal"><div class="dialog"><div class="eyebrow"><b>◈</b> ISLEWORKS</div><h1 id="modalTitle">공방의 섬</h1><button id="modeSwitch" class="modeSwitch">창작으로 바꾸기</button><p id="intro">마을을 찾아 주민과 거래하고, 구리 펄스 회로로 자동화 장치를 만들어 보세요.</p><div class="controls"><div class="keyline"><kbd>W A S D</kbd>이동</div><div class="keyline"><kbd>마우스</kbd>시점</div><div class="keyline"><kbd>SPACE</kbd>점프</div><div class="keyline"><kbd>1–9 / 휠</kbd>재료 선택</div><div class="keyline"><kbd>좌 / 우 클릭</kbd>채굴 / 사용</div><div class="keyline"><kbd>I / F</kbd>가방 / 창작 비행</div></div><button id="start" class="primary">섬 탐험 시작</button><div class="secondary"><button id="new">새로운 섬 생성</button><button id="sound">효과음 켜기</button><button id="export">저장 내보내기</button><button id="import">저장 가져오기</button><input id="fileInput" type="file" accept=".json,application/json" hidden></div><div class="note">생존·창작 선택 가능 · 오프라인 · 로컬 자동 저장</div></div></div>
+<div id="modal"><div class="dialog"><div class="eyebrow"><b>◈</b> ISLEWORKS</div><h1 id="modalTitle">공방의 섬</h1><button id="modeSwitch" class="modeSwitch">창작으로 바꾸기</button><p id="intro">마을을 찾아 주민과 거래하고, 구리 펄스 회로로 자동화 장치를 만들어 보세요.</p><div class="controls"><div class="keyline"><kbd>W A S D</kbd>이동</div><div class="keyline"><kbd>마우스</kbd>시점</div><div class="keyline"><kbd>SPACE</kbd>점프</div><div class="keyline"><kbd>1–9 / 휠</kbd>재료 선택</div><div class="keyline"><kbd>좌 / 우 클릭</kbd>채굴 / 사용</div><div class="keyline"><kbd>I / F</kbd>가방 / 창작 비행</div></div><button id="start" class="primary">섬 탐험 시작</button><div class="secondary"><button id="new">새로운 섬 생성</button><button id="sound">효과음 켜기</button><button id="export">저장 내보내기</button><button id="import">저장 가져오기</button><input id="fileInput" type="file" accept=".json,application/json" hidden></div><div class="note" id="saveNote">멀티 플레이 전용 · 모든 플레이어가 같은 섬 공유 · 아이템 계정 자동 저장</div></div></div>
 <div id="inventory" class="hidden"><div class="inventoryDialog"><div class="invHead"><h2 id="invTitle">탐험 가방</h2><button id="invClose">게임으로 돌아가기</button></div><div class="invSub" id="invSub"></div><div class="tabs"><button id="tab-items">가방</button><button id="tab-craft">제작·제련</button><button id="tab-chest">보급 상자</button><button id="tab-quest">탐험 목표</button><button id="tab-map">지도</button><button id="tab-guide">회로 안내</button><button id="tab-trade" class="context">거래</button><button id="tab-machine" class="context">장치 보관</button><button id="tab-sign" class="context">안내판</button></div><div class="invBar" id="invBar"></div><div id="invGrid" class="invGrid"></div></div></div><div id="error"><h2>3D 그래픽을 시작할 수 없습니다.</h2><p>WebGL을 지원하는 최신 Chrome, Edge 또는 Safari에서 파일을 열어주세요.</p></div>
   </section>
 </main>
-<script type="module" src="../assets/js/pages/isleworks-gate.js?v=20261229isle1"></script>
+<script type="module" src="../assets/js/pages/isleworks-gate.js?v=20261229isle2"></script>
 </body>
 </html>
