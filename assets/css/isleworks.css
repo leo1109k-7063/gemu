@@ -1,0 +1,191 @@
+/* =========================================================
+   IsleWorks (tester/isleworks.html) — 바깥 껍데기 전용 CSS
+   ---------------------------------------------------------
+   gemu 아케이드 기본 디자인(design.css 토큰: #EDF1F7 배경·#0B1220 잉크·
+   #2457E6 포인트·22px 둥근 모서리·유리 카드 그림자)을 .isle-* 클래스에만 입힌다.
+   게임 내부 DOM·스타일(HTML 안 원본 <style>)은 100% 그대로 둔다.
+   ※ design.css/site.css/game-new.css/responsive.css 는 .panel·.slot·.status·canvas 같은
+      전역 선택자가 게임 내부와 충돌하므로 이 페이지에서는 불러오지 않는다.
+   ========================================================= */
+
+html, body { height: 100%; }
+body {
+  background: #EDF1F7;
+  background-image:
+    radial-gradient(at 10% 8%, rgba(110, 168, 255, .26), transparent 42%),
+    radial-gradient(at 90% 12%, rgba(183, 156, 255, .22), transparent 40%),
+    radial-gradient(at 78% 95%, rgba(111, 227, 200, .22), transparent 44%),
+    radial-gradient(at 8% 92%, rgba(255, 196, 138, .24), transparent 42%);
+  background-attachment: fixed;
+}
+
+.isle-shell {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+/* ---------- 상단 헤더 (아케이드 new-head 톤) ---------- */
+.isle-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: #0B1220;
+  font-family: 'Noto Sans KR', system-ui, -apple-system, "Malgun Gothic", sans-serif;
+}
+.isle-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.isle-head h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 3.2vw, 1.9rem);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -.03em;
+  color: #0B1220;
+  white-space: nowrap;
+}
+.isle-head-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.isle-sub {
+  color: #4E5868;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 아케이드 .btn / .btn-line 톤을 .isle-* 로만 재현 (게임 스타일과 격리) */
+.isle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform .15s, background .2s, box-shadow .2s;
+}
+.isle-btn:active { transform: scale(.97); }
+.isle-btn-line {
+  background: rgba(255, 255, 255, .72);
+  color: #0B1220;
+  border: 1px solid rgba(78, 88, 104, .2);
+  box-shadow: 0 6px 18px rgba(28, 39, 76, .06);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.isle-btn-line:hover { background: #fff; color: #0B1220; }
+
+/* ---------- 게임 컨테이너 카드 (아케이드 카드 둥근 모서리·그림자) ---------- */
+.isle-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #243d40;
+  border: 1px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 18px 40px rgba(28, 39, 76, .14), inset 0 1px 0 #fff;
+  isolation: isolate;
+}
+.isle-frame[hidden] { display: none !important; }
+
+/* ---------- 권한 게이트 카드 (아케이드 new-card 유리 톤) ---------- */
+.isle-gate {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 28px 22px;
+  margin: 0;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 12px 32px rgba(28, 39, 76, .10), inset 0 1px 0 #fff;
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  color: #0B1220;
+  font-family: 'Noto Sans KR', system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  overflow: auto;
+}
+.isle-gate[hidden] { display: none !important; }
+.isle-gate-badge {
+  flex: none;
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(28, 39, 76, .10), inset 0 1px 0 #fff;
+  font-size: 34px;
+  line-height: 1;
+}
+.isle-gate h2 {
+  margin: 2px 0 0;
+  font-size: clamp(1.5rem, 4.4vw, 2.1rem);
+  font-weight: 900;
+  letter-spacing: -.03em;
+  color: #0B1220;
+}
+.isle-gate p {
+  margin: 0;
+  color: #4E5868;
+  font-size: 15px;
+  line-height: 1.6;
+  font-weight: 500;
+}
+.isle-gate small { color: #8A94A6; font-size: 12px; }
+.isle-gate-links {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width: 640px) {
+  .isle-shell {
+    gap: 8px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  .isle-head h1 { font-size: 1.25rem; }
+  .isle-title { gap: 8px; }
+  .isle-head-side .isle-sub { display: none; }
+  .isle-btn { min-height: 40px; padding: 0 14px; font-size: 13px; }
+  .isle-frame { border-radius: 18px; }
+}
+@media (max-width: 380px) {
+  .isle-head-side .isle-btn { display: none; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .isle-shell { gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .isle-head h1 { font-size: 1.1rem; }
+  .isle-btn { min-height: 34px; padding: 0 12px; font-size: 12px; }
+  .isle-head-side .isle-sub { display: none; }
+  .isle-frame { border-radius: 16px; }
+  .isle-gate-badge { width: 48px; height: 48px; font-size: 26px; border-radius: 14px; }
+  .isle-gate { gap: 6px; padding: 14px; }
+}
