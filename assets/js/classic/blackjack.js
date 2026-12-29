@@ -1,7 +1,7 @@
 // 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
 import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261224balance1';
 import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
-import * as Bias from '../casino-bias.js?v=20261217casino1';
+import * as Bias from '../casino-bias.js?v=20261229bj2';
 import * as Casino from '../casino-api.js?v=20261223green1';
 import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261223green1';
 
@@ -237,7 +237,7 @@ function resolve() {
       const dealerTotal = handValue(game.dealer);
       if (dealerTotal < 17) {
         let card = null;
-        if (ui.contract?.target && ui.round) card = Bias.bjDealerCard(game.shoe, ui.round, game.dealer, ui.contract.rnd);
+        if (ui.contract?.target && ui.round) card = Bias.bjDealerCard(game.shoe, ui.round, game.dealer, ui.contract.rnd, game.player);
         game.dealer.push(card || draw());
         render();
         setTimeout(playDealer, 620);
