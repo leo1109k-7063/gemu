@@ -1,9 +1,9 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import {testerStatus,testerError} from '../tester-api.js?v=63';
-import {VEHICLES,VEHICLE_MAP,CATS} from './data.js?v=20261229cars3';
-import {makeCar} from './model.js?v=20261229cars3';
-import {makeBoarding} from './occupants.js?v=20261229cars3';
-import {getSpecs,SPEC_SOURCES} from './specs.js?v=20261229cars3';
+import {VEHICLES,VEHICLE_MAP,CATS} from './data.js?v=20261229cars6';
+import {makeCar} from './model.js?v=20261229cars6';
+import {makeBoarding} from './occupants.js?v=20261229cars6';
+import {getSpecs,SPEC_SOURCES} from './specs.js?v=20261229cars6';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let current=null,selected=VEHICLES[0],filter='all',serial=0,busMod,renderer,scene,camera,ground,key,fill,env,stage;
 let az=.72,el=.23,dist=8,preset='orbit',night=false,auto=false,rolling=false,lights=false,doors=false,doorAmount=0,steer=0,prev=0,raf=0;
