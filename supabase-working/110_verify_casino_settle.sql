@@ -18,6 +18,7 @@ DECLARE
 BEGIN
   SELECT p.id, p.password_hash INTO v_norm, v_pw FROM public.game_profiles p
    WHERE p.is_developer IS NOT TRUE AND p.password_hash IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM public.game_casino_tickets t WHERE t.profile_id=p.id AND t.settled_at IS NULL)
    ORDER BY p.account_number NULLS FIRST LIMIT 1;
   IF v_norm IS NULL THEN RAISE EXCEPTION 'no test account'; END IF;
   INSERT INTO public.game_bank_sessions(token_hash, profile_id, expires_at, password_fingerprint)
