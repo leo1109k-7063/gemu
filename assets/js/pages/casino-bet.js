@@ -1,8 +1,10 @@
 // 게임 안 참가 창 — 카지노 게임 5종이 페이지를 열면 먼저 이 창을 띄웁니다.
 //  · 0(일반 플레이)을 고르면 로그인·칩 없이 바로 게임이 시작됩니다.
 //  · 1칩 이상을 고르면 계정 인증 후 칩 계약(ticket)을 만들어 페이지 안에서 이어서 플레이합니다.
-import * as C from '../casino-api.js?v=20261223green1';
+import * as C from '../casino-api.js?v=20261229testblock1';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
+import { isTesterDebugActive, refreshTesterDebug } from '../dev-reveal.js?v=112';
+const DEBUG_BLOCK_TEXT = '🔒 디버그 모드에서는 카지노 베팅이 제한됩니다. 테스트 센터에서 디버그를 해제한 뒤 다시 이용해 주세요.';
 
 const QUICK_BASE = [0, 5, 10, 25, 50, 100, 500, 1000, 1500, 3000, 5000, 10000, 25000, 50000, 100000];
 const DEFAULT_MAX_STAKE = 1500;
@@ -88,6 +90,7 @@ export function openBet({ game, title, note = '' }) {
     let maxStake = DEFAULT_MAX_STAKE;
     let busy = false;
     let opened = false;
+    let debugBlocked = false;
 
     const wrap = el('div', 'casinob-wrap');
     wrap.setAttribute('role', 'dialog');
@@ -117,6 +120,11 @@ export function openBet({ game, title, note = '' }) {
     const oddsLine = el('p', 'casinob-odds', '칩 정산 확률 불러오는 중…');
     card.append(oddsLine);
 
+    const debugNotice = el('p', 'casinob-debug-block', DEBUG_BLOCK_TEXT);
+    debugNotice.hidden = true;
+    debugNotice.setAttribute('role', 'alert');
+    card.append(debugNotice);
+
     const quick = el('div', 'casinob-quick');
     let quickButtons = [];
     function buildQuick() {
@@ -126,7 +134,8 @@ export function openBet({ game, title, note = '' }) {
         b.type = 'button';
         b.dataset.stake = String(v);
         b.setAttribute('aria-pressed', String(v === stake));
-        b.addEventListener('click', () => { stake = v; input.value = String(v); sync(); });
+        b.disabled = debugBlocked && v > 0;
+        b.addEventListener('click', () => { if (debugBlocked && v > 0) return; stake = v; input.value = String(v); sync(); });
         quick.append(b);
         return b;
       });
@@ -146,6 +155,7 @@ export function openBet({ game, title, note = '' }) {
     input.inputMode = 'numeric';
     input.addEventListener('input', () => {
       const n = Number(input.value);
+      if (debugBlocked && n > 0) { input.value = '0'; stake = 0; sync(); return; }
       stake = Number.isInteger(n) && n >= 0 && n <= maxStake ? n : NaN;
       sync();
     });
@@ -161,6 +171,7 @@ export function openBet({ game, title, note = '' }) {
       input.max = String(maxStake);
       fieldLabel.nodeValue = `직접 입력 (0~${C.num(maxStake)}칩)`;
       if (Number.isInteger(stake) && stake > maxStake) stake = NaN;
+      applyDebugBlock();
       sync();
     }
 
@@ -201,12 +212,27 @@ export function openBet({ game, title, note = '' }) {
       msg.dataset.kind = kind;
     }
 
+    /** 테스터 디버그 모드: 1칩 이상 베팅(참가비) 선택을 막고 0(일반 플레이)만 허용 */
+    function applyDebugBlock() {
+      debugNotice.hidden = !debugBlocked;
+      quickButtons.forEach(b => { const v = Number(b.dataset.stake); b.disabled = debugBlocked && v > 0; b.setAttribute('aria-disabled', String(debugBlocked && v > 0)); });
+      if (debugBlocked) {
+        input.max = '0';
+        fieldLabel.nodeValue = '디버그 모드에서는 0(일반 플레이)만 선택할 수 있습니다';
+        if (stake > 0 || !Number.isInteger(stake)) { stake = 0; input.value = '0'; }
+      } else {
+        input.max = String(maxStake);
+        fieldLabel.nodeValue = `직접 입력 (0~${C.num(maxStake)}칩)`;
+      }
+    }
+
     function sync() {
       quickButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.stake) === stake)));
       const needsAuth = stake > 0;
       authForm.hidden = !(needsAuth && loggedIn && !getBankToken());
       startBtn.disabled = busy || (!Number.isInteger(stake) || stake < 0 || stake > maxStake);
       startBtn.textContent = !Number.isInteger(stake) ? '게임 시작' : stake === 0 ? '일반 플레이 시작' : `${C.num(stake)}칩 참가비 내고 시작`;
+      if (debugBlocked && stake > 0) { say(DEBUG_BLOCK_TEXT, 'err'); startBtn.disabled = true; return; }
       if (!Number.isInteger(stake)) { say(`0~${C.num(maxStake)} 사이 정수를 입력하세요.`, 'err'); return; }
       if (pending && stake > 0) { say(C.errorText({ message: 'CASINO_PENDING' }) + ' 그린 센터에서 정산을 끝낸 뒤 새로 참가할 수 있습니다.', 'err'); startBtn.disabled = true; return; }
       if (stake > 0 && !loggedIn) { say('참가비를 내려면 홈에서 아케이드 계정으로 로그인해 주세요. 지금은 0(일반 플레이)으로 바로 즐길 수 있습니다.', 'err'); return; }
@@ -233,6 +259,7 @@ export function openBet({ game, title, note = '' }) {
     }
 
     async function loadWallet() {
+      if (loggedIn) { await refreshTesterDebug(); debugBlocked = isTesterDebugActive(); applyDebugBlock(); }
       if (!loggedIn) { await loadOdds(); sync(); return; }
       try {
         const s = await C.state();
@@ -272,6 +299,7 @@ export function openBet({ game, title, note = '' }) {
 
     startBtn.addEventListener('click', async () => {
       if (busy) return;
+      if (debugBlocked && stake > 0) { say(DEBUG_BLOCK_TEXT, 'err'); return; }
       if (!Number.isInteger(stake) || stake < 0 || stake > maxStake) { say(`0~${C.num(maxStake)} 사이 정수를 입력하세요.`, 'err'); return; }
       if (stake === 0) { close({ stake: 0, ticket: null, chips }); return; }
       if (!loggedIn) { say('참가비를 내려면 홈에서 로그인해 주세요.', 'err'); return; }

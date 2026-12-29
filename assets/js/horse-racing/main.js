@@ -1,6 +1,8 @@
 // 🏇 경마 시뮬레이터 — 화면/캔버스/트랙 스크롤/카지노 칩 연동
-import * as C from '../casino-api.js?v=20261223green1';
+import * as C from '../casino-api.js?v=20261229testblock1';
 import { getSession, saveSession, getBankToken, saveBankToken } from '../game-api.js?v=20261208bank1';
+import { isTesterDebugActive, refreshTesterDebug } from '../dev-reveal.js?v=112';
+const DEBUG_BLOCK_TEXT = '🔒 테스트 디버그 모드가 켜져 있어 카지노 칩 베팅(마권 구매)이 제한됩니다. 테스트 센터에서 디버그를 해제한 뒤 다시 이용해 주세요.';
 import {
   HORSES, HORSE_BY_ID, JOCKEYS, JOCKEY_BY_ID, COATS, MANE_COLORS, SILK_PATTERNS, gradeOf, GRADES,
 } from './horses.js?v=20261221horse3';
@@ -35,7 +37,7 @@ const S = {
   data: null,
   mode: 'general',
   generalLedger: { free: true, tickets: [], seq: 0 },
-  casinoLedger: { kind: 'casino', chips: null, maxStake: 1500, tickets: [], seq: 0, auth: 'unknown', busy: false, error: '' },
+  casinoLedger: { kind: 'casino', chips: null, maxStake: 1500, tickets: [], seq: 0, auth: 'unknown', busy: false, error: '', debugBlocked: false },
   camera: null,
   setup: null,
   market: null,
@@ -107,7 +109,7 @@ function restoreOrCreateRace() {
     S.casinoLedger = {
       kind: 'casino', chips: null, maxStake: 1500,
       tickets: Array.isArray(open.casinoTickets) ? open.casinoTickets : [],
-      seq: open.casinoSeq || 0, auth: 'unknown', busy: false, error: '',
+      seq: open.casinoSeq || 0, auth: 'unknown', busy: false, error: '', debugBlocked: false,
     };
     S.ledger = S.generalLedger;
     S.odds = computeOdds(S.market);
@@ -211,6 +213,8 @@ async function loadCasinoConfig() {
 async function refreshCasinoWallet(showStatus = false) {
   refreshCasinoAuth();
   if (S.casinoLedger.auth !== 'ready') { renderAll(); return; }
+  await refreshTesterDebug();
+  S.casinoLedger.debugBlocked = isTesterDebugActive();
   try {
     const st = await C.state();
     S.casinoLedger.chips = Number(st.chips) || 0;
@@ -221,7 +225,7 @@ async function refreshCasinoWallet(showStatus = false) {
     if (showStatus) setStatus(`카지노 지갑을 불러왔습니다 — 보유 ${fmt(S.casinoLedger.chips)}칩`);
   } catch (e) {
     S.casinoLedger.error = C.errorText(e);
-    if (e?.message === 'BANK_AUTH_REQUIRED') { saveBankToken(null, null); S.casinoLedger.auth = 'need-auth'; }
+    if (e?.message === 'BANK_AUTH_REQUIRED') { saveBankToken(null, null); S.casinoLedger.auth = 'need-auth'; S.casinoLedger.debugBlocked = false; }
   }
   renderAll();
 }
@@ -254,6 +258,7 @@ function setMode(mode) {
 }
 async function buyCasinoTicket() {
   if (S.casinoLedger.busy) return;
+  if (S.casinoLedger.debugBlocked) { S.casinoLedger.error = DEBUG_BLOCK_TEXT; setStatus(DEBUG_BLOCK_TEXT, true); renderAll(); return; }
   try {
     refreshCasinoAuth();
     const def = BET_BY_KEY[S.betType];
@@ -624,7 +629,7 @@ function renderCasinoPanel() {
   refreshCasinoAuth();
   const L = S.casinoLedger;
   const p = getSession();
-  const key = [L.auth, L.chips, L.busy, L.error, p?.nickname || '', L.tickets.length, casinoMaxStake()].join('|');
+  const key = [L.auth, L.chips, L.busy, L.error, p?.nickname || '', L.tickets.length, casinoMaxStake(), L.debugBlocked].join('|');
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   if (L.auth === 'need-login') {
@@ -661,6 +666,7 @@ function renderCasinoPanel() {
     return;
   }
   box.innerHTML = `<h3>🎰 카지노 칩 참가 <small>${esc(p?.nickname || '')} 계정 · 인증됨</small></h3>
+    ${L.debugBlocked ? `<p class="status-line error" role="alert">${esc(DEBUG_BLOCK_TEXT)}</p>` : ''}
     <p>보유 칩 <b>${L.chips == null ? '…' : fmt(L.chips)}</b>칩 · 마권 1장당 1~${fmt(casinoMaxStake())}칩 · 구매 즉시 차감, 경주 종료 후 상금 자동 입금(최대 ${CASINO_MAX_ODDS}배 상한)</p>
     <p class="mini">카지노 칩 마권은 구매 후 취소·수정·환불되지 않습니다. 경주 도중 페이지를 떠나면 그 경주 마권은 정산되지 않습니다. 칩은 그린 센터에서 코인으로 구매할 수 있습니다.</p>
     ${L.error ? `<p class="status-line error">${esc(L.error)}</p>` : ''}`;
@@ -1020,6 +1026,7 @@ function updateBetPreview() {
     const auth = refreshCasinoAuth();
     if (auth === 'need-login') hint = '카지노 칩 참가는 홈에서 아케이드 계정으로 로그인한 뒤 이용할 수 있습니다.';
     else if (auth === 'need-auth') hint = '위 카지노 칩 패널에서 계정 비밀번호로 인증하면 참가할 수 있습니다.';
+    if (S.casinoLedger.debugBlocked) hint = DEBUG_BLOCK_TEXT;
   }
   if (picksValid && odds) {
     el.innerHTML = casino
@@ -1040,9 +1047,9 @@ function updateBetPreview() {
     if (!validAmt && rawAmount !== 0) extra += `<div class="mini neg">1~${fmt(casinoMaxStake())}칩 사이 정수를 입력하세요.</div>`;
     if (validAmt && rawAmount > bal) extra += `<div class="mini neg">보유 칩이 ${fmt(rawAmount - bal)}칩 부족합니다. 칩은 그린 센터에서 코인으로 구매할 수 있어요.</div>`;
     if (extra) el.innerHTML += extra;
-    const disabled = !picksValid || !validAmt || rawAmount > bal || S.casinoLedger.auth !== 'ready' || S.casinoLedger.busy || S.casinoLedger.chips == null;
+    const disabled = !picksValid || !validAmt || rawAmount > bal || S.casinoLedger.auth !== 'ready' || S.casinoLedger.busy || S.casinoLedger.chips == null || S.casinoLedger.debugBlocked;
     buy.disabled = disabled;
-    buy.textContent = S.casinoLedger.busy ? '칩 차감 처리 중…' : (validAmt ? `마권 구매 · ${fmt(rawAmount)} 칩` : '금액을 입력하세요');
+    buy.textContent = S.casinoLedger.debugBlocked ? '디버그 모드 · 카지노 베팅 제한' : S.casinoLedger.busy ? '칩 차감 처리 중…' : (validAmt ? `마권 구매 · ${fmt(rawAmount)} 칩` : '금액을 입력하세요');
     return;
   } else {
     // 일반 플레이: 잔액·부족 체크 없음. 금액 단위(100)와 최소 금액만 검사한다.

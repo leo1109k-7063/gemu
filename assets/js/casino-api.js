@@ -1,12 +1,13 @@
 import { SUPABASE_URL,SUPABASE_ANON_KEY } from './config.js';
 import { getSession,saveSession,getBankToken,saveBankToken,loginAccount,getGamblingPledgeStatus } from './game-api.js?v=20261222pledge1';
+import { refreshTesterDebug } from './dev-reveal.js?v=112';
 // 카지노 테이블은 실제 카지노에 있는 게임만 둡니다. 원카드·솔리테어·프리셀은 클래식 게임 센터로 돌아갔습니다(73 SQL 이전 티켓 호환 유지).
 export const games={blackjack:'블랙잭 21',baccarat:'바카라',poker:'카지노 포커',slots:'슬롯머신',roulette:'유럽식 룰렛'};
 export const OLD_GAMES={onecard:'원카드',solitaire:'클론다이크 솔리테어',freecell:'프리셀'};
 export const isCasinoGame=g=>Object.hasOwn(games,g);
 export const num=n=>Number(n).toLocaleString('ko-KR');
 export const requestId=()=>crypto.randomUUID();
-const errors={BANK_AUTH_REQUIRED:'계정 인증이 필요합니다. 다시 로그인하거나 비밀번호를 입력해 주세요.',CASINO_BAD_AMOUNT:'허용 범위의 정수를 입력하세요.',CASINO_BAD_RATE:'구매·판매율은 1~10000이며 판매율은 구매율 이하여야 합니다.',CASINO_BAD_ODDS:'게임별 확률 3개의 합은 100%여야 합니다.',CASINO_NO_COINS:'코인이 부족합니다.',CASINO_NO_CHIPS:'칩이 부족합니다.',CASINO_PENDING:'정산하지 않은 게임이 있습니다.',CASINO_CONFIG_CHANGED:'설정이 변경되었습니다. 새 조건을 확인한 뒤 다시 시도하세요.',CASINO_BAD_TICKET:'유효한 본인 게임 기록이 아닙니다.',CASINO_DEV_ONLY:'개발자 전용 기능입니다.',CASINO_ZERO_EXCHANGE:'판매 금액이 1코인 미만입니다. 칩 수량을 늘려 주세요.',CASINO_LIMIT:'잔액 한도에 도달했습니다.',CASINO_BAD_RESULT:'게임 결과를 확인하지 못해 정산하지 않았습니다.',CASINO_BAD_REQUEST:'같은 요청 번호로 다른 금액을 보냈습니다. 새로고침 후 다시 시도하세요.',CASINO_LOGIN_REQUIRED:'칩을 걸려면 먼저 아케이드 계정으로 로그인해 주세요.'};
+const errors={BANK_AUTH_REQUIRED:'계정 인증이 필요합니다. 다시 로그인하거나 비밀번호를 입력해 주세요.',CASINO_BAD_AMOUNT:'허용 범위의 정수를 입력하세요.',CASINO_BAD_RATE:'구매·판매율은 1~10000이며 판매율은 구매율 이하여야 합니다.',CASINO_BAD_ODDS:'게임별 확률 3개의 합은 100%여야 합니다.',CASINO_NO_COINS:'코인이 부족합니다.',CASINO_NO_CHIPS:'칩이 부족합니다.',CASINO_PENDING:'정산하지 않은 게임이 있습니다.',CASINO_CONFIG_CHANGED:'설정이 변경되었습니다. 새 조건을 확인한 뒤 다시 시도하세요.',CASINO_BAD_TICKET:'유효한 본인 게임 기록이 아닙니다.',CASINO_DEV_ONLY:'개발자 전용 기능입니다.',CASINO_ZERO_EXCHANGE:'판매 금액이 1코인 미만입니다. 칩 수량을 늘려 주세요.',CASINO_LIMIT:'잔액 한도에 도달했습니다.',CASINO_BAD_RESULT:'게임 결과를 확인하지 못해 정산하지 않았습니다.',CASINO_BAD_REQUEST:'같은 요청 번호로 다른 금액을 보냈습니다. 새로고침 후 다시 시도하세요.',CASINO_LOGIN_REQUIRED:'칩을 걸려면 먼저 아케이드 계정으로 로그인해 주세요.',CASINO_TEST_DEBUG_BLOCKED:'테스트 디버그 모드에서는 카지노 칩 베팅이 제한됩니다. 테스트 센터에서 디버그를 해제한 뒤 다시 이용해 주세요.'};
 export const errorText=e=>{const m=e?.message||'';if(m.startsWith('GAMBLING_PLEDGE_BLOCKED')){return '도박 근절 서명 후 2시간 동안 그린 센터 이용이 제한됩니다. 남은 시간이 지나면 다시 이용할 수 있습니다.';}if(m.startsWith('CASINO_BANNED')){const r=m.replace(/^CASINO_BANNED:?\s*/,'').trim();return `그린 센터 참가가 금지된 계정이에요. 사유: ${r||'부적절한 코인·XP 획득'} — 칩 구매·참가가 제한됩니다.`;}return errors[m]||(/PGRST202|Could not find the function/i.test(m)?'카지노 SQL(69·70·73번)을 먼저 적용해 주세요.':m||'처리하지 못했습니다.');};
 async function call(name,body={},auth=true){
  const token=getBankToken(); if(auth&&!token)throw new Error('BANK_AUTH_REQUIRED');
@@ -16,7 +17,7 @@ async function call(name,body={},auth=true){
  if(auth&&token===getBankToken()&&Number.isInteger(data.coins)){const p=getSession();if(p){saveSession({...p,coins:data.coins});window.dispatchEvent(new CustomEvent('gemu-xp-updated',{detail:data}));}}
  return data;
 }
-export async function unlock(password){const p=getSession();if(!p?.id)throw new Error('BANK_AUTH_REQUIRED');const r=await loginAccount(p.nickname,password);if(r.profile?.id!==p.id||!r.bank_token)throw new Error('BANK_AUTH_REQUIRED');saveSession({...p,...r.profile,authVersion:2});saveBankToken(p.id,r.bank_token);return r;}
+export async function unlock(password){const p=getSession();if(!p?.id)throw new Error('BANK_AUTH_REQUIRED');const r=await loginAccount(p.nickname,password);if(r.profile?.id!==p.id||!r.bank_token)throw new Error('BANK_AUTH_REQUIRED');saveSession({...p,...r.profile,authVersion:2});saveBankToken(p.id,r.bank_token);await refreshTesterDebug();return r;}
 export const config=()=>call('config',{},false);
 export const state=()=>call('state');
 export const exchange=(kind,amount,revision,id)=>call('exchange',{p_kind:kind,p_amount:amount,p_revision:revision,p_request_id:id});

@@ -5,9 +5,19 @@
 import { getSession, getBankToken } from './game-api.js';
 import { testCenter } from './test-center-api.js?v=65';
 let serverDebug=null;
-if(getBankToken()) { try { serverDebug=await testCenter('debug_status'); } catch {} }
-const loadedProfile=getSession()?.id;
+let loadedProfile=getSession()?.id??null;
+async function fetchServerDebug(){
+  if(!getBankToken()){serverDebug=null;return null;}
+  try{ serverDebug=await testCenter('debug_status'); loadedProfile=getSession()?.id??null; }
+  catch{ serverDebug=null; }
+  return serverDebug;
+}
+await fetchServerDebug();
 export function isTesterDebugGame(game){return Boolean(serverDebug && !serverDebug.developer && loadedProfile===getSession()?.id && serverDebug.debug.includes(game));}
+/** 참가 창의 비밀번호 인증처럼 뒤늦게 은행 토큰이 생겼을 때 디버그 상태를 다시 읽어옵니다. */
+export async function refreshTesterDebug(){return fetchServerDebug();}
+/** 테스터(비개발자)가 어떤 게임이든 디버그를 켜 둔 상태 — 그린 센터(카지노) 칩 베팅 제한 대상 */
+export function isTesterDebugActive(){return Boolean(serverDebug && serverDebug.developer===false && loadedProfile && loadedProfile===getSession()?.id && Array.isArray(serverDebug.debug) && serverDebug.debug.length>0);}
 
 /** 게임별 localStorage 설정 키 앞부분 (뒤에 계정 id 또는 닉네임이 붙습니다) */
 export const DEV_REVEAL_SETTINGS = {

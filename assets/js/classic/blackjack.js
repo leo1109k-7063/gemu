@@ -1,9 +1,9 @@
 // 블랙잭 21 — AI 딜러 대전, 히트 · 스탠드 · 더블다운, 5라운드 매치
-import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261224balance1';
-import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=65';
+import { showResult, newMatchId, toast, mountRewardNote } from '../classic-rewards.js?v=20261229testblock1';
+import { isDevRevealEnabled, setDevRevealBadge } from '../dev-reveal.js?v=112';
 import * as Bias from '../casino-bias.js?v=20261229bj2';
-import * as Casino from '../casino-api.js?v=20261223green1';
-import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261223green1';
+import * as Casino from '../casino-api.js?v=20261229testblock1';
+import { openBet, showContract, showSettle } from '../pages/casino-bet.js?v=20261229testblock1';
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_CHAR = { S: '♠', H: '♥', D: '♦', C: '♣' };

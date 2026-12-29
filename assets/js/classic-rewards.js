@@ -4,10 +4,10 @@
 //  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
 //  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
 // =========================================================
-import * as Casino from './casino-api.js?v=20261223green1';
+import * as Casino from './casino-api.js?v=20261229testblock1';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getSession, saveSession } from './game-api.js';
-import { isTesterDebugGame } from './dev-reveal.js?v=65';
+import { isTesterDebugGame } from './dev-reveal.js?v=112';
 import { isConnect4Developer, CONNECT4_DEV_ONLY_MESSAGE } from './classic/connect4-access.js?v=20261221devlock1';
 
 /** 이 모듈이 담당하는 게임 목록 (서버 화이트리스트와 같아야 합니다) */
