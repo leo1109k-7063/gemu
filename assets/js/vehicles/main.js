@@ -1,9 +1,10 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import {testerStatus,testerError} from '../tester-api.js?v=63';
-import {VEHICLES,VEHICLE_MAP,CATS} from './data.js?v=20261229cars6';
+import {VEHICLES,VEHICLE_MAP,CATS} from './data.js?v=20261229cars3';
 import {makeCar} from './model.js?v=20261229cars6';
-import {makeBoarding} from './occupants.js?v=20261229cars6';
-import {getSpecs,SPEC_SOURCES} from './specs.js?v=20261229cars6';
+import {makeBoarding} from './occupants.js?v=20261229cars3';
+import {getSpecs,SPEC_SOURCES} from './specs.js?v=20261230cars7';
+import {getVehiclePhysicsProfile,PHYSICS_STATUS} from './physics-specs.js?v=20261230cars7';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let current=null,selected=VEHICLES[0],filter='all',serial=0,busMod,renderer,scene,camera,ground,key,fill,env,stage;
 let az=.72,el=.23,dist=8,preset='orbit',night=false,auto=false,rolling=false,lights=false,doors=false,doorAmount=0,steer=0,prev=0,raf=0;
@@ -63,8 +64,49 @@ function showSpecs(d,m){
  const values=[['차체 형식',spec.kind],['승차 정원',spec.seats+(String(spec.seats).includes('정원')?'':'명')],['엔진 / 동력원',spec.engine],['최고출력',spec.power],['구동 방식',spec.drive],['변속기',spec.gear],['도어',m.typeId?'2개 출입문':d.doors+'개'],['축간 거리',d.WB.toFixed(3)+' m']];
  if(!m.typeId){values.push(['최저지상고 (모델)',Math.round(d.clear*1000)+' mm'],['앞/뒤 오버행 (모델)',Math.round(d.fo*1000)+' / '+Math.round((d.L-d.WB-d.fo)*1000)+' mm'],['타이어 외경 (모델)',Math.round(2*d.r*1000)+' mm'],['타이어 폭 (모델)',Math.round(d.tw*1000)+' mm']);}
  for(const [k,v] of values){const item=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;item.append(dt,dd);grid.append(item)}
- $('specNote').textContent=(spec.note?spec.note+' · ':'')+'대표 연식·사양 및 3D 모델 참고값입니다. 트림·시장별 차이가 있으며 인증 제원 또는 주행 물리 수치가 아닙니다.';
+ $('specNote').textContent=(spec.note?spec.note+' · ':'')+'위 치수는 3D 모델의 참고값입니다. 아래 주행 물리 제원은 별도로 선정한 실차 대표 트림의 수치입니다.';
  const link=$('specSource');link.hidden=!SPEC_SOURCES[d.id];if(!link.hidden)link.href=SPEC_SOURCES[d.id];else link.removeAttribute('href');
+}
+// R7: one numeric profile per vehicle. Exports data without starting a driving simulation.
+const physicsFormat=(v,d=1)=>Number(v).toLocaleString('ko-KR',{maximumFractionDigits:d});
+function showPhysics(d){
+ const profile=getVehiclePhysicsProfile(d),grid=$('physicsDetails'),tuning=$('physicsTuning'),sources=$('physicsSources'),button=$('physicsExport');
+ grid.replaceChildren();tuning.replaceChildren();sources.replaceChildren();button.disabled=!profile;
+ $('physicsTrim').textContent='';$('physicsNote').textContent='';
+ if(!profile)return;
+ const p=profile.physics,e=profile.evidence;
+ $('physicsTrim').textContent=profile.trim+' · '+p.drive+' · '+(d.id==='avante'?'IVT':p.forwardGears===1?'단일 감속기':p.forwardGears+'단');
+ function add(where,title,key,unit,precision=1){
+  const ev=e[key],item=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd'),mark=document.createElement('small');
+  dt.textContent=title;dd.textContent=ev.value===null?'—':physicsFormat(ev.value,precision)+(unit?' '+unit:'');
+  mark.className='evidence-label ev-'+ev.status;mark.textContent=PHYSICS_STATUS[ev.status];
+  const nums=ev.sources.map(x=>x+1);
+  if(nums.length)mark.textContent+=' ['+nums.join(', ')+']';
+  if(ev.note)mark.title=ev.note;
+  if(ev.note){const msg=document.createElement('span');msg.className='evidence-note';msg.textContent=ev.note;dd.append(mark,msg)}else dd.append(mark);
+  item.append(dt,dd);where.append(item);
+ }
+ add(grid,'최고속도','topSpeedKph','km/h',0);
+ add(grid,'0–100 km/h 가속','accel0To100S','초',2);
+ if(p.accel0To50S!==null)add(grid,'0–50 km/h 가속','accel0To50S','초',2);
+ add(grid,'기준 중량','massKg','kg',0);
+ add(grid,p.brakeReferenceSpeedKph+'–0 km/h 제동거리','brakeDistanceM','m',2);
+ add(grid,'등가 평균 감속도','brakeDecelMps2','m/s²',2);
+ add(grid,'등가 평균 제동력','brakeForceN','N',0);
+ add(grid,'최소 회전반경','minTurningRadiusM','m',3);
+ add(grid,'최고출력','powerKw','kW',1);
+ add(grid,'최대토크','torqueNm','Nm',1);
+ add(grid,'물리 축거','wheelbaseM','m',4);
+ add(tuning,'전륜 구동력 배분','frontDriveFraction','',2);
+ add(tuning,'전륜 제동 배분','frontBrakeFraction','',2);
+ add(tuning,'공기저항계수 Cd','dragCoefficient','',3);
+ add(tuning,'전면 투영면적','frontalAreaM2','m²',2);
+ add(tuning,'구름저항계수','rollingResistanceCoefficient','',3);
+ $('physicsNote').textContent='제조사·실측·참고·계산·추정 구분. 제동력은 기준 중량×평균 감속도의 등가값(건조·평지, 운전자 반응거리 제외)이며 실제 캘리퍼 제동력이나 순간 최대값이 아닙니다. '+profile.massBasis+' · '+profile.turningBasis+(profile.note?' · '+profile.note:'');
+ for(const [i,src] of profile.sources.entries()){
+  const li=document.createElement('li'),a=document.createElement('a');a.textContent=(i+1)+'. '+src.label;a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';li.append(a);sources.append(li)
+ }
+ button.onclick=()=>{const json=new Blob([JSON.stringify({id:d.id,schemaVersion:1,...profile},null,2)],{type:'application/json'}),url=URL.createObjectURL(json),a=document.createElement('a');a.href=url;a.download=d.id+'-physics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 }
 function showBoarding(force=false){
  const box=$('boardingDoors'),active=boarding?.active,signature=boarding?boarding.states.map(s=>Number(s.occupied)).join('')+':'+(active?.slot??'-')+':'+loading:'none';
@@ -82,7 +124,7 @@ function showBoarding(force=false){
  $('boardingStatus').textContent=active?boarding.points[active.slot].label+(active.exit?' 하차 중…':' 탑승 중…'):boarding.states.filter(s=>s.occupied).length+'명 탑승 중 · 문을 선택하여 탑승하거나 내립니다.';
 }
 async function choose(d){
- const token=++serial;selected=d;loading=true;$('loading').hidden=false;$('loading').textContent='차량 모델 생성 중…';renderList();updateInfo(d);showBoarding(true);
+ const token=++serial;selected=d;loading=true;$('loading').hidden=false;$('loading').textContent='차량 모델 생성 중…';renderList();updateInfo(d);showPhysics(d);showBoarding(true);
  await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));if(token!==serial)return;
  let next;
  try{

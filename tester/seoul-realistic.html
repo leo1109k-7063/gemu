@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101820">
 <title>🌆 구체적 스킨 탐험 | 테스터 센터</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌆%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/seoul-realistic.css?v=20261228human4fix3">
+<link rel="stylesheet" href="../assets/css/seoul-realistic.css?v=20261230gta1">
 <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -53,6 +53,7 @@
   </label>
   <button type="button" id="btnAvatar" title="외형 / 의상 선택">🧥 외형</button>
   <button type="button" id="btnWeapon" title="Tab — 무기 선택 (GTA5 총기 50종)">🔫 무기</button>
+  <button type="button" id="btnGarage" title="🚗 차고 — 차량 소환 (G)">🚗 차고</button>
   <button type="button" id="btnMap" title="M — 전체 지도">🗺️ 지도</button>
   <button type="button" id="btnSprint" title="R — 질주 40m/s 토글">⚡ 질주</button>
   <button type="button" id="btnFly" title="F — 자유 비행 토글">🕊️ 비행</button>
@@ -105,6 +106,62 @@
   <div id="whReloadBar"><i id="whReloadFill"></i></div>
 </section>
 
+<!-- 차량 HUD · 탑승/하차 문맥 버튼 -->
+<section id="driveHud" class="panel hidden" aria-label="차량 상태">
+  <div class="dh-top"><b id="dhName">차량</b><span id="dhGear" class="badge">N</span></div>
+  <div class="dh-speed"><b id="dhSpeed">0</b><span>km/h</span></div>
+  <div class="dh-bar"><i id="dhRpm"></i></div>
+  <div class="dh-spec" id="dhSpec"></div>
+</section>
+<button type="button" id="ctxAction" class="hidden">🚗 탑승 (F)</button>
+
+<!-- 차고 패널 (차량 소환) -->
+<aside id="garagePanel" class="panel hidden" aria-label="차고 차량 소환">
+  <header class="panel-head">
+    <b>🚗 차고 <small id="garageCount">0 / 3</small></b>
+    <button type="button" id="garageClose" aria-label="차고 패널 닫기">✕</button>
+  </header>
+  <input id="garageSearch" type="search" placeholder="차량 검색 (이름·영문·차종…)" autocomplete="off" aria-label="차량 검색">
+  <div id="garageCats" role="tablist" aria-label="차량 분류"></div>
+  <div id="garageList"></div>
+  <div id="garageSpec">차량을 고르면 제원이 표시됩니다.</div>
+  <button type="button" id="garageSummon" disabled>🚗 소환</button>
+</aside>
+
+<!-- 저격총 스코프 오버레이 -->
+<div id="scope" class="hidden" aria-hidden="true">
+  <div id="scopeMask"></div>
+  <div id="scopeRing"></div>
+  <svg id="scopeReticle" viewBox="0 0 400 400" aria-hidden="true">
+    <circle cx="200" cy="200" r="197" fill="none" stroke="rgba(0,0,0,.9)" stroke-width="3"/>
+    <g stroke="rgba(0,0,0,.8)" stroke-width="2.6" stroke-linecap="round">
+      <line x1="3" y1="200" x2="186" y2="200"/><line x1="214" y1="200" x2="397" y2="200"/>
+      <line x1="200" y1="3" x2="200" y2="186"/><line x1="200" y1="214" x2="200" y2="397"/>
+    </g>
+    <g stroke="rgba(230,240,250,.92)" stroke-width="0.9" stroke-linecap="round">
+      <line x1="3" y1="200" x2="186" y2="200"/><line x1="214" y1="200" x2="397" y2="200"/>
+      <line x1="200" y1="3" x2="200" y2="186"/><line x1="200" y1="214" x2="200" y2="397"/>
+    </g>
+    <line x1="200" y1="300" x2="200" y2="397" stroke="rgba(0,0,0,.75)" stroke-width="3"/>
+    <line x1="200" y1="300" x2="200" y2="397" stroke="rgba(230,240,250,.9)" stroke-width="1.1"/>
+    <g fill="rgba(235,244,255,.95)" stroke="rgba(0,0,0,.8)" stroke-width="0.6">
+      <circle cx="168" cy="200" r="2"/><circle cx="136" cy="200" r="2"/><circle cx="104" cy="200" r="2"/><circle cx="72" cy="200" r="2"/>
+      <circle cx="232" cy="200" r="2"/><circle cx="264" cy="200" r="2"/><circle cx="296" cy="200" r="2"/><circle cx="328" cy="200" r="2"/>
+      <circle cx="200" cy="168" r="2"/><circle cx="200" cy="136" r="2"/><circle cx="200" cy="104" r="2"/>
+      <circle cx="200" cy="232" r="2"/><circle cx="200" cy="264" r="2"/><circle cx="200" cy="296" r="2"/><circle cx="200" cy="328" r="2"/>
+    </g>
+    <g fill="rgba(220,232,245,.85)" font-size="9" font-family="monospace" text-anchor="middle">
+      <text x="176" y="215">2</text><text x="144" y="215">4</text><text x="112" y="215">6</text>
+      <text x="224" y="215">2</text><text x="256" y="215">4</text><text x="288" y="215">6</text>
+      <text x="223" y="171">2</text><text x="223" y="139">4</text><text x="223" y="235">2</text><text x="223" y="267">4</text>
+    </g>
+    <circle cx="200" cy="200" r="1.7" fill="#ff3b30"/>
+  </svg>
+  <div id="scopeInfo"><b id="scopeZoom">4×</b><span id="scopeName"></span><span id="scopeBars">4× 8×</span></div>
+  <button type="button" id="scopeZoomBtn">배율 4×</button>
+  <div id="scopeHint">우클릭 / ESC: 조준 해제 · 휠: 배율 전환 · 좌클릭: 발사</div>
+</div>
+
 <!-- 크로스헤어 + 히트마커 -->
 <div id="crosshair" class="hidden" aria-hidden="true"><i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i><i id="hitMarker"></i></div>
 
@@ -134,16 +191,20 @@
 <div id="mobile" aria-label="모바일 조작">
   <div id="joy" aria-label="이동 조이스틱"><i id="joyKnob"></i></div>
   <div class="m-buttons">
+    <button type="button" id="btnFireM" class="m-btn fire">발사</button>
+    <button type="button" id="btnScopeM" class="m-btn scope">조준</button>
+    <button type="button" id="btnReloadM" class="m-btn">장전</button>
     <button type="button" id="btnRun" class="m-btn">달리기</button>
     <button type="button" id="btnSprintM" class="m-btn">질주</button>
     <button type="button" id="btnFlyM" class="m-btn">비행</button>
     <button type="button" id="btnJump" class="m-btn jump">점프</button>
-    <button type="button" id="btnFireM" class="m-btn fire">발사</button>
-    <button type="button" id="btnReloadM" class="m-btn">장전</button>
     <button type="button" id="btnWeaponM" class="m-btn">무기</button>
+    <button type="button" id="btnGarageM" class="m-btn">차고</button>
+    <button type="button" id="btnDriveM" class="m-btn drive hidden">탑승</button>
+    <button type="button" id="btnHandM" class="m-btn hand hidden">제동</button>
   </div>
 </div>
 
-<script type="module" src="../assets/js/seoul-realistic/main.js?v=20261228human4fix3"></script>
+<script type="module" src="../assets/js/seoul-realistic/main.js?v=20261230gta1"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#171b22">
 <title>버스 &amp; 차량 살펴보기 | 테스터 센터</title>
-<link rel="stylesheet" href="../assets/css/vehicles.css?v=20261229cars6">
+<link rel="stylesheet" href="../assets/css/vehicles.css?v=20261230cars7">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
 <body>
@@ -49,10 +49,17 @@
    <section class="spec-panel" aria-label="차량 상세 제원">
     <div class="section-head"><h2>차량 제원</h2><a id="specSource" target="_blank" rel="noopener noreferrer" hidden>참고 자료 ↗</a></div>
     <dl id="specDetails" class="spec-grid"></dl><p id="specNote"></p>
+    <section class="physics-panel" aria-label="주행 물리 제원">
+     <div class="section-head"><h2>주행 물리 제원</h2><button type="button" id="physicsExport" disabled>JSON 저장</button></div>
+     <p id="physicsTrim" class="physics-trim"></p>
+     <dl id="physicsDetails" class="spec-grid physics-grid"></dl>
+     <p id="physicsNote" class="physics-note"></p>
+     <details id="physicsEvidence"><summary>수치 근거 · 출처 · 물리 튜닝값</summary><dl id="physicsTuning" class="spec-grid"></dl><ul id="physicsSources"></ul></details>
+    </section>
    </section>
   </section>
  </div>
- <p class="foot">차량 외형 테스트 · 대표 연식 기반 모델링 참고 치수 · 주행 물리 테스트와 분리</p>
+ <p class="foot">차량 외형 테스트 · 실차 자료 기반 물리 설정값 · 주행 엔진과 별도</p>
 </main>
-<script type="module" src="../assets/js/vehicles/main.js?v=20261229cars6"></script>
+<script type="module" src="../assets/js/vehicles/main.js?v=20261230cars7"></script>
 </body></html>

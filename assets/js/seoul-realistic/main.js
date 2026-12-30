@@ -7,12 +7,16 @@ import {
 } from './map.js?v=20261224npc1';
 import { createWorld, TIME_PRESETS } from './world.js?v=20261228human4fix3';
 import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228human4fix3';
-import { createControls } from './controls.js?v=20261228human4fix3';
+import { createControls } from './controls.js?v=20261230gta1';
 import { createNPCs } from './npcs.js?v=20261228human4fix3';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix3';
-import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261228human4fix3';
-import { createCombat } from './combat.js?v=20261228human4fix3';
+import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261230gta1';
+import { createCombat } from './combat.js?v=20261230gta1';
+import { createDriveSystem } from './drive.js?v=20261230gta1';
+import { createScopeSystem } from './scope.js?v=20261230gta1';
+import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from './vehicle-physics.js?v=20261230gta1';
+import { CATS as VEH_CATS } from '../vehicles/data.js?v=20261229cars6';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -196,12 +200,17 @@ async function start() {
     const sfx = new WeaponSfx();
     const effects = createWeaponEffects(scene, { low: softwareGL });
     let combat = null;
+    let scope = null, drive = null;
     const weapons = createWeaponSystem({
       scene, camera, mount: rig.weaponMount, effects, sfx,
       groundAt: (x, z) => world.heightAt(x, z),
       autoReload: true,
-      onFire: (info) => (combat ? combat.fireShot(info) : null),
-      onEvent: () => { updateWeaponHud(false); },
+      onFire: (info) => (combat ? combat.fireShot({ ...info, scoped: scope ? scope.isScoped() : false }) : null),
+      onEvent: (type) => {
+        updateWeaponHud(false);
+        if (type === 'shot') scope?.onShot();
+        else if (type === 'reloadStart' || type === 'equip') scope?.exit();
+      },
     });
     controls.setArmedProvider(() => weapons.currentlyArmed());
 
@@ -209,7 +218,46 @@ async function start() {
     await nextFrame();
     const npcs = createNPCs(scene, { world, mobile: mobileLike, count: mobileLike ? 48 : 96, start: { x: controls.player.x, z: controls.player.z } });
     if (world.roads.traffic.recenter) world.roads.traffic.recenter(controls.player.x, controls.player.z);
-    combat = createCombat({ scene, camera, world, npcs, effects, sfx, controls, onHitMarker: flashHitMarker });
+    combat = createCombat({ scene, camera, world, npcs, effects, sfx, controls, onHitMarker: flashHitMarker, extraVehicles: () => (drive ? drive.getTargets() : []) });
+
+    // ---- 저격 스코프 · 차량 소환/주행 시스템 ----
+    scope = createScopeSystem({
+      camera, controls, rig, weapons, toast,
+      onEvent: (t, d) => { if (t === 'scope') $('btnScopeM')?.classList.toggle('on', !!d?.on); },
+    });
+    drive = createDriveSystem({ scene, camera, world, controls, rig, weapons, npcs, toast, onEvent: handleDriveEvent });
+    controls.setWheelInterceptor((e) => {
+      if (scope.isScoped()) { scope.cycleZoom(e.deltaY > 0 ? 1 : -1); return true; }
+      return false;
+    });
+    controls.setActionGuard((code) => {
+      if (drive.isDriving()) return ['KeyF', 'KeyR', 'Space', 'KeyC', 'KeyP', 'ShiftLeft', 'ShiftRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code);
+      if (code === 'KeyF' && drive.nearCar()) return true;
+      return false;
+    });
+    function handleDriveEvent(type, data) {
+      if (type === 'bump') {
+        const msg = data.kind === 'wall' ? '💥 건물·구조물 충돌! 속도 주의' : data.kind === 'traffic' ? '🚗 차량 접촉! 감속하세요' : data.kind === 'ped' ? '🚶 보행자 접촉!' : '⚠️ 충돌!';
+        toast(msg, 1100);
+      } else if (type === 'summon') {
+        toast(`🚗 ${data.name} 소환${data.onRoad ? ' · ' + (data.roadName || '도로') : ''} · ${data.physics.powerText} · ${data.physics.driveText} · ${data.physics.gearText} · 최고 ${data.physics.vmaxKmh} km/h`, 2400);
+        updateGarageCount();
+      } else if (type === 'enter') {
+        document.body.classList.add('driving');
+        $('driveHud')?.classList.remove('hidden');
+        const dm = $('btnDriveM'); if (dm) { dm.classList.remove('hidden'); dm.textContent = '하차'; }
+        $('btnHandM')?.classList.remove('hidden');
+        $('garagePanel')?.classList.add('hidden');
+        $('weaponPanel')?.classList.add('hidden');
+        toast(`🚗 ${data.name} 탑승 — W/A/S/D 운전 · Space 핸드브레이크 · F 하차`, 2400);
+      } else if (type === 'exit') {
+        document.body.classList.remove('driving');
+        $('driveHud')?.classList.add('hidden');
+        $('btnDriveM')?.classList.add('hidden');
+        $('btnHandM')?.classList.add('hidden');
+        toast(`🚪 ${data.name} 하차`, 1200);
+      }
+    }
 
     // UI + character quality levels: graphics normal retains near-player face detail but uses lower geometry.
     let quality = softwareGL ? 'normal' : 'high';
@@ -222,11 +270,15 @@ async function start() {
     // UI 연결
     buildUI();
     buildWeaponUI();
+    buildGarageUI();
+    buildScopeUI();
+    updateGarageCount();
 
     controls.attachMobile({
       joyEl: $('joy'), knobEl: $('joyKnob'), jumpEl: $('btnJump'), runEl: $('btnRun'),
       sprintEl: $('btnSprintM'), flyEl: $('btnFlyM'),
     });
+    applyQuality();
 
     setLoading('서울 도심을 짓는 중…', 0.9);
     await nextFrame();
@@ -276,7 +328,20 @@ async function start() {
         const tag = e.target?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (e.code === 'KeyM') { if ($('bigmap').classList.contains('hidden')) openBigMap(); else $('bigmap').classList.add('hidden'); }
-        if (e.code === 'Escape') { $('bigmap').classList.add('hidden'); $('avatarPanel').classList.add('hidden'); $('weaponPanel')?.classList.add('hidden'); }
+        if (e.code === 'Escape') {
+          if (scope.isScoped()) { scope.exit(); return; }
+          $('bigmap').classList.add('hidden'); $('avatarPanel').classList.add('hidden'); $('weaponPanel')?.classList.add('hidden'); $('garagePanel')?.classList.add('hidden');
+          return;
+        }
+        // ---- 차량 주행 중: F(또는 G) 하차 외 무기·스킬 키는 양보 ----
+        if (drive.isDriving()) {
+          if ((e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'KeyG') && !e.repeat) { e.preventDefault(); drive.exit(); }
+          if (e.code === 'KeyQ' || e.code === 'KeyR' || e.code === 'KeyF') e.preventDefault();
+          return;
+        }
+        // ---- 차량 근처: F = 탑승 (무기 발사보다 우선) ----
+        if (e.code === 'KeyF' && !e.repeat && drive.nearCar()) { e.preventDefault(); scope.exit(); sfx.ensure(); drive.enter(); return; }
+        if (e.code === 'KeyG' && !e.repeat) { e.preventDefault(); toggleGaragePanel(); return; }
         // ---- 총기 입력 (무기 장착 중 R=장전 · F/좌클릭=발사, 맨손이면 기존 R=질주 · F=비행 유지) ----
         if (e.code === 'Tab') { e.preventDefault(); toggleWeaponPanel(); return; }
         if (e.code === 'KeyR' && weapons.currentlyArmed()) { e.preventDefault(); if (!e.repeat) { sfx.ensure(); weapons.startReload(); } return; }
@@ -311,7 +376,7 @@ async function start() {
       const p = $('weaponPanel'); if (!p) return;
       const open = force !== undefined ? !!force : p.classList.contains('hidden');
       p.classList.toggle('hidden', !open);
-      if (open) { $('avatarPanel').classList.add('hidden'); $('quick').classList.add('collapsed'); }
+      if (open) { $('avatarPanel').classList.add('hidden'); $('quick').classList.add('collapsed'); $('garagePanel')?.classList.add('hidden'); }
       $('btnWeapon')?.classList.toggle('on', open);
     }
 
@@ -406,12 +471,133 @@ async function start() {
       if (br) br.addEventListener('click', () => { sfx.ensure(); weapons.startReload(); });
       if (bw) bw.addEventListener('click', () => toggleWeaponPanel());
       // 좌클릭 발사 (캔버스) — 드래그 시점 회전은 기존 controls 가 그대로 처리
+      // ※ 주행 중에는 발사하지 않고, 스코프 조준 중 터치 드래그는 조준(시점 회전)만 하도록 터치 발사는 발사 버튼으로 일원화
       const cv = $('scene');
-      cv.addEventListener('pointerdown', (e) => { if (e.button === 0 && weapons.currentlyArmed()) { sfx.ensure(); weapons.setTrigger(true); } });
+      cv.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (drive.isDriving()) return;
+        if (scope.isScoped() && e.pointerType === 'touch') return;
+        if (weapons.currentlyArmed()) { sfx.ensure(); weapons.setTrigger(true); }
+      });
       for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => weapons.setTrigger(false));
       const hint = $('hint');
-      if (hint) hint.innerHTML = '드래그: 시점 회전 | 휠: 줌 | WASD: 이동 | Shift: 달리기 | Space: 점프 | <b>Tab</b> 무기 패널 | <b>1~7</b> 카테고리 | <b>R</b> 장전 | <b>F</b>/좌클릭 발사 | <b>Q/E</b> 무기 교체 | <b>0</b> 맨손 | 맨손: R 질주 · F 비행 | M 지도 | P 시점고정';
+      if (hint) hint.innerHTML = '드래그: 시점 | WASD: 이동 · Shift: 달리기 · Space: 점프 | <b>Tab</b> 무기 · <b>1~7</b> 카테고리 · <b>R</b> 장전 · <b>F</b>/좌클릭 발사 · <b>우클릭</b> 스코프 · <b>Q/E</b> 교체 | <b>G</b> 차고 · <b>F</b> 탑승/하차 · <b>0</b> 맨손 | M 지도 · P 시점고정';
       updateWeaponHud(true);
+    }
+
+    /* ---------- 🔭 스코프 UI ---------- */
+    function buildScopeUI() {
+      $('scopeZoomBtn')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); scope.cycleZoom(1); });
+      const bs = $('btnScopeM');
+      if (bs) bs.addEventListener('click', (e) => { e.preventDefault(); scope.toggle(); });
+      const cv = $('scene');
+      cv.addEventListener('pointerdown', (e) => {
+        if (e.button === 2 && !drive.isDriving() && weapons.currentlyArmed() && scope.canScope()) { e.preventDefault(); scope.toggle(); }
+      });
+    }
+
+    /* ---------- 🚗 차고(차량 소환) UI ---------- */
+    var garageCat = 'all', garageSel = null;
+    function updateGarageCount() {
+      const gc = $('garageCount'); if (!gc) return;
+      const st = drive.getState();
+      gc.textContent = `${st.count} / ${drive.MAX_CARS}`;
+    }
+    function toggleGaragePanel(force) {
+      const p = $('garagePanel'); if (!p) return;
+      const open = force !== undefined ? !!force : p.classList.contains('hidden');
+      p.classList.toggle('hidden', !open);
+      $('btnGarage')?.classList.toggle('on', open);
+      if (open) {
+        $('avatarPanel')?.classList.add('hidden'); $('weaponPanel')?.classList.add('hidden'); $('quick')?.classList.add('collapsed');
+        updateGarageCount(); renderGarageList(); renderGarageSpec();
+      }
+    }
+    function garageItems() {
+      const q = ($('garageSearch')?.value || '').trim().toLowerCase();
+      return drive.carList().filter((c) => (garageCat === 'all' || c.cat === garageCat) && (!q || [c.name, c.en, c.id, c.era, c.cat].some((s) => String(s || '').toLowerCase().includes(q))));
+    }
+    function renderGarageSpec() {
+      const box = $('garageSpec'); const btn = $('garageSummon'); if (!box) return;
+      if (!garageSel) { box.textContent = '차량을 고르면 제원과 주행 물리가 표시됩니다.'; if (btn) btn.disabled = true; return; }
+      const s = specCard(garageSel);
+      if (!s) { box.textContent = '제원 정보를 찾을 수 없습니다.'; if (btn) btn.disabled = true; return; }
+      const accelTxt = s.t100Target !== null ? `0-100 <em>${s.t100Target}초</em>` : (s.t50Target !== null ? `0-50 <em>${s.t50Target}초</em>` : `0-100 <em>${s.t100}초(추정)</em>`);
+      box.innerHTML = `<b>${s.name} <em>${s.en}</em></b>${s.kind} · ${s.seats}인승<br>엔진 ${s.engine}<br>출력 <em>${s.power}</em> · 구동 <em>${s.drive}</em> · 변속기 <em>${s.gear}</em><br>주행 물리(R7): 최고 <em>${s.vmaxKmh} km/h</em> · ${accelTxt} · 중량 <em>${s.massKg} kg</em> · 회전반경 <em>${s.minTurningRadiusM} m</em><br>제동 ${s.brake} m/s² (${s.brakeRefKph}–0 ${s.brakeDist} m) · 축거 ${s.wheelbaseM} m · Cd ${s.dragCd} · 전면적 ${s.frontalArea} m²${s.trim ? `<br>기준 트림: ${s.trim}` : ''}${!s.r7 ? '<br>※ R7 물리 프로필 미일치 — 기본 fallback 사용' : ''}${s.note ? `<br>${s.note}` : ''}`;
+      if (btn) btn.disabled = false;
+    }
+    function renderGarageList() {
+      const list = $('garageList'); if (!list) return;
+      list.replaceChildren();
+      const items = garageItems();
+      if (!items.length) { const p = document.createElement('p'); p.className = 'panel-note'; p.textContent = '검색 결과가 없습니다.'; list.append(p); }
+      for (const c of items) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'g-card' + (garageSel === c.id ? ' on' : ''); b.dataset.id = c.id;
+        const sw = document.createElement('i'); sw.className = 'sw'; sw.style.background = c.color;
+        const sp = document.createElement('span');
+        const acc = c.t100Target !== null ? `0-100 ${c.t100Target}초` : (c.t50Target !== null ? `0-50 ${c.t50Target}초` : `0-100 ${c.t100}초(추정)`);
+        sp.innerHTML = `<b>${c.name}</b><small>${c.en} · 최고 ${c.vmaxKmh} km/h · ${acc} · ${c.driveText} · ${c.gearText}</small>`;
+        b.append(sw, sp);
+        b.addEventListener('click', () => { garageSel = c.id; renderGarageList(); renderGarageSpec(); });
+        b.addEventListener('dblclick', () => { garageSel = c.id; summonSelected(); });
+        list.append(b);
+      }
+      document.querySelectorAll('#garageCats button').forEach((b) => b.classList.toggle('on', b.dataset.cat === garageCat));
+    }
+    function summonSelected() {
+      if (!garageSel) return false;
+      const inst = drive.summon(garageSel);
+      if (inst) { toggleGaragePanel(false); updateGarageCount(); }
+      return !!inst;
+    }
+    function buildGarageUI() {
+      const cats = $('garageCats'); if (!cats) return;
+      cats.replaceChildren();
+      for (const [id, label] of VEH_CATS) {
+        if (id === 'bus') continue; // 버스는 대형 모델이라 차고 소환 대상에서 제외(쇼룸에서 계속 제공)
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.cat = id; b.textContent = label;
+        b.addEventListener('click', () => { garageCat = id; renderGarageList(); });
+        cats.append(b);
+      }
+      $('garageSearch')?.addEventListener('input', renderGarageList);
+      $('garageClose')?.addEventListener('click', () => toggleGaragePanel(false));
+      $('garageSummon')?.addEventListener('click', summonSelected);
+      $('btnGarage')?.addEventListener('click', () => toggleGaragePanel());
+      $('btnGarageM')?.addEventListener('click', () => toggleGaragePanel());
+      $('ctxAction')?.addEventListener('click', () => { if (drive.isDriving()) drive.exit(); else { sfx.ensure(); drive.enter(); } });
+      $('btnDriveM')?.addEventListener('click', () => { if (drive.isDriving()) drive.exit(); else drive.enter(); });
+      const hm = $('btnHandM');
+      if (hm) {
+        hm.addEventListener('pointerdown', (e) => { e.preventDefault(); drive.setHandbrake(true); hm.classList.add('on'); });
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) hm.addEventListener(ev, () => { drive.setHandbrake(false); hm.classList.remove('on'); });
+      }
+      renderGarageList(); renderGarageSpec();
+    }
+
+    /* ---------- 🚗 차량 HUD ---------- */
+    var driveHudCache = {};
+    function updateDriveHud() {
+      const hud = $('driveHud'); if (!hud) return;
+      const st = drive.getState();
+      if (st.driving) {
+        hud.classList.remove('hidden');
+        const set = (id, val) => { if (driveHudCache[id] !== val) { driveHudCache[id] = val; const el = $(id); if (el) el.textContent = val; } };
+        set('dhName', st.name); set('dhSpeed', String(st.speedKmh)); set('dhGear', st.gear);
+        if (driveHudCache.spec !== st.carId) { driveHudCache.spec = st.carId; const el = $('dhSpec'); if (el) el.textContent = formatSpecLine(st.carId); }
+        const bar = $('dhRpm'); if (bar) bar.style.width = Math.round(Math.min(100, (Math.abs(st.vF) / Math.max(1, st.physics.vmaxMs)) * 100)) + '%';
+        hud.classList.toggle('rev', st.gear === 'R');
+      }
+      const ctx = $('ctxAction');
+      if (ctx) {
+        let cText = '', cShow = false, cDrive = false;
+        if (st.driving) { cShow = true; cDrive = true; cText = '🚪 하차 (F)'; }
+        else if (st.nearCar) { cShow = true; cText = `🚗 ${st.nearCar.name} 탑승 (F)`; }
+        if (driveHudCache.ctx !== cText) { driveHudCache.ctx = cText; ctx.textContent = cText; }
+        if (driveHudCache.ctxShow !== cShow) { driveHudCache.ctxShow = cShow; ctx.classList.toggle('hidden', !cShow); }
+        if (driveHudCache.ctxDrive !== cDrive) { driveHudCache.ctxDrive = cDrive; ctx.classList.toggle('driving', cDrive); }
+      }
+      const dm = $('btnDriveM');
+      if (dm) { const show = st.driving || !!st.nearCar; dm.classList.toggle('hidden', !show); if (st.driving !== (driveHudCache.dmDrv === true)) { driveHudCache.dmDrv = st.driving; dm.textContent = st.driving ? '하차' : '탑승'; } }
     }
 
     let baseMap = null, bigMapBase = null;
@@ -463,6 +649,8 @@ async function start() {
     function travel(id) {
       const lm = landmarkById(id);
       if (!lm) return false;
+      if (drive.isDriving()) drive.exit();
+      scope.exit();
       const ok = controls.travelToLandmark(id);
       if (ok) {
         controls.cam.targetDist = 6.2; controls.cam.dist = 6.2; controls.cam.pitch = 0.19;
@@ -582,6 +770,8 @@ async function start() {
     /* ---------- 상태 ---------- */
     let freeCam = null;
     function setFreeCam(pos, target, fov = 58) {
+      if (drive?.isDriving()) drive.exit();
+      scope?.exit();
       freeCam = { pos: pos.slice(), target: target.slice(), fov };
       camera.position.set(...pos); camera.lookAt(...target);
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -633,7 +823,8 @@ async function start() {
       areaName.textContent = '서울 · ' + area;
       coordsEl.textContent = `x ${Math.round(p.x)} · z ${Math.round(p.z)} · 고도 ${Math.round(p.y)}m · ${(fpsVal || 0).toFixed(0)} fps`;
       let label = '걷기 5m/s', cls = '';
-      if (controls.state.fly) { label = '🕊️ 비행 40m/s'; cls = 'fly'; }
+      if (drive.isDriving()) { label = '🚗 주행 ' + drive.getState().speedKmh + ' km/h'; cls = 'sprint'; }
+      else if (controls.state.fly) { label = '🕊️ 비행 40m/s'; cls = 'fly'; }
       else if (p.swim) { label = '수영'; cls = ''; }
       else if (controls.state.sprint) { label = '⚡ 질주 40m/s'; cls = 'sprint'; }
       else if (p.running) { label = '달리기 11m/s'; cls = ''; }
@@ -648,9 +839,16 @@ async function start() {
       if (fpsAcc >= 0.5) { fpsVal = fpsCount / fpsAcc; fpsAcc = 0; fpsCount = 0; controls.state.fps = fpsVal; }
       const p = controls.player;
       if (freeCam) {
+        scope.exit();
         camera.position.set(freeCam.pos[0], freeCam.pos[1], freeCam.pos[2]);
         camera.lookAt(freeCam.target[0], freeCam.target[1], freeCam.target[2]);
         if (Math.abs(camera.fov - freeCam.fov) > 0.01) { camera.fov = freeCam.fov; camera.updateProjectionMatrix(); }
+        weapons.update(dt);
+        drive.update(dt);
+        rig.update(dt, { phase: 0, moving: false, running: false, onGround: true, vy: 0, speed: 0, facingYaw: p.facingYaw, hold: weapons.getHold() });
+      } else if (drive.isDriving()) {
+        // 차량 주행: controls.update(보행 물리·카메라) 대신 drive 가 물리·3인칭 추적 카메라를 담당
+        drive.update(dt);
         weapons.update(dt);
         rig.update(dt, { phase: 0, moving: false, running: false, onGround: true, vy: 0, speed: 0, facingYaw: p.facingYaw, hold: weapons.getHold() });
       } else {
@@ -662,12 +860,15 @@ async function start() {
           p.facingYaw += da * Math.min(1, dt * 10);
           rig.group.rotation.y = p.facingYaw;
         }
+        scope.update(dt);
         weapons.update(dt);
         rig.update(dt, {
           phase: p.phase, moving: p.moving, running: p.running, onGround: p.onGround,
           vy: p.vy, speed: controls.state.sprint ? 20 : p.speed, facingYaw: p.facingYaw, swim: p.swim,
           hold: weapons.getHold(),
         });
+        drive.update(dt);
+        if (scope.isScoped()) scope.applyCamera();
       }
       combat.update(dt);
       effects.update(dt);
@@ -675,6 +876,7 @@ async function start() {
       world.update(dt, camera);
       drawMinimap();
       updateWeaponHud(false);
+      updateDriveHud();
       uiAcc += dt;
       if (uiAcc > 0.12) { uiAcc = 0; updateHud(); drawBigMapPlayer(); }
       renderer.render(scene, camera);
@@ -688,8 +890,12 @@ async function start() {
       softwareGL, rendererName, landmarks, setTimeOfDay: setTime, setAvatarPreset: setAvatar,
       npcs, setRandomAvatar, randomOutfit, outfitSummary, presetOutfit, wardrobeCatalog: catalogStats(),
       getPedestrians: () => npcs.getPedestrians(), npcStats: () => npcs.getStats(),
-      focusNpc, viewLandmark, setFreeCam, clearFreeCam,
+      focusNpc, viewLandmark, setFreeCam, clearFreeCam, travel,
       weapons, effects, sfx, combat, equipWeapon, selectCategory, cycleWeapon, flashHitMarker, toggleWeaponPanel,
+      drive, scope, getPhysics, PHYSICS_TABLE, MISSING_SPECS, R7_MATCH, specCard, formatSpecLine,
+      get vehicleSpecs() { return drive.carList().map((c) => specCard(c.id)); },
+      summonVehicle: (id) => { const inst = drive.summon(id); return inst ? { id: inst.def.id, serial: inst.serial, x: +inst.x.toFixed(1), z: +inst.z.toFixed(1), count: drive.cars.length } : null; }, enterVehicle: () => drive.enter(), exitVehicle: () => drive.exit(), toggleGaragePanel,
+      toggleScope: () => scope.toggle(), getScopeState: () => scope.getState(), getDriveState: () => drive.getState(),
       getWeaponState: () => weapons.getState(),
       getCombatStats: () => (combat ? combat.getStats() : null),
       getEffectStats: () => effects.stats(),

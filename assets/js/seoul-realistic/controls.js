@@ -17,6 +17,14 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   const state = { runToggle: false, sprint: false, fly: false, pointerLock: false, fps: 0, quality: 'high' };
   let armedProvider = () => false; // 무기 장착 중에는 R(장전)·F(발사)를 무기 입력에 양보
   const isArmed = () => { try { return !!armedProvider(); } catch { return false; } };
+  let lookScale = null; // 스코프 배율 등에 따른 시점 감도 배율 (null이면 기본)
+  let actionGuard = null; // 차량 탑승/주행 중에는 이동·비행 토글 키를 양보
+  let wheelInterceptor = null; // 스코프 확대/축소 중 휠은 카메라 줌 대신 배율 전환으로
+  const applyLook = (dx, dy) => {
+    const k = lookScale ? (lookScale() || 1) : 1;
+    cam.yaw -= dx * 0.0042 * k;
+    cam.pitch = clamp(cam.pitch + dy * 0.0034 * k, -0.42, 1.12);
+  };
   const keys = new Set();
   const joy = { x: 0, y: 0, active: false };
   let jumpQueued = false, jumpHeld = false;
@@ -32,6 +40,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     if (isEditable(e.target)) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
+    if (actionGuard && actionGuard(e.code)) return;
     if (e.code === 'Space' && !e.repeat) { jumpQueued = true; jumpHeld = true; }
     if (e.code === 'KeyR' && !e.repeat && !isArmed()) setSprint(!state.sprint);
     if (e.code === 'KeyF' && !e.repeat && !isArmed()) setFly(!state.fly);
@@ -56,8 +65,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     if (!dragging || e.pointerId !== dragId) return;
     const dx = e.clientX - lastPX, dy = e.clientY - lastPY;
     lastPX = e.clientX; lastPY = e.clientY;
-    cam.yaw -= dx * 0.0042;
-    cam.pitch = clamp(cam.pitch + dy * 0.0034, -0.42, 1.12);
+    applyLook(dx, dy);
   };
   const endDrag = (e) => { if (e.pointerId === dragId) { dragging = false; dragId = null; } };
   dom.addEventListener('pointerdown', onPointerDown);
@@ -66,6 +74,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   dom.addEventListener('pointercancel', endDrag);
   const onWheel = (e) => {
     e.preventDefault();
+    if (wheelInterceptor && wheelInterceptor(e)) return;
     const k = Math.exp(clamp(e.deltaY, -240, 240) * 0.0014);
     cam.targetDist = clamp(cam.targetDist * k, 1.3, 40);
   };
@@ -77,8 +86,9 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     if (document.pointerLockElement !== dom) return;
     // 포인터락 중에도 일반 pointermove 가 간헐적으로 오므로 movementX 로 처리
     const dx = e.movementX || 0, dy = e.movementY || 0;
-    cam.yaw -= dx * 0.0024;
-    cam.pitch = clamp(cam.pitch + dy * 0.0022, -0.42, 1.12);
+    const k = lookScale ? (lookScale() || 1) : 1;
+    cam.yaw -= dx * 0.0024 * k;
+    cam.pitch = clamp(cam.pitch + dy * 0.0022 * k, -0.42, 1.12);
   };
   document.addEventListener('mousemove', onLockMove);
   document.addEventListener('pointerlockchange', () => {
@@ -366,5 +376,9 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     player, cam, state, keys, joy, update, travelToLandmark, setView, attachMobile,
     setSprint, setFly, resetCamera, togglePointerLock, getState, placeAt, dispose,
     setArmedProvider: (fn) => { armedProvider = fn || (() => false); },
+    setLookScale: (fn) => { lookScale = fn || null; },
+    setActionGuard: (fn) => { actionGuard = fn || null; },
+    setWheelInterceptor: (fn) => { wheelInterceptor = fn || null; },
+    isDragging: () => dragging,
   };
 }

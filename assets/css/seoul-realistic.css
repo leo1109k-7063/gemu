@@ -133,11 +133,15 @@ body.touch #mobile,body.narrow #mobile{display:block}
   border:2px solid rgba(200,225,255,.4);box-shadow:0 8px 24px rgba(0,0,0,.35)}
 #joyKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#ffffff,#b8d4f0 70%,#7ea3c8);box-shadow:0 4px 12px rgba(0,0,0,.4);pointer-events:none;transition:transform .05s linear}
-.m-buttons{position:fixed;right:16px;bottom:24px;z-index:14;display:grid;grid-template-columns:repeat(2,64px);gap:8px;touch-action:none}
-.m-btn{min-height:52px;border-radius:16px;border:1px solid rgba(210,230,255,.45);background:rgba(14,24,38,.72);
-  color:#f0f6fd;font-size:12.5px;font-weight:700;touch-action:none;user-select:none;-webkit-user-select:none;backdrop-filter:blur(4px)}
+.m-buttons{position:fixed;right:16px;bottom:24px;z-index:14;display:grid;grid-template-columns:repeat(3,56px);gap:8px;touch-action:none}
+.m-btn{min-height:48px;border-radius:14px;border:1px solid rgba(210,230,255,.45);background:rgba(14,24,38,.72);
+  color:#f0f6fd;font-size:11.5px;font-weight:700;touch-action:none;user-select:none;-webkit-user-select:none;backdrop-filter:blur(4px);padding:0 4px}
 .m-btn.on{background:linear-gradient(180deg,rgba(255,170,92,.95),rgba(255,112,152,.92));color:#1a1016}
-.m-btn.jump{grid-column:span 2;min-height:56px;font-size:14px;background:linear-gradient(180deg,rgba(95,200,255,.88),rgba(70,130,235,.9));color:#08131f;border-color:#cfe9ff}
+.m-btn.jump{grid-column:span 2;min-height:48px;font-size:13px;background:linear-gradient(180deg,rgba(95,200,255,.88),rgba(70,130,235,.9));color:#08131f;border-color:#cfe9ff}
+.m-btn.scope{background:rgba(22,40,56,.8);border-color:rgba(130,220,255,.55);color:#d6f2ff}
+.m-btn.scope.on{background:linear-gradient(180deg,rgba(120,225,255,.95),rgba(70,150,235,.95));color:#04121d}
+.m-btn.drive{background:linear-gradient(180deg,rgba(255,200,90,.92),rgba(255,140,60,.92));color:#1c1206;border-color:#ffe0a8}
+.m-btn.hand{background:linear-gradient(180deg,rgba(255,120,110,.92),rgba(190,50,60,.92));color:#fff;border-color:#ffb7a6}
 
 /* ---------- 좁은 화면 / 모바일 ---------- */
 @media (max-width:900px){
@@ -227,15 +231,108 @@ body.touch #hint{display:none}
 @media (max-width:900px){
   #weaponPanel{right:6px;top:54px;width:232px;max-height:44vh}
   #weaponList{max-height:26vh}
-  #weaponHud{right:8px;bottom:206px;width:150px;padding:6px 9px}
+  #weaponHud{right:8px;bottom:250px;width:150px;padding:6px 9px}
   #weaponHud .wh-ammo b{font-size:22px}
   #weaponHud .wh-top b{font-size:12px}
   #weaponHud .wh-meta{display:none}
   #topbar #btnWeapon{display:inline-flex}
+  #topbar #btnGarage{display:none}
 }
 @media (max-width:900px) and (max-height:520px){
-  #weaponHud{right:8px;bottom:112px;width:128px;padding:4px 8px}
+  #weaponHud{right:8px;bottom:64px;width:128px;padding:4px 8px}
   #weaponHud .wh-ammo b{font-size:18px}
   #weaponPanel{top:40px;max-height:70vh}
   #weaponList{max-height:44vh}
 }
+
+/* ==================== 🚗 차고 · 차량 HUD · 탑승 버튼 ==================== */
+#garagePanel{position:fixed;right:10px;top:60px;z-index:24;width:306px;max-height:calc(100vh - 140px);padding:10px;display:flex;flex-direction:column;gap:6px}
+#garagePanel .panel-head small{font-weight:600;font-size:11px;color:#a9c6e6;margin-left:4px}
+#garageSearch{width:100%;min-height:34px;padding:5px 9px;border-radius:9px;border:1px solid rgba(150,195,245,.3);background:rgba(8,14,22,.72);color:#eef4fb;font:inherit;font-size:12px;outline:none;user-select:text;-webkit-user-select:text}
+#garageSearch::placeholder{color:#7f98b4}
+#garageCats{display:flex;flex-wrap:wrap;gap:4px}
+#garageCats button{flex:1 1 auto;min-height:26px;padding:2px 6px;border-radius:8px;border:1px solid rgba(150,195,245,.25);background:rgba(255,255,255,.06);color:#e6eef8;font-size:10.5px;font-weight:600}
+#garageCats button.on{background:linear-gradient(135deg,rgba(255,150,100,.4),rgba(110,200,255,.32));border-color:#ffc298;color:#fff}
+#garageList{display:flex;flex-direction:column;gap:4px;overflow:auto;overscroll-behavior:contain;padding-right:2px;min-height:70px;max-height:30vh}
+.g-card{display:flex;align-items:center;gap:7px;width:100%;text-align:left;padding:6px 8px;border-radius:9px;border:1px solid rgba(150,195,245,.2);background:rgba(255,255,255,.055);color:#f0f5fb}
+.g-card:hover{background:rgba(255,170,110,.18);border-color:rgba(255,190,130,.5)}
+.g-card.on{background:linear-gradient(135deg,rgba(255,150,100,.34),rgba(110,200,255,.26));border-color:#ffc298}
+.g-card .sw{flex:0 0 auto;width:12px;height:26px;border-radius:4px;border:1px solid rgba(255,255,255,.35)}
+.g-card span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.g-card b{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-card small{font-size:9.5px;color:#a7c0da;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#garageSpec{font-size:10.5px;line-height:1.5;color:#c4d8ee;background:rgba(255,255,255,.05);border:1px solid rgba(150,195,245,.16);border-radius:9px;padding:6px 8px}
+#garageSpec b{display:block;color:#fff2e0;font-size:12px;margin-bottom:2px}
+#garageSpec em{font-style:normal;color:#ffcf9a}
+#garageSummon{min-height:38px;border-radius:11px;border:1px solid #ffe0a8;font-weight:800;font-size:13px;color:#1c1206;background:linear-gradient(180deg,rgba(255,196,92,.96),rgba(255,128,70,.94))}
+#garageSummon:disabled{filter:grayscale(.7) brightness(.7);cursor:not-allowed}
+
+#driveHud{position:fixed;left:50%;bottom:46px;transform:translateX(-50%);z-index:12;width:292px;padding:8px 12px 9px;pointer-events:none}
+#driveHud .dh-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#driveHud .dh-top b{font-size:13.5px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#driveHud .dh-speed{display:flex;align-items:baseline;gap:5px;margin-top:1px}
+#driveHud .dh-speed b{font-size:32px;line-height:1;font-weight:800;letter-spacing:-.02em;color:#fff5e2;text-shadow:0 2px 8px rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
+#driveHud .dh-speed span{font-size:12px;color:#a9c6e6;font-weight:700}
+#driveHud .dh-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:5px}
+#driveHud .dh-bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#5fd6ff,#ffb066 70%,#ff5b4a);transition:width .07s linear}
+#driveHud .dh-spec{font-size:10px;line-height:1.35;color:#a9c6e6;margin-top:5px}
+#driveHud.rev .dh-bar i{background:linear-gradient(90deg,#ffb066,#ff5b4a)}
+
+#ctxAction{position:fixed;left:50%;bottom:46px;transform:translateX(-50%);z-index:13;min-height:42px;padding:0 18px;border-radius:13px;
+  border:1px solid #ffe0a8;font-size:13.5px;font-weight:800;color:#1c1206;background:linear-gradient(180deg,rgba(255,196,92,.96),rgba(255,128,70,.94));
+  box-shadow:0 8px 22px rgba(0,0,0,.4)}
+#ctxAction.driving{background:linear-gradient(180deg,rgba(180,215,245,.95),rgba(110,150,215,.95));border-color:#dcecff;color:#0b1726}
+body.driving #ctxAction{display:none!important} /* 주행 중에는 F/모바일 하차 버튼·힌트 사용(드라이브 HUD와 겹침 방지) */
+
+/* ==================== 🔭 저격 스코프 오버레이 ==================== */
+#scope{position:fixed;inset:0;z-index:21;pointer-events:none;--scope-r:min(46vh,44vw)}
+#scopeMask{position:absolute;inset:0;background:#04070a;
+  -webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 0,transparent var(--scope-r),#04070a calc(var(--scope-r) + 1.5px));
+  mask-image:radial-gradient(circle at 50% 50%,transparent 0,transparent var(--scope-r),#04070a calc(var(--scope-r) + 1.5px))}
+#scopeRing{position:absolute;left:50%;top:50%;width:calc(var(--scope-r)*2);height:calc(var(--scope-r)*2);transform:translate(-50%,-50%);border-radius:50%;
+  box-shadow:inset 0 0 70px 30px rgba(0,0,0,.92),inset 0 0 0 2px rgba(0,0,0,.9)}
+#scopeReticle{position:absolute;left:50%;top:50%;width:calc(var(--scope-r)*2.08);height:calc(var(--scope-r)*2.08);transform:translate(-50%,-50%)}
+#scopeInfo{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;
+  padding:4px 12px;border-radius:99px;background:rgba(8,14,20,.78);border:1px solid rgba(150,200,255,.28);font-size:11.5px;color:#cfe2f6;white-space:nowrap}
+#scopeInfo b{font-size:15px;color:#ffe2b0;letter-spacing:.02em}
+#scopeBars{color:#8fb0d2;font-family:monospace;font-size:10.5px}
+#scopeZoomBtn{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);pointer-events:auto;min-height:34px;padding:0 14px;
+  border-radius:11px;border:1px solid rgba(170,215,255,.45);background:rgba(16,28,42,.86);color:#e6f2ff;font-size:12px;font-weight:700}
+#scopeZoomBtn:active{filter:brightness(1.3)}
+#scopeHint{position:absolute;left:50%;bottom:86px;transform:translateX(-50%);font-size:10.5px;color:#8ea8c4;white-space:nowrap}
+body.scoped #crosshair{display:none!important}
+body.scoped #weaponHud{display:none!important}
+body.scoped #hint{display:none}
+
+@media (max-width:900px){
+  #garagePanel{left:8px;right:8px;top:104px;width:auto;max-height:52vh;z-index:26}
+  #garageList{max-height:22vh}
+  #quick{top:106px}
+  #weaponPanel,#avatarPanel{top:104px}
+  #driveHud{left:8px;bottom:196px;width:150px;padding:6px 9px;transform:none}
+  #driveHud .dh-top b{font-size:11.5px}
+  #driveHud .dh-speed b{font-size:22px}
+  #driveHud .dh-spec{display:none}
+  #ctxAction{left:12px;bottom:150px;transform:none;min-height:36px;padding:0 12px;font-size:12px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.driving #weaponHud{display:none}
+  body.driving .m-buttons{grid-template-columns:repeat(2,64px)}
+  body.driving #btnFireM,body.driving #btnScopeM,body.driving #btnReloadM,body.driving #btnRun,body.driving #btnSprintM,
+  body.driving #btnFlyM,body.driving #btnJump,body.driving #btnWeaponM,body.driving #btnGarageM{display:none}
+  #scope{--scope-r:min(38vh,44vw)}
+  #scopeHint{bottom:130px;font-size:9.5px}
+  #scopeInfo{font-size:10.5px;padding:3px 10px;bottom:48px}
+  #scopeZoomBtn{bottom:8px;min-height:32px}
+}
+@media (max-width:900px) and (max-height:520px){
+  .m-buttons{grid-template-columns:repeat(4,52px);gap:5px}
+  .m-btn{min-height:42px;font-size:10px;padding:0 2px}
+  .m-btn.jump{grid-column:span 1;min-height:42px;font-size:11px}
+  #driveHud{left:auto;right:8px;top:44px;bottom:auto;width:128px}
+  #ctxAction{left:8px;bottom:108px}
+  #garagePanel{top:38px;max-height:66vh}
+  #garageList{max-height:30vh}
+  #scope{--scope-r:min(42vh,40vw)}
+  #scopeHint{display:none}
+}
+/* 열린 패널 뒤에 가려지는 빠른 이동 헤더는 숨김(버튼 겹침 0) */
+#quick:has(~ #garagePanel:not(.hidden)),#quick:has(~ #weaponPanel:not(.hidden)),#quick:has(~ #avatarPanel:not(.hidden)){visibility:hidden}

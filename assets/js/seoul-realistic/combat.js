@@ -3,7 +3,7 @@ import * as T from '../landing/vendor/three.module.min.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createCombat({ scene, camera, world, npcs, effects, sfx, controls, onHitMarker }) {
+export function createCombat({ scene, camera, world, npcs, effects, sfx, controls, onHitMarker, extraVehicles = null }) {
   const tmpV = new T.Vector3(), tmpV2 = new T.Vector3(), tmpV3 = new T.Vector3();
   const projectiles = [];
   const stats = { shots: 0, hits: 0, headshots: 0, kills: 0, explosions: 0, stunHits: 0, wallHits: 0, carHits: 0, groundHits: 0, lastHit: null };
@@ -105,22 +105,23 @@ export function createCombat({ scene, camera, world, npcs, effects, sfx, control
   /* ---------- 레이 vs 차량 (근사 구) ---------- */
   function rayVehicles(ox, oy, oz, dx, dy, dz, maxDist) {
     const traffic = world.roads?.traffic;
-    if (!traffic?.getPositions) return null;
-    const cars = traffic.getPositions();
+    const cars = traffic?.getPositions ? traffic.getPositions() : [];
+    const extras = extraVehicles ? (extraVehicles() || []) : [];
+    if (!cars.length && !extras.length) return null;
     let best = null;
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
+    const test = (c, isExtra) => {
       const r = 1.05 + (c.len || 4.2) * 0.22;
       const cx = c.x, cy = c.y + 0.75, cz = c.z;
-      // 빠른 거리 제거
       const ocx = cx - ox, ocy = cy - oy, ocz = cz - oz;
       const proj = ocx * dx + ocy * dy + ocz * dz;
-      if (proj < 0.1 || proj > maxDist + r) continue;
+      if (proj < 0.1 || proj > maxDist + r) return;
       const t = raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, r);
       if (t > 0 && t < maxDist && (!best || t < best.t)) {
-        best = { t, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, nx: -dx * 0.6, ny: 0.5, nz: -dz * 0.6, car: c };
+        best = { t, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, nx: -dx * 0.6, ny: 0.5, nz: -dz * 0.6, car: c, summoned: isExtra };
       }
-    }
+    };
+    for (let i = 0; i < cars.length; i++) test(cars[i], false);
+    for (let i = 0; i < extras.length; i++) test(extras[i], true);
     return best;
   }
 
@@ -293,7 +294,7 @@ export function createCombat({ scene, camera, world, npcs, effects, sfx, control
   }
 
   /* ---------- 발사 1회 처리 ---------- */
-  function fireShot({ def, built, origin, dir, pellets = 1 }) {
+  function fireShot({ def, built, origin, dir, pellets = 1, scoped = false }) {
     stats.shots++;
     // 조준 레이: 카메라 중앙 → 플레이어 위치 근처에서 시작
     const camDir = new T.Vector3(); camera.getWorldDirection(camDir);
@@ -316,7 +317,8 @@ export function createCombat({ scene, camera, world, npcs, effects, sfx, control
     const shots = [];
     const right = new T.Vector3().crossVectors(camDir, new T.Vector3(0, 1, 0)).normalize();
     const upv = new T.Vector3().crossVectors(right, camDir).normalize();
-    const spread = isShotgun ? 0.038 : (def.fireMode === 'auto' ? 0.008 + def.recoil * 0.01 : 0.003);
+    // 스코프 조준 중에는 정확 탄도(스프레드 0) — 산탄은 약간의 퍼짐만 유지
+    const spread = scoped ? (isShotgun ? 0.02 : 0) : (isShotgun ? 0.038 : (def.fireMode === 'auto' ? 0.008 + def.recoil * 0.01 : 0.003));
     let anyHit = false, anyKill = false, anyHead = false, anyStun = false;
     let decalDone = false;
 

@@ -1155,7 +1155,7 @@ export function createWeaponSystem(ctx = {}) {
       reloading: reload ? { kind: reload.kind, t: reload.t, dur: reload.dur } : null,
       fireMode: def?.fireMode || null, reloadMode: def?.reload || null,
       fireModeLabel: def ? FIRE_MODE_LABEL[def.fireMode] : '', reloadLabel: def ? RELOAD_MODE_LABEL[def.reload] : '',
-      recoil: +recoilCur.toFixed(2), spin: +spinVel.toFixed(1),
+      recoil: +recoilCur.toFixed(2), spin: +spinVel.toFixed(1), cooldown: +cooldown.toFixed(2),
     };
   }
   function isReloading() { return !!reload; }

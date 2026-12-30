@@ -28,7 +28,7 @@ export const SPECS={
  gclass:S('럭셔리 오프로드 SUV','5','4.0 L V8 트윈터보','585 PS','AWD','9단 AT'),
  fleetwood:S('클래식 대형 세단','6','5.7 L V8 LT1','260 hp','RWD','4단 AT'),
  seville:S('대형 세단','5','4.6 L V8 Northstar','300 hp','FWD','4단 AT','STS 기준'),
- a6:S('중대형 세단','5','2.0 L 직렬 4기통 터보 (45 TFSI)','265 PS급','AWD','7단 DCT','시장·연식별 출력 차이'),
+ a6:S('중대형 세단','5','2.0 L 직렬 4기통 터보 (45 TFSI)','245 PS','AWD','7단 DCT','2020 유럽 45 TFSI quattro ultra 기준'),
  a8:S('대형 세단','5','3.0 L V6 터보 (55 TFSI)','340 PS','AWD','8단 AT'),
  ae86:S('FR 해치백','4','1.6 L 직렬 4기통 4A-GE','130 PS (일본 당시 공표치)','RWD','5단 MT','GT APEX 대표 사양'),
  modely:S('전기 크로스오버','5','듀얼 전기 모터 (Long Range)','시장·인증 방식별 상이','AWD','단일 감속기'),
