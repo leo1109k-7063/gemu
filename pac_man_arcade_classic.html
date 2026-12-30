@@ -544,12 +544,31 @@
             }
         }
 
+        // 터널 줄 판정: 양 끝 타일과 안쪽 연결 타일이 모두 열려 있는 줄만 좌우 터널이다 (이 미로에서는 10번째 줄뿐).
+        // 예전에는 오른쪽 끝 열 전체를 터널로 취급해서, 어느 줄에서든·상하 이동에서도 벽을 통과해 미로 밖으로 탈출할 수 있었다.
+        function isTunnelRow(row) {
+            if (row < 0 || row >= ROWS) return false;
+            return map[row][0] !== 1 && map[row][3] !== 1 &&
+                   map[row][COLS - 4] !== 1 && map[row][COLS - 1] !== 1;
+        }
+
+        // 스프라이트가 걸친 세로 타일 줄이 모두 터널 줄일 때만 좌우 경계를 넘을 수 있다.
+        function isTunnelBand(pixelY) {
+            const top = Math.floor(pixelY / TILE_SIZE);
+            const bottom = Math.floor((pixelY + TILE_SIZE - 1) / TILE_SIZE);
+            if (top < 0 || bottom >= ROWS) return false;
+            for (let r = top; r <= bottom; r++) {
+                if (!isTunnelRow(r)) return false;
+            }
+            return true;
+        }
+
         function canMove(pixelX, pixelY, dir, allowGhostHouse = false, stepSpeed = pacman.speed) {
             const nextPixelX = pixelX + dir.x * stepSpeed;
             const nextPixelY = pixelY + dir.y * stepSpeed;
 
-            // Tunnel Wrapping Check
-            if (nextPixelX < 0 || nextPixelX >= (COLS - 1) * TILE_SIZE) return true;
+            // 터널 래핑: 터널 줄에서 좌우로 이동할 때만 좌우 경계를 넘을 수 있다. 상하 이동·다른 줄은 아래 타일 충돌 검사를 그대로 받는다.
+            if (dir.x !== 0 && (nextPixelX < 0 || nextPixelX > (COLS - 1) * TILE_SIZE) && isTunnelBand(pixelY)) return true;
 
             const tileLeft = Math.floor(nextPixelX / TILE_SIZE);
             const tileRight = Math.floor((nextPixelX + TILE_SIZE - 1) / TILE_SIZE);
@@ -622,9 +641,11 @@
                 }
             }
 
-            // Wrap Around Tunnel
-            if (pacman.pixelX < -TILE_SIZE / 2) pacman.pixelX = (COLS - 1) * TILE_SIZE;
-            if (pacman.pixelX > (COLS - 1) * TILE_SIZE + TILE_SIZE / 2) pacman.pixelX = 0;
+            // Wrap Around Tunnel — 터널 줄에서 좌우 경계를 넘을 때만, 정확히 화면 폭 하나만큼 건너뛰어 캔버스 밖으로 나가지 않게 한다.
+            if (pacman.dir.x !== 0 && isTunnelBand(pacman.pixelY)) {
+                if (pacman.pixelX < 0) pacman.pixelX = (COLS - 1) * TILE_SIZE;
+                else if (pacman.pixelX > (COLS - 1) * TILE_SIZE) pacman.pixelX = 0;
+            }
 
             pacman.x = Math.floor((pacman.pixelX + TILE_SIZE / 2) / TILE_SIZE);
             pacman.y = Math.floor((pacman.pixelY + TILE_SIZE / 2) / TILE_SIZE);
@@ -723,6 +744,11 @@
                 if (canMove(g.pixelX, g.pixelY, g.dir, true, speed)) {
                     g.pixelX += g.dir.x * speed;
                     g.pixelY += g.dir.y * speed;
+                    // 터널 줄 좌우 래핑 (유령도 팩맨과 같은 규칙으로 화면 안에서만 돈다)
+                    if (g.dir.x !== 0 && isTunnelBand(g.pixelY)) {
+                        if (g.pixelX < 0) g.pixelX = (COLS - 1) * TILE_SIZE;
+                        else if (g.pixelX > (COLS - 1) * TILE_SIZE) g.pixelX = 0;
+                    }
                 } else {
                     // Force a direction decision next frame instead of freezing permanently.
                     g.pixelX = Math.round(g.pixelX / TILE_SIZE) * TILE_SIZE;
