@@ -2,7 +2,7 @@
 // 1유닛 = 1m(세로 실척) · 수평 1/3 압축 · 7,000m × 7,000m 권역
 // 좌표: x = 동쪽(+), z = 남쪽(+) — 부산 중심 (129.102E, 35.135N) 기준
 import * as T from '../landing/vendor/three.module.min.js';
-import { BUSAN_GEO, LAND, ISLANDS, RIVERS, BEACHES, PARKS, ROAD_DEFS, JUNCTIONS, BUILDINGS } from './geo-data.js?v=20261230busan1';
+import { BUSAN_GEO, LAND, ISLANDS, RIVERS, BEACHES, PARKS, ROAD_DEFS, JUNCTIONS, BUILDINGS } from './geo-data.js?v=20261231busan2';
 
 export const WORLD_HALF = 3500;
 export const WORLD_SIZE = WORLD_HALF * 2;
@@ -184,14 +184,14 @@ const LM = (id, name, desc, x, z, opt = {}) => ({
 export const landmarks = [
   LM('haeundae', '해운대 해수욕장', '동쪽 백사장 · 엘시티 조망', 1935, -935,
     { spawn: [-175, 8], camDist: 12, camPitch: 0.14, desc: '해운대 백사장 · 해운대해변로 · 엘시티 조망' }),
-  LM('lct', '엘시티 (LCT)', '101층 랜드마크 타워 + 주거타워 2동', 2010, -1012,
+  LM('lct', '엘시티 (LCT)', '101층 랜드마크 타워 + 주거타워 2동', 2010, -1018,
     { spawn: [32, -42], camDist: 42, camPitch: 0.30, desc: '해운대 엘시티 더샵 · 411m 101층 타워 3동' }),
   LM('dongbaek', '동백섬 · 누리마루', '해안 산책로 · 절벽 · APEC 하우스', 1481, -694,
-    { spawn: [4, 6], camDist: 22, camPitch: 0.20, desc: '동백섬 · 누리마루 APEC 하우스' }),
+    { spawn: [34, -30], camDist: 22, camPitch: 0.20, desc: '동백섬 · 누리마루 APEC 하우스' }),
   LM('marine', '마린시티', '해운대 아이파크 · 두산위브더제니스', 1262, -862,
     { spawn: [66, 24], camDist: 34, camPitch: 0.28, desc: '마린시티 초고층 주상복합 타워 군' }),
-  LM('centum', '센텀시티 · 영화의전당', '빅루프 캔틸레버 · 벡스코 · 신세계', 760, -1440,
-    { spawn: [-34, 16], camDist: 26, camPitch: 0.22, desc: '영화의전당 · 벡스코 · 신세계 센텀' }),
+  LM('centum', '센텀시티 · 영화의전당', '빅루프 캔틸레버 · 벡스코 · 신세계', 776, -1475,
+    { spawn: [34, 28], camDist: 26, camPitch: 0.22, desc: '영화의전당 · 벡스코 · 신세계 센텀' }),
   LM('gwangan', '광안리 해수욕장', '곡선 백사장 · 카페거리 · 광안대교', 476, -662,
     { spawn: [-23, 16], camDist: 16, camPitch: 0.15, desc: '광안리 백사장 · 광안해변로 카페거리' }),
   LM('gwanganbridge', '광안대교 (다이아몬드브리지)', '복층 현수교 · 상층·하층 도로 주행', 790, -430,
@@ -202,7 +202,7 @@ export const landmarks = [
     { spawn: [-36, -18], camDist: 18, camPitch: 0.18, desc: '이기대 해안 절벽 산책로' }),
   LM('busantower', '남포동 · 용두산공원 (부산타워)', '120m 전망대 · 자갈치 · BIFF', -2091, 1348,
     { spawn: [-26, 24], camDist: 26, camPitch: 0.22, desc: '부산타워 · 용두산공원 · 남포동' }),
-  LM('busanstation', '부산역', '아치형 유리 역사 · 광장 · 중앙대로', -1863, 772,
+  LM('busanstation', '부산역', '아치형 유리 역사 · 광장 · 중앙대로', -1963, 772,
     { spawn: [-6, 40], camDist: 22, camPitch: 0.18, desc: '부산역 아치형 유리 역사 · 역 광장' }),
   LM('gamcheon', '감천문화마을', '계단식 달동네 색채 주택군 · 골목', -2796, 1548,
     { spawn: [14, -52], camDist: 20, camPitch: 0.20, desc: '감천문화마을 계단식 색채 주택군' }),

@@ -1,7 +1,7 @@
 // 🚗 서울 실차 교통 NPC — 한국 대표 차종 9종(세단·그랜저·서울 택시·SUV·미니밴·해치백·1톤 트럭·간선 파랑버스·지선 초록버스)
 // 차체 프로파일 Extrude + 유리/트림/번호판(버텍스 컬러 병합) + 4바퀴 회전 접지 + 야간 전조등/테일램프 자동 점등 + 차간거리 유지
 import * as T from '../landing/vendor/three.module.min.js';
-import { LANE_W, clamp } from './map.js?v=20261230busan1';
+import { LANE_W, clamp } from './map.js?v=20261231busan2';
 const SPAWN_X = 1780, SPAWN_Z = -920;
 
 /* ---------- 도로 샘플 거리 조회 (roads.js 의존 없이 독립) ---------- */

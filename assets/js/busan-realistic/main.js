@@ -4,11 +4,11 @@ import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
 import {
   landmarks, landmarkById, districts, beaches, parks, bridges, WORLD_HALF, inLand, isWater, beachAt, parkAt, clamp, EYE_HEIGHT,
-} from './map.js?v=20261230busan1';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261230busan1';
+} from './map.js?v=20261231busan2';
+import { createWorld, TIME_PRESETS } from './world.js?v=20261231busan2';
 import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261228human4fix3';
 import { createControls } from '../seoul-realistic/controls.js?v=20261230gta1';
-import { createNPCs } from './npcs.js?v=20261230busan1';
+import { createNPCs } from './npcs.js?v=20261231busan2';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261230gta1';
@@ -176,7 +176,7 @@ async function start() {
     const vehicleCount = mobileLike ? 60 : 108;
     const world = createWorld(scene, renderer, { low: softwareGL, mobile: mobileLike, vehicleCount });
     {
-      const lmMod = await import('./map.js?v=20261230busan1');
+      const lmMod = await import('./map.js?v=20261231busan2');
       world._mapRefs = { landPoly: lmMod.landPoly, islands: lmMod.islands, riverPolys: lmMod.riverPolys };
     }
     // 캐릭터/근거리 가시성 보조광 (밤·석양에 아바타가 검게 죽지 않게)

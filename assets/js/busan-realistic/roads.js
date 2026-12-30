@@ -3,8 +3,9 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {
   roads as ROAD_DEFS, junctions, LANE_W, terrainHeight, isWater,
   DECK_Y, DECK_Y_LOWER, WATER_Y, WORLD_HALF, clamp, hash2,
-} from './map.js?v=20261230busan1';
-import { buildTraffic } from './vehicles.js?v=20261230busan1';
+} from './map.js?v=20261231busan2';
+import { sampleRoadRibbon, assignRoadLayers } from './layout.js?v=20261231busan2';
+import { buildTraffic } from './vehicles.js?v=20261231busan2';
 import {
   asphaltTextures, sidewalkTextures, arrowTexture, speedSignTexture, roadNumberTexture,
   trafficLightTexture,
@@ -88,24 +89,21 @@ export function sampleAtDist(samples, d) {
   };
 }
 
+// 도로 레이어 높이 간격 — 겹치는 리본끼리 z-fighting 방지용 단차(assignRoadLayers가 도로별 레이어 배정)
+const ROAD_Y_GAP = assignRoadLayers(ROAD_DEFS);
+const ROAD_Y_BASE = 0.06;
+
 function sampleRoad(def) {
-  const pts = def.points.map(([x, z]) => new T.Vector3(x, 0, z));
-  const curve = new T.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-  const len = curve.getLength();
-  const n = clamp(Math.ceil(len / (def.kind === 'bridge' ? 5 : 9)), 6, 280);
-  const sp = curve.getSpacedPoints(n);
-  const samples = [];
-  let dist = 0;
-  for (let i = 0; i < sp.length; i++) {
-    if (i > 0) dist += Math.hypot(sp[i].x - sp[i - 1].x, sp[i].z - sp[i - 1].z);
-    const x = sp[i].x, z = sp[i].z;
-    const a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)];
-    let tx = b.x - a.x, tz = b.z - a.z;
-    const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-    let y = terrainHeight(x, z);
-    y += 0.06 + ((def.yBias || 0) % 8) * 0.005;
-    samples.push({ x, z, y, tx, tz, nx: -tz, nz: tx, dist });
-  }
+  // 중심선 표본화(x,z,접선·법선·거리)는 layout.sampleRoadRibbon이 단일 원본 — 건물 배치 겹침 검사와 동일 곡선을 쓴다
+  const rib = sampleRoadRibbon(def);
+  const yOff = ROAD_Y_BASE + (def.yBias || 0) * ROAD_Y_GAP;
+  // 해안·하천 단차: 지면이 수면 아래로 내려가는 구간은 최소 수면+0.25m 둑길로 유지(노면이 물에 잠겨 사라지지 않게)
+  const samples = rib.samples.map((p) => {
+    const th = terrainHeight(p.x, p.z);
+    const y = Math.max(th, WATER_Y + 0.25) + yOff;
+    return { ...p, y };
+  });
+  let dist = rib.length;
   // 교량: 양 끝 램프에서 deckY 까지 부드럽게 상승(상판 높이)
   if (def.kind === 'bridge') {
     const deckY = def.deckY ?? DECK_Y;
@@ -119,7 +117,7 @@ function sampleRoad(def) {
       else lift = (1 - t) / (1 - t1);
       lift = lift * lift * (3 - 2 * lift);
       const base = terrainHeight(p.x, p.z);
-      p.y = base + (Math.max(deckY, base + 0.5) - base) * lift + 0.06;
+      p.y = base + (Math.max(deckY, base + 0.5) - base) * lift + ROAD_Y_BASE;
     }
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 1; i < samples.length - 1; i++) {
@@ -127,9 +125,7 @@ function sampleRoad(def) {
       }
     }
   }
-  const medianW = def.median ? 2.0 : 0;
-  const width = def.lanes * LANE_W + medianW;
-  return { def, samples, length: dist, hw: width / 2, width, medianW, sw: def.sidewalk || 0, lanesHalf: def.lanes / 2 };
+  return { def, samples, length: dist, hw: rib.hw, width: rib.width, medianW: rib.medianW, sw: rib.sw };
 }
 
 /* ---------- 리본 빌더 ---------- */

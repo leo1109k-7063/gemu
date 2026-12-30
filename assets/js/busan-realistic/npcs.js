@@ -7,10 +7,10 @@ import { createAvatar } from '../seoul-realistic/avatar.js?v=20261228human4fix3'
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
-import { sampleAtDist } from './roads.js?v=20261230busan1';
+import { sampleAtDist } from './roads.js?v=20261231busan2';
 import {
   terrainHeight, parks, landmarks, beaches, beachAt, inLand, clamp, WORLD_HALF, WATER_Y, hash2,
-} from './map.js?v=20261230busan1';
+} from './map.js?v=20261231busan2';
 
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
@@ -21,6 +21,12 @@ const wrapAngle = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return 
 function buildNodes(world) {
   const nodes = [];
   const { roadInfos } = world.roads;
+  const freeSpot = (x, z, m = 0.6) => {
+    if (world.obstacleAt && world.obstacleAt(x, z, m)) return false;
+    if (world.insideBuilding && world.insideBuilding(x, z, 0.8)) return false;
+    if (world.groundInfo && world.groundInfo(x, z).water) return false;
+    return true;
+  };
   // 1) 도로 보도 (고속도로 제외 · 보도 폭 있는 모든 도로·교량)
   for (const info of roadInfos) {
     const def = info.def;
@@ -32,8 +38,16 @@ function buildNodes(world) {
       const p = s[i];
       for (const side of [-1, 1]) {
         const off = side * (info.hw + 0.45 + info.sw * 0.55);
+        const nx = p.x + p.nx * off, nz = p.z + p.nz * off;
+        // 지면 도로가 물·랜드마크 장애물·건물 위로 지나가는 구간은 보행 노드 제외 (교량은 상판 위라 제외 안 함)
+        if (def.kind !== 'bridge') {
+          if (inLand(nx, nz) === false && beachAt(nx, nz) == null) continue;
+          if (world.groundInfo && world.groundInfo(nx, nz).water) continue;
+          if (world.obstacleAt && world.obstacleAt(nx, nz, 0.5)) continue;
+          if (world.insideBuilding && world.insideBuilding(nx, nz, 0.8)) continue;
+        }
         nodes.push({
-          kind: 'road', x: p.x + p.nx * off, y: p.y + 0.17, z: p.z + p.nz * off,
+          kind: 'road', x: nx, y: p.y + 0.17, z: nz,
           info, off, s: p.dist, side, tx: p.tx, tz: p.tz,
         });
       }
@@ -46,6 +60,7 @@ function buildNodes(world) {
       const x = b.cx + (hash2(i, 11, 31) - 0.5) * b.rx * 1.7;
       const z = b.cz + (hash2(i, 12, 31) - 0.5) * b.rz * 1.6;
       if (!beachAt(x, z)) continue;
+      if (!freeSpot(x, z)) continue;
       nodes.push({
         kind: 'plaza', x, z, yOff: 0.08, y: world.heightAt(x, z) + 0.08,
         roam: { type: 'rect', x0: b.bb.x0, x1: b.bb.x1, z0: b.bb.z0, z1: b.bb.z1 },
@@ -54,14 +69,14 @@ function buildNodes(world) {
   }
   // 3) 도심 광장 (부산역 광장 · 광안리 해변길 · 남포동 · 영화의전당 광장 · 마린시티 수변공원)
   const plazas = [
-    { cx: -1863, cz: 800, rx: 46, rz: 26, n: 26 },   // 부산역 광장
-    { cx: 740, cz: -1420, rx: 56, rz: 40, n: 36 },    // 영화의전당 광장
+    { cx: -1963, cz: 800, rx: 42, rz: 24, n: 26 },   // 부산역 광장 (layout.STATION 이동 반영)
+    { cx: 781, cz: -1468, rx: 44, rz: 30, n: 36 },    // 영화의전당 광장 (layout.CINEMA)
     { cx: 1320, cz: -812, rx: 40, rz: 26, n: 22 },    // 마린시티 제니스스퀘어 앞
     { cx: 498, cz: -742, rx: 90, rz: 12, n: 36 },     // 광안해변로 카페거리 보도
     { cx: 1750, cz: -965, rx: 110, rz: 10, n: 40 },   // 해운대해변로 보도
     { cx: -2110, cz: 1400, rx: 54, rz: 40, n: 34 },   // 남포동·국제시장 골목
     { cx: -2091, cz: 1330, rx: 30, rz: 24, n: 16 },   // 용두산공원
-    { cx: 2010, cz: -980, rx: 50, rz: 24, n: 26 },    // LCT 앞 광장
+    { cx: 2010, cz: -962, rx: 50, rz: 8, n: 26 },     // LCT 앞 광장
     { cx: 1481, cz: -694, rx: 46, rz: 40, n: 24 },    // 동백섬 누리마루
   ];
   for (const pz of plazas) {
@@ -71,6 +86,7 @@ function buildNodes(world) {
       if (!inLand(x, z)) continue;
       const th = world.heightAt(x, z);
       if (th < WATER_Y + 0.05) continue;
+      if (!freeSpot(x, z)) continue;
       nodes.push({
         kind: 'plaza', x, z, yOff: 0.14, y: th + 0.14,
         roam: { type: 'ellipse', cx: pz.cx, cz: pz.cz, rx: pz.rx, rz: pz.rz },
@@ -84,6 +100,7 @@ function buildNodes(world) {
       const x = pk.x + Math.cos(a) * r * pk.rx, z = pk.z + Math.sin(a) * r * pk.rz;
       const th = world.heightAt(x, z);
       if (th < WATER_Y + 0.05) continue;
+      if (!freeSpot(x, z)) continue;
       nodes.push({ kind: 'path', x, z, yOff: 0.15, y: th + 0.15, roam: { type: 'circle', cx: x, cz: z, r: 20 } });
     }
   }
@@ -97,6 +114,7 @@ function buildNodes(world) {
       if (!inLand(x, z)) continue;
       const th = world.heightAt(x, z);
       if (th < WATER_Y + 0.05) continue;
+      if (!freeSpot(x, z)) continue;
       nodes.push({ kind: 'plaza', x, z, yOff: 0.13, y: th + 0.13, roam: { type: 'circle', cx: l.x, cz: l.z, r: 55 } });
     }
   }

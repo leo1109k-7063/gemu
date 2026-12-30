@@ -2,7 +2,8 @@
 // 랜드마크급(광안대교·LCT·마린시티·영화의전당 등)은 landmarks.js에서 고유 모델로 만들고,
 // 빌라·달동네 주택·동네 상가·오피스텔·아파트·호텔·학교·창고 등은 이 모듈의 패밀리 프로토타입을 재사용한다.
 import * as T from '../landing/vendor/three.module.min.js';
-import { buildings as BUILDINGS, terrainHeight, hash2, clamp } from './map.js?v=20261230busan1';
+import { buildings as BUILDINGS, hash2, clamp } from './map.js?v=20261231busan2';
+import { resolveBuildingPlacements, makeFootprintTester } from './layout.js?v=20261231busan2';
 
 /* ================= 절차적 파사드 텍스처 (패밀리별 1장 = 4베이 × 4층 타일) ================= */
 function canvas2d(w, h) {
@@ -215,14 +216,18 @@ export function buildBuildings(scene, opts = {}) {
 
   const dummy = new T.Object3D();
 
-  for (let bi = 0; bi < BUILDINGS.length; bi++) {
-    const b = BUILDINGS[bi];
+  // 배치 규칙(layout.js): 도로 corridor·수면/백사장·랜드마크 보호구역·공원·기존 건물과 겹치지 않도록
+  // 풋프린트를 축소 → 소폭 이동 → 불가 시 제외. 지면 접지(baseY·topY)까지 여기서 확정된 목록을 사용한다.
+  const resolved = resolveBuildingPlacements(BUILDINGS);
+  const PLACED = resolved.placed;
+
+  for (let bi = 0; bi < PLACED.length; bi++) {
+    const b = PLACED[bi];
     const fname = bufs[b.family] ? b.family : 'villa';
     const B = bufs[fname];
     const def = FACADE_DEFS[fname];
-    const groundY = terrainHeight(b.x, b.z);
-    const baseY = groundY - 0.6;
-    const h = Math.max(3.4, b.h + 0.6);
+    const baseY = b.baseY;
+    const h = b.height;
     const w = b.w, d = b.d;
     const yaw = -b.yaw; // 세 가지 충돌 OBB 규약과 동일
     const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -329,7 +334,7 @@ export function buildBuildings(scene, opts = {}) {
         [u0, v0, u1, v0, u1, v1, u0, v1], [1, 1, 1]);
     }
 
-    buildingBoxes.push({ x: b.x, z: b.z, baseY, w, h, d, yaw, cy: baseY + h / 2 });
+    buildingBoxes.push({ x: b.x, z: b.z, baseY, w, h, d, yaw, cy: baseY + h / 2, top: b.topY, family: fname, zone: b.zone, index: b.index, scale: b.scale, moved: !!b.moved });
     familyCounts[fname] = (familyCounts[fname] || 0) + 1;
   }
 
@@ -384,9 +389,12 @@ export function buildBuildings(scene, opts = {}) {
     }
   }
 
+  const insideBuilding = makeFootprintTester(buildingBoxes);
+
   return {
-    group, boxes: buildingBoxes, buildingsNear, setNight, familyCounts,
-    stats: { buildings: buildingBoxes.length, families: familyCounts, tanks: tankSpots.length },
+    group, boxes: buildingBoxes, buildingsNear, insideBuilding, setNight, familyCounts,
+    skipped: resolved.skipped, resolveStats: resolved.stats,
+    stats: { buildings: buildingBoxes.length, families: familyCounts, tanks: tankSpots.length, resolve: resolved.stats },
   };
 }
 

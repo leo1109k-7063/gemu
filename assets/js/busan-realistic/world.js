@@ -3,13 +3,13 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {
   WORLD_HALF, WORLD_SIZE, WATER_Y, terrainHeight, isWater, inLand, inRiver, beaches, beachAt, parks, parkAt,
   mountains, districts, landmarks, landPoly, islands, riverPolys, pointInPoly, roads, clamp, smoothstep, hash2,
-} from './map.js?v=20261230busan1';
+} from './map.js?v=20261231busan2';
 import {
   waterTextures, cloudTexture, glowTexture, grassTexture,
 } from '../seoul-realistic/textures.js?v=20261224npc1';
-import { buildRoads } from './roads.js?v=20261230busan1';
-import { buildBuildings } from './buildings.js?v=20261230busan1';
-import { buildLandmarks } from './landmarks.js?v=20261230busan1';
+import { buildRoads } from './roads.js?v=20261231busan2';
+import { buildBuildings } from './buildings.js?v=20261231busan2';
+import { buildLandmarks } from './landmarks.js?v=20261231busan2';
 
 export const TIME_PRESETS = {
   golden: {
@@ -146,6 +146,7 @@ export function createWorld(scene, renderer, opts = {}) {
     if (!inLand(x, z)) return;
     const y = terrainHeight(x, z);
     if (y < WATER_Y + 0.3) return;
+    if (bldApi.insideBuilding(x, z, 1.2)) return; // 건물 풋프린트·랜덤 도심 수목이 건물을 뚫지 않게
     treeSpots.push([x, y, z, scale]);
   }
   // 간선도로 가로수
@@ -367,12 +368,13 @@ export function createWorld(scene, renderer, opts = {}) {
     setTimeOfDay, get time() { return currentTime; }, TIME_PRESETS, groundInfo, heightAt,
     setRefY, getRefY: () => refY,
     update, setQuality,
-    buildings: bldApi.boxes, buildingsNear: bldApi.buildingsNear,
+    buildings: bldApi.boxes, buildingsNear: bldApi.buildingsNear, insideBuilding: bldApi.insideBuilding,
+    buildingSkipped: bldApi.skipped, resolveStats: bldApi.resolveStats,
     stats: {
       buildings: bldApi.boxes.length, buildingFamilies: bldApi.familyCounts, trees: treeCount,
       roads: roadsApi.roadInfos.length, lamps: roadsApi.lampCount, signs: roadsApi.signCount,
       cars: roadsApi.traffic.count, carTypes: roadsApi.traffic.getStats ? roadsApi.traffic.getStats().types : null,
-      terrainVerts: tp.count, landmarks: landmarks.length,
+      terrainVerts: tp.count, landmarks: landmarks.length, buildingResolve: bldApi.resolveStats,
     },
   };
 }
