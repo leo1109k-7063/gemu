@@ -439,7 +439,7 @@ export function buildLandmarks(scene) {
     quad(g, 36, 9, 0, 19.5, 22.5, signM, 0);
     addObsC(x, z, 58, 20, y0 + 36);
     addGlow(x, y0 + 22, z + 26, 130, 55, false, 0.45);
-    views.busanstation = { pos: [x + 34, y0 + 44, z + 78], target: [x, y0 + 16, z], fov: 64 };
+    views.busanstation = { pos: [x + 96, y0 + 32, z + 30], target: [x, y0 + 15, z], fov: 66 };
   }
 
   /* ==================== ⑨ 황령산 송신탑 (2기 마스트) ==================== */
