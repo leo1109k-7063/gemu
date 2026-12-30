@@ -6,7 +6,7 @@
 <title>랭킹 · 아케이드</title>
 <link rel="stylesheet" href="assets/css/design.css?v=71fix2">
 <link rel="stylesheet" href="assets/css/site.css">
-<link rel="stylesheet" href="assets/css/arcade-rank.css?v=20261209rank2">
+<link rel="stylesheet" href="assets/css/arcade-rank.css?v=20261230stockking1">
 
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
@@ -20,9 +20,14 @@
   <header class="rank-head">
     <span class="glass rank-chip">ARCADE RANKING</span>
     <h1>랭킹</h1>
-    <div class="rank-switch" role="group" aria-label="랭킹 기간">
-      <button type="button" id="weekly" aria-pressed="true">주간 랭킹</button>
-      <button type="button" id="all" aria-pressed="false">전체 랭킹</button>
+    <div class="rank-switch" role="group" aria-label="랭킹 종류">
+      <button type="button" id="weekly" aria-pressed="true">주간 XP</button>
+      <button type="button" id="all" aria-pressed="false">전체 XP</button>
+      <button type="button" id="stock-king" aria-pressed="false">주식왕</button>
+    </div>
+    <div class="rank-switch rank-switch-sub" id="stock-period" role="group" aria-label="주식왕 기간" hidden>
+      <button type="button" id="sk-weekly" aria-pressed="true">주간</button>
+      <button type="button" id="sk-monthly" aria-pressed="false">월간</button>
     </div>
     <p class="rank-period" id="period"></p>
     <p class="rank-help" id="criteria"></p>
@@ -30,7 +35,7 @@
   </header>
   <section class="rank-summary glass" aria-label="내 순위 및 참여 계정">
     <div><span>내 순위</span><strong id="my-rank">—</strong></div>
-    <div><span>전체 계정</span><strong id="total-count">—</strong></div>
+    <div><span id="count-label">전체 계정</span><strong id="total-count">—</strong></div>
     <button class="btn btn-line" type="button" id="refresh">새로고침</button>
   </section>
   <p id="rank-status" class="rank-status" role="status" aria-live="polite">랭킹을 불러오는 중…</p>
@@ -43,6 +48,6 @@
     <button type="button" class="btn btn-line" id="next">다음</button>
   </nav>
 </main>
-<script type="module" src="assets/js/pages/rank.js?v=71fix2"></script>
+<script type="module" src="assets/js/pages/rank.js?v=20261230stockking1"></script>
 </body>
 </html>
