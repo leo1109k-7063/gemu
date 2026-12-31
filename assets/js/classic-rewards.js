@@ -1,7 +1,7 @@
 // =========================================================
-// 클래식 게임 9종 공통 보상 모듈
+// 클래식 게임 공통 보상 모듈 (기존 9종 + 신규 4종)
 //  - Supabase RPC `claim_classic_game_reward` 로 코인 · XP 를 함께 지급
-//  - 서버 SQL: supabase-working/49_classic_9games_coin_xp_rewards.sql
+//  - 서버 SQL: 기존 49 → 104, 신규 115_classic_puzzles_rewards_I.sql
 //  - 로그인(arcade-profile) 전에는 안내만 하고 지급하지 않습니다.
 // =========================================================
 import * as Casino from './casino-api.js?v=20261229testblock1';
@@ -12,6 +12,10 @@ import { isConnect4Developer, CONNECT4_DEV_ONLY_MESSAGE } from './classic/connec
 
 /** 이 모듈이 담당하는 게임 목록 (서버 화이트리스트와 같아야 합니다) */
 export const CLASSIC_GAMES = {
+  minesweeper: '지뢰찾기',
+  '2048': '2048',
+  snake: '지렁이 게임',
+  surf: '코스탈 서핑',
   solitaire: '클론다이크 솔리테어',
   freecell: '프리셀',
   onecard: '원카드',
@@ -28,6 +32,7 @@ export const MODE_LABEL = {
   ai_medium: '보통 AI',
   ai_hard: '어려움 AI',
   local: '2인 대전',
+  solo_easy: '혼자 도전(쉬움)',
   solo: '혼자 도전',
   solo_hard: '혼자 도전(어려움)'
 };
@@ -39,6 +44,7 @@ export const REWARD_TABLE = {
     ai_medium: { coins: 10, xp: 10 },
     ai_hard: { coins: 15, xp: 15 },
     local: { coins: 2, xp: 2 },
+    solo_easy: { coins: 6, xp: 6 },
     solo: { coins: 10, xp: 10 },
     solo_hard: { coins: 15, xp: 15 }
   },
@@ -47,6 +53,7 @@ export const REWARD_TABLE = {
     ai_medium: { coins: 0, xp: 1 },
     ai_hard: { coins: 0, xp: 1 },
     local: { coins: 0, xp: 1 },
+    solo_easy: { coins: 0, xp: 1 },
     solo: { coins: 0, xp: 1 },
     solo_hard: { coins: 0, xp: 1 }
   },
@@ -55,6 +62,7 @@ export const REWARD_TABLE = {
     ai_medium: { coins: 0, xp: 1 },
     ai_hard: { coins: 0, xp: 1 },
     local: { coins: 0, xp: 1 },
+    solo_easy: { coins: 0, xp: 1 },
     solo: { coins: 0, xp: 1 },
     solo_hard: { coins: 0, xp: 1 }
   }

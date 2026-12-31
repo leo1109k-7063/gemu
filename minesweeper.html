@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#EDF1F7">
+  <title>지뢰찾기 | 클래식 게임 센터</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-new.css">
+  <link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1">
+  <link rel="stylesheet" href="assets/css/minesweeper.css?v=20261231c4">
+  <script src="assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body>
+  <main class="cg-shell mine-shell">
+    <header class="cg-head">
+      <h1>🚩 지뢰찾기</h1>
+      <div class="cg-head-actions">
+        <a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a>
+        <a class="btn btn-line" href="index.html">← 홈</a>
+      </div>
+    </header>
+    <div class="mine-layout">
+      <section class="cg-card mine-play" aria-label="지뢰찾기 게임">
+        <div class="mine-controls">
+          <div class="mine-level-group" role="group" aria-label="난이도">
+            <button type="button" class="mine-level" data-level="easy" aria-pressed="true"><strong>초급</strong><small>9×9 · 10개</small></button>
+            <button type="button" class="mine-level" data-level="medium" aria-pressed="false"><strong>중급</strong><small>16×16 · 40개</small></button>
+            <button type="button" class="mine-level" data-level="hard" aria-pressed="false"><strong>고급</strong><small>30×16 · 99개</small></button>
+          </div>
+          <button type="button" id="new-game" class="btn btn-primary">새 게임</button>
+        </div>
+        <div class="mine-hud">
+          <div><span>남은 지뢰 추정</span><strong id="mine-left">10</strong></div>
+          <div><span>경과 시간</span><strong id="elapsed">0:00</strong></div>
+          <div><span>안전 칸 진행</span><strong id="progress">0/71</strong></div>
+        </div>
+        <div class="mine-actions">
+          <div role="group" class="mine-modes" aria-label="클릭 모드">
+            <button type="button" id="open-mode" aria-pressed="true">▦ 칸 열기</button>
+            <button type="button" id="flag-mode" aria-pressed="false">🚩 깃발</button>
+          </div>
+          <label class="mine-zoom"><input type="checkbox" id="fit-board"> 한 화면에 맞춤</label>
+        </div>
+        <div class="mine-scroll" id="mine-scroll">
+          <div id="mine-board" class="mine-board" role="group" aria-label="지뢰찾기 게임판" aria-describedby="instructions"></div>
+        </div>
+        <p id="mine-status" class="mine-status" role="status" aria-live="polite">첫 번째 칸을 열어 보세요. 첫 클릭 주변은 안전합니다.</p>
+        <div id="mine-result" class="mine-result" hidden>
+          <p id="result-title"></p>
+          <p id="reward-result" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-primary" id="play-again">다시 하기</button>
+        </div>
+      </section>
+      <aside class="mine-side">
+        <section class="cg-card">
+          <h2>개인 최고 기록</h2>
+          <dl id="best-times" class="mine-records"></dl>
+          <p class="cg-note">이 기기의 기록만 저장됩니다.</p>
+        </section>
+        <section class="cg-card" id="instructions">
+          <h2>게임 방법</h2>
+          <p>모든 안전한 칸을 열면 승리합니다. 숫자는 주변 8칸의 지뢰 수입니다.</p>
+          <ul class="mine-help">
+            <li>클릭·탭: 칸 열기</li>
+            <li>우클릭 또는 깃발 모드: 깃발 표시·해제</li>
+            <li>열린 숫자 칸: 주변 깃발 수가 숫자와 같으면 나머지 칸 열기 (잘못 표시하면 패배할 수 있어요).</li>
+            <li>키보드: 방향키로 이동, Enter/Space로 현재 모드 실행, F로 깃발 표시·해제</li>
+          </ul>
+          <p class="cg-note">큰 판은 가로로 스크롤하거나 한 화면에 맞출 수 있어요.</p>
+        </section>
+        <section class="cg-card">
+          <h2>코인 · XP</h2>
+          <p id="reward-note">초급 승리: 코인 6 · XP 6 / 패배: XP 1</p>
+          <p class="cg-note">로그인 시 게임 종료 후 지급됩니다.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="assets/js/classic/minesweeper.js?v=20261231c4"></script>
+</body>
+</html>
