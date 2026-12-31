@@ -39,7 +39,7 @@ export function createIsleNet({ join }) {
     isDeveloper: join.is_developer === true,
   };
   const peers = new Map();
-  const editQueue = new Map();
+  const editQueue = new Map(), broadcastQueue = new Map();
   let editBroadcastTimer = 0, editSaveTimer = 0, editSaving = false;
   let saveTimer = 0, saving = false, saveQueued = false, lastKey = '', lastPayload = null;
   let sb = null, channel = null, subscribed = false, wasSubscribed = false;
@@ -113,15 +113,17 @@ export function createIsleNet({ join }) {
   /* ---------- 블록 변경분(delta) ---------- */
   function queueEdit(k, t) {
     editQueue.set(k, t);
+    broadcastQueue.set(k,t);
     if (!editBroadcastTimer) editBroadcastTimer = setTimeout(flushBroadcast, 110);
     if (!editSaveTimer) editSaveTimer = setTimeout(flushEditDb, 2200);
   }
 
   function flushBroadcast() {
     editBroadcastTimer = 0;
-    if (!editQueue.size || !channel || !subscribed) return;
+    if (!broadcastQueue.size || !channel || !subscribed) return;
     const e = [];
-    for (const [k, t] of editQueue) { e.push([k, t]); if (e.length >= 200) break; }
+    for (const [k, t] of broadcastQueue) { e.push([k, t]); broadcastQueue.delete(k); if (e.length >= 200) break; }
+    if(broadcastQueue.size)editBroadcastTimer=setTimeout(flushBroadcast,110);
     try { channel.send({ type: 'broadcast', event: 'edits', payload: { from: me.id, e } }); } catch (_) {}
   }
 
@@ -131,7 +133,7 @@ export function createIsleNet({ join }) {
     const limit = me.isDeveloper ? 512 : 64;
     const batch = [...editQueue.entries()].slice(0, limit).map(([k, t]) => [k, t]);
     for (const [k] of batch) editQueue.delete(k);
-    try { rpc('gemu_isle_apply_edits', { p_token: token, p_world: ISLE_WORLD_ID, p_edits: batch }, true).catch(() => {}); } catch (_) {}
+    try { rpc('gemu_isle_apply_edits_v2', { p_token: token, p_world: ISLE_WORLD_ID, p_edits: batch }, true).catch(() => {}); } catch (_) {}
   }
 
   async function flushEditDb() {
@@ -143,7 +145,7 @@ export function createIsleNet({ join }) {
     for (const [k] of batch) editQueue.delete(k);
     editSaving = true;
     try {
-      await rpc('gemu_isle_apply_edits', { p_token: token, p_world: ISLE_WORLD_ID, p_edits: batch });
+      await rpc('gemu_isle_apply_edits_v2', { p_token: token, p_world: ISLE_WORLD_ID, p_edits: batch });
     } catch (_) {
       // 실패한 변경분은 다음 차례에 다시 시도한다.
       for (const [k, t] of batch) if (!editQueue.has(k)) editQueue.set(k, t);
@@ -235,7 +237,7 @@ export function createIsleNet({ join }) {
       const timer = setTimeout(() => {
         if (!settled) { settled = true; reject(new Error('ISLE_REALTIME_TIMEOUT')); }
       }, 9000);
-      channel = sb.channel(`isle:world:${ISLE_WORLD_ID}`, {
+      channel = sb.channel(`isle:world:${ISLE_WORLD_ID}:v2`, {
         config: { broadcast: { self: false }, presence: { key: me.id } },
       });
       channel.on('broadcast', { event: 'move' }, (msg) => handleMove(msg?.payload));
@@ -250,7 +252,7 @@ export function createIsleNet({ join }) {
           try { await channel.track({ id: me.id, nickname: me.nickname, dev: me.isDeveloper ? 1 : 0 }); } catch (_) {}
           clearInterval(pingTimer);
           pingTimer = setInterval(sendPing, 2500);
-          if (wasSubscribed) { resync(); sendMove(lastP || undefined); }
+          if (wasSubscribed) { broadcastQueue.clear(); resync(); sendMove(lastP || undefined); }
           sendPing();
           wasSubscribed = true;
           if (!settled) { settled = true; clearTimeout(timer); resolve(); }

@@ -211,3 +211,77 @@ body {
   .isle-gate-badge { width: 48px; height: 48px; font-size: 26px; border-radius: 14px; }
   .isle-gate { gap: 6px; padding: 14px; }
 }
+
+/* Play fills the viewport; external navigation lives in the pause menu. */
+.isle-shell.game-active { padding: 0; gap: 0; }
+.isle-shell.game-active .isle-frame { border: 0; border-radius: 0; box-shadow: none; }
+.pauseNav { margin-top: 14px; display: grid; gap: 8px; justify-items: center; }
+.pauseNav .isle-net-badge { color: #c1d6c8; background:#ffffff0b; border-color:#ffffff22; box-shadow:none; }
+.pauseNav .isle-net-badge.on { color:#b9e6b8; }
+.pauseNav .isle-net-badge.off { color:#f3a99c; }
+.pauseNav nav { width:100%; display:flex; gap:8px; }
+.pauseNav a { flex:1; text-align:center; border:1px solid #ffffff26; background:#ffffff0b; border-radius:9px; padding:10px 6px; color:#ebeedb; font-size:12px; text-decoration:none; }
+.pauseNav a:focus-visible { outline:2px solid #e8d68d; }
+.invFilter { display:flex; gap:8px; margin-bottom:8px; flex:none; }
+.invFilter[hidden] { display:none; }
+.invFilter input,.invFilter select { background:#132b27; color:#edf1df; border:1px solid #ffffff32; border-radius:8px; padding:8px 10px; min-width:0; font:inherit; font-size:13px; }
+.invFilter input { flex:1; user-select:text; }
+.invFilter select { flex:0 0 110px; }
+body.touch .inventoryDialog { height:min(750px,98dvh); }
+@media(max-height:450px) { .pauseNav{margin-top:8px;gap:4px} .pauseNav a{padding:5px} .invFilter input,.invFilter select{padding:4px 6px} .inventoryDialog{height:98dvh} }
+
+/* ===== IsleWorks Minecraft-style inventory / crafting / chest (2026-12-31) ===== */
+.invGrid.mc-host { display:block; overflow:auto; padding:2px 2px 12px; }
+.mcInv { display:flex; flex-direction:column; gap:10px; max-width:100%; align-items:flex-start; }
+.mcInv > * { width:100%; }
+.mcInfo { font-size:12px; line-height:1.45; color:#e9efd9; background:#102620cc; border:1px solid #ffffff1f; border-radius:10px; padding:8px 10px; min-height:34px; display:flex; align-items:center; user-select:none; }
+.mcSect { display:flex; align-items:baseline; gap:8px; color:#e7e0b0; font-size:13px; font-weight:800; margin-top:2px; }
+.mcSect span { font-size:10px; color:#a9bfb0; font-weight:600; }
+.mcGrid { display:grid; gap:4px; width:100%; max-width:432px; }
+.mcGrid.g9 { grid-template-columns:repeat(9,minmax(0,1fr)); }
+.mcGrid.g2 { grid-template-columns:repeat(2,minmax(0,1fr)); max-width:104px; }
+.mcGrid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:156px; }
+.mcSlot { position:relative; aspect-ratio:1/1; min-width:0; width:100%; border-radius:8px; border:1px solid #ffffff22; background:#12262299; display:grid; place-items:center; padding:0; overflow:visible; color:#f0f3e2; touch-action:manipulation; }
+.mcSlot.has { background:#1c3a33cc; border-color:#ffffff3a; }
+.mcSlot:hover { border-color:#e6d99d; background:#25463d; }
+.mcSlot.sel { box-shadow:0 0 0 2px #e8d68d inset; border-color:#e8d68d; }
+.mcSlot.mcOver { border-color:#e8a45c88; }
+.mcSlot.mcHot { border-color:#8fd0c055; }
+.mcSlot .tileicon { width:72%; height:72%; }
+.mcSlot .itemGlyph { font-size:clamp(13px,3.4vw,22px); }
+.mcSlot .mcCount { position:absolute; right:2px; bottom:1px; font-size:clamp(9px,2.4vw,12px); font-weight:800; color:#fff8d3; text-shadow:0 1px 2px #000,0 0 3px #000; pointer-events:none; line-height:1; }
+.mcSlot .mcDur { position:absolute; left:10%; right:10%; bottom:5%; height:4px; border-radius:2px; background:#0b1b18cc; overflow:hidden; pointer-events:none; }
+.mcSlot .mcDur b { display:block; height:100%; background:#7ee08a; }
+.mcSlot .mcDur.low b { background:#ef6a5a; }
+.mcSlot .mcAlt { position:absolute; left:2px; top:1px; font-size:9px; color:#f3e6a8; background:#0e201dbb; border-radius:3px; padding:0 2px; pointer-events:none; }
+.mcSlot.mcResult { width:clamp(52px,12vw,64px); border:2px solid #e8d68d88; background:#1a352e; }
+.mcSlot.mcResult.off { opacity:.45; border-color:#ffffff22; }
+.mcSlot.mcResult.empty:after { content:'?'; font-size:22px; color:#ffffff33; }
+.mcCraftRow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.mcCraftRow .mcArrow { font-size:22px; color:#dfd59b; font-weight:900; }
+.mcBtns,.mcTouch { display:flex; gap:6px; flex-wrap:wrap; }
+.mcBtn { border:1px solid #ffffff2b; background:#ffffff0d; color:#edf1df; border-radius:8px; padding:7px 10px; font-size:12px; font-weight:700; }
+.mcBtn.on { background:#dbe7ae; color:#21352a; border-color:#dbe7ae; }
+.mcBtn:disabled { opacity:.4; }
+.mcBtn:active { transform:translateY(1px); }
+.mcBook { border-top:1px solid #ffffff1c; padding-top:8px; }
+.mcBookHead { font-size:11px; color:#b9cdb9; margin-bottom:6px; }
+.mcBookList { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; max-height:min(46dvh,340px); overflow:auto; padding:2px; }
+.mcRecipe { display:flex; align-items:center; gap:6px; border:1px solid #ffffff20; background:#ffffff0a; border-radius:9px; padding:5px 6px; text-align:left; min-width:0; color:#edf1df; }
+.mcRecipe:hover { border-color:#e6d99d; }
+.mcRecipe.off { opacity:.55; }
+.mcRecipe .tileicon { width:26px; height:26px; flex:none; }
+.mcRecipe .itemGlyph { font-size:20px; flex:none; width:26px; }
+.mcRecipeTxt { flex:1; min-width:0; }
+.mcRecipeTxt b { display:block; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mcRecipeTxt small { display:block; font-size:9px; color:#b9c9bd; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mcMini { display:grid; gap:1px; width:26px; flex:none; }
+.mcMini i { display:block; aspect-ratio:1/1; border-radius:2px; background:#ffffff14; border:1px solid #ffffff1a; }
+.mcEmpty { padding:18px; text-align:center; color:#c1d6c8; font-size:13px; }
+#mcCursor { position:fixed; left:0; top:0; z-index:60; pointer-events:none; display:none; align-items:center; justify-content:center; width:46px; height:46px; transform:translate(-50%,-50%); filter:drop-shadow(0 4px 5px #000a); }
+#mcCursor .tileicon { width:34px; height:34px; }
+#mcCursor .itemGlyph { font-size:24px; }
+#mcCursor .mcCount { position:absolute; right:0; bottom:0; font-size:12px; font-weight:800; color:#fff8d3; text-shadow:0 1px 2px #000,0 0 3px #000; }
+@media (max-width:460px) { .mcGrid{gap:3px} .mcSlot{border-radius:6px} .mcBookList{grid-template-columns:1fr 1fr} }
+@media (max-height:450px) { .mcInv{gap:6px} .mcInfo{padding:4px 8px;min-height:26px;font-size:11px} .mcBookList{max-height:36dvh} }
+@media (max-height:450px) { #inventory{padding:4px} .inventoryDialog{height:calc(100dvh - 8px); max-height:calc(100dvh - 8px); border-radius:14px} }
