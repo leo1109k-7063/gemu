@@ -104,7 +104,7 @@ export function buildLandmarks(scene) {
   const nightMats = [];
   const nm = (m, base = 1) => { nightMats.push({ mat: m, base }); return m; };
   const obstacles = [];
-  const addObs = (x0, x1, z0, z1, top = 0) => obstacles.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top });
+  const addObs = (x0, x1, z0, z1, top = 0, baseY = 0) => obstacles.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), top, baseY });
   const addObsC = (x, z, hw, hd, top = 0) => addObs(x - hw, x + hw, z - hd, z + hd, top);
   const obstacleAt = (px, pz, margin = 0) => {
     for (const o of obstacles) if (px > o.x0 - margin && px < o.x1 + margin && pz > o.z0 - margin && pz < o.z1 + margin) return o;
@@ -609,15 +609,19 @@ export function buildLandmarks(scene) {
 
   // 장애물(플레이어·차량·NPC 충돌) = layout.landmarkZones()의 solid 구역과 단일 원본 — 배치 규칙과 항상 일치
   obstacles.length = 0;
+  // 랜드마크 그룹별 실제 구조물 높이(지면 기준) — 플레이어 비행·낙하 시 건물 위는 넘어가고 벽만 막도록 top(baseY 포함)을 부여
+  const LM_HEIGHT = { lct: 440, marine: 312, cinema: 46, bexco: 72, nurimaru: 28, busantower: 138, busanstation: 40, hwangnyeong: 118, gamcheon: 14, port: 62 };
   for (const z of landmarkZones()) {
     if (!z.solid) continue;
+    const gy = terrainHeight(z.x, z.z);
+    const top = gy + (LM_HEIGHT[z.group] || 30);
     if (z.kind === 'box') {
       const c = Math.cos(z.yaw), s = Math.sin(z.yaw);
       const rx = Math.abs(c) * z.w / 2 + Math.abs(s) * z.d / 2;
       const rz = Math.abs(s) * z.w / 2 + Math.abs(c) * z.d / 2;
-      addObs(z.x - rx, z.x + rx, z.z - rz, z.z + rz, 0);
+      addObs(z.x - rx, z.x + rx, z.z - rz, z.z + rz, top, gy - 1);
     } else if (z.kind === 'circle') {
-      addObs(z.x - z.r, z.x + z.r, z.z - z.r, z.z + z.r, 0);
+      addObs(z.x - z.r, z.x + z.r, z.z - z.r, z.z + z.r, top, gy - 1);
     }
   }
 

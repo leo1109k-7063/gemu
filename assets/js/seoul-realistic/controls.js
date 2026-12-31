@@ -25,6 +25,80 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     cam.yaw -= dx * 0.0042 * k;
     cam.pitch = clamp(cam.pitch + dy * 0.0034 * k, -0.42, 1.12);
   };
+  /* ---------- 건물·랜드마크 충돌 (플레이어 캡슐 vs OBB/AABB, 서브스텝 슬라이드) ----------
+     ★ busan6 근본 수정: 기존에는 보행·질주·비행 이동에 건물 충돌 판정이 전혀 없어 벽을 그대로 통과했다.
+     - world.buildings(렌더와 동일한 배치: x,z,w,d,yaw,baseY,top) OBB + world.landmarkObstacles(AABB, top)를 검사한다.
+     - 한 번에 PLAYER_R(반지름)만큼 겹치면 가장 가까운 면 법선으로 밀어내 슬라이드(벽을 따라 미끄러짐)가 된다.
+     - 이동은 0.26m 이하 서브스텝으로 나눠 질주 40m/s·낙하에서도 얇은 건물을 뚫지 않는다.
+     - 스폰·텔레포트·착지 시 건물 내부면 가장 가까운 바깥으로 자동 탈출시킨다. */
+  const PLAYER_R = 0.34;
+  const PLAYER_H = 1.72;
+  function resolveSolidOnce(x, z, y) {
+    let hit = false;
+    const blds = world.buildings;
+    if (blds && world.buildingsNear) {
+      const near = world.buildingsNear(x, z);
+      for (let i = 0; i < near.length; i++) {
+        const b = blds[near[i]]; if (!b) continue;
+        const top = b.top !== undefined ? b.top : b.baseY + b.h;
+        if (y >= top - 0.08 || y + PLAYER_H <= b.baseY + 0.05) continue; // 위로 넘어가거나 아래층이면 통과
+        const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+        const dx = x - b.x, dz = z - b.z;
+        const lx = c * dx - s * dz, lz = s * dx + c * dz;
+        const hx = b.w / 2, hz = b.d / 2;
+        const qx = clamp(lx, -hx, hx), qz = clamp(lz, -hz, hz);
+        const ox = lx - qx, oz = lz - qz;
+        const d2 = ox * ox + oz * oz;
+        if (d2 >= PLAYER_R * PLAYER_R) continue;
+        let nlx, nlz, pen;
+        if (d2 > 1e-10) { const d = Math.sqrt(d2); nlx = ox / d; nlz = oz / d; pen = PLAYER_R - d; }
+        else {
+          const px = hx - Math.abs(lx), pz = hz - Math.abs(lz);
+          if (px < pz) { nlx = Math.sign(lx) || 1; nlz = 0; pen = PLAYER_R + px; }
+          else { nlx = 0; nlz = Math.sign(lz) || 1; pen = PLAYER_R + pz; }
+        }
+        x += (c * nlx + s * nlz) * pen; z += (-s * nlx + c * nlz) * pen; hit = true;
+      }
+    }
+    const obs = world.landmarkObstacles;
+    if (obs) {
+      for (let i = 0; i < obs.length; i++) {
+        const o = obs[i];
+        const otop = o.top || 0;
+        if (otop > 0 && y >= otop - 0.08) continue;
+        const obase = o.baseY !== undefined ? o.baseY : -1e9;
+        if (y + PLAYER_H <= obase + 0.05) continue;
+        if (x < o.x0 - PLAYER_R || x > o.x1 + PLAYER_R || z < o.z0 - PLAYER_R || z > o.z1 + PLAYER_R) continue;
+        const qx = clamp(x, o.x0, o.x1), qz = clamp(z, o.z0, o.z1);
+        const ox = x - qx, oz = z - qz;
+        const d2 = ox * ox + oz * oz;
+        let nx, nz, pen;
+        if (d2 > 1e-10) { const d = Math.sqrt(d2); if (d >= PLAYER_R) continue; nx = ox / d; nz = oz / d; pen = PLAYER_R - d; }
+        else {
+          const px = Math.min(x - o.x0, o.x1 - x), pz = Math.min(z - o.z0, o.z1 - z);
+          if (px < pz) { nx = (x - o.x0 < o.x1 - x) ? -1 : 1; nz = 0; pen = PLAYER_R + px; }
+          else { nx = 0; nz = (z - o.z0 < o.z1 - z) ? -1 : 1; pen = PLAYER_R + pz; }
+        }
+        x += nx * pen; z += nz * pen; hit = true;
+      }
+    }
+    return { x, z, hit };
+  }
+  function resolveSolid(x, z, y) {
+    let px = x, pz = z, hit = false;
+    for (let i = 0; i < 8; i++) {
+      const r = resolveSolidOnce(px, pz, y);
+      px = r.x; pz = r.z;
+      if (!r.hit) break;
+      hit = true;
+    }
+    return { x: px, z: pz, hit };
+  }
+  function isSolidAt(x, z, y) {
+    const r = resolveSolidOnce(x, z, y);
+    return Math.hypot(r.x - x, r.z - z) > 1e-6;
+  }
+
   const keys = new Set();
   const joy = { x: 0, y: 0, active: false };
   let jumpQueued = false, jumpHeld = false;
@@ -195,11 +269,20 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
       // 자유 비행: 카메라 방향 수평 40m/s, Space 상승 / C 하강
       speed = 40;
       const vy = (jumpHeld || keys.has('Space') ? 24 : 0) - (keys.has('KeyC') || keys.has('ControlLeft') ? 24 : 0);
+      const nY = clamp(player.y + vy * dt, 2, 620);
       if (player.moving) {
-        player.x += mx * speed * dt;
-        player.z += mz * speed * dt;
+        // 비행도 건물 높이 아래면 벽을 뚫지 못하도록 서브스텝 충돌 (건물 위 고도에서는 자유 통과)
+        const fdx = mx * speed * dt, fdz = mz * speed * dt;
+        const fdist = Math.hypot(fdx, fdz);
+        const fSub = Math.max(1, Math.min(16, Math.ceil(fdist / 0.45)));
+        for (let i = 0; i < fSub; i++) {
+          const rr = resolveSolid(clamp(player.x + fdx / fSub, -WORLD_HALF, WORLD_HALF), clamp(player.z + fdz / fSub, -WORLD_HALF, WORLD_HALF), nY);
+          player.x = rr.x; player.z = rr.z;
+        }
       }
-      player.y = clamp(player.y + vy * dt, 2, 620);
+      player.y = nY;
+      // 하강 중 건물 지붕 위에서 내려오면 내부로 들어가지 않도록 바깥으로 밀어낸다
+      { const rr = resolveSolid(player.x, player.z, player.y); player.x = clamp(rr.x, -WORLD_HALF, WORLD_HALF); player.z = clamp(rr.z, -WORLD_HALF, WORLD_HALF); }
       player.vy = 0; player.onGround = false; player.swim = false;
       player.running = player.moving;
       player.facingYaw = lerpAngle(player.facingYaw, Math.atan2(mx || fx, mz || fz), dt * 8);
@@ -218,20 +301,32 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
         else speed = 5;
         if (!player.onGround && !inWater) speed *= state.sprint ? 1 : 0.92;
         const step = speed * dt;
-        let nx = clamp(player.x + mx * step, -WORLD_HALF, WORLD_HALF);
-        let nz = clamp(player.z + mz * step, -WORLD_HALF, WORLD_HALF);
-        // 급경사(산 절벽) 제한: 한 프레임에 2.8m 이상 상승하면 막음
-        const giN = world.groundInfo(nx, nz);
-        if (!giN.bridge && giN.y - player.y > 2.8 && !giN.water) {
-          // 벽에 막히면 축별로 시도
-          const giX = world.groundInfo(nx, player.z);
-          if (giX.y - player.y <= 2.8 || giX.water) nz = player.z;
-          else {
-            const giZ = world.groundInfo(player.x, nz);
-            if (giZ.y - player.y <= 2.8 || giZ.water) nx = player.x; else { nx = player.x; nz = player.z; }
+        // 서브스텝: 0.26m 이하로 쪼개 이동하며 매 스텝 건물·랜드마크 충돌(슬라이드) + 급경사 제한 적용
+        const dist = step;
+        const nSub = Math.max(1, Math.min(24, Math.ceil(dist / 0.26)));
+        const sx = (mx * step) / nSub, sz = (mz * step) / nSub;
+        for (let si = 0; si < nSub; si++) {
+          let tx = clamp(player.x + sx, -WORLD_HALF, WORLD_HALF);
+          let tz = clamp(player.z + sz, -WORLD_HALF, WORLD_HALF);
+          let rr = resolveSolid(tx, tz, player.y);
+          tx = rr.x; tz = rr.z;
+          // 급경사(산 절벽) 제한: 한 스텝에 2.8m 이상 상승하면 막음
+          let giN = world.groundInfo(tx, tz);
+          if (!giN.bridge && giN.y - player.y > 2.8 && !giN.water) {
+            const ax = clamp(player.x + sx, -WORLD_HALF, WORLD_HALF), az = player.z;
+            const ra = resolveSolid(ax, az, player.y);
+            const ga = world.groundInfo(ra.x, ra.z);
+            if (ga.bridge || ga.y - player.y <= 2.8 || ga.water) { tx = ra.x; tz = ra.z; }
+            else {
+              const bx2 = player.x, bz2 = clamp(player.z + sz, -WORLD_HALF, WORLD_HALF);
+              const rb = resolveSolid(bx2, bz2, player.y);
+              const gb = world.groundInfo(rb.x, rb.z);
+              if (gb.bridge || gb.y - player.y <= 2.8 || gb.water) { tx = rb.x; tz = rb.z; }
+              else { tx = player.x; tz = player.z; }
+            }
           }
+          player.x = tx; player.z = tz;
         }
-        player.x = nx; player.z = nz;
       }
       player.speed = speed;
       player.running = (shiftRun || state.sprint) && player.moving && !inWater;
@@ -266,6 +361,8 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
         }
         if (player.y < groundY) player.y = groundY;
         // 낮은 구조물(보도 연석 0.17m)은 자연스럽게 밟음 — terrain 그대로
+        // 낙하·착지 중 건물 내부로 들어가면 가장 가까운 바깥으로 탈출
+        { const rr = resolveSolid(player.x, player.z, player.y); if (rr.hit) { player.x = clamp(rr.x, -WORLD_HALF, WORLD_HALF); player.z = clamp(rr.z, -WORLD_HALF, WORLD_HALF); const gg = world.groundInfo(player.x, player.z); if (!player.onGround || player.y < gg.y) player.y = gg.water ? Math.max(player.y, WATER_Y - 1.28) : gg.y; } }
       }
 
       // 방향 전환
@@ -321,10 +418,18 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
 
   /* ---------- 순간이동 ---------- */
   function placeAt(x, z, groundY, yaw) {
-    player.x = clamp(x, -WORLD_HALF, WORLD_HALF);
-    player.z = clamp(z, -WORLD_HALF, WORLD_HALF);
-    const gi = world.groundInfo(player.x, player.z);
-    player.y = groundY !== undefined ? groundY : (gi.water ? WATER_Y - 1.28 : gi.y);
+    let px = clamp(x, -WORLD_HALF, WORLD_HALF), pz = clamp(z, -WORLD_HALF, WORLD_HALF);
+    let gi = world.groundInfo(px, pz);
+    let py = groundY !== undefined ? groundY : (gi.water ? WATER_Y - 1.28 : gi.y);
+    // 스폰·빠른 이동·지도 클릭 텔레포트가 건물/랜드마크 내부면 바깥으로 밀어내고 지면 높이를 다시 잡는다
+    const rr = resolveSolid(px, pz, py);
+    if (rr.hit) {
+      px = clamp(rr.x, -WORLD_HALF, WORLD_HALF); pz = clamp(rr.z, -WORLD_HALF, WORLD_HALF);
+      gi = world.groundInfo(px, pz);
+      if (groundY === undefined) py = gi.water ? WATER_Y - 1.28 : gi.y;
+    }
+    player.x = px; player.z = pz;
+    player.y = py;
     player.vy = 0; player.onGround = !gi.water; player.swim = !!gi.water;
     player.facingYaw = yaw ?? player.facingYaw;
     camInit = false;
@@ -376,6 +481,8 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     player, cam, state, keys, joy, update, travelToLandmark, setView, attachMobile,
     setSprint, setFly, resetCamera, togglePointerLock, getState, placeAt, dispose,
     setArmedProvider: (fn) => { armedProvider = fn || (() => false); },
+    resolveSolid: (x, z, y) => resolveSolid(x, z, y === undefined ? player.y : y),
+    isSolidAt: (x, z, y) => isSolidAt(x, z, y === undefined ? player.y : y),
     setLookScale: (fn) => { lookScale = fn || null; },
     setActionGuard: (fn) => { actionGuard = fn || null; },
     setWheelInterceptor: (fn) => { wheelInterceptor = fn || null; },

@@ -228,6 +228,8 @@ body.touch #hint{display:none}
 
 .m-btn.fire{background:linear-gradient(180deg,rgba(255,120,90,.92),rgba(210,50,40,.92));color:#fff;border-color:#ffb7a6}
 .m-btn.fire:active{filter:brightness(1.35)}
+.m-btn.fire.punch{background:linear-gradient(180deg,rgba(255,190,90,.95),rgba(220,110,40,.95));color:#1a1006;border-color:#ffe0a8;font-weight:800}
+.m-btn.fire.punch:active{filter:brightness(1.3)}
 
 @media (max-width:900px){
   #weaponPanel{right:6px;top:54px;width:232px;max-height:44vh}
@@ -382,9 +384,14 @@ body.driving #mobile{display:none!important}
   background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10),inset 0 2px 6px rgba(0,0,0,.5)}
 #gearH .gh-rail{position:absolute;left:16px;right:16px;top:50%;height:9px;margin-top:-4.5px;border-radius:99px;
   background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
-#gearH .gh-mark{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;padding:0;border:0;background:transparent;
-  color:rgba(196,212,230,.62);font-size:16px;font-weight:800;line-height:1;border-radius:9px}
+#gearH .gh-mark{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;padding:0;border:0;background:transparent;
+  color:rgba(196,212,230,.62);font-size:16px;font-weight:800;line-height:1;border-radius:10px;-webkit-tap-highlight-color:transparent}
 #gearH .gh-mark.on{color:#6dffa8;text-shadow:0 0 10px rgba(109,255,168,.75)}
+#gearH .gh-mark.preview{color:#eaf4ff;text-shadow:0 0 10px rgba(190,235,255,.7)}
+#gearH.drag{cursor:grabbing}
+#gearH.deny,#gearLever.deny{animation:gearDeny .26s ease}
+@keyframes gearDeny{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(5px)}80%{transform:translateX(-3px)}}
+#gearH .gh-note{pointer-events:none;z-index:3}
 #gearH .gh-knob{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
   display:grid;place-items:center;color:#22344a;font-size:13px;font-weight:900;line-height:1;
   background:radial-gradient(circle at 35% 30%,#f4f8fd,#9fb6cf 62%,#5c7590);border:2px solid rgba(235,244,255,.75);
@@ -415,6 +422,8 @@ body.driving #mobile{display:none!important}
 .d-pedal small{font-size:8.5px;letter-spacing:.06em;opacity:.7}
 .d-pedal.brake{background:linear-gradient(180deg,rgba(80,38,44,.86),rgba(34,16,20,.88));border-color:rgba(255,170,160,.45)}
 .d-pedal.accel{background:linear-gradient(180deg,rgba(40,74,58,.86),rgba(14,32,24,.88));border-color:rgba(150,240,190,.45)}
+.d-pedal.clutch{background:linear-gradient(180deg,rgba(62,52,100,.88),rgba(24,20,46,.9));border-color:rgba(190,172,255,.55);width:clamp(54px,7vh,72px)}
+.d-pedal.clutch.down,.d-pedal.clutch:active{background:linear-gradient(180deg,rgba(140,110,240,.95),rgba(74,48,170,.95))}
 .d-pedal.down,.d-pedal:active{transform:translateY(3px) scale(.985);filter:brightness(1.35)}
 .d-pedal.brake.down{background:linear-gradient(180deg,rgba(210,70,70,.95),rgba(120,26,30,.95))}
 .d-pedal.accel.down{background:linear-gradient(180deg,rgba(70,200,130,.95),rgba(20,100,60,.95))}
@@ -475,8 +484,9 @@ body.driving #driveHud{left:50%;bottom:94px;transform:translateX(-50%);width:292
   #gearH{width:152px;height:160px;border-radius:16px}
   #gearH .gh-col{top:14px;bottom:14px;width:8px;margin-left:-4px}
   #gearH .gh-rail{left:14px;right:14px;height:8px;margin-top:-4px}
-  #gearH .gh-mark{width:30px;height:30px;margin:-15px 0 0 -15px;font-size:14px}
+  #gearH .gh-mark{width:36px;height:36px;margin:-18px 0 0 -18px;font-size:14px}
   #gearH .gh-knob{width:26px;height:26px;margin:-13px 0 0 -13px;font-size:11.5px}
+  .d-pedal.clutch{width:clamp(40px,11vw,48px)}
   #gearButtons{padding:7px;gap:5px;border-radius:16px}
   #gearButtons .gb-btn{width:44px;height:34px;font-size:14px;border-radius:10px}
   #driveWheel{left:0;bottom:8px;width:clamp(120px,19vh,152px);height:clamp(120px,19vh,152px)}
@@ -485,6 +495,10 @@ body.driving #driveHud{left:50%;bottom:94px;transform:translateX(-50%);width:292
   .d-pedal{width:clamp(46px,13vw,56px);height:clamp(86px,13vh,108px);padding-bottom:9px;border-radius:13px}
   .d-pedal b{font-size:10.5px}
   .d-pedal small{font-size:7.5px}
+  /* 수동 3페달(클러치·브레이크·액셀)이 하단 중앙 시동/사이드 콘솔과 겹치지 않도록 폭 축소 */
+  body.drive-manual #drivePedals{gap:4px}
+  body.drive-manual .d-pedal.clutch{width:40px}
+  body.drive-manual .d-pedal.brake,body.drive-manual .d-pedal.accel{width:46px}
   #driveConsole{bottom:8px;gap:8px}
   .dc-round{width:48px;height:48px}
   .dc-ign .ign-led{width:7px;height:7px}
@@ -519,7 +533,7 @@ body.driving #driveHud{left:50%;bottom:94px;transform:translateX(-50%);width:292
   #gearLever .gl-knob i{font-size:11px}
   #gearH{width:146px;height:150px;border-radius:15px}
   #gearH .gh-col{top:13px;bottom:13px}
-  #gearH .gh-mark{font-size:13.5px;width:28px;height:28px;margin:-14px 0 0 -14px}
+  #gearH .gh-mark{font-size:13.5px;width:32px;height:32px;margin:-16px 0 0 -16px}
   #gearH .gh-knob{width:25px;height:25px;margin:-12.5px 0 0 -12.5px;font-size:11px}
   #gearButtons{padding:6px;gap:4px;border-radius:15px}
   #gearButtons .gb-btn{width:42px;height:31px;font-size:13px;border-radius:9px}

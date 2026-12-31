@@ -653,6 +653,10 @@ export class WeaponSfx {
     this._burst('lowpass', 900, 40, 0.9, 0.8, 1); this._tone(70, 24, 0.7, 0.6, 'sine'); this._burst('highpass', 2400, 500, 0.25, 0.35, 1);
   }
   zap() { const ctx = this.ensure(); if (!ctx || this.muted) return; this._burst('highpass', 5200, 2400, 0.24, 0.26, 2); this._tone(1700, 380, 0.24, 0.12, 'sawtooth'); }
+  /* ---- 맨손 주먹질 사운드 (busan6) ---- */
+  punchWhoosh() { const ctx = this.ensure(); if (!ctx || this.muted) return; this._burst('bandpass', 1500, 520, 0.11, 0.16, 1.6); }
+  punchHit() { const ctx = this.ensure(); if (!ctx || this.muted) return; this._tone(165, 58, 0.12, 0.42, 'sine'); this._burst('lowpass', 950, 150, 0.11, 0.48, 1); this._burst('bandpass', 1900, 750, 0.05, 0.16, 2); }
+  punchWall() { const ctx = this.ensure(); if (!ctx || this.muted) return; this._tone(215, 110, 0.07, 0.24, 'triangle'); this._burst('lowpass', 720, 220, 0.08, 0.28, 1.4); }
 }
 
 /* =====================================================================

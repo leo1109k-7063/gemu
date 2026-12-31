@@ -3,7 +3,7 @@
 // 근거리 NPC(PC 18m / 모바일 11m)는 중간 밀도의 얼굴·피부·의상(LOD2), 중거리는 저밀도 LOD1, 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
 // 전투: NPC HP·피격(헤드샷/몸통)·비틀거림·넉백·유혈(파티클은 combat/effects)·사망 쓰러짐·기절(스턴건)·시체 정리 후 리스폰.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from '../seoul-realistic/avatar.js?v=20261228human4fix3';
+import { createAvatar } from '../seoul-realistic/avatar.js?v=20261231busan6';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
@@ -426,9 +426,11 @@ export function createNPCs(scene, opts = {}) {
       const activeR = (midR + 25) * (midR + 25);
       let moving = false;
       if (n.state === 'alive' && n.staggerT > 0) {
-        // 피격 비틀거림(넉백 이동만)
+        // 피격 비틀거림(넉백 이동만) — 건물·장애물 안으로는 밀려 들어가지 않는다
         if (n.knockVx !== 0 || n.knockVz !== 0) {
-          n.x += n.knockVx * dt; n.z += n.knockVz * dt;
+          const nx = n.x + n.knockVx * dt, nz = n.z + n.knockVz * dt;
+          if (!solidAt(nx, n.z, 0.22)) n.x = nx; else n.knockVx *= -0.15;
+          if (!solidAt(n.x, nz, 0.22)) n.z = nz; else n.knockVz *= -0.15;
           const decay = Math.exp(-dt * 7);
           n.knockVx *= decay; n.knockVz *= decay;
           if (Math.abs(n.knockVx) < 0.03) n.knockVx = 0;
@@ -524,10 +526,13 @@ export function createNPCs(scene, opts = {}) {
     }
   }
 
-  /* ---------- 지면 장애물: 쓰러진 몸이 화단·벤치·가로수·가로등 속으로 파고들지 않도록 ---------- */
+  /* ---------- 지면 장애물: 쓰러진 몸이 화단·벤치·가로수·가로등·건물 속으로 파고들지 않도록 ---------- */
   function solidAt(x, z, r = 0) {
     const lm = world.landmarks;
-    return !!(lm && lm.obstacleAt && lm.obstacleAt(x, z, r));
+    if (lm && lm.obstacleAt && lm.obstacleAt(x, z, r)) return true;
+    // ★ busan6: 건물 풋프린트도 장애물로 — 피격 넉백·쓰러짐이 건물 안으로 들어가지 않게
+    if (world.insideBuilding && world.insideBuilding(x, z, r)) return true;
+    return false;
   }
   function syncCorpseGround(n) {
     if (n.walkKind === 'area' && n.home) n.y = groundOnArea(n.home, n.x, n.z);

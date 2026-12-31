@@ -1182,6 +1182,44 @@ export function createAvatar(opts = {}) {
       chest.rotation.x = 0;
       shoulderL.position.z = 0; shoulderL.position.x = -0.181; shoulderR.position.z = 0;
     }
+    // ---------- ✊ 맨손 주먹질 (busan6): 왼/오른팔 교대 펀치 스윙 — 어깨 전진·상체 비틀림·리치 후 복귀 ----------
+    // m.punch = { active: true, side: +1(오른손) | -1(왼손), t: 0..1 }
+    if (m.punch && m.punch.active) {
+      const pp = clamp(m.punch.t || 0, 0, 1);
+      const side = m.punch.side >= 0 ? 1 : -1;
+      // 빠른 뻗기(0~0.34) → 짧은 유지(0.34~0.46) → 완만 복귀(0.46~1)
+      let e;
+      if (pp < 0.34) e = Math.pow(Math.sin((pp / 0.34) * Math.PI / 2), 1.2);
+      else if (pp < 0.46) e = 1;
+      else e = Math.cos(((pp - 0.46) / 0.54) * Math.PI / 2);
+      // 0~0.16 되감기(팔을 뒤로 살짝 당김) — 임팩트 전 반동
+      const wind = pp < 0.16 ? Math.sin((pp / 0.16) * Math.PI) : 0;
+      const sh = side > 0 ? shoulderR : shoulderL;
+      const el = side > 0 ? elbowR : elbowL;
+      const wr = side > 0 ? wristR : wristL;
+      const osh = side > 0 ? shoulderL : shoulderR;
+      const oel = side > 0 ? elbowL : elbowR;
+      // 어깨: 앞으로 수평 뻗기 (음수 rotation.x = 앞쪽 +Z) — 어깨를 앞으로 내밀고 팔꿈치는 살짝 바깥
+      sh.rotation.x = sh.rotation.x * (1 - e) + (-1.46 + 0.30 * wind) * e;
+      sh.rotation.z = sh.rotation.z * (1 - e) + (side > 0 ? 0.17 : -0.17) * e;
+      sh.rotation.y = sh.rotation.y * (1 - e) + (-0.12 * side) * e;
+      sh.position.z = 0.13 * e - 0.04 * wind * e; // 어깨를 앞으로 내밀기
+      // 팔꿈치: 뻗을 때 살짝 굽힘(자연스러운 잽), 되감기 때 깊이 굽힘
+      el.rotation.x = el.rotation.x * (1 - e) + (-0.30 - 0.80 * wind) * e;
+      el.rotation.z = 0;
+      // 손목: 전완과 일직선 + 손등이 앞을 향하도록 60° 회전(주먹 정면성)
+      wr.rotation.x = wr.rotation.x * (1 - e) + (-0.10) * e;
+      wr.rotation.y = wr.rotation.y * (1 - e) + (-1.05 * side) * e;
+      // 상체 비틀림·전방 리치 + 머리는 정면 유지(반대 보정)
+      spine.rotation.y += -0.16 * side * e;
+      chest.rotation.y += -0.34 * side * e;
+      spine.rotation.x += 0.10 * e;
+      head.rotation.y += 0.22 * side * e;
+      // 반대팔은 가드 자세로 살짝 올려 방어
+      const guard = e * 0.55;
+      osh.rotation.x = osh.rotation.x * (1 - guard) + (-0.55) * guard;
+      oel.rotation.x = oel.rotation.x * (1 - guard) + (-1.12) * guard;
+    }
     // Smooth state transitions, forearm/knee skinning follows the exact same articulated pose.
     const alpha=1-Math.exp(-Math.max(0,dt)*(moving?23:12));
     for(let i=0;i<joints.length;i++){
@@ -1216,8 +1254,10 @@ export function createAvatar(opts = {}) {
       for(const e of eyeNodes)if(e.morphTargetInfluences)e.morphTargetInfluences[0]=blink;
       const held=(lastDesc?.accessories||[]).some(a=>a.slot==='hand');
       const armedHold = holdK > 0.5;
+      const punchSide = m.punch && m.punch.active ? (m.punch.side >= 0 ? 1 : -1) : 0;
       for(const f of fingers){
         const grip = f.side>0 && (held||m.phone) ? (f.thumb?.11:.61)
+          : (punchSide && f.side === punchSide) ? (f.thumb ? .78 : 1.42)
           : f.side>0 && armedHold ? (f.thumb?.30:.85)
           : f.side<0 && armedHold ? (f.thumb?.26:.80)
           : moving&&running ? (f.thumb?.05:.28) : .035;

@@ -9,6 +9,11 @@ import { WORLD_HALF, clamp } from './map.js?v=20261224npc1';
 
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+// ★ busan6: 차량 충돌 캡슐 — 4개 원(앞·앞안쪽·뒤안쪽·뒤)으로 차체 전장을 빈틈없이 덮는다.
+//    (기존 2개 원은 좁은 차량에서 두 원 사이 중앙에 틈이 생겨 건물 모서리가 차체 한가운데로 파고들 수 있었다)
+//    원 간격(0.135L)이 반지름에서 만드는 틈(sqrt(r²-(간격/2)²))이 차체 반폭 이상이 되도록 5개 원으로 덮는다.
+const capOffsetsOf = (def) => [def.L * 0.27, def.L * 0.135, 0, -def.L * 0.135, -def.L * 0.27];
+const capRadiusOf = (def) => def.W / 2 + 0.12;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * Math.min(1, t);
 
 // 터치 핸들 조향 곡선: 작은 중앙 데드존(0.025) + 완만한 지수(|u|^1.45) → 직진 미세 보정은 안정적, 풀 입력은 풀조향
@@ -45,6 +50,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   let serial = 0;
   let clock = 0;
   let handbrakeBtn = false;
+  let clutchBtn = false; // 수동변속기 클러치 페달(모바일 버튼) — PC는 C 또는 Shift 키 홀드
   let pedalAccel = false, pedalBrake = false, uiSteer = 0, uiSteerActive = false;
   let lastNeedHintAt = -10, lastRescueAt = -10, lastIgnHintAt = -10;
   const signalModes = ['off', 'left', 'right', 'hazard'];
@@ -101,17 +107,51 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     if (!trafficCache || clock - trafficCacheAt > 0.2) { trafficCache = tr.getPositions(); trafficCacheAt = clock; }
     return trafficCache;
   }
-  function clearSpot(x, z, r, def) {
+  function clearSpot(x, z, r, def, heading) {
     if (Math.abs(x) > WORLD_HALF - 12 || Math.abs(z) > WORLD_HALF - 12) return false;
     const gi = world.groundInfo(x, z);
     if (gi.water && !gi.bridge) return false;
     if (world.obstacleAt && world.obstacleAt(x, z, r + 0.2)) return false;
-    const idx = nearbyBuildingIdx(x, z);
-    for (let i = 0; i < idx.length; i++) if (circleVsOBB(x, z, r, world.buildings[idx[i]])) return false;
+    // ★ busan6: 중심 1개 원이 아니라 차량 전장 캡슐(앞·뒤 원)으로 건물·장애물 검사 — 소환 시 차체가 벽을 뚫고 배치되지 않게
+    const hh = heading !== undefined ? heading : 0;
+    const fxs = Math.sin(hh), fzs = Math.cos(hh);
+    const offs = def ? capOffsetsOf(def) : [0];
+    for (const off of offs) {
+      const cx = x + fxs * off, cz = z + fzs * off;
+      if (world.obstacleAt && world.obstacleAt(cx, cz, r + 0.2)) return false;
+      const idx = nearbyBuildingIdx(cx, cz);
+      for (let i = 0; i < idx.length; i++) if (circleVsOBB(cx, cz, r, world.buildings[idx[i]])) return false;
+    }
     for (const c of trafficPositions()) {
       if (Math.abs(c.x - x) < 9 && Math.abs(c.z - z) < 9 && Math.hypot(c.x - x, c.z - z) < c.len * 0.5 + r + 1.5) return false;
     }
     return true;
+  }
+  // 건물·랜드마크 장애물 밖으로 차체 캡슐을 반복해 밀어낸다 (소환·하차 최후 안전장치)
+  function pushOutOfBuildings(x, z, r, heading, def) {
+    let qx = x, qz = z;
+    const fxs = Math.sin(heading), fzs = Math.cos(heading);
+    const offs = def ? capOffsetsOf(def) : [0];
+    for (let it = 0; it < 12; it++) {
+      let hitAny = false;
+      for (const off of offs) {
+        const cx = qx + fxs * off, cz = qz + fzs * off;
+        const idx = nearbyBuildingIdx(cx, cz);
+        for (let i = 0; i < idx.length; i++) {
+          const hit = circleVsOBB(cx, cz, r, world.buildings[idx[i]]);
+          if (hit) { qx += hit.nx * hit.pen; qz += hit.nz * hit.pen; hitAny = true; }
+        }
+        const o = world.obstacleAt ? world.obstacleAt(cx, cz, r) : null;
+        if (o) {
+          const dl = cx - (o.x0 - r), dr = (o.x1 + r) - cx, dn = cz - (o.z0 - r), df = (o.z1 + r) - cz;
+          const m = Math.min(dl, dr, dn, df);
+          if (m === dl) qx -= dl; else if (m === dr) qx += dr; else if (m === dn) qz -= dn; else qz += df;
+          hitAny = true;
+        }
+      }
+      if (!hitAny) break;
+    }
+    return { x: qx, z: qz };
   }
   function findSpawnPoint(def) {
     const p = controls.player;
@@ -135,7 +175,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       }
       if (Math.max(...hs) - Math.min(...hs) > 2.0) return null; // 급경사면 회피
       if (strict) {
-        if (!clearSpot(x, z, R, def)) return null;
+        const hn = headingNear(x, z);
+        if (!clearSpot(x, z, R, def, hn.heading)) return null;
         if (world.roads?.fixtureBlocked?.(x, z, Math.max(1.0, R * 0.85))) return null;
       }
       return gi;
@@ -159,7 +200,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     }
     const angles = [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI]; // 정면 → 좌우 → 후방
     const minR = Math.max(4.6, Math.min(6.0, def.W / 2 + 3.4));
-    const rings = [minR, +(minR + 1.4).toFixed(1), Math.max(7.2, minR + 2.6), 8.5, 10.5, 12.5, 14.5, 17, 20, 24, 28, 34];
+    const rings = [minR, +(minR + 1.4).toFixed(1), Math.max(7.2, minR + 2.6), 8.5, 10.5, 12.5, 14.5, 17, 20, 24, 28, 34, 40, 48, 58, 70];
     // 1) 가장 가까운 링부터 안전 지면 탐색 — 기본 4.6~8.5m, 막히면 단계적으로 확장
     for (const rad of rings) for (const ang of angles) {
       const a = yaw + Math.PI + ang;
@@ -176,8 +217,10 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       const hn = headingNear(x, z);
       return { x, z, heading: hn.heading, onRoad: hn.onRoad, roadName: hn.roadName };
     }
-    // 3) 최후: 플레이어 전방 4.5m (원점·먼 곳으로 튀지 않음)
-    return { x: clamp(p.x + fx * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), z: clamp(p.z + fz * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), heading: baseHeading, onRoad: false };
+    // 3) 최후: 플레이어 전방 4.5m — 그래도 건물/장애물 안이면 바깥으로 밀어낸다 (★ busan6: 소환 위치가 건물 내부가 되지 않게)
+    { const sx = clamp(p.x + fx * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), sz = clamp(p.z + fz * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15);
+      const pushed = pushOutOfBuildings(sx, sz, R, baseHeading, def);
+      return { x: clamp(pushed.x, -WORLD_HALF + 15, WORLD_HALF - 15), z: clamp(pushed.z, -WORLD_HALF + 15, WORLD_HALF - 15), heading: baseHeading, onRoad: false }; }
   }
 
   /* ==================== 차량 생성/제거 ==================== */
@@ -213,7 +256,11 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const model = makeCar(def);
     model.g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = true; } });
     scene.add(model.g);
-    const sp = findSpawnPoint(def);
+    const sp0 = findSpawnPoint(def);
+    // ★ busan6: 소환 지점이 건물·장애물과 겹치면 차체 캡슐을 바깥으로 밀어낸다
+    const Rsp = capRadiusOf(def);
+    const spP = pushOutOfBuildings(sp0.x, sp0.z, Rsp, sp0.heading, def);
+    const sp = { ...sp0, x: spP.x, z: spP.z };
     const gi = world.groundInfo(sp.x, sp.z);
     const shifter = shifterTypeOf(id);
     const gearCount = shifter === 'manual' ? manualGearCountOf(id, physics) : 1;
@@ -252,7 +299,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     active = inst;
     inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.steerAngle = 0;
     inst.sideBrake = false; inst.signal = 'off'; inst.handbrake = false;
-    pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false;
+    pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; clutchBtn = false;
     if (ignitionRequired) inst.ignition = false;
     if (manualGear) inst.gear = inst.shifter === 'manual' ? 'N' : 'P';
     inst.lastShiftHintGear = null;
@@ -267,33 +314,41 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return true;
   }
   function safeExitSpot(inst) {
-    // 운전석(왼쪽 = +X 로컬) 밖으로 — 건물·물·장애물 피해 안전 위치 탐색
+    // 운전석(왼쪽 = +X 로컬) 밖으로 — 건물·물·장애물 피해 안전 위치 탐색 (★ busan6: 16방향·확장 반경 + 최후 밀어내기)
     const leftX = Math.cos(inst.heading), leftZ = -Math.sin(inst.heading);
     const fx = Math.sin(inst.heading), fz = Math.cos(inst.heading);
     const baseOff = inst.def.W / 2 + 1.0;
-    const tries = [
-      [leftX, leftZ, baseOff], [-leftX, -leftZ, baseOff],
-      [fx, fz, inst.def.L / 2 + 1.2], [-fx, -fz, inst.def.L / 2 + 1.2],
-      [leftX, leftZ, baseOff + 1.5], [fx + leftX, fz + leftZ, inst.def.L / 2 + 1.5],
-    ];
-    for (const [dx, dz, off] of tries) {
-      const l = Math.hypot(dx, dz) || 1;
-      const x = inst.x + (dx / l) * off, z = inst.z + (dz / l) * off;
-      if (Math.abs(x) > WORLD_HALF - 4 || Math.abs(z) > WORLD_HALF - 4) continue;
+    const isFree = (x, z) => {
+      if (Math.abs(x) > WORLD_HALF - 4 || Math.abs(z) > WORLD_HALF - 4) return false;
       const gi = world.groundInfo(x, z);
-      if (gi.water && !gi.bridge) continue;
-      if (Math.hypot(gi.y - inst.y) > 2.2) continue;
-      let blocked = world.obstacleAt ? !!world.obstacleAt(x, z, 0.35) : false;
-      if (!blocked) for (const idx of nearbyBuildingIdx(x, z)) if (circleVsOBB(x, z, 0.35, world.buildings[idx])) { blocked = true; break; }
-      if (!blocked) return { x, z };
+      if (gi.water && !gi.bridge) return false;
+      if (Math.hypot(gi.y - inst.y) > 2.2) return false;
+      if (world.obstacleAt && world.obstacleAt(x, z, 0.35)) return false;
+      for (const idx of nearbyBuildingIdx(x, z)) if (circleVsOBB(x, z, 0.35, world.buildings[idx])) return false;
+      return true;
+    };
+    const dirs = [[leftX, leftZ], [-leftX, -leftZ], [fx, fz], [-fx, -fz]];
+    for (let k = 0; k < 16; k++) {
+      const th = (k / 16) * Math.PI * 2;
+      dirs.push([leftX * Math.cos(th) + fx * Math.sin(th), leftZ * Math.cos(th) + fz * Math.sin(th)]);
     }
-    return { x: inst.x + leftX * baseOff, z: inst.z + leftZ * baseOff };
+    const radii = [baseOff, baseOff + 1.4, baseOff + 2.8, baseOff + 4.5, baseOff + 6.5, baseOff + 9, baseOff + 12];
+    for (const rad of radii) {
+      for (const [dx, dz] of dirs) {
+        const l = Math.hypot(dx, dz) || 1;
+        const x = inst.x + (dx / l) * rad, z = inst.z + (dz / l) * rad;
+        if (isFree(x, z)) return { x, z };
+      }
+    }
+    // 최후: 왼쪽 기본 지점을 건물·장애물 밖으로 밀어낸 위치
+    const pushed = pushOutOfBuildings(inst.x + leftX * baseOff, inst.z + leftZ * baseOff, 0.35, inst.heading, inst.def);
+    return { x: pushed.x, z: pushed.z };
   }
   function exit() {
     if (!active) return false;
     const inst = active;
     inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.handbrake = false; handbrakeBtn = false;
-    inst.sideBrake = false; inst.signal = 'off'; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false;
+    inst.sideBrake = false; inst.signal = 'off'; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; clutchBtn = false;
     if (ignitionRequired) inst.ignition = false;
     if (manualGear) inst.gear = inst.shifter === 'manual' ? 'N' : 'P';
     inst.lastShiftHintGear = null;
@@ -335,6 +390,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const keyThr = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
     const keySteer = (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0) - (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0);
     const engineOn = !ignitionRequired || !!inst.ignition;
+    // ★ busan6: 수동 클러치는 페달 버튼·C 키·Shift(좌) 홀드로 조작. 자동·버튼식 차량에는 클러치 없음
+    const clutchDown = !!manualGear && (clutchBtn || K.has('KeyC') || K.has('ShiftLeft'));
+    inst.clutchDown = clutchDown;
     let throttleIn = 0, brakeIn = 0, st = 0;
     const gearNum = /^[1-9]$/.test(inst.gear) ? +inst.gear : 0;
     if (manualGear) {
@@ -342,10 +400,14 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       const brake = pedalBrake || keyThr < -0.04;
       st = clamp(keySteer + uiSteer - (joy.x || 0), -1, 1);
       if (engineOn) {
-        if (gearNum > 0 || inst.gear === 'D' || inst.gear === 'R') { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
-        else { brakeIn = brake ? 1 : 0; } // P·N: 구동 없음
+        // 클러치를 밟으면 동력 차단(액셀을 밟아도 차가 나가지 않고 RPM만 올라간다)
+        if ((gearNum > 0 || inst.gear === 'D' || inst.gear === 'R') && !clutchDown) { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
+        else { brakeIn = brake ? 1 : 0; } // P·N·클러치 밟음: 구동 없음
       } else if (brake) brakeIn = 1;
       if (inst.gear === 'P') brakeIn = 1; // 파킹 락
+      // 클러치 밟은 채 액셀 → 엔진 회전수(RPM)만 상승하는 느낌 (게이지용)
+      const revTarget = engineOn && clutchDown && accel ? 1 : 0;
+      inst.engineRev = (inst.engineRev || 0) + (revTarget - (inst.engineRev || 0)) * Math.min(1, dt * 6);
     } else {
       const thr = clamp(keyThr - (joy.y || 0), -1, 1);
       st = clamp(keySteer - (joy.x || 0), -1, 1);
@@ -418,7 +480,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       const roll = P.rollDecel * dt;
       if (Math.abs(vF) <= roll) vF = 0; else vF -= Math.sign(vF) * roll;
     }
-    if (throttleIn < 0.04 && brakeIn < 0.04 && !hand && Math.abs(vF) > 0.02) {
+    if (throttleIn < 0.04 && brakeIn < 0.04 && !hand && !clutchDown && Math.abs(vF) > 0.02) {
       const eb = 0.35 * dt;
       if (Math.abs(vF) <= eb) vF = 0; else vF -= Math.sign(vF) * eb;
     }
@@ -458,39 +520,50 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     inst.vz = nfz * newVF + nrz * newVR;
     inst.vF = newVF; inst.vR = newVR;
 
-    // 이동 + 충돌
-    let px = inst.x + inst.vx * dt, pz = inst.z + inst.vz * dt;
-    const R = def.W / 2 + 0.12;
-    const capOffs = [def.L * 0.27, -def.L * 0.27];
+    // 이동 + 충돌 (★ busan6: 한 스텝 0.35m 이하 서브스텝 — 300km/h 급 고속에서도 얇은 건물·장애물을 뚫지 않는다)
+    const R = capRadiusOf(def);
+    const capOffs = capOffsetsOf(def);
     const fxn = Math.sin(inst.heading), fzn = Math.cos(inst.heading);
     let collided = false;
-    for (let iter = 0; iter < 3; iter++) {
-      for (const off of capOffs) {
-        const cx = px + fxn * off, cz = pz + fzn * off;
-        const idx = nearbyBuildingIdx(cx, cz);
-        for (let i = 0; i < idx.length; i++) {
-          const hit = circleVsOBB(cx, cz, R, world.buildings[idx[i]]);
-          if (hit) {
-            px += hit.nx * hit.pen; pz += hit.nz * hit.pen;
-            const vn = inst.vx * hit.nx + inst.vz * hit.nz;
-            if (vn < 0) { inst.vx -= hit.nx * vn * 1.08; inst.vz -= hit.nz * vn * 1.08; collided = true; }
-          }
-        }
-        // 장애물: 새로 들어설 때만 막고, 이미 안에 있으면(끼임) 탈출할 수 있게 허용
-        if (world.obstacleAt && world.obstacleAt(cx, cz, R)) {
-          const ox = inst.x + fxn * off, oz = inst.z + fzn * off;
-          if (!world.obstacleAt(ox, oz, R)) { px = inst.x; pz = inst.z; inst.vx *= 0.15; inst.vz *= 0.15; collided = true; }
-        }
-      }
-    }
-    // 물 진입 차단 — 이미 물 안이면 빠져나올 수 있게 허용하고, 갇히면 근처 안전 지면으로 자동 복구
     const giCur = world.groundInfo(inst.x, inst.z);
     const inWaterNow = giCur.water && !giCur.bridge;
+    let px = inst.x, pz = inst.z;
+    const moveDist = Math.hypot(inst.vx, inst.vz) * dt;
+    const nSub = Math.max(1, Math.min(32, Math.ceil(moveDist / 0.35)));
+    const subDt = dt / nSub;
+    for (let s = 0; s < nSub; s++) {
+      const sx0 = px, sz0 = pz;
+      px += inst.vx * subDt; pz += inst.vz * subDt;
+      for (let iter = 0; iter < 3; iter++) {
+        let anyHit = false;
+        for (const off of capOffs) {
+          const cx = px + fxn * off, cz = pz + fzn * off;
+          const idx = nearbyBuildingIdx(cx, cz);
+          for (let i = 0; i < idx.length; i++) {
+            const hit = circleVsOBB(cx, cz, R, world.buildings[idx[i]]);
+            if (hit) {
+              px += hit.nx * hit.pen; pz += hit.nz * hit.pen;
+              const vn = inst.vx * hit.nx + inst.vz * hit.nz;
+              if (vn < 0) { inst.vx -= hit.nx * vn * 1.08; inst.vz -= hit.nz * vn * 1.08; }
+              collided = true; anyHit = true;
+            }
+          }
+          // 장애물: 이번 서브스텝 시작점 밖→안으로 새로 들어설 때만 막고, 이미 안이면(끼임) 탈출할 수 있게 허용
+          if (world.obstacleAt && world.obstacleAt(cx, cz, R)) {
+            const ox = sx0 + fxn * off, oz = sz0 + fzn * off;
+            if (!world.obstacleAt(ox, oz, R)) { px = sx0; pz = sz0; inst.vx *= 0.15; inst.vz *= 0.15; collided = true; }
+          }
+        }
+        if (!anyHit) break;
+      }
+      // 물 진입 차단 — 이미 물 안이면 빠져나올 수 있게 허용
+      const giS = world.groundInfo(px, pz);
+      if (giS.water && !giS.bridge && !inWaterNow) { px = sx0; pz = sz0; inst.vx *= 0.1; inst.vz *= 0.1; collided = true; }
+      // 맵 경계
+      if (Math.abs(px) > WORLD_HALF - 10) { px = clamp(px, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vx *= -0.2; collided = true; }
+      if (Math.abs(pz) > WORLD_HALF - 10) { pz = clamp(pz, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vz *= -0.2; collided = true; }
+    }
     const giN = world.groundInfo(px, pz);
-    if (giN.water && !giN.bridge && !inWaterNow) { px = inst.x; pz = inst.z; inst.vx *= 0.1; inst.vz *= 0.1; collided = true; }
-    // 맵 경계
-    if (Math.abs(px) > WORLD_HALF - 10) { px = clamp(px, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vx *= -0.2; collided = true; }
-    if (Math.abs(pz) > WORLD_HALF - 10) { pz = clamp(pz, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vz *= -0.2; collided = true; }
 
     // NPC 교통 차량 충돌
     const traffic = world.roads?.traffic?.getPositions ? world.roads.traffic.getPositions() : null;
@@ -692,6 +765,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       gearLimits: inst ? inst.gearLimits : null,
       ignition: inst ? !!inst.ignition : false, ignitionRequired, manualGear,
       sideBrake: !!inst?.sideBrake, signal: inst?.signal || 'off',
+      clutch: !!manualGear && !!inst && (clutchBtn || !!(controls.keys && (controls.keys.has('KeyC') || controls.keys.has('ShiftLeft')))), engineRev: inst ? +(inst.engineRev || 0).toFixed(2) : 0,
       steerAngle: inst ? +inst.steerAngle.toFixed(3) : 0, mode: manualGear ? 'classroom' : 'arcade',
       onRoad: !!inst?.onRoad, roadName: inst?.roadName || '',
       nearCar: nearCar() ? { id: nearestCar(7.2).def.id, name: nearestCar(7.2).def.name, dist: +Math.hypot(nearestCar(7.2).x - controls.player.x, nearestCar(7.2).z - controls.player.z).toFixed(2) } : null,
@@ -705,9 +779,10 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return cars.map((c) => ({ x: c.x, y: c.y, z: c.z, len: c.def.L, serial: c.serial, def: c.def }));
   }
   function setHandbrake(v) { handbrakeBtn = !!v; }
-  function setPedals(o = {}) { if ('accel' in o) pedalAccel = !!o.accel; if ('brake' in o) pedalBrake = !!o.brake; }
+  function setPedals(o = {}) { if ('accel' in o) pedalAccel = !!o.accel; if ('brake' in o) pedalBrake = !!o.brake; if ('clutch' in o) clutchBtn = !!o.clutch; }
+  function setClutch(v) { clutchBtn = !!v; }
   function setSteerInput(v, activeDrag) { uiSteer = steerCurve(clamp(Number(v) || 0, -1, 1)); if (activeDrag !== undefined) uiSteerActive = !!activeDrag; }
-  function releaseInputs() { pedalAccel = false; pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; }
+  function releaseInputs() { pedalAccel = false; pedalBrake = false; clutchBtn = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; }
   function setGear(g) {
     if (!manualGear || !active) return false;
     g = String(g || '').toUpperCase();
@@ -718,6 +793,11 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       : ['P', 'R', 'N', 'D'].includes(g);
     if (!valid) return false;
     if (g === inst.gear) return true;
+    // ★ busan6: 수동 H-패턴(9종)은 클러치를 밟은 상태에서만 변속 성공 — 안 밟으면 거부 + 토스트/흔들림 피드백
+    if (isManual) {
+      const clutchDown = clutchBtn || (controls.keys && (controls.keys.has('KeyC') || controls.keys.has('ShiftLeft')));
+      if (!clutchDown) { emit('clutchNeeded', { gear: g, from: inst.gear }); return false; }
+    }
     const vF = inst.vF;
     if (g === 'R' && vF > 2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(vF * 3.6) }); return false; }
     if (!isManual && (g === 'D' || g === 'P') && vF < -2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(-vF * 3.6) }); return false; }
@@ -746,12 +826,12 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function toggleSideBrake() { return active ? setSideBrake(!active.sideBrake) : false; }
   function setSignal(mode) { if (!active) return 'off'; const m = signalModes.includes(mode) ? mode : 'off'; active.signal = m; emit('signal', { signal: m }); return m; }
   function toggleSignal(mode) { if (!active) return 'off'; const cur = active.signal; return setSignal(cur === mode && mode !== 'off' ? 'off' : mode); }
-  function clearAll() { for (const c of [...cars]) removeCar(c); active = null; handbrakeBtn = false; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; }
+  function clearAll() { for (const c of [...cars]) removeCar(c); active = null; handbrakeBtn = false; clutchBtn = false; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; }
   const carList = () => CARS.map((d) => { const p = getPhysics(d.id); return { id: d.id, name: d.name, en: d.en, cat: d.cat, era: d.era, color: d.color, vmaxKmh: p ? p.vmaxKmh : 0, t100: p ? (p.t100Target !== null ? p.t100Target : p.t50Target !== null ? p.t50Target : p.t100) : 0, t100Target: p ? p.t100Target : null, t50Target: p ? p.t50Target : null, powerText: p?.powerText || '', driveText: p?.driveText || '', gearText: p?.gearText || '', shifter: shifterTypeOf(d.id), gearCount: shifterTypeOf(d.id) === 'manual' ? manualGearCountOf(d.id, p) : 1 }; });
 
   return {
     summon, enter, exit, toggle, nearCar, nearestCar, update, getState, getTargets, setHandbrake, clearAll,
-    setPedals, setSteerInput, releaseInputs, setGear, setIgnition, toggleIgnition, setSideBrake, toggleSideBrake, setSignal, toggleSignal,
+    setPedals, setClutch, setSteerInput, releaseInputs, setGear, setIgnition, toggleIgnition, setSideBrake, toggleSideBrake, setSignal, toggleSignal,
     isDriving: () => !!active,
     get active() { return active; },
     get cars() { return cars; },

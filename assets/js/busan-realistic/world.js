@@ -9,7 +9,7 @@ import {
 } from '../seoul-realistic/textures.js?v=20261224npc1';
 import { buildRoads } from './roads.js?v=20261231busan3';
 import { buildBuildings } from './buildings.js?v=20261231busan3';
-import { buildLandmarks } from './landmarks.js?v=20261231busan3';
+import { buildLandmarks } from './landmarks.js?v=20261231busan6';
 
 export const TIME_PRESETS = {
   golden: {
@@ -368,6 +368,7 @@ export function createWorld(scene, renderer, opts = {}) {
   return {
     group, scene, terrain, waterMat, roads: roadsApi, landmarks: landmarksApi, landmarkViews,
     obstacleAt: (x, z, margin = 0) => landmarksApi.obstacleAt(x, z, margin),
+    landmarkObstacles: landmarksApi.obstacles,
     setTimeOfDay, get time() { return currentTime; }, TIME_PRESETS, groundInfo, heightAt,
     setRefY, getRefY: () => refY,
     update, setQuality,
