@@ -1,0 +1,18 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Creative Studio · 게임놀이터</title><link rel="stylesheet" href="assets/css/creative-studio.css?v=1"></head>
+<body><header class="top"><a class="brand" href="index.html">GEMU <span>Creative</span></a><nav><a href="index.html">홈</a><button id="refresh" class="quiet">새로고침</button><span id="identity"></span></nav></header>
+<main>
+<section class="hero"><div><h1>크리에이티브 스튜디오</h1><p>창작 게임을 등록하고 함께 플레이하세요.</p></div><button id="new-project" class="primary">+ 게임 프로젝트</button></section>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<section id="new-panel" class="panel" hidden><h2>새 프로젝트</h2><form id="create-form"><label>게임 이름<input name="title" required maxlength="80" placeholder="게임 이름"></label><label>설명<textarea name="description" maxlength="1000" rows="3" placeholder="게임 소개"></textarea></label><div class="actions"><button class="primary" type="submit">프로젝트 생성</button><button id="cancel-new" type="button">취소</button></div></form></section>
+<div class="tabs" aria-label="보기"><button id="tab-public" aria-pressed="true">공개 게임</button><button id="tab-mine" aria-pressed="false">내 프로젝트</button></div>
+<section id="public-panel"><div id="public-games" class="cards"></div></section>
+<section id="mine-panel" hidden><div id="my-games" class="cards"></div>
+<section id="manager" class="panel" hidden><div class="section-head"><div><h2 id="project-title"></h2><p id="project-description"></p></div><button id="unpublish" class="quiet">비공개 전환</button></div>
+<h3>게임 파일 업로드</h3><p>HTML, ZIP 또는 여러 파일·폴더를 선택하세요. UTF-8 · 상대경로 · 파일당 최대 8 MiB · 버전당 최대 50 MiB · 최대 256개.</p>
+<div class="actions"><label class="file-choice">파일 선택<input id="files" type="file" multiple></label><label class="file-choice">폴더 선택<input id="folder" type="file" webkitdirectory multiple></label></div>
+<div id="selection" class="subtle">선택된 파일 없음</div><label>실행 HTML<select id="entry" disabled></select></label>
+<div class="actions"><button id="upload" class="primary" disabled>새 버전 업로드</button><button id="resume" disabled>중단된 업로드 이어하기</button><progress id="progress" value="0" max="1" hidden></progress></div>
+<div id="versions"></div>
+</section></section>
+<section class="panel guide"><h2>게임 만들기</h2><p>SDK는 게임 실행 시 자동으로 포함됩니다. 앱에 필요한 저장 데이터 연결은 제작자용 SDK 설명서를 참고하세요. 시각적 블록 편집기 및 수익은 이후 단계에서 추가됩니다.</p></section>
+</main><script type="module" src="assets/js/creative-studio.js?v=1"></script></body></html>
