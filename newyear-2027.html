@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#050817">
+  <meta name="description" content="2027 정미년(丁未年) 신정 기념 페이지 — 2027년 1월 1일(금) 하루 동안 1회 이상 접속한 모든 계정에 4종 아이템 무료 지급">
+  <title>2027 丁未年 · 새해 복 많이 받으세요! | 아케이드</title>
+  <link rel="stylesheet" href="assets/css/design.css">
+  <link rel="stylesheet" href="assets/css/newyear-2027.css?v=2027ny1">
+  <script src="assets/js/device-profile.js?v=20261221resp2"></script>
+</head>
+<body class="ny-body">
+
+  <!-- 새벽하늘 배경 (해 · 광선 · 능선) -->
+  <div class="ny-sky" aria-hidden="true">
+    <div class="ny-rays"></div>
+    <div class="ny-sun"></div>
+    <div class="ny-hills"></div>
+  </div>
+  <!-- 은은한 폭죽·불꽃 파티클 -->
+  <canvas id="ny-fx" class="ny-fx" aria-hidden="true"></canvas>
+
+  <header class="ny-bar">
+    <a class="ny-brand" href="index.html?ny2027=skip" aria-label="아케이드 홈으로">🎮 아케이드</a>
+    <span class="ny-chip" id="ny-chip">🎆 2027.01.01 (금) · 하루 한정</span>
+    <a class="ny-bar-home" href="index.html?ny2027=skip">홈으로 →</a>
+  </header>
+
+  <main class="ny-wrap">
+
+    <section class="ny-hero" aria-labelledby="ny-title">
+      <p class="ny-eyebrow">2027 정미년 · 붉은 양의 해 🐏</p>
+      <h1 class="ny-title" id="ny-title">
+        <span class="ny-gold">2027 丁未年</span> <span class="ny-sep">·</span> <span class="ny-nowrap">새해 복 많이 받으세요!</span>
+      </h1>
+      <p class="ny-lead">
+        <b>2027년 1월 1일(금) 하루 동안 1회 이상 접속한 모든 계정 무료 지급</b><br class="ny-br-d">
+        정미년 한정 아이템 4종을 새해 선물로 드려요.
+      </p>
+
+      <div class="ny-hero-visual">
+        <div class="ny-halo" aria-hidden="true"></div>
+        <div class="ny-avatar" id="ny-my-avatar"></div>
+        <p class="ny-avatar-cap"><b id="ny-who">기본 아바타</b>에 4종 모두 착용한 모습</p>
+      </div>
+
+      <div class="ny-actions">
+        <button id="ny-claim" class="ny-btn ny-btn-claim" type="button" disabled aria-disabled="true">🎁 지급 준비 중 (곧 오픈)</button>
+        <a class="ny-btn ny-btn-home" href="index.html?ny2027=skip">🏠 홈으로 가기</a>
+      </div>
+      <p class="ny-status" id="ny-status" role="status" aria-live="polite">아이템 지급 연결을 준비하고 있어요 · 곧 이 버튼으로 받을 수 있어요!</p>
+    </section>
+
+    <section class="ny-section" aria-labelledby="ny-items-title">
+      <div class="ny-sec-head">
+        <h2 id="ny-items-title">무료 지급 아이템 4종</h2>
+        <p>복주머니 · 정미년 배경 · 붉은 양 슈트 · 2027 기념 펫</p>
+      </div>
+      <div class="ny-grid" id="ny-grid">
+        <noscript><p class="ny-status">아이템 미리보기를 보려면 자바스크립트를 켜 주세요.</p></noscript>
+      </div>
+    </section>
+
+    <section class="ny-note" aria-label="지급 안내">
+      <div class="ny-note-item">
+        <span aria-hidden="true">📅</span>
+        <div><b>2027년 1월 1일(금) 하루</b><p>00:00 ~ 23:59 (한국시간) 하루 동안만 진행해요.</p></div>
+      </div>
+      <div class="ny-note-item">
+        <span aria-hidden="true">🎁</span>
+        <div><b>1회 이상 접속한 모든 계정 무료</b><p>그날 한 번이라도 접속하면 4종을 모두 받아요.</p></div>
+      </div>
+      <div class="ny-note-item">
+        <span aria-hidden="true">⏳</span>
+        <div><b>지급 준비 중 (곧 오픈)</b><p>디자인 확정 후 이 버튼이 열려요. 곧 다시 확인해 주세요!</p></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="ny-foot">
+    <p>2027 丁未年 · 아케이드 신년 기념 페이지</p>
+  </footer>
+
+  <script type="module" src="assets/js/pages/newyear-2027.js?v=2027ny1"></script>
+</body>
+</html>

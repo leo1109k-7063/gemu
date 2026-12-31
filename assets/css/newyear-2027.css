@@ -1,0 +1,566 @@
+/* =========================================================
+   2027 정미년(丁未年) 신정 기념 페이지 — 붉은 양의 해 · 일출 테마
+   (newyear-2027.html 전용 · design.css 뒤에 불러온다)
+   ========================================================= */
+
+:root {
+  --ny-navy-0: #050817;
+  --ny-navy-1: #0A1130;
+  --ny-navy-2: #171237;
+  --ny-wine: #4A0E22;
+  --ny-red: #C8202C;
+  --ny-red-deep: #8E1422;
+  --ny-gold: #F3C24E;
+  --ny-gold-l: #FFE9A8;
+  --ny-gold-d: #C98F25;
+  --ny-cream: #FFF4E4;
+  --ny-dim: #E3C9B9;
+  --ny-line: rgba(243, 194, 78, .34);
+  --ny-line-soft: rgba(243, 194, 78, .18);
+  --ny-card-1: rgba(78, 16, 32, .80);
+  --ny-card-2: rgba(20, 7, 20, .90);
+  --ny-serif: 'Noto Serif CJK KR', 'Noto Serif KR', 'Noto Sans CJK KR', 'Nanum Myeongjo', 'Malgun Gothic', serif;
+  --ny-sans: 'Noto Sans KR', 'Noto Sans CJK KR', 'Malgun Gothic', system-ui, Arial, sans-serif;
+}
+
+html { overflow-x: hidden; }
+
+body.ny-body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--ny-cream);
+  font-family: var(--ny-sans);
+  background-color: var(--ny-navy-0);
+  background-image:
+    radial-gradient(120% 52% at 50% 106%, #FFD98A 0%, #F6A93F 10%, rgba(224, 92, 44, .82) 22%, rgba(140, 28, 42, .55) 38%, rgba(44, 12, 34, 0) 60%),
+    radial-gradient(64% 42% at 50% 98%, rgba(255, 236, 176, .50), transparent 72%),
+    linear-gradient(180deg, #050817 0%, #0A1130 24%, #17123A 44%, #34102C 62%, #55111F 78%, #260A17 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  overflow-x: hidden;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  position: relative;
+}
+@supports not (background-attachment: fixed) {
+  body.ny-body { background-attachment: scroll; }
+}
+
+/* ---------- 배경: 새벽하늘 · 해 · 산 능선 · 폭죽 캔버스 ---------- */
+.ny-sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+
+.ny-sun {
+  position: absolute;
+  left: 50%;
+  bottom: -34vmax;
+  width: 78vmax;
+  height: 78vmax;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 246, 212, .95) 0%,
+    rgba(255, 214, 120, .82) 9%,
+    rgba(247, 152, 62, .55) 20%,
+    rgba(206, 56, 56, .30) 34%,
+    rgba(120, 20, 44, .14) 48%,
+    transparent 64%);
+  opacity: .92;
+}
+.ny-rays {
+  position: absolute;
+  left: 50%;
+  bottom: -56vmax;
+  width: 118vmax;
+  height: 118vmax;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg,
+    rgba(255, 220, 140, .10) 0deg 4deg,
+    transparent 4deg 14deg);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 32%, transparent 62%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 32%, transparent 62%);
+  animation: ny-rays-turn 90s linear infinite;
+  opacity: .8;
+}
+@keyframes ny-rays-turn { to { transform: translateX(-50%) rotate(360deg); } }
+
+.ny-hills {
+  position: absolute;
+  left: -2vw;
+  right: -2vw;
+  bottom: 0;
+  height: 22vh;
+  min-height: 110px;
+  background: linear-gradient(180deg, rgba(24, 9, 24, 0) 0%, rgba(16, 6, 20, .62) 46%, #08030F 100%);
+  -webkit-clip-path: polygon(0% 100%, 0% 68%, 6% 58%, 12% 64%, 19% 46%, 26% 62%, 33% 54%, 41% 70%, 49% 60%, 56% 74%, 63% 56%, 71% 68%, 78% 52%, 86% 66%, 93% 58%, 100% 68%, 100% 100%);
+  clip-path: polygon(0% 100%, 0% 68%, 6% 58%, 12% 64%, 19% 46%, 26% 62%, 33% 54%, 41% 70%, 49% 60%, 56% 74%, 63% 56%, 71% 68%, 78% 52%, 86% 66%, 93% 58%, 100% 68%, 100% 100%);
+  opacity: .9;
+}
+
+canvas.ny-fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  display: block;
+}
+
+/* ---------- 상단 바 ---------- */
+.ny-bar {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 14px 22px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ny-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .01em;
+  color: var(--ny-gold-l);
+  text-decoration: none;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .5);
+}
+.ny-brand:hover { color: #fff; }
+.ny-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: #3A090E;
+  background: linear-gradient(180deg, #FFE9A8, #F3C24E);
+  border-radius: 999px;
+  padding: 5px 13px;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .35), 0 0 18px rgba(243, 194, 78, .25);
+}
+.ny-chip.is-preview { color: #1A2A55; background: linear-gradient(180deg, #DCEBFF, #9EC2FF); }
+.ny-bar-home {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ny-gold-l);
+  text-decoration: none;
+  border: 1px solid var(--ny-line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: rgba(10, 6, 20, .35);
+  white-space: nowrap;
+  transition: background .15s, border-color .15s;
+}
+.ny-bar-home:hover { background: rgba(243, 194, 78, .16); border-color: rgba(243, 194, 78, .6); color: #fff; }
+
+/* ---------- 본문 ---------- */
+.ny-wrap {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 22px 16px;
+}
+
+/* ---------- 히어로 (중앙 타이틀 · 아바타 · 지급 버튼) ---------- */
+.ny-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 4px;
+}
+.ny-eyebrow {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  color: var(--ny-gold-l);
+  text-shadow: 0 0 12px rgba(243, 194, 78, .35);
+}
+.ny-eyebrow::before,
+.ny-eyebrow::after {
+  content: '';
+  width: 26px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(243, 194, 78, .8));
+}
+.ny-eyebrow::after { transform: scaleX(-1); }
+
+.ny-title {
+  margin: 4px 0 0;
+  font-family: var(--ny-serif);
+  font-weight: 900;
+  font-size: clamp(27px, 3.7vw, 46px);
+  line-height: 1.15;
+  letter-spacing: -.02em;
+  color: var(--ny-cream);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .55);
+}
+.ny-title .ny-gold {
+  background: linear-gradient(180deg, #FFF6D8 0%, #FFE07A 34%, #F3C24E 64%, #D9932A 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(243, 194, 78, .30));
+}
+.ny-title .ny-sep { color: var(--ny-gold); }
+.ny-title .ny-nowrap { white-space: nowrap; }
+
+.ny-lead {
+  margin: 5px 0 0;
+  max-width: 660px;
+  font-size: clamp(13px, 1.4vw, 15px);
+  line-height: 1.5;
+  color: var(--ny-dim);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .45);
+}
+.ny-lead b { color: var(--ny-gold-l); font-weight: 800; }
+
+/* 아바타 무대 */
+.ny-hero-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 2px;
+}
+.ny-avatar {
+  position: relative;
+  width: clamp(168px, 26vw, 190px);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  animation: ny-float 4.6s ease-in-out infinite;
+  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, .45));
+}
+.ny-avatar svg { width: 100%; height: 100%; display: block; overflow: visible; }
+@keyframes ny-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.ny-halo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 112%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -53%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 176, .30) 0%, rgba(243, 194, 78, .16) 38%, rgba(243, 194, 78, 0) 70%);
+  pointer-events: none;
+}
+.ny-halo::after {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  border: 1px dashed rgba(243, 194, 78, .30);
+  animation: ny-rays-turn 60s linear infinite;
+}
+.ny-avatar-cap {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--ny-dim);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .55);
+}
+.ny-avatar-cap b { color: var(--ny-gold-l); }
+
+/* 지급 버튼 */
+.ny-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+.ny-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 26px;
+  border-radius: 999px;
+  font-family: var(--ny-sans);
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: -.01em;
+  text-decoration: none;
+  cursor: pointer;
+  border: 0;
+  transition: transform .15s, box-shadow .2s, background .2s, opacity .2s;
+  white-space: nowrap;
+}
+.ny-btn:active { transform: scale(.97); }
+.ny-btn-claim {
+  color: #3A090E;
+  background: linear-gradient(180deg, #FFF0BC 0%, #F7C955 42%, #E3A431 100%);
+  box-shadow: 0 12px 28px rgba(243, 170, 60, .34), inset 0 1px 0 rgba(255, 255, 255, .65), 0 0 0 1px rgba(120, 62, 8, .35);
+  position: relative;
+  overflow: hidden;
+}
+.ny-btn-claim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: ny-shine 3.6s ease-in-out infinite;
+}
+@keyframes ny-shine {
+  0%, 55% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+.ny-btn-claim:not(:disabled):hover { box-shadow: 0 14px 34px rgba(243, 170, 60, .48), inset 0 1px 0 rgba(255, 255, 255, .7), 0 0 0 1px rgba(120, 62, 8, .4); }
+.ny-btn-claim:disabled {
+  cursor: default;
+  color: #FFF1D2;
+  background: linear-gradient(180deg, rgba(243, 194, 78, .30) 0%, rgba(201, 143, 37, .26) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 233, 168, .28), 0 0 0 1px rgba(243, 194, 78, .42);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .35);
+}
+.ny-btn-claim:disabled::after { display: none; }
+.ny-btn-claim.is-done {
+  color: #0B3A24;
+  background: linear-gradient(180deg, #CFF7E0, #7ED9A8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 0 0 1px rgba(11, 107, 71, .45);
+}
+.ny-btn-claim.is-done::after { display: none; }
+.ny-btn-home {
+  color: var(--ny-gold-l);
+  background: rgba(10, 6, 20, .42);
+  box-shadow: inset 0 0 0 1px rgba(243, 194, 78, .45);
+}
+.ny-btn-home:hover { color: #fff; background: rgba(243, 194, 78, .16); box-shadow: inset 0 0 0 1px rgba(243, 194, 78, .75); }
+
+.ny-status {
+  margin: 5px 0 0;
+  min-height: 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ny-dim);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .5);
+}
+.ny-status.is-error { color: #FFB4B4; }
+.ny-status.is-ok { color: #B6F5D2; font-weight: 700; }
+
+/* ---------- 아이템 쇼케이스 ---------- */
+.ny-section { margin-top: 8px; }
+.ny-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  text-align: center;
+}
+.ny-sec-head h2 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ny-serif);
+  font-size: clamp(17px, 2vw, 21px);
+  font-weight: 900;
+  letter-spacing: -.01em;
+  color: var(--ny-gold-l);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .5);
+}
+.ny-sec-head h2::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ny-gold);
+  box-shadow: 0 0 0 4px rgba(243, 194, 78, .18);
+}
+.ny-sec-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ny-dim);
+}
+
+.ny-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ny-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 18px;
+  border: 1px solid var(--ny-line);
+  background: linear-gradient(180deg, var(--ny-card-1), var(--ny-card-2));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .40), inset 0 1px 0 rgba(255, 233, 168, .14);
+  padding: 9px 10px 10px;
+  overflow: hidden;
+  animation: ny-rise .6s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+@keyframes ny-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.ny-card::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 233, 168, .75), transparent);
+  opacity: .8;
+}
+.ny-card-vis {
+  position: relative;
+  height: clamp(96px, 8vw, 104px);
+  border-radius: 13px;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 233, 168, .13), rgba(0, 0, 0, .28) 72%);
+  border: 1px solid rgba(255, 233, 168, .12);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.ny-card-vis svg { width: 100%; height: 100%; display: block; }
+.ny-card-vis.is-icon svg { width: auto; height: 92%; max-width: 92%; }
+.ny-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 7px 1px 0;
+}
+.ny-card-top h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ny-cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ny-kind {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #3A090E;
+  background: linear-gradient(180deg, #FFE9A8, #F3C24E);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.ny-card-desc {
+  margin: 5px 1px 0;
+  font-size: 11.8px;
+  line-height: 1.5;
+  color: var(--ny-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- 안내 3칸 ---------- */
+.ny-note {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.ny-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  border: 1px solid var(--ny-line-soft);
+  border-radius: 14px;
+  background: rgba(14, 6, 22, .48);
+  padding: 8px 11px;
+  min-width: 0;
+}
+.ny-note-item > span { font-size: 18px; line-height: 1.2; flex: 0 0 auto; }
+.ny-note-item b { display: block; font-size: 12.5px; color: var(--ny-gold-l); letter-spacing: -.01em; }
+.ny-note-item p { margin: 2px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ny-dim); }
+
+.ny-foot {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 0 16px 12px;
+  font-size: 11.5px;
+  color: rgba(227, 201, 185, .72);
+}
+.ny-foot p { margin: 0; }
+
+/* ---------- 반응형: 태블릿 · 세로 폰 ---------- */
+@media (max-width: 1024px) {
+  .ny-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ny-note { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 620px) {
+  .ny-bar { padding: 10px 14px 0; }
+  .ny-brand { font-size: 13px; }
+  .ny-chip { font-size: 11px; padding: 4px 10px; }
+  .ny-bar-home { font-size: 12px; padding: 5px 10px; }
+  .ny-wrap { padding: 0 14px 18px; }
+  .ny-hero { padding-top: 6px; }
+  .ny-eyebrow { font-size: 11px; letter-spacing: .10em; }
+  .ny-eyebrow::before, .ny-eyebrow::after { width: 16px; }
+  .ny-title { font-size: clamp(25px, 8.0vw, 34px); margin-top: 5px; }
+  .ny-lead { margin-top: 6px; font-size: 12.8px; max-width: 340px; }
+  .ny-avatar { width: clamp(176px, 56vw, 236px); }
+  .ny-avatar-cap { font-size: 11px; }
+  .ny-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 330px;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .ny-btn { width: 100%; min-height: 48px; padding: 0 16px; font-size: 15px; }
+  .ny-status { font-size: 11.8px; max-width: 330px; }
+  .ny-section { margin-top: 12px; }
+  .ny-sec-head { margin-bottom: 8px; gap: 4px; }
+  .ny-sec-head h2 { font-size: 17px; }
+  .ny-sec-head p { font-size: 11.5px; }
+  .ny-grid { gap: 9px; }
+  .ny-card { padding: 8px 8px 10px; border-radius: 15px; }
+  .ny-card-vis { height: clamp(88px, 26vw, 112px); }
+  .ny-card-top { margin-top: 7px; }
+  .ny-card-top h3 { font-size: 13.5px; }
+  .ny-kind { font-size: 10px; padding: 2px 6px; }
+  .ny-card-desc { font-size: 11px; line-height: 1.42; }
+  .ny-note-item { padding: 9px 10px; }
+  .ny-note-item b { font-size: 12px; }
+  .ny-note-item p { font-size: 11px; }
+}
+
+/* 아주 좁은 화면(접힘 등)에서도 넘침 없이 */
+@media (max-width: 350px) {
+  .ny-grid { grid-template-columns: 1fr; }
+  .ny-bar { gap: 6px; }
+  .ny-brand { display: none; }
+}
+
+/* 움직임 줄이기 설정에서는 장식 모션을 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  .ny-avatar, .ny-rays, .ny-btn-claim::after, .ny-card, .ny-halo::after { animation: none !important; }
+}
