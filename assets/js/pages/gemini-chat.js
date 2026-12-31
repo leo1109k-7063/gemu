@@ -1,7 +1,7 @@
 // ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini1)
 // · 대상: 로그인한 모든 회원(일반·교사·개발자·테스터) — 편지(letters_enabled) 설정과 무관하게 이 모듈 자체는 열려 있다.
 // · 대화 내역: 브라우저 localStorage(gemu-gemini-chat-v1)에만 보관(DB 표 0개). 최근 60개 메시지, 서버에는 최근 20턴만 전송.
-// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini1 의 GEMINI_CHAT_ENDPOINT)
+// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini2 의 GEMINI_CHAT_ENDPOINT)
 //   - 주소가 비어 있으면 "다루 서버 연결 준비 중" 안내만 깔끔하게 표시(오류 없음).
 //   - 인증: 본 서버 gemu_split_bridge_issue(scope 'gemini') 브리지 토큰을 먼저 시도하고, 안 되면 v1 은행 토큰(p_token)으로 폴백.
 // · 첨부(유저 → 다루):
@@ -12,7 +12,7 @@
 //   📎 파일명 · 크기 · 저장 카드로 변환(구분자·메타 문구는 화면에 절대 노출하지 않음). 예전 ```file: 블록도 하위 호환으로 지원.
 //   .svg 는 인라인 미리보기 + SVG 저장 · PNG 저장 버튼.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
-import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js';
+import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini2';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'gemu-gemini-chat-v1';

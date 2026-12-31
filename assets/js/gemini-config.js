@@ -2,8 +2,8 @@
 // · 배포 후 아래 값만 채우면 됩니다.
 // · anon(publishable) 키만 넣으세요 — service_role/secret 키·GEMINI_API_KEY 는 절대 프론트엔드에 넣지 않습니다.
 // · ENDPOINT 가 비어 있으면 채팅 화면에 "다루 서버 연결 준비 중" 안내가 깔끔하게 뜹니다.
-export const GEMINI_CHAT_ENDPOINT = ''; // 예: 'https://<새 프로젝트 ref>.supabase.co/functions/v1/gemini-chat'
-export const GEMINI_CHAT_ANON_KEY = ''; // 예: 새 프로젝트 anon(publishable) 키 (Edge Function apikey 헤더용)
+export const GEMINI_CHAT_ENDPOINT = 'https://xxwejnzzxhifxbfdntij.supabase.co/functions/v1/gemini-chat';
+export const GEMINI_CHAT_ANON_KEY = 'sb_publishable_bfKI134VDU1XaN0ijAZlJw_BQcTBbkt'; // 새 프로젝트 publishable(anon) 키 — 공개용
 
 // 브리지 토큰(scope 'gemini') 경로 사용 여부.
 //  · false(기본): v1 방식 — 본 서버 은행 토큰(p_token)을 Edge Function 으로 보내고 함수가 본 서버 RPC 로 검증(추가 SQL 불필요).

@@ -14,7 +14,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { avatarSVG } from '../avatar.js?v=71fix2';
 import { renderEmoticonBubble } from '../chat-emoticons.js?v=20261223gchat1';
 import { coinToSilver, silverToCoin, money } from '../acx-api.js?v=20261222notif1';
-import { initGeminiChat, showGeminiChat } from './gemini-chat.js?v=20261231gemini1';
+import { initGeminiChat, showGeminiChat } from './gemini-chat.js?v=20261231gemini2';
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 3500;
