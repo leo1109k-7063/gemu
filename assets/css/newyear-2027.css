@@ -241,12 +241,15 @@ body.ny-body[data-sky="sunrise"] {
 }
 /* 4) 낮 (08:00~17:00) — 맑은 파란 하늘 · 해를 화면 제일 위쪽으로 · 별 숨김 */
 body.ny-body[data-sky="day"] {
-  --ny-sun-bottom: calc(88vh - 39vmax); --ny-sun-opacity: .98; --ny-rays-opacity: .5; --ny-hills-opacity: .55; --ny-fx-opacity: 0;
+  --ny-sun-bottom: calc(86vh - 39vmax); --ny-sun-opacity: .96; --ny-rays-opacity: .55; --ny-hills-opacity: .55; --ny-fx-opacity: 0;
   --ny-stars-opacity: 0;
   background-image:
-    radial-gradient(70% 30% at 50% 0%, rgba(255, 250, 224, .92) 0%, rgba(255, 236, 170, .55) 22%, rgba(255, 232, 180, 0) 62%),
+    radial-gradient(34% 26% at 80% 8%, rgba(255, 250, 224, .55) 0%, rgba(255, 240, 180, .24) 40%, rgba(255, 236, 180, 0) 72%),
     linear-gradient(180deg, #2E6CC4 0%, #3E82D8 24%, #5C9BE4 48%, #8CBCEE 74%, #C6E0F6 100%);
 }
+/* 낮의 해는 화면 맨 위(오른쪽 위 하늘) — 제목 글자를 가리지 않게 살짝 오른쪽으로 */
+body.ny-body[data-sky="day"] .ny-sun,
+body.ny-body[data-sky="day"] .ny-rays { left: 80%; }
 /* 5) 노을 (17:00~19:00) — 반대편이라 해/빛줄기 숨김 · 뚜렷한 보라 하늘 */
 body.ny-body[data-sky="sunset"] {
   --ny-sun-bottom: -40vmax; --ny-sun-opacity: 0; --ny-rays-opacity: 0; --ny-hills-opacity: .92; --ny-fx-opacity: .7;
