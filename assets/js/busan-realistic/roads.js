@@ -1,11 +1,11 @@
 // 🌊 부산 도로망 — OSM 실제 도로(CatmullRom 연속 리본) · 한국 노면 표시 · 광안대교(복층 현수교)·부산항대교(사장교)
 import * as T from '../landing/vendor/three.module.min.js';
 import {
-  roads as ROAD_DEFS, junctions, LANE_W, terrainHeight, isWater,
+  roads as ROAD_DEFS, LANE_W, terrainHeight, roadTerrainHeight, isWater,
   DECK_Y, DECK_Y_LOWER, WATER_Y, WORLD_HALF, clamp, hash2,
-} from './map.js?v=20261231busan2';
-import { sampleRoadRibbon, assignRoadLayers } from './layout.js?v=20261231busan2';
-import { buildTraffic } from './vehicles.js?v=20261231busan2';
+} from './map.js?v=20261231busan3';
+import { sampleRoadRibbon, landmarkZones, obb, circleDepth } from './layout.js?v=20261231busan3';
+import { buildTraffic } from './vehicles.js?v=20261231busan3';
 import {
   asphaltTextures, sidewalkTextures, arrowTexture, speedSignTexture, roadNumberTexture,
   trafficLightTexture,
@@ -85,26 +85,47 @@ export function sampleAtDist(samples, d) {
   const ntx = tx / l, ntz = tz / l;
   return {
     x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t,
-    tx: ntx, tz: ntz, nx: -ntz, nz: ntx, dist: d,
+    tx: ntx, tz: ntz, nx: -ntz, nz: ntx, dist: d, ground: a.ground,
   };
 }
 
 // 도로 레이어 높이 간격 — 겹치는 리본끼리 z-fighting 방지용 단차(assignRoadLayers가 도로별 레이어 배정)
-const ROAD_Y_GAP = assignRoadLayers(ROAD_DEFS);
-const ROAD_Y_BASE = 0.06;
+import { ASPHALT_TRIANGLES, SIDEWALK_TRIANGLES } from './topology-data.js?v=20261231busan3';
+import { buildJunctionIndex } from './junctions.js?v=20261231busan3';
+const ROAD_Y_BASE = 0.16;
+const groundY=(x,z)=>Math.max(roadTerrainHeight(x,z),WATER_Y+0.25)+ROAD_Y_BASE;
+const elevated=i=>i.def.kind==='bridge'||i.def.kind==='expressway';
+// Union triangulation: one surface per level, not overlapping asphalt strips.
+function unionMesh(builder, triangles, dy) {
+  const vertices=new Map(),heightCache=new Map();
+  const h=p=>{const k=p[0].toFixed(3)+','+p[1].toFixed(3);let y=heightCache.get(k);if(y===undefined){y=groundY(...p)+dy;heightCache.set(k,y);}return y;};
+  const index=p=>{const key=p[0].toFixed(3)+','+p[1].toFixed(3);let i=vertices.get(key);if(i!==undefined)return i;
+    i=builder.v++;vertices.set(key,i);builder.p.push(p[0],h(p),p[1]);builder.n.push(0,1,0);builder.uv.push(p[0]/8,p[1]/8);return i;};
+  function emit(a,b,c,depth=0) {
+    const p=[a,b,c], l=[Math.hypot(a[0]-b[0],a[1]-b[1]),Math.hypot(b[0]-c[0],b[1]-c[1]),Math.hypot(c[0]-a[0],c[1]-a[1])];
+    const i=l.indexOf(Math.max(...l));const ys=p.map(h),limit=Math.max(...ys)-Math.min(...ys)>1?9:19;
+    if(l[i]>limit&&depth<12){const u=p[i],v=p[(i+1)%3],w=p[(i+2)%3],m=[(u[0]+v[0])/2,(u[1]+v[1])/2];emit(u,m,w,depth+1);emit(m,v,w,depth+1);return;}
+    const q=p.map(index);builder.i.push(...q);
+  }
+  for(const t of triangles) if(t.length===3)emit(...t);
+}
 
 function sampleRoad(def) {
   // 중심선 표본화(x,z,접선·법선·거리)는 layout.sampleRoadRibbon이 단일 원본 — 건물 배치 겹침 검사와 동일 곡선을 쓴다
   const rib = sampleRoadRibbon(def);
-  const yOff = ROAD_Y_BASE + (def.yBias || 0) * ROAD_Y_GAP;
+  const yOff = ROAD_Y_BASE;
   // 해안·하천 단차: 지면이 수면 아래로 내려가는 구간은 최소 수면+0.25m 둑길로 유지(노면이 물에 잠겨 사라지지 않게)
   const samples = rib.samples.map((p) => {
     const th = terrainHeight(p.x, p.z);
-    const y = Math.max(th, WATER_Y + 0.25) + yOff;
-    return { ...p, y };
+    const y = def.kind==='bridge'||def.kind==='expressway'?Math.max(th,WATER_Y+.25)+yOff:groundY(p.x,p.z);
+    return { ...p, y, ground: def.kind!=='bridge' && def.kind!=='expressway' };
   });
   let dist = rib.length;
   // 교량: 양 끝 램프에서 deckY 까지 부드럽게 상승(상판 높이)
+  if (def.kind === 'expressway') {
+    // Compressed elevated expressway grade; ramps taper at ends.
+    for(const p of samples){const t=Math.min(1,p.dist/55,(rib.length-p.dist)/55);p.y=groundY(p.x,p.z)+7.5*t*t*(3-2*t);}
+  }
   if (def.kind === 'bridge') {
     const deckY = def.deckY ?? DECK_Y;
     const total = dist || 1;
@@ -116,7 +137,7 @@ function sampleRoad(def) {
       else if (t <= t0) lift = t / t0;
       else lift = (1 - t) / (1 - t1);
       lift = lift * lift * (3 - 2 * lift);
-      const base = terrainHeight(p.x, p.z);
+      const base = Math.max(terrainHeight(p.x, p.z), WATER_Y + 0.25);
       p.y = base + (Math.max(deckY, base + 0.5) - base) * lift + ROAD_Y_BASE;
     }
     for (let pass = 0; pass < 2; pass++) {
@@ -129,14 +150,18 @@ function sampleRoad(def) {
 }
 
 /* ---------- 리본 빌더 ---------- */
+function stripPoint(p,o,off){
+ const x=p.x+p.nx*o,z=p.z+p.nz*o;
+ return [x,(p.ground?groundY(x,z):p.y)+off,z];
+}
 function surfaceRibbon(builder, s, o1, o2, yOff, uvScale = 8, widthPxHint = 1) {
   const n = s.length;
   for (let i = 0; i < n - 1; i++) {
     const a = s[i], b = s[i + 1];
-    const p0 = [a.x + a.nx * o1, a.y + yOff, a.z + a.nz * o1];
-    const p1 = [a.x + a.nx * o2, a.y + yOff, a.z + a.nz * o2];
-    const p2 = [b.x + b.nx * o2, b.y + yOff, b.z + b.nz * o2];
-    const p3 = [b.x + b.nx * o1, b.y + yOff, b.z + b.nz * o1];
+    const p0 = stripPoint(a,o1,yOff);
+    const p1 = stripPoint(a,o2,yOff);
+    const p2 = stripPoint(b,o2,yOff);
+    const p3 = stripPoint(b,o1,yOff);
     const u0 = o1 / uvScale, u1 = o2 / uvScale, v0 = a.dist / uvScale, v1 = b.dist / uvScale;
     builder.quad(p0, p1, p2, p3, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
   }
@@ -156,10 +181,10 @@ function dashedLine(builder, sInfo, oCenter, width, yOff, dash = 3.5, gap = 4.5)
     for (let k = 0; k < steps; k++) {
       const da = d + (dEnd - d) * (k / steps), db = d + (dEnd - d) * ((k + 1) / steps);
       const a = sampleAtDist(sInfo.samples, da), b = sampleAtDist(sInfo.samples, db);
-      const p0 = [a.x + a.nx * o1, a.y + yOff, a.z + a.nz * o1];
-      const p1 = [a.x + a.nx * o2, a.y + yOff, a.z + a.nz * o2];
-      const p2 = [b.x + b.nx * o2, b.y + yOff, b.z + b.nz * o2];
-      const p3 = [b.x + b.nx * o1, b.y + yOff, b.z + b.nz * o1];
+      const p0 = stripPoint(a,o1,yOff);
+      const p1 = stripPoint(a,o2,yOff);
+      const p2 = stripPoint(b,o2,yOff);
+      const p3 = stripPoint(b,o1,yOff);
       builder.quad(p0, p1, p2, p3);
     }
   }
@@ -169,10 +194,10 @@ function dashedLine(builder, sInfo, oCenter, width, yOff, dash = 3.5, gap = 4.5)
 function wallRibbon(builder, s, o, yTopOff, yBotOff, flip = 1) {
   for (let i = 0; i < s.length - 1; i++) {
     const a = s[i], b = s[i + 1];
-    const p0 = [a.x + a.nx * o, a.y + yBotOff, a.z + a.nz * o];
-    const p1 = [a.x + a.nx * o, a.y + yTopOff, a.z + a.nz * o];
-    const p2 = [b.x + b.nx * o, b.y + yTopOff, b.z + b.nz * o];
-    const p3 = [b.x + b.nx * o, b.y + yBotOff, b.z + b.nz * o];
+    const p0 = stripPoint(a,o,yBotOff);
+    const p1 = stripPoint(a,o,yTopOff);
+    const p2 = stripPoint(b,o,yTopOff);
+    const p3 = stripPoint(b,o,yBotOff);
     builder.quadN(p0, p1, p2, p3, [a.nx * flip, 0, a.nz * flip]);
   }
 }
@@ -222,33 +247,60 @@ export function buildRoads(scene, opts = {}) {
     arrows: { straight: new MeshBuilder(), left: new MeshBuilder(), right: new MeshBuilder() },
   };
 
-  const roadInfos = [];
-  const bridgeInfos = [];
+  const roadInfos = ROAD_DEFS.map(sampleRoad);
+  const bridgeInfos = roadInfos.filter(elevated);
+  const junctionIndex=buildJunctionIndex(roadInfos,sampleAtDist);
+  const signalHeads=[],signalPoleSites=[];
+  const solidFootprints=landmarkZones().filter(z=>z.solid&&!z.virtual);
+  function facilityClear(x,z,margin=.8){
+    for(const q of solidFootprints){
+      if(q.kind==='circle'&&Math.hypot(x-q.x,z-q.z)<q.r+margin)return false;
+      if(q.kind==='box'&&circleDepth(x,z,margin,obb(q.x,q.z,q.w,q.d,q.yaw))>0)return false;
+    }return true;
+  }
+  const signalMaterials=Object.fromEntries(['red','yellow','green'].map(k=>[k,new T.MeshBasicMaterial({map:trafficLightTexture(k),side:T.FrontSide,toneMapped:false})]));
+  const clear=(info,d,pad=0)=>elevated(info)||!junctionIndex.cut(info,d,pad);
+  function clearRuns(info) {
+    const out=[];let run=[];
+    for(let k=0;k<info.samples.length;k++){
+      const p=info.samples[k];
+      if(clear(info,p.dist,1.1)){run.push(p);}else{if(run.length>1)out.push(run);run=[];}
+    }if(run.length>1)out.push(run);return out;
+  }
+  unionMesh(B.asphalt, ASPHALT_TRIANGLES,0);
+  unionMesh(B.sidewalk, SIDEWALK_TRIANGLES,.15);
   const lampSpots = [];
   const signPosts = [];
 
-  for (const def of ROAD_DEFS) {
-    const info = sampleRoad(def);
-    roadInfos.push(info);
-    if (def.kind === 'bridge') bridgeInfos.push(info);
+  for (const info of roadInfos) {
+    const def=info.def;
     const s = info.samples, hw = info.hw, sw = info.sw, mw = info.medianW / 2;
     const yBase = 0;
+    const laneW=def.laneW||LANE_W;
+    const runs=clearRuns(info);
 
     // 1) 아스팔트 노면 리본
-    surfaceRibbon(B.asphalt, s, -hw, hw, 0, 8);
+    if(elevated(info))surfaceRibbon(B.asphalt, s, -hw, hw, 0, 8);
+    if(def.kind==='alley')continue;
+    if(!elevated(info))for(let d=12;d<info.length-8;d+=24){
+      const p=sampleAtDist(s,d);
+      if(isWater(p.x,p.z)&&p.y>WATER_Y+2){
+        B.concrete.cylinder(p.x,terrainHeight(p.x,p.z)-.4,p.y-.35,p.z,.65,.65,8);
+      }
+    }
 
+    for(const rs of runs){
     // 2) 중앙분리대 또는 중앙 복선
     if (def.median) {
       // 볼록한 콘크리트 분리대
-      surfaceRibbon(B.median, s, -mw + 0.12, mw - 0.12, 0.24, 8);
-      wallRibbon(B.curb, s, -mw + 0.12, 0.24, 0, -1);
-      wallRibbon(B.curb, s, mw - 0.12, 0.24, 0, 1);
-      lineRibbon(B.yellow, s, -mw - 0.22, 0.15, 0.03);
-      lineRibbon(B.yellow, s, mw + 0.22, 0.15, 0.03);
+      surfaceRibbon(B.median, rs, -mw + 0.12, mw - 0.12, 0.24, 8);
+      wallRibbon(B.curb, rs, -mw + 0.12, 0.24, 0, -1);
+      wallRibbon(B.curb, rs, mw - 0.12, 0.24, 0, 1);
+      lineRibbon(B.yellow, rs, -mw - 0.22, 0.15, 0.03);
+      lineRibbon(B.yellow, rs, mw + 0.22, 0.15, 0.03);
     } else {
       // 노란 복선 중앙선
-      lineRibbon(B.yellow, s, -0.17, 0.14, 0.03);
-      lineRibbon(B.yellow, s, 0.17, 0.14, 0.03);
+      if(def.lanes>2){lineRibbon(B.yellow, rs, -0.17, 0.14, 0.03);lineRibbon(B.yellow, rs, 0.17, 0.14, 0.03);}else lineRibbon(B.yellow,rs,0,.14,.03);
     }
 
     // 3) 차로 점선 · 파란 버스전용차로 · 가장자리 흰색 실선
@@ -256,16 +308,17 @@ export function buildRoads(scene, opts = {}) {
     const innerEdge = def.median ? mw : 0;
     for (const side of [-1, 1]) {
       for (let k = 1; k < halfLanes; k++) {
-        const off = side * (innerEdge + k * LANE_W);
+        const off = side * (innerEdge + k * laneW);
         const isBusBoundary = def.busLane && k === halfLanes - 1; // 커브사이드(맨 오른쪽) 버스차로 경계
-        if (isBusBoundary) lineRibbon(B.blue, s, off, 0.30, 0.035);
-        else dashedLine(B.white, info, off, 0.16, 0.03, 3.5, 4.5);
+        if (isBusBoundary) lineRibbon(B.blue, rs, off, 0.30, 0.035);
+        else dashedLine(B.white,{samples:rs.map(p=>({...p,dist:p.dist-rs[0].dist})),length:rs[rs.length-1].dist-rs[0].dist},off,.16,.03,3.5,4.5);
       }
-      lineRibbon(B.white, s, side * (hw - 0.26), 0.18, 0.03);
+      lineRibbon(B.white, rs, side * (hw - 0.26), 0.18, 0.03);
     }
 
+    }
     // 4) 보도 · 연석 (고속도로는 좁은 방호벽만)
-    if (sw > 0) {
+    if (sw > 0 && elevated(info)) {
       for (const side of [-1, 1]) {
         const oIn = side * hw, oCurb = side * (hw + 0.4), oOut = side * (hw + sw);
         surfaceRibbon(B.curb, s, Math.min(oIn, oCurb), Math.max(oIn, oCurb), 0.18, 8);
@@ -283,106 +336,81 @@ export function buildRoads(scene, opts = {}) {
     // 5) 가로등 배치 위치 (보도 또는 교량)
     const lampStep = low ? (def.kind === 'expressway' ? 66 : 76) : (def.kind === 'expressway' ? 52 : 58);
     for (let d = 14; d < info.length - 6; d += lampStep) {
+      if(!clear(info,d,10))continue;
       const sd = sampleAtDist(s, d);
       const side = Math.round((d / lampStep) % 2) === 0 ? 1 : -1;
       const off = side * (hw + Math.max(1.5, Math.min(sw, 3.5)));
+      if(!elevated(info)&&junctionIndex.near(sd.x+sd.nx*off,sd.z+sd.nz*off,.8,info).length)continue;
+      if(!facilityClear(sd.x+sd.nx*off,sd.z+sd.nz*off))continue;
+      if(lampSpots.some(p=>Math.hypot(p.x-sd.x-sd.nx*off,p.z-sd.z-sd.nz*off)<7&&Math.abs(p.y-sd.y)<3))continue;
       lampSpots.push({ x: sd.x + sd.nx * off, y: sd.y, z: sd.z + sd.nz * off, side, tx: sd.tx, tz: sd.tz, nx: sd.nx, nz: sd.nz, hw, sw });
     }
 
     // 6) 속도제한 표지 + 노면 숫자 (일반 도로)
-    if (def.kind !== 'expressway') {
+    if (def.kind !== 'expressway' && def.lanes>=4) {
       const speed = [50, 60, 70, 80].reduce((a, b) => Math.abs(b - def.speed) < Math.abs(a - def.speed) ? b : a, 50);
       for (let d = 60; d < info.length - 30; d += 290) {
+        if(!clear(info,d,10))continue;
         const sd = sampleAtDist(s, d);
         const side = Math.round(d / 290) % 2 === 0 ? 1 : -1;
         const off = side * (hw + Math.max(1.2, Math.min(sw, 4) - 0.8));
         const bx = sd.x + sd.nx * off, bz = sd.z + sd.nz * off;
+        if(!elevated(info)&&junctionIndex.near(bx,bz,1,info).length)continue;
+        if(!facilityClear(bx,bz))continue;
+        if(signPosts.some(p=>Math.hypot(p.x-bx,p.z-bz)<6&&Math.abs(p.y-sd.y)<3))continue;
         signPosts.push({ x: bx, y: sd.y, z: bz, tx: sd.tx, tz: sd.tz, nx: sd.nx, nz: sd.nz, speed });
       }
       // 노면 숫자 표기
       for (let d = 100; d < info.length - 20; d += 260) {
+        if(!clear(info,d,10))continue;
         const sd = sampleAtDist(s, d);
         const side = Math.round(d / 260) % 2 === 0 ? 1 : -1;
-        const laneCenter = side * (innerEdge + (halfLanes - 1.5) * LANE_W + LANE_W / 2);
+        const laneCenter = side * ((def.median?mw:0) + (def.lanes/2 - 1) * laneW + laneW / 2);
         addRoadDecal(B.numbers[speed], sd, laneCenter, 2.1, 4.6, sd.y + 0.06);
       }
     }
 
     // 7) 교량 구조물
     if (def.kind === 'bridge') buildBridgeExtras(def, info, B, mats, group);
+    if(def.kind==='expressway'){
+      wallRibbon(B.concrete,s,-hw,-.05,-.9,-1);wallRibbon(B.concrete,s,hw,-.05,-.9,1);
+      for(let d=45;d<info.length-30;d+=65){const p=sampleAtDist(s,d);
+        if(junctionIndex.near(p.x,p.z,2).length)continue;
+        const base=terrainHeight(p.x,p.z);if(p.y-base>3)B.concrete.cylinder(p.x,base-.3,p.y-.9,p.z,.95,.8,8);
+      }
+    }
   }
 
   // ---------- 교차로: 횡단보도 · 정지선 · 화살표 · 신호등 ----------
-  function roadAtPoint(info, jx, jz) {
-    const s = info.samples;
-    let best = 1e9, bi = 0;
-    for (let i = 0; i < s.length; i++) {
-      const d = Math.hypot(s[i].x - jx, s[i].z - jz);
-      if (d < best) { best = d; bi = i; }
-    }
-    if (best > info.hw + 42) return null;
-    const p = s[bi];
-    // 교차점 중심의 커브상 거리(근사: 정사영)
-    const proj = (jx - p.x) * p.tx + (jz - p.z) * p.tz;
-    return { sJ: p.dist + proj, d: best };
-  }
-
-  for (const j of junctions) {
-    const passing = [];
-    for (const info of roadInfos) {
-      if (info.def.kind === 'expressway' || info.def.kind === 'bridge') continue;
-      const hit = roadAtPoint(info, j.x, j.z);
-      if (hit) passing.push({ info, sJ: hit.sJ });
-    }
-    for (const { info, sJ } of passing) {
-      const def = info.def, s = info.samples, hw = info.hw, mw = info.medianW / 2;
-      const innerEdge = def.median ? mw : 0;
-      const CW_OFF = 21, CW_LEN = 4.8;
-      for (const dir of [-1, 1]) {
-        const sc = sJ + dir * CW_OFF;
-        if (sc < 8 || sc > info.length - 8) continue;
-        crosswalkAt(B.white, info, sc, CW_LEN);
-        // 정지선 (교차로 들어가는 방향 차로 절반)
-        const stopD = sc + dir * (CW_LEN / 2 + 2.4);
-        if (stopD > 3 && stopD < info.length - 3) stopLineAt(B.white, info, stopD, dir, innerEdge);
-        // 직진/좌회전/우회전 화살표
-        const arrowD = sc + dir * (CW_LEN / 2 + 14);
-        if (arrowD > 4 && arrowD < info.length - 4) {
-          const lanes = def.lanes / 2;
-          for (let l = 0; l < lanes; l++) {
-            // dir=+1 진행 차량의 오른쪽은 +n 쪽
-            const sideRight = dir === 1 ? 1 : -1;
-            const laneOff = sideRight * (innerEdge + l * LANE_W + LANE_W / 2);
-            let type = 'straight';
-            if (!def.median && lanes >= 3) {
-              if (l === lanes - 1 && !(def.busLane && l === lanes - 1)) type = 'right';
-              if (l === 0) type = 'left';
-            } else {
-              if (l === 0) type = 'left';
-              else if (l === lanes - 1 && !def.busLane) type = 'right';
-            }
-            const sd = sampleAtDist(s, arrowD);
-            addRoadDecal(B.arrows[type], sd, laneOff, 2.0, 5.2, sd.y + 0.065, dir);
-          }
-        }
+  for(const info of roadInfos) {
+    for(const a of info.signals||[]){
+      const dir=a.dir, stop=a.d;
+      const cross=stop+dir*3.5;
+      // Mark only the actual approach, facing incoming traffic.
+      crosswalkAt(B.white,info,cross,3.6);
+      stopLineAt(B.white,info,stop,dir,info.medianW/2);
+      const arrowD=stop-dir*9;
+      if(arrowD>3&&arrowD<info.length-3&&clear(info,arrowD,2)){
+        const sd=sampleAtDist(info.samples,arrowD),laneW=info.def.laneW||LANE_W;
+        for(let l=0;l<info.def.lanes/2;l++)addRoadDecal(B.arrows.straight,sd,dir*(info.medianW/2+(l+.5)*laneW),1.8,4.8,sd.y+.065,dir);
       }
-      // 신호등 (교차로 모서리 2곳)
-      addTrafficLight(B, info, sJ - CW_OFF - 5, 1);
-      addTrafficLight(B, info, sJ + CW_OFF + 5, -1);
+      // Opposite-side signal head where the receiving leg exists; near-side fallback for T-junctions.
+      const far=a.farD;
+      addTrafficLight(B,info,far>4&&far<info.length-4?far:stop-dir*1.5,dir,a);
     }
   }
 
   function crosswalkAt(builder, info, sc, len) {
     const s = info.samples, hw = info.hw;
     const a = sampleAtDist(s, sc - len / 2), b = sampleAtDist(s, sc + len / 2);
-    const y = (a.y + b.y) / 2 + 0.032;
+    const y = (a.y + b.y) / 2 + 0.045;
     const barW = 0.55, gap = 0.6, step = barW + gap;
     for (let o = -(hw - 0.9); o <= hw - 0.9; o += step) {
       const o1 = o - barW / 2, o2 = o + barW / 2;
-      const p0 = [a.x + a.nx * o1, y, a.z + a.nz * o1];
-      const p1 = [a.x + a.nx * o2, y, a.z + a.nz * o2];
-      const p2 = [b.x + b.nx * o2, y, b.z + b.nz * o2];
-      const p3 = [b.x + b.nx * o1, y, b.z + b.nz * o1];
+      const p0 = stripPoint(a,o1,.045);
+      const p1 = stripPoint(a,o2,.045);
+      const p2 = stripPoint(b,o2,.045);
+      const p3 = stripPoint(b,o1,.045);
       builder.quad(p0, p1, p2, p3);
     }
   }
@@ -394,17 +422,23 @@ export function buildRoads(scene, opts = {}) {
     const lo = Math.min(o1, o2), hi = Math.max(o1, o2);
     const y = a.y + 0.034;
     builder.quad(
-      [a.x + a.nx * lo, y, a.z + a.nz * lo], [a.x + a.nx * hi, y, a.z + a.nz * hi],
-      [b.x + b.nx * hi, y, b.z + b.nz * hi], [b.x + b.nx * lo, y, b.z + b.nz * lo],
+      stripPoint(a,lo,.047), stripPoint(a,hi,.047),
+      stripPoint(b,hi,.047), stripPoint(b,lo,.047),
     );
   }
-  function addTrafficLight(B, info, d, dir) {
+  function addTrafficLight(B, info, d, dir, approach) {
     if (d < 4 || d > info.length - 4) return;
     const sd = sampleAtDist(info.samples, d);
     const hw = info.hw, sw = Math.max(1.5, info.sw);
     const side = dir === 1 ? 1 : -1;
     const off = side * (hw + Math.min(sw, 3) - 0.4);
-    const bx = sd.x + sd.nx * off, bz = sd.z + sd.nz * off, by = sd.y + 0.17;
+    let bx = sd.x + sd.nx * off, bz = sd.z + sd.nz * off, by = (elevated(info)?sd.y:groundY(sd.x+sd.nx*off,sd.z+sd.nz*off)) + 0.17;
+    if(!facilityClear(bx,bz)||(!elevated(info)&&junctionIndex.near(bx,bz,.2,info).length)){
+      const alternative=sampleAtDist(info.samples,clamp(d-dir*3,0,info.length));
+      if(!facilityClear(alternative.x+alternative.nx*off,alternative.z+alternative.nz*off)||junctionIndex.near(alternative.x+alternative.nx*off,alternative.z+alternative.nz*off,.2,info).length){info.signals=info.signals.filter(a=>a!==approach);return;}
+      bx=alternative.x+alternative.nx*off;bz=alternative.z+alternative.nz*off;by=groundY(bx,bz)+.17;
+    }
+    signalPoleSites.push({x:bx,z:bz,y:by});
     // 신호등 기둥 + 가로 암
     B.steel.cylinder(bx, by, by + 6.4, bz, 0.14, 0.11, 6);
     const armLen = Math.min(hw * 0.7, 9);
@@ -413,18 +447,34 @@ export function buildRoads(scene, opts = {}) {
     // 신호등 헤드 사각 박스
     const hx = bx - sd.nx * side * (armLen * 0.82), hz = bz - sd.nz * side * (armLen * 0.82);
     B.steel.box(hx, by + 5.9, hz, 1.55, 0.55, 0.3, Math.atan2(sd.tx, sd.tz));
-    // 3구 신호면 (양방향)
-    const sign = B.signalGreen;
-    const w = 1.4, h = 0.42, yy = by + 5.9;
-    for (const face of [1, -1]) {
-      const fx = hx + sd.tx * 0.17 * face, fz = hz + sd.tz * 0.17 * face;
-      // 법선 = ±tangent. quadN으로 CCW
-      const rx = sd.nx * w / 2, rz = sd.nz * w / 2;
-      const p0 = [fx - rx, yy - h / 2, fz - rz], p1 = [fx + rx, yy - h / 2, fz + rz];
-      const p2 = [fx + rx, yy + h / 2, fz + rz], p3 = [fx - rx, yy + h / 2, fz - rz];
-      const nn = [sd.tx * face, 0, sd.tz * face];
-      if (face === 1) sign.quadN(p0, p1, p2, p3, nn, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-      else sign.quadN(p1, p0, p3, p2, nn, [[1, 0], [0, 0], [0, 1], [1, 1]]);
+    // Korean horizontal R-Y-G head, only toward the entering approach.
+    const mesh=new T.Mesh(new T.PlaneGeometry(1.4,.45),signalMaterials.red);
+    mesh.position.set(hx-sd.tx*dir*.17,by+5.9,hz-sd.tz*dir*.17);
+    mesh.rotation.y=Math.atan2(-sd.tx*dir,-sd.tz*dir);
+    group.add(mesh);signalHeads.push({mesh,approach});
+
+  }
+  // 신호 헤드가 양축 모두 갖춰진 교차로만 유효 — 시설물 충돌로 한쪽 축 헤드가 빠진 그룹은
+  // 교차로 전체 신호를 해제한다(한 축만 신호를 받고 반대 축은 무신호로 진입하는 모순 방지).
+  {
+    const axesByGroup = new Map();
+    for (const h of signalHeads) {
+      const g = h.approach.group;
+      if (!axesByGroup.has(g)) axesByGroup.set(g, new Set());
+      axesByGroup.get(g).add(h.approach.axis);
+    }
+    for (const g of junctionIndex.groups) {
+      if (!g.active) continue;
+      const axes = axesByGroup.get(g);
+      if (axes && axes.size === 2) continue;
+      for (let i = signalHeads.length - 1; i >= 0; i--) {
+        const h = signalHeads[i];
+        if (h.approach.group !== g) continue;
+        group.remove(h.mesh);
+        h.approach.info.signals = h.approach.info.signals.filter((x) => x !== h.approach);
+        signalHeads.splice(i, 1);
+      }
+      g.active = false;
     }
   }
 
@@ -439,11 +489,16 @@ export function buildRoads(scene, opts = {}) {
     const p2 = [cx + lx * hw + fx * hl, y, cz + lz * hw + fz * hl];
     const p3 = [cx - lx * hw + fx * hl, y, cz - lz * hw + fz * hl];
     // 사선(斜) 방향에 관계없이 위에서 보면 반시계가 되도록
+    if(sd.ground)for(const p of [p0,p1,p2,p3])p[1]=groundY(p[0],p[2])+.055;
     const crossY = (p1[0] - p0[0]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[0] - p0[0]);
     if (crossY >= 0) builder.quad(p0, p1, p2, p3, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     else builder.quad(p0, p3, p2, p1, [[0, 1], [0, 0], [1, 0], [1, 1]]);
   }
 
+  // Prevent poles occupying the same sidewalk position.
+  const collides=(a,b,d)=>Math.hypot(a.x-b.x,a.z-b.z)<d&&Math.abs(a.y-b.y)<3;
+  for(let i=signPosts.length-1;i>=0;i--)if(signalPoleSites.some(p=>collides(p,signPosts[i],2)))signPosts.splice(i,1);
+  for(let i=lampSpots.length-1;i>=0;i--)if(signalPoleSites.some(p=>collides(p,lampSpots[i],2.5))||signPosts.some(p=>collides(p,lampSpots[i],1.8)))lampSpots.splice(i,1);
   // ---------- 속도제한 표지판 (기둥 + 양면 원형 표지) ----------
   for (const p of signPosts) {
     B.steel.cylinder(p.x, p.y, p.y + 3.3, p.z, 0.07, 0.06, 5);
@@ -516,7 +571,7 @@ export function buildRoads(scene, opts = {}) {
   }
 
   // ---------- 차량 트래픽 (간선도로 위 GTA식 흐름) ----------
-  const traffic = buildTraffic(group, roadInfos, { low, mobile: !!opts.mobile, count: opts.vehicleCount });
+  const traffic = buildTraffic(group, roadInfos, { low, mobile: !!opts.mobile, count: opts.vehicleCount, signalPhase:junctionIndex.phase });
 
   // ---------- 브리지 높이 조회 (복층 교량: 기준 높이 refY 에 가장 가까운 층 선택) ----------
   function bridgeHeightAt(x, z, refY) {
@@ -526,16 +581,12 @@ export function buildRoads(scene, opts = {}) {
       if (Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) continue;
       const s = info.samples;
       let found = null, bd = reach * reach;
-      for (let i = 0; i < s.length; i += 2) {
-        const p = s[i];
-        const dx = x - p.x, dz = z - p.z;
-        const along = dx * p.tx + dz * p.tz;
-        if (Math.abs(along) > 9) continue;
-        const off = dx * p.nx + dz * p.nz;
-        if (Math.abs(off) <= reach) {
-          const d2 = dx * dx + dz * dz;
-          if (d2 < bd || found === null) { bd = d2; found = { y: p.y, off }; }
-        }
+      for(let i=1;i<s.length;i++){
+        const a=s[i-1],b=s[i],dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;
+        if(l<.001)continue;
+        const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/l,0,1);
+        const d2=(x-a.x-dx*t)**2+(z-a.z-dz*t)**2;
+        if(d2<bd){bd=d2;found={y:a.y+(b.y-a.y)*t};}
       }
       if (found) cands.push(found.y);
     }
@@ -544,11 +595,14 @@ export function buildRoads(scene, opts = {}) {
     let best = null, bd = 1e9;
     for (const y of cands) { const d = Math.abs(y - refY); if (d < bd) { bd = d; best = y; } }
     // 기준 높이에서 7.5m 넘게 떨어진 층이면 교량 위가 아님(아래 통과/수영 등)
-    if (bd > 7.5) return null;
+    if (bd > 3.0) return null;
     return best;
   }
 
+  let signalClock=0;
   function update(dt, focusPos) {
+    signalClock+=dt;
+    for(const h of signalHeads)h.mesh.material=signalMaterials[junctionIndex.phase(h.approach,signalClock)];
     traffic.update(dt, focusPos);
   }
   function setNight(k) {
@@ -569,7 +623,10 @@ export function buildRoads(scene, opts = {}) {
 
   return {
     group, roadInfos, bridgeInfos, mats, lampCount: lampSpots.length, signCount: signPosts.length,
-    traffic, bridgeHeightAt, update, setNight,
+    traffic, bridgeHeightAt, update, setNight, junctionIndex, signalHeads,
+    fixtureBlocked:(x,z,pad=1.2)=>[...lampSpots,...signPosts,...signalPoleSites].some(p=>Math.hypot(p.x-x,p.z-z)<pad),
+    isCarriageway:(x,z,pad=0)=>junctionIndex.near(x,z,pad).length>0,
+    surfaceHeight:(x,z)=>junctionIndex.near(x,z,0).length?groundY(x,z):null,
   };
 }
 
@@ -601,10 +658,10 @@ function buildBridgeExtras(def, info, B, mats, group) {
       if (!isWater(p.x, p.z)) continue;
       for (const side of [-1, 1]) {
         const px = p.x + p.nx * side * hw * 0.52, pz = p.z + p.nz * side * hw * 0.52;
-        B.concrete.cylinder(px, WATER_Y - 4, pierDeck - 1.25, pz, 2.1, 1.7, 10);
+        B.concrete.cylinder(px, WATER_Y - 4, p.y - 1.25, pz, 2.1, 1.7, 10);
       }
       const yaw = Math.atan2(p.nx, p.nz);
-      B.concrete.box(p.x, pierDeck - 1.7, p.z, hw * 2.05, 1.15, 2.2, yaw);
+      B.concrete.box(p.x, p.y - 1.7, p.z, hw * 2.05, 1.15, 2.2, yaw);
     }
   }
   // 난간 (기둥 + 상단 레일)

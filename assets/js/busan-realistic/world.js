@@ -3,13 +3,13 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {
   WORLD_HALF, WORLD_SIZE, WATER_Y, terrainHeight, isWater, inLand, inRiver, beaches, beachAt, parks, parkAt,
   mountains, districts, landmarks, landPoly, islands, riverPolys, pointInPoly, roads, clamp, smoothstep, hash2,
-} from './map.js?v=20261231busan2';
+} from './map.js?v=20261231busan3';
 import {
   waterTextures, cloudTexture, glowTexture, grassTexture,
 } from '../seoul-realistic/textures.js?v=20261224npc1';
-import { buildRoads } from './roads.js?v=20261231busan2';
-import { buildBuildings } from './buildings.js?v=20261231busan2';
-import { buildLandmarks } from './landmarks.js?v=20261231busan2';
+import { buildRoads } from './roads.js?v=20261231busan3';
+import { buildBuildings } from './buildings.js?v=20261231busan3';
+import { buildLandmarks } from './landmarks.js?v=20261231busan3';
 
 export const TIME_PRESETS = {
   golden: {
@@ -55,7 +55,7 @@ export function createWorld(scene, renderer, opts = {}) {
 
   /* ================= 지형 (해저·육지·백사장·하천 단일 메시) ================= */
   const terrainSize = WORLD_SIZE;
-  const SEG = low ? 140 : 190;
+  const SEG = low ? 220 : 320;
   const tGeo = new T.PlaneGeometry(terrainSize, terrainSize, SEG, SEG);
   tGeo.rotateX(-Math.PI / 2);
   const tp = tGeo.attributes.position;
@@ -146,7 +146,8 @@ export function createWorld(scene, renderer, opts = {}) {
     if (!inLand(x, z)) return;
     const y = terrainHeight(x, z);
     if (y < WATER_Y + 0.3) return;
-    if (bldApi.insideBuilding(x, z, 1.2)) return; // 건물 풋프린트·랜덤 도심 수목이 건물을 뚫지 않게
+    if (bldApi.insideBuilding(x, z, 1.2)||landmarksApi.obstacleAt(x,z,2)||roadsApi.isCarriageway(x,z,1.8)||roadsApi.fixtureBlocked(x,z,2.2)) return;
+    if(treeSpots.some(t=>Math.hypot(t[0]-x,t[2]-z)<4))return; // 건물 풋프린트·랜덤 도심 수목이 건물을 뚫지 않게
     treeSpots.push([x, y, z, scale]);
   }
   // 간선도로 가로수
@@ -321,7 +322,9 @@ export function createWorld(scene, renderer, opts = {}) {
     const targetY = refYArg === undefined ? refY : refYArg;
     const bh = roadsApi.bridgeHeightAt(x, z, targetY);
     const th = terrainHeight(x, z);
+    const roadY=roadsApi.surfaceHeight(x,z);
     if (bh !== null && bh > th - 0.3) return { y: bh, bridge: true, water: false };
+    if(roadY!==null)return {y:roadY,bridge:false,water:false};
     if (th < WATER_Y - 0.12) return { y: WATER_Y, bridge: false, water: true };
     return { y: th, bridge: false, water: false };
   }

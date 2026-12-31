@@ -4,7 +4,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import {
   LANE_W, roads, landmarks, terrainHeight, isWater, beachAt, inRiver, parkAt, hash2, clamp,
-} from './map.js?v=20261231busan2';
+} from './map.js?v=20261231busan3';
 
 /* ================= 규칙 상수 ================= */
 export const LAYOUT_RULES = {
@@ -39,14 +39,14 @@ export const MARINE = {
 };
 
 // ④ 영화의전당 — 수영강변대로·수영강 침범을 피해 동쪽으로 이동하고 수평 크기를 압축 지리에 맞춤(구조 0.7 · 광장 0.6)
-export const CINEMA = { x: 776, z: -1475, scale: 0.7, plazaScale: 0.6 };
+export const CINEMA = { x: 776, z: -1475, scale: 0.60, plazaScale: 0.52 };
 
 // 벡스코·신세계 센텀 — 도로(해운대로·APEC로·센텀남대로·수영강변대로)와 겹치지 않는 최종 배치
 export const BEXCO = {
   hall1: { x: 1017, z: -1360, w: 76.8, d: 51.6, ry: 0.08, scale: 0.6 },
   hall2: { x: 1015, z: -1204, w: 96, d: 72, ry: -0.12 },
   aud: { x: 1071, z: -1269, w: 46, d: 40, ry: 0.1 },
-  shinsegae: { x: 827, z: -1393, w: 82.8, d: 63, ry: 0.15, scale: 0.9 },
+  shinsegae: { x: 827, z: -1393, w: 72.0, d: 56, ry: 0.15, scale: 0.79 },
 };
 
 // ⑧ 부산역 — 중앙대로 corridor 서쪽으로 옮기고 광장 폭을 조정(조망축은 남측 60m 폭 56m)
@@ -63,23 +63,24 @@ export const BUSANTOWER = { plazaR: 27, towerR: 9 };
 
 /* ================= 도로 리본 표본화 (three CatmullRom centripetal) ================= */
 export function sampleRoadRibbon(def) {
-  const pts = def.points.map(([x, z]) => new T.Vector3(x, 0, z));
-  const curve = new T.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-  const len = curve.getLength();
-  const n = clamp(Math.ceil(len / (def.kind === 'bridge' ? 5 : 9)), 6, 280);
-  const sp = curve.getSpacedPoints(n);
-  const samples = [];
-  let dist = 0;
-  for (let i = 0; i < sp.length; i++) {
-    if (i > 0) dist += Math.hypot(sp[i].x - sp[i - 1].x, sp[i].z - sp[i - 1].z);
-    const x = sp[i].x, z = sp[i].z;
-    const a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)];
-    let tx = b.x - a.x, tz = b.z - a.z;
-    const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-    samples.push({ x, z, tx, tz, nx: -tz, nz: tx, dist });
+  // Source vertices are already dense; linear interpolation avoids spline overshoot at sharp OSM corners.
+  const pts = def.points; const sp = [];
+  for (let i=0;i<pts.length-1;i++) {
+    const a=pts[i], b=pts[i+1], l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if (l<0.05) continue;
+    const n=Math.max(1,Math.ceil(l/5));
+    for(let k=0;k<n;k++) sp.push({x:a[0]+(b[0]-a[0])*k/n,z:a[1]+(b[1]-a[1])*k/n});
+  }
+  const end=pts[pts.length-1]; sp.push({x:end[0],z:end[1]});
+  const samples=[];let dist=0;
+  for(let i=0;i<sp.length;i++){
+    if(i)dist+=Math.hypot(sp[i].x-sp[i-1].x,sp[i].z-sp[i-1].z);
+    const a=sp[Math.max(0,i-1)], b=sp[Math.min(sp.length-1,i+1)];
+    let tx=b.x-a.x,tz=b.z-a.z;const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;
+    samples.push({x:sp[i].x,z:sp[i].z,tx,tz,nx:-tz,nz:tx,dist});
   }
   const medianW = def.median ? 2.0 : 0;
-  const width = def.lanes * LANE_W + medianW;
+  const width = def.lanes * (def.laneW || LANE_W) + medianW;
   return { def, samples, length: dist, hw: width / 2, width, medianW, sw: def.sidewalk || 0 };
 }
 
@@ -94,7 +95,7 @@ export function roadCorridorSegs(margin) {
   if (_corridorCache.has(margin)) return _corridorCache.get(margin);
   const segs = [];
   for (const r of roadRibbons()) {
-    const rad = r.hw + r.sw + margin;
+    const rad = r.hw + r.sw + margin + 0.8;
     for (let i = 0; i < r.samples.length - 1; i++) {
       const a = r.samples[i], b = r.samples[i + 1];
       const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1e-6;
@@ -379,7 +380,8 @@ export function resolveBuildingPlacements(rawBuildings, opts = {}) {
     return out;
   }
   function reasonFor(cand) {
-    const O = obb(cand.x, cand.z, cand.w, cand.d, -cand.yaw);
+    const O = obb(cand.x, cand.z, cand.w + 0.7, cand.d + 0.7, -cand.yaw);
+    if (waterAt(cand.x,cand.z)) return 'water';
     const bb = obbBBox(O);
     // 1) 도로 corridor
     const seenS = new Set();
@@ -458,7 +460,7 @@ export function resolveBuildingPlacements(rawBuildings, opts = {}) {
     const x = chosen.x, z = chosen.z;
     const fit = groundFit(x, z, w, d, b.yaw, b.h);
     const rec = { ...b, index: i, x, z, w, d, scale: +scaled.toFixed(3), moved, baseY: fit.baseY, topY: fit.topY, height: fit.height };
-    const O = obb(x, z, w, d, -b.yaw);
+    const O = obb(x, z, w + 0.7, d + 0.7, -b.yaw);
     const idx = accepted.length; accepted.push(O); placed.push(rec);
     const bb = obbBBox(O); accGrid.add(idx, bb[0], bb[1], bb[2], bb[3]);
     stats.placed++;

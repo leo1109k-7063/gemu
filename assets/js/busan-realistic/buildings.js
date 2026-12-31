@@ -2,8 +2,8 @@
 // 랜드마크급(광안대교·LCT·마린시티·영화의전당 등)은 landmarks.js에서 고유 모델로 만들고,
 // 빌라·달동네 주택·동네 상가·오피스텔·아파트·호텔·학교·창고 등은 이 모듈의 패밀리 프로토타입을 재사용한다.
 import * as T from '../landing/vendor/three.module.min.js';
-import { buildings as BUILDINGS, hash2, clamp } from './map.js?v=20261231busan2';
-import { resolveBuildingPlacements, makeFootprintTester } from './layout.js?v=20261231busan2';
+import { buildings as BUILDINGS, hash2, clamp } from './map.js?v=20261231busan3';
+import { resolveBuildingPlacements, makeFootprintTester } from './layout.js?v=20261231busan3';
 
 /* ================= 절차적 파사드 텍스처 (패밀리별 1장 = 4베이 × 4층 타일) ================= */
 function canvas2d(w, h) {

@@ -1,7 +1,7 @@
 // 🚗 서울 실차 교통 NPC — 한국 대표 차종 9종(세단·그랜저·서울 택시·SUV·미니밴·해치백·1톤 트럭·간선 파랑버스·지선 초록버스)
 // 차체 프로파일 Extrude + 유리/트림/번호판(버텍스 컬러 병합) + 4바퀴 회전 접지 + 야간 전조등/테일램프 자동 점등 + 차간거리 유지
 import * as T from '../landing/vendor/three.module.min.js';
-import { LANE_W, clamp } from './map.js?v=20261231busan2';
+import { LANE_W, clamp, roadTerrainHeight, WATER_Y } from './map.js?v=20261231busan3';
 const SPAWN_X = 1780, SPAWN_Z = -920;
 
 /* ---------- 도로 샘플 거리 조회 (roads.js 의존 없이 독립) ---------- */
@@ -305,6 +305,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
 
   // 주행 가능 도로 풀
   const drivable = roadInfos.filter((r) => r.def.lanes >= 4 && r.length > 70);
+  const inJunction=(info,d)=> (info.cuts||[]).some(([a,b])=>d>a-5&&d<b+5);
   const laneHalf = (info) => Math.max(1, Math.floor(info.def.lanes / 2));
   const innerEdge = (info) => (info.medianW || 0) / 2;
 
@@ -338,7 +339,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     let v = kind === 'expressway' ? 19 + Math.random() * 6 : kind === 'bridge' ? 12 + Math.random() * 4 : kind === 'arterial' ? 10 + Math.random() * 4.5 : 8 + Math.random() * 3;
     if (TYPES[type].bus) v *= 0.78;
     if (type === 'truck') v *= 0.85;
-    return v;
+    return Math.min(v,(info.def.speed||50)/3.6);
   };
 
   // 도로별 초기 차량 수 (길이·차로 비례)
@@ -354,7 +355,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     }
     li = clamp(li, 0, lanes - 1);
     const d = dir ?? (Math.random() < 0.5 ? 1 : -1);
-    const offMag = innerEdge(info) + li * LANE_W + LANE_W / 2;
+    const offMag = innerEdge(info) + li * (info.def.laneW||LANE_W) + (info.def.laneW||LANE_W) / 2;
     const laneOffset = d === 1 ? offMag : -offMag;
     const color = td.colors[Math.floor(Math.random() * td.colors.length)];
     const car = {
@@ -363,6 +364,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
       base: baseSpeedFor(info, ty), speed: 0, color,
       len: td.L, spin: Math.random() * 6,
     };
+    if(inJunction(info,car.s)||cars.some(c=>c.info===info&&c.dir===d&&c.laneIdx===li&&Math.abs(c.s-car.s)<(c.len+car.len)/2+4))return null;
     car.speed = car.base;
     cars.push(car);
     return car;
@@ -437,7 +439,9 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     const x = p.x + p.nx * carf.laneOffset, z = p.z + p.nz * carf.laneOffset;
     const fx = p.tx * carf.dir, fz = p.tz * carf.dir;
     const yaw = Math.atan2(fx, fz);
-    dummy.position.set(x, p.y + 0.015, z);
+    const isGround=carf.info.def.kind!=='bridge'&&carf.info.def.kind!=='expressway';
+    const y=isGround?Math.max(roadTerrainHeight(x,z),WATER_Y+.25)+.16:p.y;
+    dummy.position.set(x, y + 0.015, z);
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -457,7 +461,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     qSpin.setFromAxisAngle(vAxisX, -spinAng);
     for (let k = 0; k < 4; k++) {
       vPos.set(positions[k][0], positions[k][1], positions[k][2]).applyQuaternion(qCar);
-      vWPos.set(x + vPos.x, p.y + 0.015 + vPos.y, z + vPos.z);
+      vWPos.set(x + vPos.x, y + 0.015 + vPos.y, z + vPos.z);
       vScl.set(wh.w, wh.r, wh.r);
       mWheel.compose(vWPos, qSpin, vScl);
       wheels.setMatrixAt(carf.gidx * 4 + k, mWheel);
@@ -499,12 +503,13 @@ export function buildTraffic(group, roadInfos, opts = {}) {
         const li = (TYPES[ty].bus || ty === 'truck') ? lanes - 1 : Math.floor(Math.random() * lanes);
         const dir = Math.random() < 0.5 ? 1 : -1;
         const sPos = clamp(cand.dist, 12, info.length - 12);
+        if(inJunction(info,sPos))continue;
         const clash = cars.some((o) => o !== c && o.info === info && o.dir === dir && o.laneIdx === li && Math.abs(o.s - sPos) < 16);
         if (clash) continue;
         // 타입 인스턴스 변경은 어려우니 같은 타입 유지; 버스/트럭이 못 가는 도로면 건너뜀
         if (ty !== c.type) continue;
         c.info = info; c.infoIdx = drivable.indexOf(info); c.dir = dir; c.laneIdx = li;
-        const offMag = innerEdge(info) + li * LANE_W + LANE_W / 2;
+        const offMag = innerEdge(info) + li * (info.def.laneW||LANE_W) + (info.def.laneW||LANE_W) / 2;
         c.laneOffset = dir === 1 ? offMag : -offMag;
         c.s = sPos; c.base = baseSpeedFor(info, c.type); c.speed = c.base;
         break;
@@ -533,9 +538,9 @@ export function buildTraffic(group, roadInfos, opts = {}) {
         const li = (TYPES[c.type].bus || c.type === 'truck') ? lanes - 1 : Math.floor(Math.random() * lanes);
         const dir = Math.random() < 0.5 ? 1 : -1;
         const sPos = clamp(cand.dist, 12, info.length - 12);
-        if (cars.some((o) => o !== c && o.info === info && o.dir === dir && o.laneIdx === li && Math.abs(o.s - sPos) < 14)) continue;
+        if (inJunction(info,sPos)||cars.some((o) => o !== c && o.info === info && o.dir === dir && o.laneIdx === li && Math.abs(o.s - sPos) < 14)) continue;
         c.info = info; c.infoIdx = drivable.indexOf(info); c.dir = dir; c.laneIdx = li;
-        const offMag = innerEdge(info) + li * LANE_W + LANE_W / 2;
+        const offMag = innerEdge(info) + li * (info.def.laneW||LANE_W) + (info.def.laneW||LANE_W) / 2;
         c.laneOffset = dir === 1 ? offMag : -offMag;
         c.s = sPos; c.base = baseSpeedFor(info, c.type); c.speed = c.base;
         break;
@@ -586,6 +591,14 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     for (let i = 0; i < N; i++) {
       const c = cars[i];
       let target = c.base;
+      const cp=sampleAtDist(c.info.samples,c.s);
+      if(inJunction(c.info,c.s))for(let j=0;j<N;j++){
+        const o=cars[j];if(o===c||o.info===c.info)continue;const op=sampleAtDist(o.info.samples,o.s);
+        if(Math.abs(op.y-cp.y)>3)continue;
+        const dx=op.x+op.nx*o.laneOffset-cp.x-cp.nx*c.laneOffset,dz=op.z+op.nz*o.laneOffset-cp.z-cp.nz*c.laneOffset;
+        const forward=(dx*cp.tx+dz*cp.tz)*c.dir,lat=Math.abs(dx*cp.nx+dz*cp.nz);
+        if(forward>0&&forward<(c.len+o.len)*.5+3&&lat<3.5){target=0;break;}
+      }
       const li = leader[i];
       if (li >= 0) {
         const gap = gapArr[i];
@@ -593,8 +606,19 @@ export function buildTraffic(group, roadInfos, opts = {}) {
         if (gap < 1.4) target = 0;
         else if (gap < safe) target = Math.min(c.base, cars[li].speed * clamp((gap - 1.4) / Math.max(0.5, safe - 1.4), 0, 1));
       }
+      // Approach control: slow at unsigned crossings; red/yellow stop before the line.
+      let stopGap=Infinity;
+      for(const a of c.info.signals||[]){
+        if(a.dir!==c.dir)continue;
+        const gap=(a.d-c.s)*c.dir-c.len*.5-.6;
+        if(gap>=-0.15&&opts.signalPhase?.(a,elapsed)!=='green')stopGap=Math.min(stopGap,Math.max(0,gap));
+      }
+      if(stopGap<60)target=Math.min(target,Math.sqrt(2*3*Math.max(0,stopGap)));
+      if((c.info.cuts||[]).some(([a,b])=>c.s>=a-12&&c.s<=b+12))target=Math.min(target,7);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4.5 : 1.6));
-      c.s += c.dir * c.speed * dt;
+      const travel=Math.min(c.speed*dt,stopGap);
+      c.s += c.dir * travel;
+      if(stopGap<=.01)c.speed=0;
       if (c.s > c.info.length - 0.5) c.s -= c.info.length - 1;
       if (c.s < 0.5) c.s += c.info.length - 1;
     }
@@ -625,6 +649,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     const wa = wheels.instanceMatrix.array;
     return cars.map((c, i) => {
       const p = sampleAtDist(c.info.samples, c.s);
+      const yy=c.info.def.kind!=='bridge'&&c.info.def.kind!=='expressway'?Math.max(roadTerrainHeight(p.x+p.nx*c.laneOffset,p.z+p.nz*c.laneOffset),WATER_Y+.25)+.16:p.y;
       // 바퀴 0번(앞좌) 월드 y 하단 = translation.y - scaleY
       let wb = null;
       if (c.gidx !== undefined) {
@@ -634,10 +659,10 @@ export function buildTraffic(group, roadInfos, opts = {}) {
       }
       return {
         i, inst: c.inst, type: c.type, name: c.td.name,
-        x: +(p.x + p.nx * c.laneOffset).toFixed(2), y: +(p.y + 0.015).toFixed(2), z: +(p.z + p.nz * c.laneOffset).toFixed(2),
+        x: +(p.x + p.nx * c.laneOffset).toFixed(2), y: +(yy + 0.015).toFixed(2), z: +(p.z + p.nz * c.laneOffset).toFixed(2),
         yaw: +Math.atan2(p.tx * c.dir, p.tz * c.dir).toFixed(3), speed: +c.speed.toFixed(1), color: c.color,
         road: c.info.def.name, roadId: c.info.def.id, dir: c.dir, laneIdx: c.laneIdx, s: +c.s.toFixed(2), len: c.len,
-        roadLen: +(c.info.length || c.info.samples[c.info.samples.length - 1].dist).toFixed(1), wheelBottom: wb, roadSurfaceY: +(p.y).toFixed(3),
+        roadLen: +(c.info.length || c.info.samples[c.info.samples.length - 1].dist).toFixed(1), wheelBottom: wb, roadSurfaceY: +(yy).toFixed(3),
       };
     });
   }

@@ -2,7 +2,9 @@
 // 1유닛 = 1m(세로 실척) · 수평 1/3 압축 · 7,000m × 7,000m 권역
 // 좌표: x = 동쪽(+), z = 남쪽(+) — 부산 중심 (129.102E, 35.135N) 기준
 import * as T from '../landing/vendor/three.module.min.js';
-import { BUSAN_GEO, LAND, ISLANDS, RIVERS, BEACHES, PARKS, ROAD_DEFS, JUNCTIONS, BUILDINGS } from './geo-data.js?v=20261231busan2';
+import { BUSAN_GEO, LAND, ISLANDS, RIVERS, BEACHES, PARKS, ROAD_DEFS, JUNCTIONS, BUILDINGS } from './geo-data.js?v=20261231busan3';
+
+import { CLEAN_ROADS } from './topology-data.js?v=20261231busan3';
 
 export const WORLD_HALF = 3500;
 export const WORLD_SIZE = WORLD_HALF * 2;
@@ -135,7 +137,7 @@ export const mountains = [
 ];
 
 /* ================= 지형 높이 ================= */
-export function terrainHeight(x, z) {
+function naturalHeight(x, z) {
   // 바다
   if (inRiver(x, z)) return -3.2;
   const dbk = onDongbaekIsland(x, z);
@@ -148,8 +150,11 @@ export function terrainHeight(x, z) {
     return -4.6 - 2.6 * Math.sin(x * 0.0016 + 0.5) * Math.cos(z * 0.0014);
   }
   // 도시 기본 미세 요철
-  let h = 0.55 + 0.42 * Math.sin(x * 0.0031 + 0.4) * Math.cos(z * 0.0027 + 0.2) +
-          0.24 * Math.sin(x * 0.0102 + 1.1) * Math.sin(z * 0.0086 + 0.4);
+  let h = 0.9 + 0.32 * Math.sin(x * 0.0022 + 0.4) * Math.cos(z * 0.0021 + 0.2);
+  // 산복도로 쪽 도시 사면: 평지에서 경사지로 연속적으로 상승한다.
+  for (const [cx,cz,rx,rz,amp] of [[-2180,430,580,620,26],[-2530,1300,420,550,22],[-1360,1850,350,570,18],[2300,-1300,330,440,17]]) {
+    const q=((x-cx)/rx)**2+((z-cz)/rz)**2; h += amp*Math.exp(-q*2.7);
+  }
   // 산 (종형)
   for (const m of mountains) {
     const d = Math.hypot(x - m.x, z - m.z);
@@ -227,7 +232,7 @@ export const roads = [];
 export const junctions = JUNCTIONS.map(([x, z]) => ({ x, z, name: '' }));
 
 let roadSeq = 0;
-for (const d of ROAD_DEFS) {
+for (const d of [...ROAD_DEFS.filter(r => r.kind === 'bridge'), ...CLEAN_ROADS]) {
   if (d.kind === 'bridge') {
     if (d.bridgeType === 'gwangan') {
       // gwangan-0 한쪽 차로를 중심선으로 사용, 복층(상층 22m · 하층 12m) 두 장을 만든다
@@ -242,14 +247,61 @@ for (const d of ROAD_DEFS) {
       roads.push({ id: 'hangbu', name: '부산항대교', kind: 'bridge', bridgeType: 'hangbu', lanes: 4, median: false, busLane: false, speed: 70, sidewalk: 1.2, yBias: 0, deckY: 30, points: d.points.map((p) => [p[0], p[1]]), length: d.length });
       continue;
     }
-    if (d.bridgeType === 'southarch') continue;
+    if (d.bridgeType === 'southarch') { if (d.id !== 'southarch-6') continue; roads.push({ ...d, sidewalk: 1.2, deckY: 14, median: false, laneW: 3.2 }); continue; }
   }
   roads.push({
     id: d.id || ('road' + (roadSeq++)), name: d.name, kind: d.kind, lanes: d.lanes || 4,
-    median: !!d.median, busLane: !!d.busLane, speed: d.speed || 50, sidewalk: d.sw ?? d.sidewalk ?? 2.5,
+    laneW: d.laneW || LANE_W, inferred: !!d.inferred, median: !!d.median, busLane: !!d.busLane, speed: d.speed || 50, sidewalk: d.sw ?? d.sidewalk ?? 2.5,
     yBias: d.yBias || (roadSeq++ % 8), points: d.points, length: d.length || 0,
   });
 }
+// Graded street corridors, based on existing compressed topography (not survey DEM).
+// Flatten only the narrow road bench; surrounding hills retain natural contours.
+const gradeGrid=new Map(), GC=32;
+const gKey=(x,z)=>Math.floor(x/GC)+','+Math.floor(z/GC);
+function initGrades(){
+  for(const r of roads){
+    if(r.kind==='bridge'||r.kind==='expressway'||r.kind==='alley')continue;
+    const width=(r.laneW||LANE_W)*r.lanes/2+(r.median?1:0)+(r.sidewalk||0);
+    const reach=width+22;
+    const p=r.points.map(([x,z])=>({x,z,h:Math.max(naturalHeight(x,z),isWater(x,z)?3.6:.42)}));
+    if(p.length<2)continue;
+    // Bidirectional grade envelope: preserve elevation while limiting abrupt rises/drop-offs.
+    const grade=r.kind==='arterial'?.105:.16;
+    for(let pass=0;pass<3;pass++){
+      for(let k=1;k<p.length;k++){const a=p[k-1],b=p[k],d=Math.hypot(b.x-a.x,b.z-a.z);b.h=Math.min(b.h,a.h+d*grade);}
+      for(let k=p.length-2;k>=0;k--){const a=p[k+1],b=p[k],d=Math.hypot(b.x-a.x,b.z-a.z);b.h=Math.min(b.h,a.h+d*grade);}
+    }
+    // Where an original centreline goes over a waterway, keep a low bridge deck above water.
+    for(let k=0;k<p.length;k++)if(isWater(p[k].x,p[k].z)){
+      const q=p[k];q.h=Math.max(q.h,3.6);
+      for(let j=k-1;j>=0;j--){const a=p[j],b=p[j+1];a.h=Math.max(a.h,b.h-Math.hypot(a.x-b.x,a.z-b.z)*grade);if(a.h<=naturalHeight(a.x,a.z)+.05)break;}
+      for(let j=k+1;j<p.length;j++){const a=p[j],b=p[j-1];a.h=Math.max(a.h,b.h-Math.hypot(a.x-b.x,a.z-b.z)*grade);if(a.h<=naturalHeight(a.x,a.z)+.05)break;}
+    }
+    for(let k=1;k<p.length;k++){
+      const a=p[k-1],b=p[k],o={a,b,width,reach};
+      for(let gx=Math.floor((Math.min(a.x,b.x)-reach)/GC);gx<=Math.floor((Math.max(a.x,b.x)+reach)/GC);gx++)
+        for(let gz=Math.floor((Math.min(a.z,b.z)-reach)/GC);gz<=Math.floor((Math.max(a.z,b.z)+reach)/GC);gz++){const key=gx+','+gz;let arr=gradeGrid.get(key);if(!arr)gradeGrid.set(key,arr=[]);arr.push(o);}
+    }
+  }
+}
+initGrades();
+function gradedHeight(x,z,forRoad=false){
+  const base=naturalHeight(x,z);
+  if(!forRoad&&isWater(x,z))return base;
+  const near=gradeGrid.get(gKey(x,z));if(!near)return base;
+  let weight=0,sum=0,max=0;
+  for(const q of near){const {a,b,width,reach}=q,dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;if(l<.01)continue;
+    const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/l,0,1),d=Math.hypot(x-a.x-dx*t,z-a.z-dz*t);
+    if(d>reach)continue;
+    const w=1-smoothstep(width,reach,d);const k=w/Math.max(2,d+2)**2;
+    weight+=k;sum+=(a.h+(b.h-a.h)*t)*k;max=Math.max(max,w);
+  }
+  return weight?base*(1-max)+sum/weight*max:base;
+}
+export function terrainHeight(x,z){return gradedHeight(x,z,false);}
+export function roadTerrainHeight(x,z){return gradedHeight(x,z,true);}
+
 // 광안대교·부산항대교 중앙 좌표(빠른 이동 스폰용)
 export const bridges = {
   gwangan: roads.find((r) => r.id === 'gwangan_upper'),

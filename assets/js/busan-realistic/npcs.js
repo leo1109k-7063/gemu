@@ -7,10 +7,10 @@ import { createAvatar } from '../seoul-realistic/avatar.js?v=20261228human4fix3'
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
-import { sampleAtDist } from './roads.js?v=20261231busan2';
+import { sampleAtDist } from './roads.js?v=20261231busan3';
 import {
   terrainHeight, parks, landmarks, beaches, beachAt, inLand, clamp, WORLD_HALF, WATER_Y, hash2,
-} from './map.js?v=20261231busan2';
+} from './map.js?v=20261231busan3';
 
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
@@ -22,6 +22,7 @@ function buildNodes(world) {
   const nodes = [];
   const { roadInfos } = world.roads;
   const freeSpot = (x, z, m = 0.6) => {
+    if(world.roads.isCarriageway(x,z,.35))return false;
     if (world.obstacleAt && world.obstacleAt(x, z, m)) return false;
     if (world.insideBuilding && world.insideBuilding(x, z, 0.8)) return false;
     if (world.groundInfo && world.groundInfo(x, z).water) return false;
@@ -31,16 +32,26 @@ function buildNodes(world) {
   for (const info of roadInfos) {
     const def = info.def;
     if (def.kind === 'expressway') continue;
+    // 좁은 생활 골목은 차가 없는 보행 겸용 공간. 큰 도로 침범은 제외한다.
+    if(def.kind==='alley'){
+      for(let i=2;i<info.samples.length-2;i+=3){
+        const p=info.samples[i];if(world.roads.junctionIndex.near(p.x,p.z,.4,info).some(h=>h.info.def.kind!=='alley'))continue;
+        if(!inLand(p.x,p.z)||world.insideBuilding?.(p.x,p.z,.5)||world.obstacleAt?.(p.x,p.z,.5))continue;
+        nodes.push({kind:'road',x:p.x,y:p.y+.02,z:p.z,info,off:0,s:p.dist,side:1,tx:p.tx,tz:p.tz});
+      }continue;
+    }
     if (!info.sw || info.sw < 1.2) continue;
     const s = info.samples;
     const step = s.length > 150 ? 2 : 1;
     for (let i = 2; i < s.length - 2; i += step) {
       const p = s[i];
+      if(world.roads.junctionIndex.cut(info,p.dist,3))continue;
       for (const side of [-1, 1]) {
         const off = side * (info.hw + 0.45 + info.sw * 0.55);
         const nx = p.x + p.nx * off, nz = p.z + p.nz * off;
         // 지면 도로가 물·랜드마크 장애물·건물 위로 지나가는 구간은 보행 노드 제외 (교량은 상판 위라 제외 안 함)
         if (def.kind !== 'bridge') {
+          if(world.roads.isCarriageway(nx,nz,.25))continue;
           if (inLand(nx, nz) === false && beachAt(nx, nz) == null) continue;
           if (world.groundInfo && world.groundInfo(nx, nz).water) continue;
           if (world.obstacleAt && world.obstacleAt(nx, nz, 0.5)) continue;
@@ -436,14 +447,17 @@ export function createNPCs(scene, opts = {}) {
               if (distP < 0.75) slow = 0.12; else if (distP < 1.35) slow = 0.55;
             }
             n.nudge += (nudgeTarget - n.nudge) * Math.min(1, dt * 4);
-            n.s += n.dir * n.speed * slow * dt;
+            const sNext=n.s+n.dir*n.speed*slow*dt;
+            const next=sampleAtDist(n.info.samples,sNext);
+            const nx=next.x+next.nx*(n.off+n.nudge),nz=next.z+next.nz*(n.off+n.nudge);
+            if(n.info.def.kind!=='bridge'&&((n.info.def.kind==='alley'?world.roads.junctionIndex.near(nx,nz,.2,n.info).some(h=>h.info.def.kind!=='alley'):(world.roads.junctionIndex.cut(n.info,sNext,1)||world.roads.isCarriageway(nx,nz,.2)))||world.obstacleAt?.(nx,nz,.4)||world.insideBuilding?.(nx,nz,.4))){n.dir*=-1;slow=0;}else n.s=sNext;
             const len = n.info.length;
             if (n.s > len - 2) { n.s = len - 2; n.dir = -1; }
             if (n.s < 2) { n.s = 2; n.dir = 1; }
             const p = sampleAtDist(n.info.samples, n.s);
             n.x = p.x + p.nx * (n.off + n.nudge);
             n.z = p.z + p.nz * (n.off + n.nudge);
-            n.y = p.y + 0.17;
+            n.y = n.info.def.kind==='bridge'?p.y+.17:n.info.def.kind==='alley'?p.y+.02:terrainHeight(n.x,n.z)+.31;
             n.yaw = Math.atan2(p.tx * n.dir, p.tz * n.dir);
             moving = slow > 0.3;
           } else if (n.walkKind === 'area' && n.roam) {
@@ -456,7 +470,8 @@ export function createNPCs(scene, opts = {}) {
                 pickRoamTarget(n);
               } else {
                 const step = Math.min(tl, n.speed * dt);
-                n.x += (tx / tl) * step; n.z += (tz / tl) * step;
+                const nx=n.x+(tx/tl)*step,nz=n.z+(tz/tl)*step;
+                if(world.roads.isCarriageway(nx,nz,.25)||world.obstacleAt?.(nx,nz,.4)||world.insideBuilding?.(nx,nz,.4)){pickRoamTarget(n);n.pauseT=.4;}else{n.x=nx;n.z=nz;}
                 const gy = groundOnArea(n.home, n.x, n.z);
                 n.y += (gy - n.y) * Math.min(1, dt * 8);
                 n.yaw = Math.atan2(tx, tz);

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101820">
 <title>🌊 부산 3D 오픈월드 | 테스터 센터</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌊%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan2">
+<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan3">
 <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -108,12 +108,59 @@
 
 <!-- 차량 HUD · 탑승/하차 문맥 버튼 -->
 <section id="driveHud" class="panel hidden" aria-label="차량 상태">
-  <div class="dh-top"><b id="dhName">차량</b><span id="dhGear" class="badge">N</span></div>
-  <div class="dh-speed"><b id="dhSpeed">0</b><span>km/h</span></div>
+  <div class="dh-top"><b id="dhName">차량</b><span id="dhGear" class="badge">P</span></div>
+  <div class="dh-speed"><b id="dhSpeed">0</b><span>km/h</span><span id="dhIgn" class="dh-ign">OFF</span></div>
   <div class="dh-bar"><i id="dhRpm"></i></div>
+  <div class="dh-sigs" aria-hidden="true"><span id="dhSigL">◀</span><span id="dhSigH">▲</span><span id="dhSigR">▶</span></div>
   <div class="dh-spec" id="dhSpec"></div>
 </section>
 <button type="button" id="ctxAction" class="hidden">🚗 탑승 (F)</button>
+
+<!-- 🚗 3D 운전교실 스타일 운전 콕핏 (탑승 중에만 표시) -->
+<section id="driveCockpit" class="hidden" aria-label="운전 조작">
+  <div id="driveWheel" role="slider" aria-label="핸들 조향 (좌우로 드래그)" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="driveWheelSpin">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#182232" stroke-width="20"/>
+        <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(200,222,250,.55)" stroke-width="2"/>
+        <circle cx="100" cy="100" r="86" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="10"/>
+        <g stroke="#cfe0f5" stroke-width="13" stroke-linecap="round">
+          <line x1="100" y1="100" x2="100" y2="22"/>
+          <line x1="100" y1="100" x2="31" y2="132"/>
+          <line x1="100" y1="100" x2="169" y2="132"/>
+        </g>
+        <circle cx="100" cy="100" r="31" fill="#101a26" stroke="#9fc0e4" stroke-width="3"/>
+        <circle cx="100" cy="100" r="11" fill="#33465e"/>
+        <circle cx="100" cy="17" r="5" fill="#ff9a5c"/>
+      </svg>
+    </div>
+    <span class="wheel-label" aria-hidden="true">핸들</span>
+  </div>
+  <div id="drivePedals" aria-label="페달">
+    <button type="button" id="pedalBrake" class="d-pedal brake" aria-label="브레이크"><b>브레이크</b><small>BRAKE</small></button>
+    <button type="button" id="pedalAccel" class="d-pedal accel" aria-label="액셀"><b>액셀</b><small>ACCEL</small></button>
+  </div>
+  <div id="driveConsole" class="panel">
+    <div class="dc-gears" role="group" aria-label="기어 선택">
+      <button type="button" class="dc-gear" data-gear="P" aria-label="P 기어">P</button>
+      <button type="button" class="dc-gear" data-gear="R" aria-label="R 기어">R</button>
+      <button type="button" class="dc-gear" data-gear="N" aria-label="N 기어">N</button>
+      <button type="button" class="dc-gear" data-gear="D" aria-label="D 기어">D</button>
+    </div>
+    <div class="dc-row">
+      <button type="button" id="btnIgnition" class="dc-ign" aria-label="시동 START STOP"><span class="ign-led" aria-hidden="true"></span><b id="ignBtnLabel">START</b></button>
+      <span id="ignState" class="ign-state">OFF</span>
+      <button type="button" id="btnSideBrake" class="dc-side" aria-label="사이드브레이크">Ⓟ 사이드</button>
+    </div>
+    <div class="dc-signals" role="group" aria-label="방향지시등">
+      <button type="button" id="btnSigLeft" aria-label="좌측 방향지시등">◀</button>
+      <button type="button" id="btnSigHazard" aria-label="비상등">▲</button>
+      <button type="button" id="btnSigRight" aria-label="우측 방향지시등">▶</button>
+    </div>
+    <button type="button" id="btnExitDrive" class="dc-exit">🚪 하차 (F)</button>
+  </div>
+  <div id="driveMsg" role="status" aria-live="polite"></div>
+</section>
 
 <!-- 차고 패널 (차량 소환) -->
 <aside id="garagePanel" class="panel hidden" aria-label="차고 차량 소환">
@@ -205,6 +252,6 @@
   </div>
 </div>
 
-<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan2"></script>
+<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan3"></script>
 </body>
 </html>

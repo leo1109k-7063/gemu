@@ -10,13 +10,16 @@ const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * Math.min(1, t);
 
-export function createDriveSystem({ scene, camera, world, controls, rig, weapons, npcs, onEvent, toast }) {
+export function createDriveSystem({ scene, camera, world, controls, rig, weapons, npcs, onEvent, toast, manualGear = false, ignitionRequired = false }) {
   const MAX_CARS = 3;
   const cars = []; // { serial, def, physics, model, x, y, z, heading, vx, vz, steer, wheelAngle, ... }
   let active = null;
   let serial = 0;
   let clock = 0;
   let handbrakeBtn = false;
+  let pedalAccel = false, pedalBrake = false, uiSteer = 0, uiSteerActive = false;
+  let lastNeedHintAt = -10, lastRescueAt = -10, lastIgnHintAt = -10;
+  const signalModes = ['off', 'left', 'right', 'hazard'];
   let lastBumpAt = -10;
   const lastPedHit = new Map();
   const camPos = new T.Vector3(), camTarget = new T.Vector3();
@@ -86,31 +89,67 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const p = controls.player;
     const yaw = controls.cam.yaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw); // 카메라(플레이어) 전방
+    const baseHeading = Math.atan2(fx, fz);
     const R = def.W / 2 + 0.55;
-    // 1) 앞쪽 도로 위 (가장 가까운 차로에 차선 오프셋으로)
-    for (const ahead of [14, 20, 9, 28, 36, 48]) {
-      const rd = roadNear(p.x + fx * ahead, p.z + fz * ahead, 15);
-      if (!rd) continue;
-      const sign = (rd.tx * fx + rd.tz * fz) >= 0 ? 1 : -1;
-      const hx = rd.tx * sign, hz = rd.tz * sign;
-      const heading = Math.atan2(hx, hz);
-      const laneOff = Math.min(rd.hw * 0.42, 2.6);
-      // 우측 통행 차로: 전방 (hx,hz) 기준 오른쪽 = (hz, -hx)
-      for (const side of [1, -1]) {
-        const sx = rd.x + hz * side * laneOff, sz = rd.z - hx * side * laneOff;
-        if (clearSpot(sx, sz, R, def)) return { x: sx, z: sz, heading, onRoad: true, roadName: rd.info.def.name };
+    // 후보 지점 안전 검사 — 지면 높이 연속성(교량 상·하층 구분) · 경사 · 충돌 · 수면
+    function groundOK(x, z, strict) {
+      if (Math.abs(x) > WORLD_HALF - 14 || Math.abs(z) > WORLD_HALF - 14) return null;
+      const gi = world.groundInfo(x, z);
+      if (gi.water && !gi.bridge) return null;
+      if (Math.abs(gi.y - p.y) > 2.4) return null; // 다른 층(광안대교 상/하층)·절벽 아래로 튀지 않게
+      const hw = def.W / 2, hl = def.L / 2;
+      const hs = [];
+      for (const [lx, lz] of [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]]) {
+        const g2 = world.groundInfo(x + lx, z + lz);
+        if (g2.water && !g2.bridge) return null;
+        if (Math.abs(g2.y - gi.y) > 3.0) return null;
+        hs.push(g2.y);
       }
-      if (clearSpot(rd.x, rd.z, R, def)) return { x: rd.x, z: rd.z, heading, onRoad: true, roadName: rd.info.def.name };
+      if (Math.max(...hs) - Math.min(...hs) > 2.0) return null; // 급경사면 회피
+      if (strict) {
+        if (!clearSpot(x, z, R, def)) return null;
+        if (world.roads?.fixtureBlocked?.(x, z, Math.max(1.0, R * 0.85))) return null;
+      }
+      return gi;
     }
-    // 2) 앞쪽 빈 지면 (부채꼴)
-    const base = yaw + Math.PI;
-    for (const ahead of [7, 10, 14, 5, 18]) for (const ang of [0, -0.35, 0.35, -0.7, 0.7, 1.1, -1.1]) {
-      const a = base + ang;
-      const sx = p.x + Math.sin(a) * ahead, sz = p.z + Math.cos(a) * ahead;
-      if (clearSpot(sx, sz, R, def)) return { x: sx, z: sz, heading: a, onRoad: false };
+    function headingNear(x, z) {
+      // 가까운 도로가 있으면 진행 가능한 도로 방향에 맞추고, 없으면 카메라 전방
+      let best = null, bd = 14 * 14;
+      for (const info of world.roads.roadInfos) {
+        const sm = info.samples;
+        for (let i = 0; i < sm.length; i += 2) {
+          const dx = sm[i].x - x, dz = sm[i].z - z, d2 = dx * dx + dz * dz;
+          if (d2 < bd) { bd = d2; best = { tx: sm[i].tx, tz: sm[i].tz, hw: info.hw, name: info.def.name, id: info.def.id }; }
+        }
+      }
+      if (best) {
+        let tx = best.tx, tz = best.tz;
+        if (tx * fx + tz * fz < 0) { tx = -tx; tz = -tz; }
+        return { heading: Math.atan2(tx, tz), onRoad: Math.sqrt(bd) <= best.hw + 5, roadName: best.name || '' };
+      }
+      return { heading: baseHeading, onRoad: false, roadName: '' };
     }
-    // 3) 최후: 앞쪽 4.5m 강제 배치
-    return { x: clamp(p.x + Math.sin(base) * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), z: clamp(p.z + Math.cos(base) * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), heading: base, onRoad: false };
+    const angles = [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI]; // 정면 → 좌우 → 후방
+    const minR = Math.max(4.6, Math.min(6.0, def.W / 2 + 3.4));
+    const rings = [minR, +(minR + 1.4).toFixed(1), Math.max(7.2, minR + 2.6), 8.5, 10.5, 12.5, 14.5, 17, 20, 24, 28, 34];
+    // 1) 가장 가까운 링부터 안전 지면 탐색 — 기본 4.6~8.5m, 막히면 단계적으로 확장
+    for (const rad of rings) for (const ang of angles) {
+      const a = yaw + Math.PI + ang;
+      const x = p.x + Math.sin(a) * rad, z = p.z + Math.cos(a) * rad;
+      if (!groundOK(x, z, true)) continue;
+      const hn = headingNear(x, z);
+      return { x, z, heading: hn.heading, onRoad: hn.onRoad, roadName: hn.roadName };
+    }
+    // 2) 시설·교통 충돌만 완화한 폴백 — 수면·높이 연속성·급경사는 반드시 지킴
+    for (const rad of [minR, minR + 1.4, 7.5, 9, 11, 13, 16, 20, 25]) for (const ang of angles) {
+      const a = yaw + Math.PI + ang;
+      const x = p.x + Math.sin(a) * rad, z = p.z + Math.cos(a) * rad;
+      if (!groundOK(x, z, false)) continue;
+      const hn = headingNear(x, z);
+      return { x, z, heading: hn.heading, onRoad: hn.onRoad, roadName: hn.roadName };
+    }
+    // 3) 최후: 플레이어 전방 4.5m (원점·먼 곳으로 튀지 않음)
+    return { x: clamp(p.x + fx * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), z: clamp(p.z + fz * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), heading: baseHeading, onRoad: false };
   }
 
   /* ==================== 차량 생성/제거 ==================== */
@@ -153,6 +192,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       x: sp.x, y: gi.y, z: sp.z, heading: sp.heading,
       vx: 0, vz: 0, vF: 0, vR: 0, steer: 0, steerAngle: 0, wheelAngle: 0,
       handbrake: false, lights: false, signal: 'off', onRoad: sp.onRoad, roadName: sp.roadName || '',
+      ignition: !ignitionRequired, gear: manualGear ? 'P' : 'D', sideBrake: false,
       bumps: 0, lastPedKill: 0,
     };
     cars.push(inst);
@@ -162,7 +202,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   }
 
   /* ==================== 탑승 / 하차 ==================== */
-  function nearestCar(maxDist = 4.2) {
+  function nearestCar(maxDist = 7.2) {
     const p = controls.player;
     let best = null, bd = maxDist;
     for (const c of cars) {
@@ -172,12 +212,16 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     }
     return best;
   }
-  function nearCar() { return !active && !!nearestCar(4.2); }
+  function nearCar() { return !active && !!nearestCar(7.2); }
   function enter(inst) {
-    if (!inst) inst = nearestCar(4.2);
+    if (!inst) inst = nearestCar(7.2);
     if (!inst || active) return false;
     active = inst;
     inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.steerAngle = 0;
+    inst.sideBrake = false; inst.signal = 'off'; inst.handbrake = false;
+    pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false;
+    if (ignitionRequired) inst.ignition = false;
+    if (manualGear) inst.gear = 'P';
     controls.cam.yaw = inst.heading + Math.PI;
     controls.cam.pitch = 0.2;
     controls.cam.targetDist = Math.min(14, Math.max(7.5, inst.def.L * 1.75));
@@ -185,7 +229,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     camInit = false;
     if (rig) rig.group.visible = false;
     try { weapons?.setTrigger(false); } catch {}
-    emit('enter', { id: inst.def.id, name: inst.def.name });
+    emit('enter', { id: inst.def.id, name: inst.def.name, ignition: !!inst.ignition, gear: inst.gear });
     return true;
   }
   function safeExitSpot(inst) {
@@ -215,6 +259,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     if (!active) return false;
     const inst = active;
     inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.handbrake = false; handbrakeBtn = false;
+    inst.sideBrake = false; inst.signal = 'off'; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false;
+    if (ignitionRequired) inst.ignition = false;
+    if (manualGear) inst.gear = 'P';
     const spot = safeExitSpot(inst);
     active = null;
     if (rig) rig.group.visible = true;
@@ -227,7 +274,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   }
   function toggle() {
     if (active) return exit();
-    const c = nearestCar(4.2);
+    const c = nearestCar(7.2);
     if (c) return enter(c);
     return false;
   }
@@ -239,42 +286,91 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     emit('bump', { kind, strength: +(strength || 0).toFixed(1) });
   }
   function stepActive(inst, dt) {
+    if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
+    dt = Math.min(dt, 0.05);
+    // NaN/무한대 가드 — 상태가 깨지면 근처 안전 지면으로 복구
+    if (![inst.x, inst.z, inst.vx, inst.vz, inst.heading, inst.steer].every(Number.isFinite)) {
+      const sp = findSpawnPoint(inst.def);
+      inst.x = sp.x; inst.z = sp.z; inst.heading = sp.heading; inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0;
+      inst.y = world.groundInfo(inst.x, inst.z).y;
+    }
     const P = inst.physics, def = inst.def;
     const K = controls.keys || new Set();
     const joy = controls.joy || { x: 0, y: 0 };
-    let thr = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0) - (joy.y || 0);
-    let st = (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0) - (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (joy.x || 0);
-    thr = clamp(thr, -1, 1); st = clamp(st, -1, 1);
-    const hand = K.has('Space') || handbrakeBtn || inst.handbrake;
-    inst.handbrake = hand;
+    const keyThr = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
+    const keySteer = (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0) - (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0);
+    const engineOn = !ignitionRequired || !!inst.ignition;
+    let throttleIn = 0, brakeIn = 0, st = 0;
+    if (manualGear) {
+      const accel = pedalAccel || keyThr > 0.04;
+      const brake = pedalBrake || keyThr < -0.04;
+      st = clamp(keySteer + uiSteer - (joy.x || 0), -1, 1);
+      if (engineOn) {
+        if (inst.gear === 'D') { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
+        else if (inst.gear === 'R') { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
+        else { brakeIn = brake ? 1 : 0; } // P·N: 구동 없음
+      } else if (brake) brakeIn = 1;
+      if (inst.gear === 'P') brakeIn = 1; // 파킹 락
+    } else {
+      const thr = clamp(keyThr - (joy.y || 0), -1, 1);
+      st = clamp(keySteer - (joy.x || 0), -1, 1);
+      throttleIn = thr > 0.04 ? thr : 0; brakeIn = thr < -0.04 ? -thr : 0;
+      if (!engineOn) throttleIn = 0;
+    }
+    // 시동 OFF·중립/주차에서 액셀 → 안내 (버그로 멈춘 것과 구분)
+    const wantsGo = pedalAccel || keyThr > 0.04;
+    if (manualGear && wantsGo && !engineOn) {
+      if (clock - lastNeedHintAt > 1.2) { lastNeedHintAt = clock; lastIgnHintAt = clock; emit('needIgnition', {}); }
+    } else if (manualGear && wantsGo && engineOn && (inst.gear === 'P' || inst.gear === 'N')) {
+      if (clock - lastNeedHintAt > 1.2) { lastNeedHintAt = clock; emit('needGear', { gear: inst.gear }); }
+    }
+    const hand = K.has('Space') || handbrakeBtn || !!inst.sideBrake || (manualGear && inst.gear === 'P');
+    inst.handbrake = hand; // 표시용 — inst.handbrake 를 다시 입력으로 읽지 않는다(고착 버그 수정)
 
     const h = inst.heading;
     const fx = Math.sin(h), fz = Math.cos(h);
     let vF = inst.vx * fx + inst.vz * fz;
     const vF0 = vF;
-    let braking = false, reversing = false;
+    let braking = brakeIn > 0.04, reversing = false;
 
     const vmax = P.vmaxMs, vmaxRev = Math.min(12, vmax * 0.22);
     const engineA = (v) => Math.min(P.aGrip, (P.powerW * P.eff) / (P.massKg * Math.max(3.5, Math.abs(v))));
-    if (thr > 0.04) {
-      if (vF < -0.6) { vF = Math.min(0, vF + P.brakeMs2 * thr * dt); braking = true; }
-      else if (!hand) vF += engineA(vF) * thr * dt;
-    } else if (thr < -0.04) {
-      if (vF > 0.6) { vF = Math.max(0, vF - P.brakeMs2 * (-thr) * dt); braking = true; }
-      else { vF -= Math.min(P.aGrip * 0.62, (P.powerW * P.eff * 0.75) / (P.massKg * Math.max(3.5, Math.abs(vF)))) * (-thr) * dt; reversing = vF < -0.1; }
+    if (manualGear) {
+      if (throttleIn > 0.04 && !hand) {
+        if (inst.gear === 'R') {
+          if (vF > 0.6) vF = Math.max(0, vF - P.brakeMs2 * throttleIn * dt);
+          else { vF -= Math.min(P.aGrip * 0.62, (P.powerW * P.eff * 0.75) / (P.massKg * Math.max(3.5, Math.abs(vF)))) * throttleIn * dt; reversing = vF < -0.1; }
+        } else {
+          if (vF < -0.6) vF = Math.min(0, vF + P.brakeMs2 * throttleIn * dt);
+          else vF += engineA(vF) * throttleIn * dt;
+        }
+      }
+      if (brakeIn > 0.04) {
+        braking = true;
+        const bdec = P.brakeMs2 * Math.max(0.4, brakeIn) * dt;
+        if (vF > 0) vF = Math.max(0, vF - bdec);
+        else if (vF < 0) vF = Math.min(0, vF + bdec);
+      }
+    } else {
+      const thr = throttleIn - brakeIn;
+      if (thr > 0.04) {
+        if (vF < -0.6) { vF = Math.min(0, vF + P.brakeMs2 * thr * dt); braking = true; }
+        else if (!hand) vF += engineA(vF) * thr * dt;
+      } else if (thr < -0.04) {
+        if (vF > 0.6) { vF = Math.max(0, vF - P.brakeMs2 * (-thr) * dt); braking = true; }
+        else { vF -= Math.min(P.aGrip * 0.62, (P.powerW * P.eff * 0.75) / (P.massKg * Math.max(3.5, Math.abs(vF)))) * (-thr) * dt; reversing = vF < -0.1; }
+      }
     }
-    // R7 공기저항(½ρ·Cd·A·v²/m) + 구름저항(Crr·g) — 스로틀 유무와 무관하게 항상 작용
+    // 공기저항 + 구름저항
     vF -= P.dragK * vF * Math.abs(vF) * dt;
     {
       const roll = P.rollDecel * dt;
       if (Math.abs(vF) <= roll) vF = 0; else vF -= Math.sign(vF) * roll;
     }
-    if (Math.abs(thr) < 0.04 && !hand && Math.abs(vF) > 0.02) {
-      // 엔진 브레이크
+    if (throttleIn < 0.04 && brakeIn < 0.04 && !hand && Math.abs(vF) > 0.02) {
       const eb = 0.35 * dt;
       if (Math.abs(vF) <= eb) vF = 0; else vF -= Math.sign(vF) * eb;
     }
-    // 핸드브레이크(급제동)
     if (hand) {
       const hb = P.brakeMs2 * 0.82 * dt;
       if (Math.abs(vF) <= hb) vF = 0; else vF -= Math.sign(vF) * hb;
@@ -282,30 +378,28 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     }
     vF = clamp(vF, -vmaxRev, vmax);
 
-    // 조향각 (속도가 높을수록 최대 조향 제한)
-    inst.steer += (st - inst.steer) * Math.min(1, dt * P.steerRate);
+    // 조향각 (속도가 높을수록 최대 조향 제한 · 터치 핸들 드래그 시 빠른 추종)
+    const steerResp = P.steerRate * (uiSteerActive ? 2.6 : 1);
+    inst.steer += (st - inst.steer) * Math.min(1, dt * steerResp);
     const steerLimit = P.maxSteer * (1 - 0.6 * Math.min(1, Math.abs(vF) / (vmax * 0.55)));
     inst.steerAngle = inst.steer * steerLimit;
 
-    // 요(yaw) 속도 — 저속은 자전거 모델, 고속은 코너링 한계(측면 g)로 제한
+    // 요(yaw) 속도
     let yawRate = 0;
     if (Math.abs(vF) > 0.2) {
       const geoYaw = (vF / P.wheelbase) * Math.tan(inst.steerAngle);
       const latCap = P.gripLatMax / Math.max(Math.abs(vF), 5.5);
       yawRate = clamp(geoYaw, -latCap, latCap);
       if (hand) yawRate *= 1.45;
-      else yawRate *= 1 + (1 - clamp(P.gripLatRate / 13.5, 0, 1)) * 0.35; // 드리프트 성향 차량은 회전이 조금 더 날카롭게
+      else yawRate *= 1 + (1 - clamp(P.gripLatRate / 13.5, 0, 1)) * 0.35;
     }
-    // 종방향 변화량을 기존 헤딩 방향으로 속도 벡터에 반영
     const delta = vF - vF0;
     const wvx = inst.vx + fx * delta, wvz = inst.vz + fz * delta;
-    // 차체 회전 → 속도 벡터는 관성으로 유지되며 새 헤딩 기준 측면 성분(미끄러짐)이 생긴다
     const dH = yawRate * dt;
     inst.heading = wrapAngle(h + dH);
     const nh = inst.heading, nfx = Math.sin(nh), nfz = Math.cos(nh), nrx = Math.cos(nh), nrz = -Math.sin(nh);
     let newVF = wvx * nfx + wvz * nfz;
     let newVR = wvx * nrx + wvz * nrz;
-    // 타이어 그립: 측면 속도 감쇠 (핸드브레이크 시 그립 급감 → 드리프트)
     newVR *= Math.exp(-(hand ? 1.9 : P.gripLatRate) * dt);
     const latVelCap = Math.abs(newVF) * P.drift * 1.4 + 2.5;
     newVR = clamp(newVR, -latVelCap, latVelCap);
@@ -319,7 +413,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const capOffs = [def.L * 0.27, -def.L * 0.27];
     const fxn = Math.sin(inst.heading), fzn = Math.cos(inst.heading);
     let collided = false;
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 3; iter++) {
       for (const off of capOffs) {
         const cx = px + fxn * off, cz = pz + fzn * off;
         const idx = nearbyBuildingIdx(cx, cz);
@@ -328,20 +422,26 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
           if (hit) {
             px += hit.nx * hit.pen; pz += hit.nz * hit.pen;
             const vn = inst.vx * hit.nx + inst.vz * hit.nz;
-            if (vn < 0) { inst.vx -= hit.nx * vn * 1.15; inst.vz -= hit.nz * vn * 1.15; collided = true; }
+            if (vn < 0) { inst.vx -= hit.nx * vn * 1.08; inst.vz -= hit.nz * vn * 1.08; collided = true; }
           }
         }
-        if (world.obstacleAt && world.obstacleAt(cx, cz, R)) { px = inst.x; pz = inst.z; inst.vx *= 0.15; inst.vz *= 0.15; collided = true; }
+        // 장애물: 새로 들어설 때만 막고, 이미 안에 있으면(끼임) 탈출할 수 있게 허용
+        if (world.obstacleAt && world.obstacleAt(cx, cz, R)) {
+          const ox = inst.x + fxn * off, oz = inst.z + fzn * off;
+          if (!world.obstacleAt(ox, oz, R)) { px = inst.x; pz = inst.z; inst.vx *= 0.15; inst.vz *= 0.15; collided = true; }
+        }
       }
     }
-    // 물(한강·샛강·호수) 진입 차단
+    // 물 진입 차단 — 이미 물 안이면 빠져나올 수 있게 허용하고, 갇히면 근처 안전 지면으로 자동 복구
+    const giCur = world.groundInfo(inst.x, inst.z);
+    const inWaterNow = giCur.water && !giCur.bridge;
     const giN = world.groundInfo(px, pz);
-    if (giN.water && !giN.bridge) { px = inst.x; pz = inst.z; inst.vx *= 0.1; inst.vz *= 0.1; collided = true; }
+    if (giN.water && !giN.bridge && !inWaterNow) { px = inst.x; pz = inst.z; inst.vx *= 0.1; inst.vz *= 0.1; collided = true; }
     // 맵 경계
     if (Math.abs(px) > WORLD_HALF - 10) { px = clamp(px, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vx *= -0.2; collided = true; }
     if (Math.abs(pz) > WORLD_HALF - 10) { pz = clamp(pz, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vz *= -0.2; collided = true; }
 
-    // NPC 교통 차량 충돌 (관통 방지 · 반발)
+    // NPC 교통 차량 충돌
     const traffic = world.roads?.traffic?.getPositions ? world.roads.traffic.getPositions() : null;
     if (traffic) {
       const speedNow = Math.hypot(inst.vx, inst.vz);
@@ -363,7 +463,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
         }
       }
     }
-    // 보행자 충돌 (속도 비례 피해 + 경보)
+    // 보행자 충돌
     if (npcs?.npcs) {
       const speedNow = Math.hypot(inst.vx, inst.vz);
       if (speedNow > 1.6) {
@@ -391,14 +491,27 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     if (collided && Math.hypot(inst.vx, inst.vz) > 2.5) bump('wall', Math.hypot(inst.vx, inst.vz));
     if (collided) inst.bumps++;
     inst.x = px; inst.z = pz;
-    // 충돌 후 헤딩 기준 성분 재계산
+    // 물속에 갇힌 경우 자동 구조(1초 간격)
+    if (giN.water && !giN.bridge) {
+      if (clock - lastRescueAt > 1.0) {
+        lastRescueAt = clock;
+        const sp = findSpawnPoint(def);
+        const gs = world.groundInfo(sp.x, sp.z);
+        if (!gs.water || gs.bridge) {
+          inst.x = sp.x; inst.z = sp.z; inst.heading = sp.heading;
+          inst.vx = inst.vz = inst.vF = inst.vR = 0;
+        }
+      }
+    }
     inst.vF = inst.vx * Math.sin(inst.heading) + inst.vz * Math.cos(inst.heading);
     inst.vR = inst.vx * Math.cos(inst.heading) - inst.vz * Math.sin(inst.heading);
+    if (!Number.isFinite(inst.vF) || !Number.isFinite(inst.vR)) { inst.vx = inst.vz = inst.vF = inst.vR = 0; }
+    // 두 바퀴(전·후) 확실한 접지: 지면 높이 수렴 보정
     inst.braking = braking; inst.reversing = reversing;
     inst.wheelAngle -= (inst.vF * dt) / Math.max(0.2, def.r);
 
-    // 차선 변경 깜빡이 (조향 입력에 따라)
-    inst.signal = Math.abs(st) > 0.45 && Math.abs(inst.vF) > 0.8 ? (st > 0 ? 'left' : 'right') : 'off';
+    // 방향지시등: 교실 모드에서는 수동(버튼/API), 레거시는 조향 자동
+    if (!manualGear) inst.signal = Math.abs(st) > 0.45 && Math.abs(inst.vF) > 0.8 ? (st > 0 ? 'left' : 'right') : 'off';
     inst.lights = world.time === 'night' || world.time === 'sunset' || world.time === 'golden';
 
     applyPose(inst, dt, false);
@@ -441,7 +554,11 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
 
   /* ==================== 주행 카메라 ==================== */
   function updateDriveCamera(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
     const inst = active; const cam = controls.cam;
+    if (!Number.isFinite(cam.dist)) cam.dist = cam.targetDist;
+    if (!Number.isFinite(cam.fov)) cam.fov = 62;
+    if (!Number.isFinite(camPos.x) || !Number.isFinite(camTarget.x)) camInit = false;
     const spdRatio = clamp(Math.abs(inst.vF) / inst.physics.vmaxMs, 0, 1);
     cam.targetDist = clamp(cam.targetDist, 5.0, 16);
     cam.dist += (cam.targetDist - cam.dist) * Math.min(1, dt * 8);
@@ -475,6 +592,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
 
   /* ==================== 프레임 업데이트 ==================== */
   function update(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
+    dt = Math.min(dt, 0.05);
     clock += dt;
     let moving = false;
     if (active) {
@@ -499,9 +618,11 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
 
   /* ==================== HUD / 상태 ==================== */
   function gearLabel(inst) {
+    if (!inst) return null;
+    if (manualGear) return inst.gear;
     const P = inst.physics;
     if (inst.vF < -0.3) return 'R';
-    if (Math.abs(inst.vF) < 0.35 && !(controls.keys && controls.keys.has('KeyW'))) return 'N';
+    if (Math.abs(inst.vF) < 0.35 && !(controls.keys && (controls.keys.has('KeyW') || controls.keys.has('ArrowUp')))) return 'N';
     if (P.gears <= 1) return 'D'; // IVT·전기 단일 감속기
     const ratio = clamp(Math.abs(inst.vF) / P.vmaxMs, 0, 1);
     const g = clamp(1 + Math.floor(ratio * P.gears * 1.08), 1, P.gears);
@@ -514,10 +635,13 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       carId: inst?.def.id ?? null, name: inst?.def.name ?? null,
       x: inst ? +inst.x.toFixed(2) : null, y: inst ? +inst.y.toFixed(2) : null, z: inst ? +inst.z.toFixed(2) : null,
       heading: inst ? +inst.heading.toFixed(3) : null,
-      speedKmh: inst ? Math.round(Math.abs(inst.vF) * 3.6) : 0, vF: inst ? +inst.vF.toFixed(2) : 0,
+      speedKmh: inst && Number.isFinite(inst.vF) ? Math.round(Math.abs(inst.vF) * 3.6) : 0, vF: inst && Number.isFinite(inst.vF) ? +inst.vF.toFixed(2) : 0,
       steer: inst ? +inst.steer.toFixed(2) : 0, handbrake: !!inst?.handbrake, gear: inst ? gearLabel(inst) : null,
+      ignition: inst ? !!inst.ignition : false, ignitionRequired, manualGear,
+      sideBrake: !!inst?.sideBrake, signal: inst?.signal || 'off',
+      steerAngle: inst ? +inst.steerAngle.toFixed(3) : 0, mode: manualGear ? 'classroom' : 'arcade',
       onRoad: !!inst?.onRoad, roadName: inst?.roadName || '',
-      nearCar: nearCar() ? { id: nearestCar(4.2).def.id, name: nearestCar(4.2).def.name, dist: +Math.hypot(nearestCar(4.2).x - controls.player.x, nearestCar(4.2).z - controls.player.z).toFixed(2) } : null,
+      nearCar: nearCar() ? { id: nearestCar(7.2).def.id, name: nearestCar(7.2).def.name, dist: +Math.hypot(nearestCar(7.2).x - controls.player.x, nearestCar(7.2).z - controls.player.z).toFixed(2) } : null,
       cars: cars.map((c) => ({ serial: c.serial, id: c.def.id, name: c.def.name, x: +c.x.toFixed(2), z: +c.z.toFixed(2), heading: +c.heading.toFixed(3), active: c === active })),
       count: cars.length, max: MAX_CARS,
       physics: inst ? inst.physics : null,
@@ -528,11 +652,47 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return cars.map((c) => ({ x: c.x, y: c.y, z: c.z, len: c.def.L, serial: c.serial, def: c.def }));
   }
   function setHandbrake(v) { handbrakeBtn = !!v; }
-  function clearAll() { for (const c of [...cars]) removeCar(c); active = null; handbrakeBtn = false; }
+  function setPedals(o = {}) { if ('accel' in o) pedalAccel = !!o.accel; if ('brake' in o) pedalBrake = !!o.brake; }
+  function setSteerInput(v, activeDrag) { uiSteer = clamp(Number(v) || 0, -1, 1); if (activeDrag !== undefined) uiSteerActive = !!activeDrag; }
+  function releaseInputs() { pedalAccel = false; pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; }
+  function setGear(g) {
+    if (!manualGear || !active) return false;
+    g = String(g || '').toUpperCase();
+    if (!['P', 'R', 'N', 'D'].includes(g)) return false;
+    if (g === active.gear) return true;
+    const vF = active.vF;
+    if ((g === 'R' || g === 'P') && vF > 2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(vF * 3.6) }); return false; }
+    if ((g === 'D' || g === 'P') && vF < -2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(-vF * 3.6) }); return false; }
+    active.gear = g;
+    if (g === 'P') active.sideBrake = false;
+    emit('gear', { gear: g });
+    return true;
+  }
+  function setIgnition(on) {
+    if (!active) return false;
+    on = !!on;
+    if (on === !!active.ignition) return true;
+    if (!on) {
+      const moving = Math.abs(active.vF) > 1.0;
+      const safe = active.gear === 'P' || !!active.sideBrake || pedalBrake || !!(controls.keys && controls.keys.has('Space'));
+      if (moving && !safe) { emit('ignitionBlocked', { speedKmh: Math.round(Math.abs(active.vF) * 3.6) }); return false; }
+      active.vx = active.vz = active.vF = active.vR = 0;
+    }
+    active.ignition = on;
+    emit('ignition', { on, gear: active.gear });
+    return true;
+  }
+  function toggleIgnition() { return active ? setIgnition(!active.ignition) : false; }
+  function setSideBrake(v) { if (!active) return false; active.sideBrake = !!v; emit('sideBrake', { on: active.sideBrake }); return active.sideBrake; }
+  function toggleSideBrake() { return active ? setSideBrake(!active.sideBrake) : false; }
+  function setSignal(mode) { if (!active) return 'off'; const m = signalModes.includes(mode) ? mode : 'off'; active.signal = m; emit('signal', { signal: m }); return m; }
+  function toggleSignal(mode) { if (!active) return 'off'; const cur = active.signal; return setSignal(cur === mode && mode !== 'off' ? 'off' : mode); }
+  function clearAll() { for (const c of [...cars]) removeCar(c); active = null; handbrakeBtn = false; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; }
   const carList = () => CARS.map((d) => { const p = getPhysics(d.id); return { id: d.id, name: d.name, en: d.en, cat: d.cat, era: d.era, color: d.color, vmaxKmh: p ? p.vmaxKmh : 0, t100: p ? (p.t100Target !== null ? p.t100Target : p.t50Target !== null ? p.t50Target : p.t100) : 0, t100Target: p ? p.t100Target : null, t50Target: p ? p.t50Target : null, powerText: p?.powerText || '', driveText: p?.driveText || '', gearText: p?.gearText || '' }; });
 
   return {
     summon, enter, exit, toggle, nearCar, nearestCar, update, getState, getTargets, setHandbrake, clearAll,
+    setPedals, setSteerInput, releaseInputs, setGear, setIgnition, toggleIgnition, setSideBrake, toggleSideBrake, setSignal, toggleSignal,
     isDriving: () => !!active,
     get active() { return active; },
     get cars() { return cars; },

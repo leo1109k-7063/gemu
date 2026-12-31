@@ -3,10 +3,10 @@
 // ④ 영화의전당(빅루프+더블콘) ⑤ 누리마루 APEC하우스 ⑥ 부산타워 ⑦ 부산항대교(roads.js 사장교)
 // ⑧ 부산역(아치형 유리 역사) ⑨ 황령산 송신탑 ⑩ 감천문화마을 계단식 주택군 + 부산항 크레인
 import * as T from '../landing/vendor/three.module.min.js';
-import { landmarks, terrainHeight, hash2, clamp, WATER_Y } from './map.js?v=20261231busan2';
+import { landmarks, terrainHeight, hash2, clamp, WATER_Y } from './map.js?v=20261231busan3';
 import {
-  MARINE, CINEMA, BEXCO, STATION, HWANGNYEONG_MASTS, PORT_CRANES, BUSANTOWER, gamcheonHouses, portContainers, landmarkZones,
-} from './layout.js?v=20261231busan2';
+  MARINE, CINEMA, BEXCO, STATION, HWANGNYEONG_MASTS, PORT_CRANES, BUSANTOWER, gamcheonHouses, portContainers, landmarkZones, roadCorridorSegs, obb, satDepth,
+} from './layout.js?v=20261231busan3';
 import { glowTexture, roofTexture } from '../seoul-realistic/textures.js?v=20261224npc1';
 
 const PI = Math.PI;
@@ -538,7 +538,9 @@ export function buildLandmarks(scene) {
       const stepZ = zBase - 8.5;
       for (const sx of [cx - 30, cx + 2, cx + 30]) {
         for (let k = 0; k < 3; k++) {
-          const sy = terrainHeight(sx, stepZ + k * 1.6);
+          const zz=stepZ+k*1.6, footprint=obb(sx,zz,2.8,1.7,0);
+          if(roadCorridorSegs(.5).some(q=>satDepth(footprint,q.O,0)>0)||houses.some(h=>satDepth(footprint,obb(h.x,h.z,h.w,h.d,h.yaw),.5)>0))continue;
+          const sy = terrainHeight(sx, zz);
           bx(g, 2.6, 0.35, 1.5, sx, sy + 0.2, stepZ + k * 1.6, stepM, 0);
         }
       }
