@@ -3,12 +3,13 @@
 // ④ 영화의전당(빅루프+더블콘) ⑤ 누리마루 APEC하우스 ⑥ 부산타워 ⑦ 부산항대교(roads.js 사장교)
 // ⑧ 부산역(아치형 유리 역사) ⑨ 황령산 송신탑 ⑩ 감천문화마을 계단식 주택군 + 부산항 크레인
 import * as T from '../landing/vendor/three.module.min.js';
-import { landmarks, terrainHeight, hash2, clamp, WATER_Y } from './map.js?v=20261231busan3';
+import { legacyLandmarks as landmarks, terrainHeight as realTerrainHeight, LEGACY_X, LEGACY_Z, hash2, clamp, WATER_Y } from './map.js?v=20261231busan8';
 import {
-  MARINE, CINEMA, BEXCO, STATION, HWANGNYEONG_MASTS, PORT_CRANES, BUSANTOWER, gamcheonHouses, portContainers, landmarkZones, roadCorridorSegs, obb, satDepth,
-} from './layout.js?v=20261231busan3';
+  MARINE, CINEMA, BEXCO, STATION, HWANGNYEONG_MASTS, PORT_CRANES, BUSANTOWER, gamcheonHouses, portContainers, landmarkZones, landmarkGroupSafe, roadCorridorSegs, obb, satDepth,
+} from './layout.js?v=20261231busan8';
 import { glowTexture, roofTexture } from '../seoul-realistic/textures.js?v=20261224npc1';
 
+const terrainHeight=(x,z)=>realTerrainHeight(x*LEGACY_X,z*LEGACY_Z);
 const PI = Math.PI;
 const deg = (d) => d * PI / 180;
 
@@ -99,7 +100,7 @@ function extrudeTower(shape, height, mat, taperTop = 1) {
 }
 
 export function buildLandmarks(scene) {
-  const group = new T.Group(); group.name = 'busan-landmarks';
+  const group = new T.Group(); group.name = 'busan-landmarks'; group.scale.set(LEGACY_X,1,LEGACY_Z);
   scene.add(group);
   const nightMats = [];
   const nm = (m, base = 1) => { nightMats.push({ mat: m, base }); return m; };
@@ -604,16 +605,15 @@ export function buildLandmarks(scene) {
     views.busanport = { pos: [-760, 78, 980], target: [-900, 26, 1140], fov: 66 };
   }
 
-  buildLCT(); buildMarine(); buildCinema(); buildBEXCO(); buildNurimaru(); buildBusanTower();
-  buildBusanStation(); buildHwangnyeong(); buildGamcheon(); buildPortCranes();
+  for(const [id,build] of [['lct',buildLCT],['marine',buildMarine],['cinema',buildCinema],['bexco',buildBEXCO],['nurimaru',buildNurimaru],['busantower',buildBusanTower],['busanstation',buildBusanStation],['hwangnyeong',buildHwangnyeong]])if(landmarkGroupSafe(id))build();
 
   // 장애물(플레이어·차량·NPC 충돌) = layout.landmarkZones()의 solid 구역과 단일 원본 — 배치 규칙과 항상 일치
   obstacles.length = 0;
-  // 랜드마크 그룹별 실제 구조물 높이(지면 기준) — 플레이어 비행·낙하 시 건물 위는 넘어가고 벽만 막도록 top(baseY 포함)을 부여
+  // ★ busan6: 랜드마크별 실제 구조물 높이(지면 기준) — 비행·낙하 시 건물 위는 넘어가고 벽만 막도록 top(baseY 포함)을 부여
   const LM_HEIGHT = { lct: 440, marine: 312, cinema: 46, bexco: 72, nurimaru: 28, busantower: 138, busanstation: 40, hwangnyeong: 118, gamcheon: 14, port: 62 };
   for (const z of landmarkZones()) {
     if (!z.solid) continue;
-    const gy = terrainHeight(z.x, z.z);
+    const gy = realTerrainHeight(z.x, z.z);
     const top = gy + (LM_HEIGHT[z.group] || 30);
     if (z.kind === 'box') {
       const c = Math.cos(z.yaw), s = Math.sin(z.yaw);
@@ -644,6 +644,7 @@ export function buildLandmarks(scene) {
     const P = lmOf('busanport');
     if (P) views.busanport = { pos: [-780, 96, 950], target: [-870, 26, 1100], fov: 62 };
   }
+  for(const v of Object.values(views)){v.pos[0]*=LEGACY_X;v.pos[2]*=LEGACY_Z;v.target[0]*=LEGACY_X;v.target[2]*=LEGACY_Z;}
   function setNight(k) {
     const kk = Math.pow(Math.max(0, k), 1.7);
     for (const { mat, base } of nightMats) mat.emissiveIntensity = base * kk;

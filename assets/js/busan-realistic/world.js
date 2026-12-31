@@ -3,13 +3,13 @@ import * as T from '../landing/vendor/three.module.min.js';
 import {
   WORLD_HALF, WORLD_SIZE, WATER_Y, terrainHeight, isWater, inLand, inRiver, beaches, beachAt, parks, parkAt,
   mountains, districts, landmarks, landPoly, islands, riverPolys, pointInPoly, roads, clamp, smoothstep, hash2,
-} from './map.js?v=20261231busan3';
+} from './map.js?v=20261231busan8';
 import {
   waterTextures, cloudTexture, glowTexture, grassTexture,
 } from '../seoul-realistic/textures.js?v=20261224npc1';
-import { buildRoads } from './roads.js?v=20261231busan3';
-import { buildBuildings } from './buildings.js?v=20261231busan3';
-import { buildLandmarks } from './landmarks.js?v=20261231busan6';
+import { buildRoads } from './roads.js?v=20261231busan8';
+import { buildBuildings } from './buildings.js?v=20261231busan8';
+import { buildLandmarks } from './landmarks.js?v=20261231busan8';
 
 export const TIME_PRESETS = {
   golden: {
@@ -55,40 +55,38 @@ export function createWorld(scene, renderer, opts = {}) {
 
   /* ================= 지형 (해저·육지·백사장·하천 단일 메시) ================= */
   const terrainSize = WORLD_SIZE;
-  const SEG = low ? 220 : 320;
+  const SEG = 700; // same DEM grid and diagonal as road surfaces
   const tGeo = new T.PlaneGeometry(terrainSize, terrainSize, SEG, SEG);
   tGeo.rotateX(-Math.PI / 2);
   const tp = tGeo.attributes.position;
   const colors = new Float32Array(tp.count * 3);
-  const C = {
-    sea: new T.Color('#22384a'), seaShallow: new T.Color('#3a6276'), sand: new T.Color('#e0cfa4'), sand2: new T.Color('#d2bd92'),
-    urban: new T.Color('#8a897f'), urban2: new T.Color('#9a978c'), city: new T.Color('#8f8e88'), park: new T.Color('#4f7a46'),
-    forest: new T.Color('#3d6039'), mountain: new T.Color('#4a6a44'), rock: new T.Color('#7d7b70'), river: new T.Color('#35586b'),
-    port: new T.Color('#7d8079'),
-  };
+  // ★ busan8: 491,401 정점 색상 계산에서 Color.clone() 50만 회 할당 제거 — 숫자 상수로 직접 보간
+  const hex = (h) => { const c = new T.Color(h); return [c.r, c.g, c.b]; };
+  const P = { sea: hex('#22384a'), seaShallow: hex('#3a6276'), sand: hex('#e0cfa4'), sand2: hex('#d2bd92'),
+    urban: hex('#8a897f'), urban2: hex('#9a978c'), city: hex('#8f8e88'), park: hex('#4f7a46'),
+    forest: hex('#3d6039'), mountain: hex('#4a6a44'), rock: hex('#7d7b70'), river: hex('#35586b'), port: hex('#7d8079') };
+  const mix = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
   for (let i = 0; i < tp.count; i++) {
     const x = tp.getX(i), z = tp.getZ(i);
     const y = terrainHeight(x, z);
     tp.setY(i, y);
     let col;
-    if (inRiver(x, z)) col = C.river.clone();
-    else if (!inLand(x, z)) {
-      const d = Math.max(0, -y - 4.0);
-      col = C.seaShallow.clone().lerp(C.sea, clamp(d / 2.5, 0, 1));
-    } else if (beachAt(x, z)) col = C.sand.clone().lerp(C.sand2, hash2(Math.round(x / 12), Math.round(z / 12), 3));
-    else if (y > 105) col = C.mountain.clone().lerp(C.rock, clamp((y - 105) / 90, 0, 0.7));
-    else if (y > 34) col = C.forest.clone().lerp(C.mountain, clamp((y - 34) / 70, 0, 1));
-    else if (y > 9) col = C.park.clone().lerp(C.forest, clamp((y - 9) / 30, 0, 1));
+    if (inRiver(x, z)) col = P.river;
+    else if (!inLand(x, z)) col = mix(P.seaShallow, P.sea, clamp(Math.max(0, -y - 4.0) / 2.5, 0, 1));
+    else if (beachAt(x, z)) col = mix(P.sand, P.sand2, hash2(Math.round(x / 12), Math.round(z / 12), 3));
+    // ★ busan8: 실제 부산 도심은 해발 10~80m 구릉이 대부분 — 고도만으로 녹지를 칠하면 도시가 초원이 된다.
+    //   도심(urban)을 기본으로 하고, 산지 고도(140m+·260m+)에서만 숲·바위로 전환(감천 119m 등 구릉 주거지 포함).
+    else if (y > 260) col = mix(P.mountain, P.rock, clamp((y - 260) / 200, 0, 0.7));
+    else if (y > 140) col = mix(P.forest, P.mountain, clamp((y - 140) / 160, 0, 1));
     else {
-      const n = hash2(Math.round(x / 80), Math.round(z / 80), 5);
-      col = C.urban.clone().lerp(C.urban2, n * 0.8);
-      const pk = parkAt(x, z);
-      if (pk) col = C.park.clone();
-      if (x > -1600 && x < -700 && z > 1000 && z < 1300) col = C.port.clone();
-      if (Math.abs(x - 900) < 600 && Math.abs(z + 1450) < 420) col.lerp(C.city, 0.5);
+      const n0 = hash2(Math.round(x / 80), Math.round(z / 80), 5);
+      col = mix(P.urban, P.urban2, n0 * 0.8);
+      if (parkAt(x, z)) col = P.park;
+      if (x > -1600 && x < -700 && z > 1000 && z < 1300) col = P.port;
+      if (Math.abs(x - 900) < 600 && Math.abs(z + 1450) < 420) col = mix(col, P.city, 0.5);
     }
     const sh = 0.93 + hash2(Math.round(x / 26), Math.round(z / 26), 9) * 0.12;
-    colors[i * 3] = col.r * sh; colors[i * 3 + 1] = col.g * sh; colors[i * 3 + 2] = col.b * sh;
+    colors[i * 3] = col[0] * sh; colors[i * 3 + 1] = col[1] * sh; colors[i * 3 + 2] = col[2] * sh;
   }
   tGeo.setAttribute('color', new T.BufferAttribute(colors, 3));
   tGeo.computeVertexNormals();
@@ -114,39 +112,14 @@ export function createWorld(scene, renderer, opts = {}) {
   const glitter = new T.Mesh(waterGeo, glitterMat);
   glitter.position.y = WATER_Y + 0.06; glitter.frustumCulled = false; group.add(glitter);
 
-  /* ================= 백사장 모래 덮개 (해운대·광안리·송도) ================= */
-  for (const b of beaches) {
-    const shape = new T.Shape();
-    b.pts.forEach(([x, z], i) => { if (i === 0) shape.moveTo(x, -z); else shape.lineTo(x, -z); });
-    const sg = new T.ShapeGeometry(shape);
-    sg.rotateX(-Math.PI / 2);
-    const sm = new T.Mesh(sg, new T.MeshStandardMaterial({ color: 0xe6d6ab, roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    sm.position.y = 0.37; sm.name = 'beach-' + b.id; sm.frustumCulled = false;
-    group.add(sm);
-  }
-
-  /* ================= 공원 잔디(주요 공원) ================= */
-  const grass = grassTexture();
-  for (const p of parks) {
-    try {
-      const shape = new T.Shape();
-      p.pts.forEach(([x, z], i) => { if (i === 0) shape.moveTo(x, -z); else shape.lineTo(x, -z); });
-      const sg = new T.ShapeGeometry(shape); sg.rotateX(-Math.PI / 2);
-      const mat = new T.MeshStandardMaterial({ map: grass.clone(), color: 0xb9c9a0, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-      mat.map.repeat.set(8, 8); mat.map.needsUpdate = true;
-      const m = new T.Mesh(sg, mat); m.position.y = 0.3; m.frustumCulled = false; m.name = 'park-' + p.id;
-      group.add(m);
-    } catch { /* skip malformed park */ }
-  }
-
   /* ================= 수목 (InstancedMesh) ================= */
   const treeSpots = [];
   function addTree(x, z, scale = 1) {
-    if (Math.abs(x) > 3520 || Math.abs(z) > 3520) return;
+    if (treeSpots.length>=3000||Math.abs(x)>WORLD_HALF-10||Math.abs(z)>WORLD_HALF-10)return;
     if (!inLand(x, z)) return;
     const y = terrainHeight(x, z);
     if (y < WATER_Y + 0.3) return;
-    if (bldApi.insideBuilding(x, z, 1.2)||landmarksApi.obstacleAt(x,z,2)||roadsApi.isCarriageway(x,z,1.8)||roadsApi.fixtureBlocked(x,z,2.2)) return;
+    if (bldApi.insideBuilding(x, z, 1.2)||landmarksApi.obstacleAt(x,z,2)||roadsApi.junctionIndex.near(x,z,2.8).length||roadsApi.fixtureBlocked(x,z,2.2)) return;
     if(treeSpots.some(t=>Math.hypot(t[0]-x,t[2]-z)<4))return; // 건물 풋프린트·랜덤 도심 수목이 건물을 뚫지 않게
     treeSpots.push([x, y, z, scale]);
   }
@@ -193,7 +166,7 @@ export function createWorld(scene, renderer, opts = {}) {
   }
   // 도심 외곽 녹지(스프링클)
   for (let k = 0; k < 900; k++) {
-    const x = (hash2(k, 1, 101) - 0.5) * 6600, z = (hash2(k, 2, 101) - 0.5) * 6600;
+    const x = (hash2(k, 1, 101) - 0.5) * (WORLD_SIZE-200), z = (hash2(k, 2, 101) - 0.5) * (WORLD_SIZE-200);
     if (hash2(k, 3, 101) > 0.35) continue;
     const y = terrainHeight(x, z);
     if (y < 8 || y > 130) continue;
@@ -281,6 +254,8 @@ export function createWorld(scene, renderer, opts = {}) {
   scene.add(sunLight.target);
   const fillLight = new T.DirectionalLight(0x8fb4ff, 0.18); fillLight.position.set(0.4, 0.4, -0.6); scene.add(fillLight);
   const fog = new T.FogExp2(0xecc39c, 0.00024); scene.fog = fog;
+  let fogScale = 1.0;
+  const applyFog = () => { const p = TIME_PRESETS[currentTime] || TIME_PRESETS.golden; fog.density = p.fogDensity * fogScale; };
 
   /* ================= 시간대 ================= */
   let currentTime = 'golden';
@@ -290,7 +265,7 @@ export function createWorld(scene, renderer, opts = {}) {
     const dir = new T.Vector3(...p.sunDir).normalize();
     skyUniforms.uTop.value.set(p.skyTop); skyUniforms.uHorizon.value.set(p.skyHorizon); skyUniforms.uBottom.value.set(p.skyBottom);
     skyUniforms.uSunDir.value.copy(dir); skyUniforms.uSunColor.value.set(p.sunColor);
-    fog.color.set(p.fog); fog.density = p.fogDensity;
+    fog.color.set(p.fog); fog.density = p.fogDensity * fogScale;
     hemi.color.set(p.hemiSky); hemi.groundColor.set(p.hemiGround); hemi.intensity = p.hemiInt;
     sunLight.color.set(p.dirColor); sunLight.intensity = p.dirInt;
     sunLight.position.copy(dir).multiplyScalar(2600);
@@ -323,9 +298,9 @@ export function createWorld(scene, renderer, opts = {}) {
     const bh = roadsApi.bridgeHeightAt(x, z, targetY);
     const th = terrainHeight(x, z);
     const roadY=roadsApi.surfaceHeight(x,z);
-    if (bh !== null && bh > th - 0.3) return { y: bh, bridge: true, water: false };
+    if (bh !== null) return { y: bh, bridge: true, water: false };
     if(roadY!==null)return {y:roadY,bridge:false,water:false};
-    if (th < WATER_Y - 0.12) return { y: WATER_Y, bridge: false, water: true };
+    if (isWater(x,z) && th < WATER_Y + 1) return { y: WATER_Y, bridge: false, water: true };
     return { y: th, bridge: false, water: false };
   }
   function heightAt(x, z) { return groundInfo(x, z).y; }
@@ -351,27 +326,52 @@ export function createWorld(scene, renderer, opts = {}) {
       stars.position.set(camera.position.x, 0, camera.position.z);
     }
     roadsApi.update(dt, camera ? camera.position : null);
+    if (camera) bldApi.update(camera.position.x, camera.position.z);
   }
 
-  function setQuality(level, rendererObj) {
+  /* ================= 그래픽/렌더 거리 프리셋 (가볍게 · 보통 · 높음) ================= */
+  const RENDER_PRESETS = {
+    light:  { label: '가볍게', pixelCap: 1.25, roadRadius: 1300, markingRadius: 520, buildingDetail: 300, buildingRadius: 1500, fogScale: 1.9, far: 16000 },
+    normal: { label: '보통',   pixelCap: 1.5,  roadRadius: 1800, markingRadius: 900, buildingDetail: 560, buildingRadius: 2200, fogScale: 1.15, far: 16000 },
+    high:   { label: '높음',   pixelCap: 1.75, roadRadius: 2600, markingRadius: 1300, buildingDetail: 850, buildingRadius: 3000, fogScale: 0.85, far: 16000 },
+  };
+  let currentPreset = 'normal';
+  function setRenderPreset(level, rendererObj) {
     const r = rendererObj || renderer;
-    if (!r) return;
+    const key = RENDER_PRESETS[level] ? level : 'normal';
+    currentPreset = key;
+    const p = RENDER_PRESETS[key];
     const dpr = window.devicePixelRatio || 1;
-    if (level === 'high') r.setPixelRatio(Math.min(dpr, 1.75));
-    else r.setPixelRatio(Math.min(dpr, 1.0));
+    if (r) { try { r.setPixelRatio(Math.min(dpr, p.pixelCap)); } catch {} }
+    roadsApi.setRenderConfig({ roadRadius: p.roadRadius, markingRadius: p.markingRadius });
+    bldApi.setRenderConfig({ buildingDetail: p.buildingDetail, buildingRadius: p.buildingRadius });
+    fogScale = p.fogScale; applyFog();
     treeGroup.visible = true;
-    glitter.visible = level === 'high';
+    glitter.visible = key !== 'light';
+    return p;
   }
+  function setRenderDistance(r) {
+    r = clamp(Number(r) || 1800, 500, 4200);
+    const p = RENDER_PRESETS[currentPreset] || RENDER_PRESETS.normal;
+    const k = r / p.roadRadius;
+    roadsApi.setRenderConfig({ roadRadius: r, markingRadius: Math.min(1400, Math.max(300, r * 0.5)) });
+    bldApi.setRenderConfig({ buildingDetail: clamp(p.buildingDetail * k, 200, 900), buildingRadius: clamp(r * 1.2, 600, 4200) });
+    return r;
+  }
+  function setQuality(level, rendererObj) { return setRenderPreset(level === 'high' ? 'high' : level === 'light' ? 'light' : 'normal', rendererObj); }
 
   setTimeOfDay('golden');
 
   return {
     group, scene, terrain, waterMat, roads: roadsApi, landmarks: landmarksApi, landmarkViews,
-    obstacleAt: (x, z, margin = 0) => landmarksApi.obstacleAt(x, z, margin),
+    worldHalf: WORLD_HALF, waterY: WATER_Y,
+    obstacleAt: (x, z, margin = 0) => landmarksApi.obstacleAt(x, z, margin)||roadsApi.fixtureBlocked(x,z,margin),
     landmarkObstacles: landmarksApi.obstacles,
     setTimeOfDay, get time() { return currentTime; }, TIME_PRESETS, groundInfo, heightAt,
     setRefY, getRefY: () => refY,
-    update, setQuality,
+    update, setQuality, setRenderPreset, setRenderDistance, RENDER_PRESETS, getRenderPreset: () => currentPreset,
+    prewarmBuildings: (x, z) => bldApi.prewarm(x, z),
+    getRenderStats: () => ({ preset: currentPreset, roads: roadsApi.getRenderStats(), buildings: bldApi.getRenderStats() }),
     buildings: bldApi.boxes, buildingsNear: bldApi.buildingsNear, insideBuilding: bldApi.insideBuilding,
     buildingSkipped: bldApi.skipped, resolveStats: bldApi.resolveStats,
     stats: {

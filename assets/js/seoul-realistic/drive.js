@@ -44,6 +44,7 @@ export function manualGearCountOf(id, physics) {
 }
 
 export function createDriveSystem({ scene, camera, world, controls, rig, weapons, npcs, onEvent, toast, manualGear = false, ignitionRequired = false }) {
+  const WH = (world && Number.isFinite(world.worldHalf)) ? world.worldHalf : WORLD_HALF;
   const MAX_CARS = 3;
   const cars = []; // { serial, def, physics, model, x, y, z, heading, vx, vz, steer, wheelAngle, ... }
   let active = null;
@@ -108,7 +109,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return trafficCache;
   }
   function clearSpot(x, z, r, def, heading) {
-    if (Math.abs(x) > WORLD_HALF - 12 || Math.abs(z) > WORLD_HALF - 12) return false;
+    if (Math.abs(x) > WH - 12 || Math.abs(z) > WH - 12) return false;
     const gi = world.groundInfo(x, z);
     if (gi.water && !gi.bridge) return false;
     if (world.obstacleAt && world.obstacleAt(x, z, r + 0.2)) return false;
@@ -161,7 +162,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const R = def.W / 2 + 0.55;
     // 후보 지점 안전 검사 — 지면 높이 연속성(교량 상·하층 구분) · 경사 · 충돌 · 수면
     function groundOK(x, z, strict) {
-      if (Math.abs(x) > WORLD_HALF - 14 || Math.abs(z) > WORLD_HALF - 14) return null;
+      if (Math.abs(x) > WH - 14 || Math.abs(z) > WH - 14) return null;
       const gi = world.groundInfo(x, z);
       if (gi.water && !gi.bridge) return null;
       if (Math.abs(gi.y - p.y) > 2.4) return null; // 다른 층(광안대교 상/하층)·절벽 아래로 튀지 않게
@@ -218,9 +219,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       return { x, z, heading: hn.heading, onRoad: hn.onRoad, roadName: hn.roadName };
     }
     // 3) 최후: 플레이어 전방 4.5m — 그래도 건물/장애물 안이면 바깥으로 밀어낸다 (★ busan6: 소환 위치가 건물 내부가 되지 않게)
-    { const sx = clamp(p.x + fx * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15), sz = clamp(p.z + fz * 4.5, -WORLD_HALF + 15, WORLD_HALF - 15);
+    { const sx = clamp(p.x + fx * 4.5, -WH + 15, WH - 15), sz = clamp(p.z + fz * 4.5, -WH + 15, WH - 15);
       const pushed = pushOutOfBuildings(sx, sz, R, baseHeading, def);
-      return { x: clamp(pushed.x, -WORLD_HALF + 15, WORLD_HALF - 15), z: clamp(pushed.z, -WORLD_HALF + 15, WORLD_HALF - 15), heading: baseHeading, onRoad: false }; }
+      return { x: clamp(pushed.x, -WH + 15, WH - 15), z: clamp(pushed.z, -WH + 15, WH - 15), heading: baseHeading, onRoad: false }; }
   }
 
   /* ==================== 차량 생성/제거 ==================== */
@@ -319,7 +320,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const fx = Math.sin(inst.heading), fz = Math.cos(inst.heading);
     const baseOff = inst.def.W / 2 + 1.0;
     const isFree = (x, z) => {
-      if (Math.abs(x) > WORLD_HALF - 4 || Math.abs(z) > WORLD_HALF - 4) return false;
+      if (Math.abs(x) > WH - 4 || Math.abs(z) > WH - 4) return false;
       const gi = world.groundInfo(x, z);
       if (gi.water && !gi.bridge) return false;
       if (Math.hypot(gi.y - inst.y) > 2.2) return false;
@@ -560,8 +561,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       const giS = world.groundInfo(px, pz);
       if (giS.water && !giS.bridge && !inWaterNow) { px = sx0; pz = sz0; inst.vx *= 0.1; inst.vz *= 0.1; collided = true; }
       // 맵 경계
-      if (Math.abs(px) > WORLD_HALF - 10) { px = clamp(px, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vx *= -0.2; collided = true; }
-      if (Math.abs(pz) > WORLD_HALF - 10) { pz = clamp(pz, -WORLD_HALF + 10, WORLD_HALF - 10); inst.vz *= -0.2; collided = true; }
+      if (Math.abs(px) > WH - 10) { px = clamp(px, -WH + 10, WH - 10); inst.vx *= -0.2; collided = true; }
+      if (Math.abs(pz) > WH - 10) { pz = clamp(pz, -WH + 10, WH - 10); inst.vz *= -0.2; collided = true; }
     }
     const giN = world.groundInfo(px, pz);
 
@@ -701,8 +702,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const gi = world.groundInfo(px, pz);
     const minY = gi.y + 0.5;
     if (py < minY) py = minY;
-    px = clamp(px, -WORLD_HALF - 40, WORLD_HALF + 40);
-    pz = clamp(pz, -WORLD_HALF - 40, WORLD_HALF + 40);
+    px = clamp(px, -WH - 40, WH + 40);
+    pz = clamp(pz, -WH - 40, WH + 40);
     if (!camInit) { camPos.set(px, py, pz); camTarget.set(tx, ty, tz); camInit = true; }
     const k = 1 - Math.exp(-dt * 10);
     camPos.x += (px - camPos.x) * k; camPos.y += (py - camPos.y) * k; camPos.z += (pz - camPos.z) * k;

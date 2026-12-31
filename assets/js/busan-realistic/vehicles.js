@@ -1,8 +1,8 @@
 // 🚗 서울 실차 교통 NPC — 한국 대표 차종 9종(세단·그랜저·서울 택시·SUV·미니밴·해치백·1톤 트럭·간선 파랑버스·지선 초록버스)
 // 차체 프로파일 Extrude + 유리/트림/번호판(버텍스 컬러 병합) + 4바퀴 회전 접지 + 야간 전조등/테일램프 자동 점등 + 차간거리 유지
 import * as T from '../landing/vendor/three.module.min.js';
-import { LANE_W, clamp, roadTerrainHeight, WATER_Y } from './map.js?v=20261231busan3';
-const SPAWN_X = 1780, SPAWN_Z = -920;
+import { LANE_W, clamp, roadTerrainHeight, WATER_Y } from './map.js?v=20261231busan8';
+const SPAWN_X = 1780*3.04, SPAWN_Z = -920*2.7735;
 
 /* ---------- 도로 샘플 거리 조회 (roads.js 의존 없이 독립) ---------- */
 function sampleAtDist(samples, d) {
@@ -304,10 +304,12 @@ export function buildTraffic(group, roadInfos, opts = {}) {
   const targetCount = opts.count || (mobile ? 60 : low ? 72 : 108);
 
   // 주행 가능 도로 풀
-  const drivable = roadInfos.filter((r) => r.def.lanes >= 4 && r.length > 70);
+  const drivable = roadInfos.filter((r) => !r.def.walkOnly && r.def.width>=5 && r.def.kind!=='alley' && r.length > 70);
   const inJunction=(info,d)=> (info.cuts||[]).some(([a,b])=>d>a-5&&d<b+5);
-  const laneHalf = (info) => Math.max(1, Math.floor(info.def.lanes / 2));
+  const laneHalf = (info) => Math.max(1, info.def.oneway?info.def.lanes:Math.floor(info.def.lanes / 2));
   const innerEdge = (info) => (info.medianW || 0) / 2;
+  const pickDir=info=>info.def.oneway?1:(Math.random()<.5?1:-1);
+  const offset=(info,dir,li)=>info.def.oneway?-info.hw+(li+.5)*info.def.laneW:dir*(innerEdge(info)+(li+.5)*info.def.laneW);
 
   const masc = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.42 });
   const vcMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.34 });
@@ -354,9 +356,9 @@ export function buildTraffic(group, roadInfos, opts = {}) {
       else li = Math.floor(Math.random() * lanes);
     }
     li = clamp(li, 0, lanes - 1);
-    const d = dir ?? (Math.random() < 0.5 ? 1 : -1);
+    const d = info.def.oneway?1:(dir ?? pickDir(info));
     const offMag = innerEdge(info) + li * (info.def.laneW||LANE_W) + (info.def.laneW||LANE_W) / 2;
-    const laneOffset = d === 1 ? offMag : -offMag;
+    const laneOffset = offset(info,d,li);
     const color = td.colors[Math.floor(Math.random() * td.colors.length)];
     const car = {
       type: ty, td, info, infoIdx: drivable.indexOf(info), dir: d, laneIdx: li, laneOffset,
@@ -390,7 +392,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
       if (bd > 380) continue;
       const s = clamp(near.samples[bestI].dist + (Math.random() - 0.5) * 320, 8, near.length - 8);
       // 같은 차로 겹침 방지
-      const dir = Math.random() < 0.5 ? 1 : -1, li = Math.floor(Math.random() * laneHalf(near));
+      const dir = pickDir(near), li = Math.floor(Math.random() * laneHalf(near));
       if (cars.some((c) => c.info === near && c.dir === dir && c.laneIdx === li && Math.abs(c.s - s) < 12)) continue;
       spawnOnRoad(near, s, dir, li);
     } else {
@@ -439,7 +441,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     const x = p.x + p.nx * carf.laneOffset, z = p.z + p.nz * carf.laneOffset;
     const fx = p.tx * carf.dir, fz = p.tz * carf.dir;
     const yaw = Math.atan2(fx, fz);
-    const isGround=carf.info.def.kind!=='bridge'&&carf.info.def.kind!=='expressway';
+    const isGround=carf.info.def.layer===0&&!carf.info.def.bridge&&!carf.info.def.tunnel;
     const y=isGround?Math.max(roadTerrainHeight(x,z),WATER_Y+.25)+.16:p.y;
     dummy.position.set(x, y + 0.015, z);
     dummy.rotation.set(0, yaw, 0);
@@ -501,7 +503,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
         if ((TYPES[ty].bus || ty === 'truck') && !allowBus) ty = 'sedan';
         const lanes = laneHalf(info);
         const li = (TYPES[ty].bus || ty === 'truck') ? lanes - 1 : Math.floor(Math.random() * lanes);
-        const dir = Math.random() < 0.5 ? 1 : -1;
+        const dir = pickDir(info);
         const sPos = clamp(cand.dist, 12, info.length - 12);
         if(inJunction(info,sPos))continue;
         const clash = cars.some((o) => o !== c && o.info === info && o.dir === dir && o.laneIdx === li && Math.abs(o.s - sPos) < 16);
@@ -510,7 +512,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
         if (ty !== c.type) continue;
         c.info = info; c.infoIdx = drivable.indexOf(info); c.dir = dir; c.laneIdx = li;
         const offMag = innerEdge(info) + li * (info.def.laneW||LANE_W) + (info.def.laneW||LANE_W) / 2;
-        c.laneOffset = dir === 1 ? offMag : -offMag;
+        c.laneOffset = offset(info,dir,li);
         c.s = sPos; c.base = baseSpeedFor(info, c.type); c.speed = c.base;
         break;
       }
@@ -536,12 +538,12 @@ export function buildTraffic(group, roadInfos, opts = {}) {
         if (info.length < 60) continue;
         const lanes = laneHalf(info);
         const li = (TYPES[c.type].bus || c.type === 'truck') ? lanes - 1 : Math.floor(Math.random() * lanes);
-        const dir = Math.random() < 0.5 ? 1 : -1;
+        const dir = pickDir(info);
         const sPos = clamp(cand.dist, 12, info.length - 12);
         if (inJunction(info,sPos)||cars.some((o) => o !== c && o.info === info && o.dir === dir && o.laneIdx === li && Math.abs(o.s - sPos) < 14)) continue;
         c.info = info; c.infoIdx = drivable.indexOf(info); c.dir = dir; c.laneIdx = li;
         const offMag = innerEdge(info) + li * (info.def.laneW||LANE_W) + (info.def.laneW||LANE_W) / 2;
-        c.laneOffset = dir === 1 ? offMag : -offMag;
+        c.laneOffset = offset(info,dir,li);
         c.s = sPos; c.base = baseSpeedFor(info, c.type); c.speed = c.base;
         break;
       }
@@ -649,7 +651,7 @@ export function buildTraffic(group, roadInfos, opts = {}) {
     const wa = wheels.instanceMatrix.array;
     return cars.map((c, i) => {
       const p = sampleAtDist(c.info.samples, c.s);
-      const yy=c.info.def.kind!=='bridge'&&c.info.def.kind!=='expressway'?Math.max(roadTerrainHeight(p.x+p.nx*c.laneOffset,p.z+p.nz*c.laneOffset),WATER_Y+.25)+.16:p.y;
+      const yy=c.info.def.layer===0&&!c.info.def.bridge&&!c.info.def.tunnel?Math.max(roadTerrainHeight(p.x+p.nx*c.laneOffset,p.z+p.nz*c.laneOffset),WATER_Y+.25)+.16:p.y;
       // 바퀴 0번(앞좌) 월드 y 하단 = translation.y - scaleY
       let wb = null;
       if (c.gidx !== undefined) {

@@ -3,28 +3,28 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
-import { createBusanNet, BUSAN_CHANNEL, BUSAN_WORLD_ID } from './multi.js?v=20261231busan7';
-import { createBusanPeerRenderer } from './multi-peers.js?v=20261231busan7';
+import { createBusanNet, BUSAN_CHANNEL, BUSAN_WORLD_ID } from './multi.js?v=20261231busan8';
+import { createBusanPeerRenderer } from './multi-peers.js?v=20261231busan8';
 import {
-  landmarks, landmarkById, districts, beaches, parks, bridges, WORLD_HALF, inLand, isWater, beachAt, parkAt, clamp, EYE_HEIGHT,
-} from './map.js?v=20261231busan3';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261231busan6';
-import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231busan6';
-import { createControls } from '../seoul-realistic/controls.js?v=20261231busan6';
-import { createNPCs } from './npcs.js?v=20261231busan6';
+  landmarks, landmarkById, districts, beaches, parks, bridges, WORLD_HALF, inLand, isWater, beachAt, parkAt, clamp, EYE_HEIGHT, waterClass,
+} from './map.js?v=20261231busan8';
+import { createWorld, TIME_PRESETS } from './world.js?v=20261231busan8';
+import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231busan8';
+import { createControls } from '../seoul-realistic/controls.js?v=20261231busan8';
+import { createNPCs } from './npcs.js?v=20261231busan8';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
-import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261231busan6';
+import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261231busan8';
 import { createCombat } from '../seoul-realistic/combat.js?v=20261230gta1';
-import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan6';
-import { createFistSystem } from './fist.js?v=20261231busan7';
+import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan8';
+import { createFistSystem } from './fist.js?v=20261231busan8';
 import { createScopeSystem } from '../seoul-realistic/scope.js?v=20261230gta1';
 import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from '../seoul-realistic/vehicle-physics.js?v=20261230gta1';
 import { CATS as VEH_CATS } from '../vehicles/data.js?v=20261229cars6';
 
 const $ = (id) => document.getElementById(id);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
-const MAP_SPAN = 3600;
+const MAP_SPAN = WORLD_HALF;
 
 window.__BUSAN_REAL_ERRORS__ = []; window.__SEOUL_REAL_ERRORS__ = window.__BUSAN_REAL_ERRORS__;
 window.addEventListener('error', (e) => {
@@ -98,6 +98,8 @@ async function checkGate() {
 $('gateRetry')?.addEventListener('click', () => checkGate());
 
 /* ==================== 미니맵 베이스 페인팅 ==================== */
+// ★ busan8: 27,099개 도로를 매 부팅마다 캔버스로 스트로크하던 비용 제거 — 도로·랜드마크 레이어는
+//   오프라인 렌더 PNG(minimap-roads.png)를 1회 로드해 합성하고, DEM 수마스크·해안선·해변·공원만 벡터로 그린다.
 function paintMapBase(world) {
   const S = 1200;
   const c = document.createElement('canvas'); c.width = c.height = S;
@@ -106,7 +108,18 @@ function paintMapBase(world) {
   const mx = (wx) => (wx + MAP_SPAN) * k, mz = (wz) => (wz + MAP_SPAN) * k;
   // 바다 배경
   x.fillStyle = '#28618f'; x.fillRect(0, 0, S, S);
-  // 실제 OSM 해안선 육지
+  // DEM 수마스크 (육지=녹지 / 바다=파랑)
+  try {
+    const im = x.getImageData(0, 0, S, S);
+    for (let j = 0; j < S; j += 2) for (let i = 0; i < S; i += 2) {
+      const wet = waterClass((i / S - .5) * 2 * MAP_SPAN, (j / S - .5) * 2 * MAP_SPAN) !== 0;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+        const a = ((j + dy) * S + i + dx) * 4;
+        im.data[a] = wet ? 40 : 63; im.data[a + 1] = wet ? 97 : 106; im.data[a + 2] = wet ? 143 : 80; im.data[a + 3] = 255;
+      }
+    }
+    x.putImageData(im, 0, 0);
+  } catch (e) { /* ignore */ }
   const drawPoly = (pts, fill) => {
     x.beginPath();
     pts.forEach(([wx, wz], i) => { if (i === 0) x.moveTo(mx(wx), mz(wz)); else x.lineTo(mx(wx), mz(wz)); });
@@ -117,41 +130,32 @@ function paintMapBase(world) {
     drawPoly(landPoly, '#3f6a50');
     for (const is of islands || []) drawPoly(is, '#3f6a50');
     for (const rp of riverPolys || []) drawPoly(rp, '#3a7ab0');
-  } else {
-    x.fillStyle = '#243329'; x.fillRect(0, 0, S, S * 0.55);
   }
-  // 해변 모래
   for (const b of beaches) drawPoly(b.pts, '#f0dca0');
-  // 공원 녹지
   for (const p of parks) drawPoly(p.pts, '#4d8560');
-  // 구역 은은한 표시
   for (const d of districts) {
     const g = x.createRadialGradient(mx(d.x), mz(d.z), 10, mx(d.x), mz(d.z), Math.max(d.rx, d.rz) * k);
     g.addColorStop(0, 'rgba(120,150,180,0.16)'); g.addColorStop(1, 'rgba(120,150,180,0)');
     x.fillStyle = g; x.beginPath(); x.ellipse(mx(d.x), mz(d.z), d.rx * k, d.rz * k, 0, 0, Math.PI * 2); x.fill();
   }
-  // 도로
-  const infos = world.roads.roadInfos;
-  const drawRoad = (info, color, extra = 0) => {
-    const w = Math.max(info.def.kind==='alley'?.4:1.2, info.width*k+extra);
-    x.strokeStyle = color; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round';
-    const s = info.samples; x.beginPath();
-    x.moveTo(mx(s[0].x), mz(s[0].z));
-    for (let i = 2; i < s.length; i += 2) x.lineTo(mx(s[i].x), mz(s[i].z));
-    x.lineTo(mx(s[s.length - 1].x), mz(s[s.length - 1].z)); x.stroke();
+  const finishDots = () => {
+    for (const l of landmarks) {
+      const lx = mx(l.x), lz = mz(l.z);
+      x.beginPath(); x.arc(lx, lz, 7, 0, Math.PI * 2); x.fillStyle = '#20140c'; x.fill();
+      x.beginPath(); x.arc(lx, lz, 4.4, 0, Math.PI * 2); x.fillStyle = '#ff9a5c'; x.fill();
+    }
+    return c;
   };
-  for (const info of infos) drawRoad(info, '#0c141c', info.def.kind==='alley'?.2:1.2);
-  for (const info of infos) {
-    const kind = info.def.kind;
-    drawRoad(info, kind === 'expressway' ? '#f5cd72' : kind === 'bridge' ? '#a9dcff' : kind === 'alley' ? '#8f9eaa' : kind === 'street' ? '#c8d6e4' : '#f2f6fa');
-  }
-  // 랜드마크 점
-  for (const l of landmarks) {
-    const lx = mx(l.x), lz = mz(l.z);
-    x.beginPath(); x.arc(lx, lz, 7, 0, Math.PI * 2); x.fillStyle = '#20140c'; x.fill();
-    x.beginPath(); x.arc(lx, lz, 4.4, 0, Math.PI * 2); x.fillStyle = '#ff9a5c'; x.fill();
-  }
-  return c;
+  return new Promise((resolve) => {
+    let done = false; const fin = () => { if (done) return; done = true; resolve(finishDots()); };
+    try {
+      const img = new Image();
+      img.onload = () => { try { x.drawImage(img, 0, 0, S, S); } catch (e) {} fin(); };
+      img.onerror = fin;
+      img.src = '../assets/data/busan/minimap-roads.png?v=20261231busan8';
+      if (img.decode) img.decode().then(() => { try { x.drawImage(img, 0, 0, S, S); } catch (e) {} fin(); }).catch(() => {});
+    } catch (e) { fin(); }
+  });
 }
 
 /* ==================== 부팅 ==================== */
@@ -222,7 +226,7 @@ async function start(net = null) {
     const vehicleCount = mobileLike ? 60 : 108;
     const world = createWorld(scene, renderer, { low: softwareGL, mobile: mobileLike, vehicleCount });
     {
-      const lmMod = await import('./map.js?v=20261231busan3');
+      const lmMod = await import('./map.js?v=20261231busan8');
       world._mapRefs = { landPoly: lmMod.landPoly, islands: lmMod.islands, riverPolys: lmMod.riverPolys };
     }
     // 캐릭터/근거리 가시성 보조광 (밤·석양에 아바타가 검게 죽지 않게)
@@ -242,6 +246,9 @@ async function start(net = null) {
     // 첫 스폰: 해운대 해수욕장 백사장 → 동쪽 엘시티(LCT) 뷰
     controls.travelToLandmark('haeundae');
     controls.cam.targetDist = 6.4; controls.cam.dist = 6.4; controls.cam.pitch = 0.14;
+    // ★ busan8: 초기 표면 타일(비동기 fetch) 완료 + 근거리 건물 타일 프리웜 후 첫 프레임
+    try { await world.roads.ready; } catch (e) { console.warn('[busan8] roads.ready', e); }
+    try { world.prewarmBuildings?.(controls.player.x, controls.player.z); } catch (e) { console.warn('[busan8] prewarm', e); }
 
     // ---- 총기 시스템: 이펙트 풀 · Web Audio · 무기 소유/모션(아바타 가슴 weaponMount 부착) ----
     const sfx = new WeaponSfx();
@@ -360,13 +367,21 @@ async function start(net = null) {
       }
     }
 
-    // UI + character quality levels: graphics normal retains near-player face detail but uses lower geometry.
-    let quality = softwareGL ? 'normal' : 'high';
+    // 그래픽/렌더 거리 프리셋 (가볍게[모바일 기본] · 보통[데스크톱 기본] · 높음) + localStorage 저장 (busan8)
+    const GFX_KEY = 'busan-gfx-preset', GFX_RADIUS_KEY = 'busan-gfx-radius';
+    let quality = (() => { try { const sv = localStorage.getItem(GFX_KEY); if (sv && world.RENDER_PRESETS[sv]) return sv; } catch {} return mobileLike ? 'light' : 'normal'; })();
+    let gfxRadius = (() => { try { const v = +localStorage.getItem(GFX_RADIUS_KEY); return Number.isFinite(v) && v >= 500 && v <= 4200 ? v : 0; } catch { return 0; } })();
     const qBtn = $('btnQuality');
     const applyQuality = () => {
-      world.setQuality(quality, renderer);
-      rig.setLOD(quality === 'high' ? 3 : 2);
-      if (qBtn) qBtn.textContent = quality === 'high' ? '🎚️ 높음' : '🎚️ 보통';
+      world.setRenderPreset(quality, renderer);
+      const p = world.RENDER_PRESETS[quality] || world.RENDER_PRESETS.normal;
+      const r = gfxRadius || p.roadRadius;
+      world.setRenderDistance(r);
+      rig.setLOD(quality === 'high' ? 3 : quality === 'light' ? 1 : 2);
+      if (qBtn) qBtn.textContent = '🎚️ ' + p.label;
+      document.querySelectorAll('#gfxPresets .gfx-btn').forEach((b) => b.classList.toggle('on', b.dataset.gfx === quality));
+      const rg = $('gfxRange'); if (rg) rg.value = String(r);
+      const rv = $('gfxRangeVal'); if (rv) rv.textContent = Math.round(r) + 'm';
     };
     // UI 연결
     buildUI();
@@ -419,7 +434,18 @@ async function start(net = null) {
       $('btnSprint').addEventListener('click', () => controls.setSprint(!controls.state.sprint));
       $('btnFly').addEventListener('click', () => controls.setFly(!controls.state.fly));
       $('btnLock').addEventListener('click', () => controls.togglePointerLock());
-      qBtn?.addEventListener('click', () => { quality = quality === 'high' ? 'normal' : 'high'; applyQuality(); toast('그래픽 품질: ' + (quality === 'high' ? '높음' : '보통')); });
+      qBtn?.addEventListener('click', () => { $('gfxPanel')?.classList.toggle('hidden'); $('avatarPanel')?.classList.add('hidden'); $('weaponPanel')?.classList.add('hidden'); $('garagePanel')?.classList.add('hidden'); });
+      $('gfxClose')?.addEventListener('click', () => $('gfxPanel')?.classList.add('hidden'));
+      document.querySelectorAll('#gfxPresets .gfx-btn').forEach((b) => b.addEventListener('click', () => {
+        quality = b.dataset.gfx; gfxRadius = 0;
+        try { localStorage.setItem(GFX_KEY, quality); localStorage.removeItem(GFX_RADIUS_KEY); } catch {}
+        applyQuality(); toast('그래픽: ' + (world.RENDER_PRESETS[quality]?.label || quality));
+      }));
+      $('gfxRange')?.addEventListener('input', (e) => {
+        gfxRadius = Math.max(500, Math.min(4200, +e.target.value || 1800));
+        try { localStorage.setItem(GFX_RADIUS_KEY, String(gfxRadius)); } catch {}
+        applyQuality();
+      });
       if (softwareGL) applyQuality();
 
       // 전체 지도
@@ -1121,9 +1147,11 @@ async function start(net = null) {
       if (dm) { const show = st.driving || !!st.nearCar; dm.classList.toggle('hidden', !show); if (st.driving !== (driveHudCache.dmDrv === true)) { driveHudCache.dmDrv = st.driving; dm.textContent = st.driving ? '하차' : '탑승'; } }
     }
 
-    let baseMap = null, bigMapBase = null;
+    let baseMap = null, bigMapBase = null, baseMapPromise = null;
     function ensureBaseMap() {
-      if (!baseMap) baseMap = paintMapBase(world);
+      if (baseMap) return Promise.resolve(baseMap);
+      if (!baseMapPromise) baseMapPromise = paintMapBase(world).then((c) => { baseMap = c; return c; });
+      return baseMapPromise;
     }
     function setTime(name) {
       const p = world.setTimeOfDay(name);
@@ -1175,8 +1203,9 @@ async function start(net = null) {
       let ok = false;
       if (lm.deckY !== undefined) {
         // 복층 교량 위(광안대교 상층·하층, 부산항대교)로 이동
-        world.setRefY(lm.deckY);
-        controls.placeAt(lm.x + (lm.spawn?.[0] || 0), lm.z + (lm.spawn?.[1] || 0), lm.deckY, lm.yaw || 0);
+        const deck = world.roads.bridgeHeightAt(lm.x, lm.z) ?? lm.deckY;
+        world.setRefY(deck);
+        controls.placeAt(lm.x + (lm.spawn?.[0] || 0), lm.z + (lm.spawn?.[1] || 0), deck, lm.yaw || 0);
         controls.cam.yaw = lm.camYaw ?? Math.PI; controls.cam.pitch = lm.camPitch ?? 0.2;
         controls.cam.targetDist = lm.camDist ?? 16; controls.cam.dist = controls.cam.targetDist;
         ok = true;
@@ -1209,7 +1238,7 @@ async function start(net = null) {
     }
     function drawBigMap() {
       const cv = $('bigmapCanvas'), cx = cv.getContext('2d');
-      ensureBaseMap();
+      if (!baseMap) { ensureBaseMap(); return; }
       cx.clearRect(0, 0, cv.width, cv.height);
       cx.drawImage(baseMap, 0, 0, cv.width, cv.height);
       const k = cv.width / (MAP_SPAN * 2);
@@ -1253,7 +1282,7 @@ async function start(net = null) {
     const MM = mmCv.width;
     const RADAR_RANGE = 240; // 미니맵 반경(m)
     function drawMinimap() {
-      ensureBaseMap();
+      if (!baseMap) { ensureBaseMap(); return; }
       const p = controls.player, yaw = controls.cam.yaw;
       const kBase = baseMap.width / (MAP_SPAN * 2); // base px per meter
       const viewMeters = RADAR_RANGE * 2.05;
@@ -1501,7 +1530,11 @@ async function start(net = null) {
       weaponCatalog: { total: WEAPONS.length, categories: weaponCategoryStats(), ids: WEAPONS.map((w) => w.id) },
       weaponButtons: () => syncWeaponButtons(),
       weaponCapabilitiesFor: (st) => weaponCapabilities(st),
-      setQuality: (q) => { quality = q; applyQuality(); },
+      setQuality: (q) => { quality = q; gfxRadius = 0; applyQuality(); },
+      setGfxPreset: (q) => { quality = q; gfxRadius = 0; applyQuality(); },
+      getGfxPreset: () => quality,
+      setRenderDistance: (r) => { gfxRadius = r; applyQuality(); },
+      getRenderStats: () => ({ preset: quality, radius: gfxRadius, world: world.getRenderStats(), render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }, heap: (performance.memory ? { usedMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), totalMB: +(performance.memory.totalJSHeapSize / 1048576).toFixed(1) } : null) }),
       getState: () => ({ ...controls.getState(), time: world.time, preset: rig.preset, fps: fpsVal, freeCam: !!freeCam, stats: world.stats, npcStats: npcs.getStats(), carStats: world.roads.traffic.getStats ? world.roads.traffic.getStats() : null }),
       errors: window.__BUSAN_REAL_ERRORS__,
       setView: (x, z, yaw, pitch = 0.2, dist = 8, yOverride) => controls.setView(x, z, yaw, pitch, dist, yOverride),
@@ -1510,7 +1543,8 @@ async function start(net = null) {
       debug: { paintMapBase, world, npcs },
     };
 
-    // 첫 프레임
+    // 첫 프레임 (미니맵 베이스 준비 포함)
+    try { await ensureBaseMap(); } catch (e) {}
     setTime('golden');
     renderer.render(scene, camera);
     await nextFrame(); await nextFrame();

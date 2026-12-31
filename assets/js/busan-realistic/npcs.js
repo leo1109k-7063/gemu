@@ -3,14 +3,14 @@
 // 근거리 NPC(PC 18m / 모바일 11m)는 중간 밀도의 얼굴·피부·의상(LOD2), 중거리는 저밀도 LOD1, 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
 // 전투: NPC HP·피격(헤드샷/몸통)·비틀거림·넉백·유혈(파티클은 combat/effects)·사망 쓰러짐·기절(스턴건)·시체 정리 후 리스폰.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from '../seoul-realistic/avatar.js?v=20261231busan6';
+import { createAvatar } from '../seoul-realistic/avatar.js?v=20261231busan8';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
-import { sampleAtDist } from './roads.js?v=20261231busan3';
+import { sampleAtDist } from './roads.js?v=20261231busan8';
 import {
-  terrainHeight, parks, landmarks, beaches, beachAt, inLand, clamp, WORLD_HALF, WATER_Y, hash2,
-} from './map.js?v=20261231busan3';
+  terrainHeight, parks, landmarks, beaches, beachAt, inLand, clamp, WORLD_HALF, WATER_Y, hash2, LEGACY_X, LEGACY_Z,
+} from './map.js?v=20261231busan8';
 
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
@@ -31,10 +31,10 @@ function buildNodes(world) {
   // 1) 도로 보도 (고속도로 제외 · 보도 폭 있는 모든 도로·교량)
   for (const info of roadInfos) {
     const def = info.def;
-    if (def.kind === 'expressway') continue;
+    if (def.kind === 'expressway'||def.tunnel||def.layer<0) continue;
     // 좁은 생활 골목은 차가 없는 보행 겸용 공간. 큰 도로 침범은 제외한다.
     if(def.kind==='alley'){
-      for(let i=2;i<info.samples.length-2;i+=3){
+      for(let i=2;i<info.samples.length-2;i+=6){
         const p=info.samples[i];if(world.roads.junctionIndex.near(p.x,p.z,.4,info).some(h=>h.info.def.kind!=='alley'))continue;
         if(!inLand(p.x,p.z)||world.insideBuilding?.(p.x,p.z,.5)||world.obstacleAt?.(p.x,p.z,.5))continue;
         nodes.push({kind:'road',x:p.x,y:p.y+.02,z:p.z,info,off:0,s:p.dist,side:1,tx:p.tx,tz:p.tz});
@@ -42,7 +42,7 @@ function buildNodes(world) {
     }
     if (!info.sw || info.sw < 1.2) continue;
     const s = info.samples;
-    const step = s.length > 150 ? 2 : 1;
+    const step = s.length > 150 ? 6 : 3;
     for (let i = 2; i < s.length - 2; i += step) {
       const p = s[i];
       if(world.roads.junctionIndex.cut(info,p.dist,3))continue;
@@ -90,7 +90,7 @@ function buildNodes(world) {
     { cx: 2010, cz: -962, rx: 50, rz: 8, n: 26 },     // LCT 앞 광장
     { cx: 1481, cz: -694, rx: 46, rz: 40, n: 24 },    // 동백섬 누리마루
   ];
-  for (const pz of plazas) {
+  for (const pz of plazas.map(p=>({...p,cx:p.cx*LEGACY_X,cz:p.cz*LEGACY_Z,rx:p.rx*LEGACY_X,rz:p.rz*LEGACY_Z}))) {
     for (let i = 0; i < pz.n; i++) {
       const x = pz.cx + (hash2(i, pz.cx | 0, 33) - 0.5) * 2 * pz.rx;
       const z = pz.cz + (hash2(i, pz.cz | 0, 35) - 0.5) * 2 * pz.rz;
@@ -426,11 +426,9 @@ export function createNPCs(scene, opts = {}) {
       const activeR = (midR + 25) * (midR + 25);
       let moving = false;
       if (n.state === 'alive' && n.staggerT > 0) {
-        // 피격 비틀거림(넉백 이동만) — 건물·장애물 안으로는 밀려 들어가지 않는다
+        // 피격 비틀거림(넉백 이동만)
         if (n.knockVx !== 0 || n.knockVz !== 0) {
-          const nx = n.x + n.knockVx * dt, nz = n.z + n.knockVz * dt;
-          if (!solidAt(nx, n.z, 0.22)) n.x = nx; else n.knockVx *= -0.15;
-          if (!solidAt(n.x, nz, 0.22)) n.z = nz; else n.knockVz *= -0.15;
+          n.x += n.knockVx * dt; n.z += n.knockVz * dt;
           const decay = Math.exp(-dt * 7);
           n.knockVx *= decay; n.knockVz *= decay;
           if (Math.abs(n.knockVx) < 0.03) n.knockVx = 0;
@@ -526,7 +524,7 @@ export function createNPCs(scene, opts = {}) {
     }
   }
 
-  /* ---------- 지면 장애물: 쓰러진 몸이 화단·벤치·가로수·가로등·건물 속으로 파고들지 않도록 ---------- */
+  /* ---------- 지면 장애물: 쓰러진 몸이 화단·벤치·가로수·가로등 속으로 파고들지 않도록 ---------- */
   function solidAt(x, z, r = 0) {
     const lm = world.landmarks;
     if (lm && lm.obstacleAt && lm.obstacleAt(x, z, r)) return true;

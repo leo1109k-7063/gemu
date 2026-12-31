@@ -2,8 +2,8 @@
 // 랜드마크급(광안대교·LCT·마린시티·영화의전당 등)은 landmarks.js에서 고유 모델로 만들고,
 // 빌라·달동네 주택·동네 상가·오피스텔·아파트·호텔·학교·창고 등은 이 모듈의 패밀리 프로토타입을 재사용한다.
 import * as T from '../landing/vendor/three.module.min.js';
-import { buildings as BUILDINGS, hash2, clamp } from './map.js?v=20261231busan3';
-import { resolveBuildingPlacements, makeFootprintTester } from './layout.js?v=20261231busan3';
+import { buildings as BUILDINGS, hash2, clamp } from './map.js?v=20261231busan8';
+import { resolveBuildingPlacements, makeFootprintTester } from './layout.js?v=20261231busan8';
 
 /* ================= 절차적 파사드 텍스처 (패밀리별 1장 = 4베이 × 4층 타일) ================= */
 function canvas2d(w, h) {
@@ -180,7 +180,7 @@ function hexToRgb(hex) {
   return [c.r, c.g, c.b];
 }
 
-/* ================= 건물 시스템 ================= */
+/* ================= 건물 시스템 (busan8: 900m 타일 스트리밍 + 2단 LOD) ================= */
 export function buildBuildings(scene, opts = {}) {
   const group = new T.Group(); group.name = 'busan-buildings';
   scene.add(group);
@@ -198,174 +198,37 @@ export function buildBuildings(scene, opts = {}) {
       metalness: isGlass ? 0.42 : (def.metal ? 0.35 : 0.04),
       vertexColors: true,
     });
-    bufs[fname] = new WallBuf();
+    bufs[fname] = true;
   });
   const signAtlas = paintSignAtlas();
   const plateAtlas = paintNamePlates();
-  const signMat = new T.MeshBasicMaterial({ map: signAtlas.tex, vertexColors: true, toneMapped: false, side: T.DoubleSide });
   const plateMat = new T.MeshBasicMaterial({ map: plateAtlas.tex, vertexColors: true, toneMapped: false, side: T.DoubleSide });
-  const signBuf = new WallBuf(), plateBuf = new WallBuf();
-  const roofBuf = new WallBuf();
   const roofMat = new T.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05, vertexColors: true });
-  // 옥상 물탱크 (InstancedMesh)
-  const tankSpots = [];
-  // 옥상 구조물(코어/엘리베이터 탑승구)은 roofBuf에 병합
 
-  const buildingBoxes = [];
-  const familyCounts = {};
-
-  const dummy = new T.Object3D();
-
-  // 배치 규칙(layout.js): 도로 corridor·수면/백사장·랜드마크 보호구역·공원·기존 건물과 겹치지 않도록
-  // 풋프린트를 축소 → 소폭 이동 → 불가 시 제외. 지면 접지(baseY·topY)까지 여기서 확정된 목록을 사용한다.
+  /* ---------- 배치 확정 (전체 25,101채 충돌 박스는 공간 해시로 유지) ---------- */
   const resolved = resolveBuildingPlacements(BUILDINGS);
   const PLACED = resolved.placed;
-
+  const TILE = 900;
+  const tileKey = (b) => Math.floor(b.x / TILE) + ',' + Math.floor(b.z / TILE);
+  const tiles = new Map(); // key -> { cx, cz, list:[{b, bi}] }
+  for (let bi = 0; bi < PLACED.length; bi++) {
+    const b = PLACED[bi], k = tileKey(b);
+    let t = tiles.get(k); if (!t) { t = { cx: Math.floor(b.x / TILE), cz: Math.floor(b.z / TILE), list: [] }; tiles.set(k, t); }
+    t.list.push({ b, bi });
+  }
+  const buildingBoxes = new Array(PLACED.length);
+  const familyCounts = {};
   for (let bi = 0; bi < PLACED.length; bi++) {
     const b = PLACED[bi];
     const fname = bufs[b.family] ? b.family : 'villa';
-    const B = bufs[fname];
-    const def = FACADE_DEFS[fname];
-    const baseY = b.baseY;
-    const h = b.height;
-    const w = b.w, d = b.d;
-    const yaw = -b.yaw; // 세 가지 충돌 OBB 규약과 동일
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const pt = (x, y, z) => [b.x + x * c + z * s, baseY + y, b.z - x * s + z * c];
-    const pal = PALETTES[fname] || PALETTES.villa;
-    const baseCol = hexToRgb(pal[Math.floor(hash2(bi, 3, 11) * pal.length)]);
-    const shade = 0.82 + hash2(bi, 5, 13) * 0.24;
-    const col = [baseCol[0] * shade, baseCol[1] * shade, baseCol[2] * shade];
-
-    const bayW = fname === 'apartment' ? 4.2 : fname === 'officeGlass' || fname === 'apartmentTower' ? 3.8 : fname === 'daldongne' ? 3.0 : 3.4;
-    const floorH = 3.2;
-    const uW = w / (bayW * 4), uD = d / (bayW * 4), vH = h / (floorH * 4);
-    const hw = w / 2, hd = d / 2;
-
-    // 4면 벽 (법선과 UV)
-    const faces = [
-      { a: [-hw, 0, hd], b2: [hw, 0, hd], fw: w, n: [0, 0, 1], u: uW },
-      { a: [hw, 0, hd], b2: [hw, 0, -hd], fw: d, n: [1, 0, 0], u: uD },
-      { a: [hw, 0, -hd], b2: [-hw, 0, -hd], fw: w, n: [0, 0, -1], u: uW },
-      { a: [-hw, 0, -hd], b2: [-hw, 0, hd], fw: d, n: [-1, 0, 0], u: uD },
-    ];
-    for (const f of faces) {
-      const A = pt(f.a[0], 0, f.a[2]), Bp = pt(f.b2[0], 0, f.b2[2]);
-      const A2 = pt(f.a[0], h, f.a[2]), B2 = pt(f.b2[0], h, f.b2[2]);
-      const nr = [f.n[0] * c + f.n[2] * s, 0, -f.n[0] * s + f.n[2] * c];
-      B.quad(A, Bp, B2, A2, nr, [0, 0, f.u, 0, f.u, vH, 0, vH], col);
-    }
-    // 지붕
-    const rf = [col[0] * 0.52, col[1] * 0.52, col[2] * 0.54];
-    const r0 = pt(-hw, h, hd), r1 = pt(hw, h, hd), r2 = pt(hw, h, -hd), r3 = pt(-hw, h, -hd);
-    roofBuf.quad(r0, r1, r2, r3, [0, 1, 0], [0, 0, w / 6, 0, w / 6, d / 6, 0, d / 6], rf);
-    // 옥상 난간(파라펫)
-    const ph = fname === 'warehouse' ? 0.5 : 0.85, pt2 = 0.28;
-    for (const f of faces) {
-      const a = f.a, b2 = f.b2;
-      const dx = b2[0] - a[0], dz = b2[2] - a[2];
-      const l = Math.hypot(dx, dz) || 1;
-      const ox = (-dz / l) * pt2, oz = (dx / l) * pt2;
-      const A0 = pt(a[0], h, a[2]), B0 = pt(b2[0], h, b2[2]);
-      const A1 = pt(a[0], h + ph, a[2]), B1 = pt(b2[0], h + ph, b2[2]);
-      const nr = [f.n[0] * c + f.n[2] * s, 0, -f.n[0] * s + f.n[2] * c];
-      // 바깥 면
-      B.quad(A0, B0, B1, A1, nr, [0, vH, l / bayW, vH, l / bayW, vH + 0.1, 0, vH + 0.1], [col[0] * 0.9, col[1] * 0.9, col[2] * 0.9]);
-      // 안쪽 면
-      const A0i = pt(a[0] - ox * 2 * (1), h, a[2] - oz * 2 * (1));
-      void A0i;
-    }
-    // 옥상 구조물 / 물탱크
-    if (fname === 'villa' || fname === 'daldongne' || fname === 'sangga' || fname === 'beachCafe' || fname === 'officetel') {
-      // 작은 계단실 박스
-      if (w > 7 && d > 6 && hash2(bi, 21, 3) < 0.6) {
-        const bw = Math.min(3.4, w * 0.3), bd = Math.min(3.0, d * 0.3), bh = 2.4;
-        const ox = (hash2(bi, 22, 3) - 0.5) * (w - bw - 1), oz = (hash2(bi, 23, 3) - 0.5) * (d - bd - 1);
-        const yh = h + bh / 2;
-        const ctr = pt(ox, yh, oz);
-        dummy.position.set(ctr[0], ctr[1], ctr[2]); dummy.rotation.set(0, yaw, 0); dummy.scale.set(bw, bh, bd);
-        dummy.updateMatrix();
-        roofBuf.p.push(); // (roofBuf는 quad 전용이므로 박스는 별도 push) — 아래 boxToBuf 사용
-        pushBox(roofBuf, b.x + (ox) * c + (oz) * s, baseY + h + bh / 2, b.z - ox * s + oz * c, bw, bh, bd, yaw, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.82]);
-      }
-      // 물탱크 (노란 원통) — InstancedMesh
-      if (hash2(bi, 25, 7) < 0.8) {
-        const tx = (hash2(bi, 26, 7) - 0.5) * Math.max(1, w - 3), tz = (hash2(bi, 27, 7) - 0.5) * Math.max(1, d - 3);
-        tankSpots.push({ x: b.x + tx * c + tz * s, y: baseY + h + 1.25, z: b.z - tx * s + tz * c, sc: 0.8 + hash2(bi, 28, 7) * 0.5, yaw });
-      }
-    } else if (fname === 'apartment' || fname === 'apartmentTower' || fname === 'hotel' || fname === 'officetel' || fname === 'officeGlass' || fname === 'mall') {
-      // 고층 옥탑 구조물
-      const mw = Math.min(w * 0.42, 16), md = Math.min(d * 0.42, 12), mh = Math.min(8, 2.4 + h * 0.025);
-      pushBox(roofBuf, b.x, baseY + h + mh / 2, b.z, mw, mh, md, yaw, [col[0] * 0.72, col[1] * 0.72, col[2] * 0.74]);
-    }
-    // 간판 (상가·카페·호텔·오피스텔·몰) / 빌라 명판
-    const isShopFam = ['sangga', 'beachCafe', 'officetel', 'hotel', 'mall'].includes(fname);
-    if (isShopFam && w > 5) {
-      // 정면(+z 로컬)과 측면(+x 로컬) 지상층 위 간판 밴드
-      const cells = signAtlas.cols * signAtlas.rows;
-      const ci1 = Math.floor(hash2(bi, 31, 5) * cells) % cells;
-      const ci2 = Math.floor(hash2(bi, 32, 5) * cells) % cells;
-      const bandH = clamp(h * 0.13, 0.9, 2.6), bandY = baseY + Math.min(h - bandH - 0.3, 5.4);
-      const putSign = (cx0, cz0, cx1, cz1, nx, nz, ci, bright) => {
-        const cIdx = ci % signAtlas.cols, rIdx = Math.floor(ci / signAtlas.cols);
-        const u0 = cIdx / signAtlas.cols, u1 = (cIdx + 1) / signAtlas.cols, v1 = 1 - rIdx / signAtlas.rows, v0 = 1 - (rIdx + 1) / signAtlas.rows;
-        signBuf.quad([cx0, bandY, cz0], [cx1, bandY, cz1], [cx1, bandY + bandH, cz1], [cx0, bandY + bandH, cz0], [nx, 0, nz],
-          [u0, v0, u1, v0, u1, v1, u0, v1], [bright, bright, bright]);
-      };
-      // +z 면
-      {
-        const a = pt(-hw + 0.3, 0, hd + 0.14), b2 = pt(hw - 0.3, 0, hd + 0.14);
-        putSign(a[0], a[2], b2[0], b2[2], s, c, ci1, 1);
-      }
-      // +x 면 (도로 모퉁이 느낌)
-      if (d > 5 && hash2(bi, 33, 5) < 0.8) {
-        const a = pt(hw + 0.14, 0, hd - 0.3), b2 = pt(hw + 0.14, 0, -hd + 0.3);
-        putSign(a[0], a[2], b2[0], b2[2], c, -s, ci2, 0.95);
-      }
-    } else if ((fname === 'villa' || fname === 'daldongne' || fname === 'apartment') && w > 5) {
-      // 빌라 명판 (행복빌라 / 즐거운빌라 …) — 정면 상부
-      const ci = Math.floor(hash2(bi, 41, 9) * plateAtlas.cols * plateAtlas.rows) % (plateAtlas.cols * plateAtlas.rows);
-      const pw = Math.min(w * 0.56, 6.2), phh = Math.min(1.15, pw * 0.28);
-      const cIdx = ci % plateAtlas.cols, rIdx = Math.floor(ci / plateAtlas.cols);
-      const u0 = cIdx / plateAtlas.cols, u1 = (cIdx + 1) / plateAtlas.cols, v1 = 1 - rIdx / plateAtlas.rows, v0 = 1 - (rIdx + 1) / plateAtlas.rows;
-      const py = baseY + Math.max(3.6, Math.min(h - 1.6, 6.4));
-      const a = pt(-pw / 2, 0, hd + 0.16), b2 = pt(pw / 2, 0, hd + 0.16);
-      plateBuf.quad([a[0], py, a[2]], [b2[0], py, b2[2]], [b2[0], py + phh, b2[2]], [a[0], py + phh, a[2]], [s, 0, c],
-        [u0, v0, u1, v0, u1, v1, u0, v1], [1, 1, 1]);
-    }
-
-    buildingBoxes.push({ x: b.x, z: b.z, baseY, w, h, d, yaw, cy: baseY + h / 2, top: b.topY, family: fname, zone: b.zone, index: b.index, scale: b.scale, moved: !!b.moved });
+    buildingBoxes[bi] = {
+      x: b.x, z: b.z, baseY: b.baseY, w: b.w, h: b.height, d: b.d, yaw: -b.yaw,
+      cy: b.baseY + b.height / 2, top: b.topY, family: fname, zone: b.zone, index: b.index, scale: b.scale, moved: !!b.moved,
+    };
     familyCounts[fname] = (familyCounts[fname] || 0) + 1;
   }
 
-  // ---- 메시 생성 ----
-  for (const fname of famNames) {
-    const buf = bufs[fname];
-    if (!buf.v) continue;
-    group.add(buf.build(mats[fname], 'buildings-' + fname));
-  }
-  if (roofBuf.v) {
-    const m = roofBuf.build(roofMat, 'building-roofs'); group.add(m);
-  }
-  if (signBuf.v) group.add(signBuf.build(signMat, 'building-signs'));
-  if (plateBuf.v) group.add(plateBuf.build(plateMat, 'building-plates'));
-
-  // 옥상 물탱크 (InstancedMesh: 원통 + 지지대)
-  if (tankSpots.length) {
-    const tankGeo = new T.CylinderGeometry(0.95, 0.95, 1.9, 12);
-    const tankMat = new T.MeshStandardMaterial({ color: 0xd9b74a, roughness: 0.55, metalness: 0.25 });
-    const tanks = new T.InstancedMesh(tankGeo, tankMat, tankSpots.length);
-    tanks.frustumCulled = false;
-    tankSpots.forEach((t, i) => {
-      dummy.position.set(t.x, t.y, t.z); dummy.rotation.set(0, t.yaw, 0); dummy.scale.set(t.sc, t.sc, t.sc);
-      dummy.updateMatrix(); tanks.setMatrixAt(i, dummy.matrix);
-    });
-    tanks.instanceMatrix.needsUpdate = true;
-    group.add(tanks);
-    var tankMesh = tanks;
-  }
-
-  /* 공간 해시 (충돌·총기 판정) */
+  /* ---------- 공간 해시 (충돌·총기 판정) ---------- */
   const bCell = 120;
   const bHash = new Map();
   for (let i = 0; i < buildingBoxes.length; i++) {
@@ -374,12 +237,165 @@ export function buildBuildings(scene, opts = {}) {
     for (let gx = Math.floor((b.x - r) / bCell); gx <= Math.floor((b.x + r) / bCell); gx++) {
       for (let gz = Math.floor((b.z - r) / bCell); gz <= Math.floor((b.z + r) / bCell); gz++) {
         const k = gx + ',' + gz;
-        if (!bHash.has(k)) bHash.set(k, []);
-        bHash.get(k).push(i);
+        let a = bHash.get(k); if (!a) bHash.set(k, a = []); a.push(i);
       }
     }
   }
   function buildingsNear(x, z) { return bHash.get(Math.floor(x / bCell) + ',' + Math.floor(z / bCell)) || []; }
+  const insideBuilding = makeFootprintTester(buildingBoxes);
+
+  /* ---------- 타일 지오메트리 빌더 (LOD0 = 파사드 텍스처 상세 / LOD2 = 단일 평면 박스 병합) ---------- */
+  function buildTile(key, lod) {
+    const t = tiles.get(key); if (!t) return null;
+    const g = new T.Group(); g.name = 'bld-tile-' + key + '-L' + lod;
+    if (lod === 0) {
+      const bmap = {}; for (const f of famNames) bmap[f] = new WallBuf();
+      const roof = new WallBuf(), plate = new WallBuf();
+      for (const { b, bi } of t.list) {
+        const fname = bufs[b.family] ? b.family : 'villa';
+        const B = bmap[fname];
+        const baseY = b.baseY, h = b.height, w = b.w, d = b.d;
+        const yaw = -b.yaw, c = Math.cos(yaw), s = Math.sin(yaw);
+        const pt = (x, y, z) => [b.x + x * c + z * s, baseY + y, b.z - x * s + z * c];
+        const pal = PALETTES[fname] || PALETTES.villa;
+        const baseCol = hexToRgb(pal[Math.floor(hash2(bi, 3, 11) * pal.length)]);
+        const shade = 0.82 + hash2(bi, 5, 13) * 0.24;
+        const col = [baseCol[0] * shade, baseCol[1] * shade, baseCol[2] * shade];
+        const bayW = fname === 'apartment' ? 4.2 : fname === 'officeGlass' || fname === 'apartmentTower' ? 3.8 : fname === 'daldongne' ? 3.0 : 3.4;
+        const floorH = 3.2, uW = w / (bayW * 4), uD = d / (bayW * 4), vH = h / (floorH * 4), hw = w / 2, hd = d / 2;
+        const faces = [
+          { a: [-hw, 0, hd], b2: [hw, 0, hd], fw: w, n: [0, 0, 1], u: uW },
+          { a: [hw, 0, hd], b2: [hw, 0, -hd], fw: d, n: [1, 0, 0], u: uD },
+          { a: [hw, 0, -hd], b2: [-hw, 0, -hd], fw: w, n: [0, 0, -1], u: uW },
+          { a: [-hw, 0, -hd], b2: [-hw, 0, hd], fw: d, n: [-1, 0, 0], u: uD },
+        ];
+        for (const f of faces) {
+          const A = pt(f.a[0], 0, f.a[2]), Bp = pt(f.b2[0], 0, f.b2[2]);
+          const A2 = pt(f.a[0], h, f.a[2]), B2 = pt(f.b2[0], h, f.b2[2]);
+          const nr = [f.n[0] * c + f.n[2] * s, 0, -f.n[0] * s + f.n[2] * c];
+          B.quad(A, Bp, B2, A2, nr, [0, 0, f.u, 0, f.u, vH, 0, vH], col);
+        }
+        const rf = [col[0] * 0.52, col[1] * 0.52, col[2] * 0.54];
+        const r0 = pt(-hw, h, hd), r1 = pt(hw, h, hd), r2 = pt(hw, h, -hd), r3 = pt(-hw, h, -hd);
+        roof.quad(r0, r1, r2, r3, [0, 1, 0], [0, 0, w / 6, 0, w / 6, d / 6, 0, d / 6], rf);
+        const ph = fname === 'warehouse' ? 0.5 : 0.85;
+        for (const f of faces) {
+          const a = f.a, b2 = f.b2, dx = b2[0] - a[0], dz = b2[2] - a[2], l = Math.hypot(dx, dz) || 1;
+          const A0 = pt(a[0], h, a[2]), B0 = pt(b2[0], h, b2[2]);
+          const A1 = pt(a[0], h + ph, a[2]), B1 = pt(b2[0], h + ph, b2[2]);
+          const nr = [f.n[0] * c + f.n[2] * s, 0, -f.n[0] * s + f.n[2] * c];
+          B.quad(A0, B0, B1, A1, nr, [0, vH, l / bayW, vH, l / bayW, vH + 0.1, 0, vH + 0.1], [col[0] * 0.9, col[1] * 0.9, col[2] * 0.9]);
+        }
+        if (fname === 'villa' || fname === 'daldongne' || fname === 'sangga' || fname === 'beachCafe' || fname === 'officetel') {
+          if (w > 7 && d > 6 && hash2(bi, 21, 3) < 0.6) {
+            const bw = Math.min(3.4, w * 0.3), bd = Math.min(3.0, d * 0.3), bh = 2.4;
+            const ox = (hash2(bi, 22, 3) - 0.5) * (w - bw - 1), oz = (hash2(bi, 23, 3) - 0.5) * (d - bd - 1);
+            pushBox(roof, b.x + ox * c + oz * s, baseY + h + bh / 2, b.z - ox * s + oz * c, bw, bh, bd, yaw, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.82]);
+          }
+          if (hash2(bi, 25, 7) < 0.8) {
+            const tx = (hash2(bi, 26, 7) - 0.5) * Math.max(1, w - 3), tz = (hash2(bi, 27, 7) - 0.5) * Math.max(1, d - 3);
+            pushBox(roof, b.x + tx * c + tz * s, baseY + h + 0.95, b.z - tx * s + tz * c, 1.9, 1.9, 1.9, yaw, [0.72, 0.56, 0.10]);
+          }
+        } else if (fname === 'apartment' || fname === 'apartmentTower' || fname === 'hotel' || fname === 'officetel' || fname === 'officeGlass' || fname === 'mall') {
+          const mw = Math.min(w * 0.42, 16), md = Math.min(d * 0.42, 12), mh = Math.min(8, 2.4 + h * 0.025);
+          pushBox(roof, b.x, baseY + h + mh / 2, b.z, mw, mh, md, yaw, [col[0] * 0.72, col[1] * 0.72, col[2] * 0.74]);
+        }
+        if ((fname === 'villa' || fname === 'daldongne' || fname === 'apartment') && w > 5) {
+          const ci = Math.floor(hash2(bi, 41, 9) * plateAtlas.cols * plateAtlas.rows) % (plateAtlas.cols * plateAtlas.rows);
+          const pw = Math.min(w * 0.56, 6.2), phh = Math.min(1.15, pw * 0.28);
+          const cIdx = ci % plateAtlas.cols, rIdx = Math.floor(ci / plateAtlas.cols);
+          const u0 = cIdx / plateAtlas.cols, u1 = (cIdx + 1) / plateAtlas.cols, v1 = 1 - rIdx / plateAtlas.rows, v0 = 1 - (rIdx + 1) / plateAtlas.rows;
+          const py = baseY + Math.max(3.6, Math.min(h - 1.6, 6.4));
+          const a = pt(-pw / 2, 0, hd + 0.16), b2 = pt(pw / 2, 0, hd + 0.16);
+          plate.quad([a[0], py, a[2]], [b2[0], py, b2[2]], [b2[0], py + phh, b2[2]], [a[0], py + phh, a[2]], [s, 0, c],
+            [u0, v0, u1, v0, u1, v1, u0, v1], [1, 1, 1]);
+        }
+      }
+      for (const f of famNames) if (bmap[f].v) { const m = bmap[f].build(mats[f], 'b-' + f); m.frustumCulled = true; g.add(m); }
+      if (roof.v) { const m = roof.build(roofMat, 'roofs'); m.frustumCulled = true; g.add(m); }
+      if (plate.v) { const m = plate.build(plateMat, 'plates'); m.frustumCulled = true; g.add(m); }
+    } else {
+      // LOD2 — 원거리: 단일 머티리얼(정점 색) 박스 병합 (건물당 10삼각형)
+      const B = new WallBuf();
+      for (const { b, bi } of t.list) {
+        const fname = bufs[b.family] ? b.family : 'villa';
+        const baseY = b.baseY, h = b.height, w = b.w, d = b.d;
+        const yaw = -b.yaw, c = Math.cos(yaw), s = Math.sin(yaw);
+        const pt = (x, y, z) => [b.x + x * c + z * s, baseY + y, b.z - x * s + z * c];
+        const pal = PALETTES[fname] || PALETTES.villa;
+        const baseCol = hexToRgb(pal[Math.floor(hash2(bi, 3, 11) * pal.length)]);
+        const shade = 0.82 + hash2(bi, 5, 13) * 0.24;
+        const col = [baseCol[0] * shade, baseCol[1] * shade, baseCol[2] * shade];
+        const hw = w / 2, hd = d / 2;
+        const faces = [
+          { a: [-hw, 0, hd], b2: [hw, 0, hd], n: [0, 0, 1] }, { a: [hw, 0, hd], b2: [hw, 0, -hd], n: [1, 0, 0] },
+          { a: [hw, 0, -hd], b2: [-hw, 0, -hd], n: [0, 0, -1] }, { a: [-hw, 0, -hd], b2: [-hw, 0, hd], n: [-1, 0, 0] },
+        ];
+        for (const f of faces) {
+          const A = pt(f.a[0], 0, f.a[2]), Bp = pt(f.b2[0], 0, f.b2[2]);
+          const A2 = pt(f.a[0], h, f.a[2]), B2 = pt(f.b2[0], h, f.b2[2]);
+          const nr = [f.n[0] * c + f.n[2] * s, 0, -f.n[0] * s + f.n[2] * c];
+          B.quad(A, Bp, B2, A2, nr, [0, 0, 1, 0, 1, 1, 0, 1], col);
+        }
+        const rf = [col[0] * 0.52, col[1] * 0.52, col[2] * 0.54];
+        const r0 = pt(-hw, h, hd), r1 = pt(hw, h, hd), r2 = pt(hw, h, -hd), r3 = pt(-hw, h, -hd);
+        B.quad(r0, r1, r2, r3, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], rf);
+      }
+      if (B.v) { const m = B.build(roofMat, 'lod'); m.frustumCulled = true; g.add(m); }
+    }
+    group.add(g);
+    return g;
+  }
+
+  /* ---------- 타일 스트리밍 (근거리 상세 / 원거리 박스 / 밖은 폐기) ---------- */
+  const active = new Map(); // key -> { lod, group, last }
+  const cfg = { detail: 550, radius: 1800 };
+  const tDist = (t, px, pz) => Math.hypot(Math.max(0, Math.abs(px - (t.cx * TILE + TILE / 2)) - TILE / 2), Math.max(0, Math.abs(pz - (t.cz * TILE + TILE / 2)) - TILE / 2));
+  const bStats = { built: 0, disposed: 0 };
+  let frame = 0;
+  function disposeRec(rec) { group.remove(rec.group); rec.group.traverse(m => m.geometry?.dispose()); bStats.disposed++; }
+  function targetLodFor(d) { return d <= cfg.detail ? 0 : (d <= cfg.radius ? 2 : -1); }
+  function update(px, pz, force = false) {
+    frame++;
+    if (!force && !Number.isFinite(px)) return;
+    const need = [];
+    for (const [k, t] of tiles) {
+      const d = tDist(t, px, pz);
+      const target = targetLodFor(d);
+      const cur = active.get(k);
+      if (target < 0) continue;
+      if (!cur || cur.lod !== target) need.push({ k, d, target });
+    }
+    need.sort((a, b) => a.d - b.d);
+    const lim = force ? need.length : 2;
+    for (const q of need.slice(0, lim)) {
+      const cur = active.get(q.k);
+      if (cur) { disposeRec(cur); active.delete(q.k); }
+      const g = buildTile(q.k, q.target);
+      if (g) { active.set(q.k, { lod: q.target, group: g, last: frame }); bStats.built++; }
+    }
+    for (const [k, rec] of active) {
+      if (rec.last === frame) continue;
+      const t = tiles.get(k);
+      if (tDist(t, px, pz) > cfg.radius + 700) { disposeRec(rec); active.delete(k); }
+    }
+  }
+  function prewarm(px, pz) {
+    const need = [];
+    for (const [k, t] of tiles) {
+      const d = tDist(t, px, pz);
+      const target = targetLodFor(d);
+      if (target < 0) continue;
+      const cur = active.get(k); if (cur && cur.lod === target) continue;
+      need.push({ k, d, target });
+    }
+    need.sort((a, b) => a.d - b.d);
+    for (const q of need) {
+      const cur = active.get(q.k); if (cur) { disposeRec(cur); active.delete(q.k); }
+      const g = buildTile(q.k, q.target);
+      if (g) { active.set(q.k, { lod: q.target, group: g, last: frame }); bStats.built++; }
+    }
+  }
 
   function setNight(k) {
     const kk = Math.pow(Math.max(0, k), 2.0);
@@ -388,13 +404,14 @@ export function buildBuildings(scene, opts = {}) {
       mats[fname].color.setScalar(1 - 0.34 * k);
     }
   }
-
-  const insideBuilding = makeFootprintTester(buildingBoxes);
+  setNight(0.1);
 
   return {
     group, boxes: buildingBoxes, buildingsNear, insideBuilding, setNight, familyCounts,
     skipped: resolved.skipped, resolveStats: resolved.stats,
-    stats: { buildings: buildingBoxes.length, families: familyCounts, tanks: tankSpots.length, resolve: resolved.stats },
+    update, prewarm, setRenderConfig(c) { if (c.buildingDetail !== undefined) cfg.detail = c.buildingDetail; if (c.buildingRadius !== undefined) cfg.radius = c.buildingRadius; },
+    getRenderStats: () => ({ tilesActive: active.size, tilesLOD0: [...active.values()].filter(r => r.lod === 0).length, tilesBuilt: bStats.built, tilesDisposed: bStats.disposed, buildingsInTiles: [...active.keys()].reduce((s, k) => s + (tiles.get(k)?.list.length || 0), 0) }),
+    stats: { buildings: buildingBoxes.length, families: familyCounts, resolve: resolved.stats },
   };
 }
 

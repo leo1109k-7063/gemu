@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101820">
 <title>🌊 부산 3D 오픈월드 | 테스터 센터</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌊%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan7">
+<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan8">
 <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -64,7 +64,7 @@
   <button type="button" id="btnMap" title="M — 전체 지도">🗺️ 지도</button>
   <button type="button" id="btnSprint" title="R — 질주 40m/s 토글">⚡ 질주</button>
   <button type="button" id="btnFly" title="F — 자유 비행 토글">🕊️ 비행</button>
-  <button type="button" id="btnQuality" title="그래픽 품질 전환">🎚️ 높음</button>
+  <button type="button" id="btnQuality" title="그래픽 · 렌더 거리 설정">🎚️ 보통</button>
   <button type="button" id="btnLock" title="P — 마우스 시점 고정">🔒 시점</button>
 </nav>
 
@@ -92,6 +92,23 @@
   </header>
   <div id="avatarList"></div>
   <small class="panel-note">실사람 비율 · 절차적 피부 · 입체 모발 · IK 보행</small>
+</aside>
+
+<!-- 그래픽 · 렌더 거리 설정 (busan8) -->
+<aside id="gfxPanel" class="panel hidden" aria-label="그래픽 · 렌더 거리 설정">
+  <header class="panel-head">
+    <b>🎚️ 그래픽 · 렌더 거리</b>
+    <button type="button" id="gfxClose" aria-label="그래픽 설정 닫기">✕</button>
+  </header>
+  <div id="gfxPresets" role="group" aria-label="그래픽 프리셋">
+    <button type="button" class="gfx-btn" data-gfx="light"><b>가볍게</b><small>모바일 기본 · 최대 절약</small></button>
+    <button type="button" class="gfx-btn" data-gfx="normal"><b>보통</b><small>데스크톱 기본</small></button>
+    <button type="button" class="gfx-btn" data-gfx="high"><b>높음</b><small>최대 디테일</small></button>
+  </div>
+  <label class="gfx-range-wrap" for="gfxRange">렌더 거리 <b id="gfxRangeVal">1800m</b>
+    <input type="range" id="gfxRange" min="500" max="4200" step="100" value="1800">
+  </label>
+  <small class="gfx-note">도로·건물 타일 스트리밍 반경 · 설정은 이 기기에 저장됩니다</small>
 </aside>
 
 <!-- 무기 패널 (GTA5 총기 50종) -->
@@ -228,7 +245,7 @@
 <!-- 전체 지도 -->
 <div id="bigmap" class="hidden" role="dialog" aria-label="부산 전체 지도">
   <div class="bigmap-card">
-    <header><b>🗺️ 부산 전체 지도 · 7,000m × 7,000m</b><button type="button" id="bigmapClose" aria-label="전체 지도 닫기">✕</button></header>
+    <header><b>🗺️ 부산 전체 지도 · 21,000m × 21,000m</b><button type="button" id="bigmapClose" aria-label="전체 지도 닫기">✕</button></header>
     <div class="bigmap-body">
       <canvas id="bigmapCanvas" width="900" height="900" aria-label="부산 전체 지도"></canvas>
       <div class="bigmap-legend">
@@ -237,6 +254,7 @@
         <p><i class="lg river"></i> 부산 앞바다 · 수영강</p>
         <p><i class="lg park"></i> 공원 · 녹지 · 백사장</p>
         <p><i class="lg lm"></i> 랜드마크 (클릭 이동)</p>
+        <p style="font-size:10px;line-height:1.35"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Geofabrik<br><a href="../docs/busan-real-data/README.md" target="_blank" rel="noopener">Copernicus WorldDEM-30 (modified) · 부산광역시 신호등 현황(SHP)</a></p>
         <div id="bigmapList"></div>
       </div>
     </div>
@@ -265,6 +283,6 @@
   </div>
 </div>
 
-<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan7"></script>
+<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan8"></script>
 </body>
 </html>

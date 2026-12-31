@@ -1,20 +1,21 @@
 // 🌊 부산 3D 오픈월드 — 실제 부산 지리(OSM 해안선·도로·건물·랜드마크 좌표) 압축 월드 데이터
-// 1유닛 = 1m(세로 실척) · 수평 1/3 압축 · 7,000m × 7,000m 권역
+// 1유닛 ≈ 1m · 21,000m × 21,000m 권역
 // 좌표: x = 동쪽(+), z = 남쪽(+) — 부산 중심 (129.102E, 35.135N) 기준
 import * as T from '../landing/vendor/three.module.min.js';
-import { BUSAN_GEO, LAND, ISLANDS, RIVERS, BEACHES, PARKS, ROAD_DEFS, JUNCTIONS, BUILDINGS } from './geo-data.js?v=20261231busan3';
+import { BUSAN_GEO, LAND, ISLANDS, RIVERS, BEACHES, PARKS, ROAD_DEFS, JUNCTIONS, BUILDINGS } from './geo-data.js?v=20261231busan8';
 
-import { CLEAN_ROADS } from './topology-data.js?v=20261231busan3';
+import { TERRAIN, ROADS as ACTUAL_ROADS, JUNCTIONS as ACTUAL_JUNCTIONS, BUILDINGS as ACTUAL_BUILDINGS } from './realdata.js?v=20261231busan8';
 
-export const WORLD_HALF = 3500;
+export const WORLD_HALF = 10500;
+export const LEGACY_X=91200/30000, LEGACY_Z=110940/40000;
 export const WORLD_SIZE = WORLD_HALF * 2;
-export const WATER_Y = -1.2;
+export const WATER_Y = 0;
 export const DECK_Y = 22.0;        // 광안대교 상층 도로 높이
 export const DECK_Y_LOWER = 12.0;  // 광안대교 하층 도로 높이
 export const EYE_HEIGHT = 1.62;
 export const PLAYER_HEIGHT = 1.75;
 
-const { LON0, LAT0, KX, KZ } = BUSAN_GEO;
+const { LON0, LAT0 } = BUSAN_GEO; const KX=91200,KZ=110940;
 export function geo(lat, lon) {
   return [(lon - LON0) * KX, (LAT0 - lat) * KZ];
 }
@@ -35,9 +36,10 @@ export function hash2(x, y, salt = 0) {
 }
 
 /* ================= 실제 해안선 · 섬 · 하천 · 해변 · 공원 (OSM) ================= */
-export const landPoly = LAND[0];
-export const islands = ISLANDS;
-export const riverPolys = RIVERS;
+const transformPoly=p=>p.map(([x,z])=>[x*LEGACY_X,z*LEGACY_Z]);
+export const landPoly=transformPoly(LAND[0]);
+export const islands=ISLANDS.map(transformPoly);
+export const riverPolys=RIVERS.map(transformPoly);
 
 export function pointInPoly(x, z, pts) {
   let inside = false;
@@ -56,7 +58,7 @@ const landBB = polyBounds(landPoly);
 const islandInfo = islands.map((pts) => { const bb = polyBounds(pts); return { pts, bb, cx: (bb.x0 + bb.x1) / 2, cz: (bb.z0 + bb.z1) / 2 }; });
 
 // 해변(모래사장) — OSM natural=beach 다각형
-export const beaches = BEACHES.map((b) => {
+export const beaches = BEACHES.map(raw=>({...raw,pts:transformPoly(raw.pts)})).map((b) => {
   const bb = polyBounds(b.pts);
   const cx = bb.x0 + (bb.x1 - bb.x0) / 2, cz = bb.z0 + (bb.z1 - bb.z0) / 2;
   return { id: /해운대/.test(b.name || '') ? 'haeundae' : /광안/.test(b.name || '') ? 'gwangalli' : /송도/.test(b.name || '') ? 'songdo' : 'beach', name: b.name || '해변', pts: b.pts, cx, cz, rx: (bb.x1 - bb.x0) / 2, rz: (bb.z1 - bb.z0) / 2, bb };
@@ -72,7 +74,7 @@ export function beachAt(x, z) {
 }
 
 // 공원 (OSM leisure=park 중 주요 공원)
-export const parks = PARKS.map((p, i) => {
+export const parks = PARKS.map(raw=>({...raw,pts:transformPoly(raw.pts)})).map((p, i) => {
   const bb = polyBounds(p.pts);
   return { id: 'park' + i, name: p.name, pts: p.pts, x: (bb.x0 + bb.x1) / 2, z: (bb.z0 + bb.z1) / 2, rx: Math.max(8, (bb.x1 - bb.x0) / 2), rz: Math.max(8, (bb.z1 - bb.z0) / 2), bb };
 });
@@ -84,13 +86,7 @@ export function parkAt(x, z) {
   return null;
 }
 
-export function inRiver(x, z) {
-  for (const r of riverPolys) {
-    if (!r || r.length < 4) continue;
-    if (pointInPoly(x, z, r)) return true;
-  }
-  return false;
-}
+export function inRiver(x,z){return waterClass(x,z)===3;}
 function inSeaSide(x, z) {
   // 육지 다각형 바깥 = 바다 (압축 좌표계)
   if (x < landBB.x0 || x > landBB.x1 || z < landBB.z0 || z > landBB.z1) return true;
@@ -101,23 +97,17 @@ function inSeaSide(x, z) {
   }
   return true;
 }
-export function onDongbaekIsland(x, z) { return Math.hypot(x - 1481, z + 694) < 58; }
-export function inLand(x, z) {
-  if (inRiver(x, z)) return false;
-  if (onDongbaekIsland(x, z)) return true;
-  if (!inSeaSide(x, z)) return true;
-  // 해수욕장 모래사장은 육지로 취급(걸어 들어갈 수 있는 백사장)
-  return !!beachAt(x, z);
+// Fixed grid is shared by terrain, physics and GIS road surfaces. (busan8: Int16/Uint8 바이너리 — realdata.js)
+const dem=TERRAIN.height,wb=TERRAIN.water,n=TERRAIN.n,step=TERRAIN.step,half=TERRAIN.half;
+function grid(x,z){const u=clamp((x+half)/step,0,n-1.00001),v=clamp((z+half)/step,0,n-1.00001),i=Math.floor(u),j=Math.floor(v);return [i,j,u-i,v-j];}
+export function terrainHeight(x,z){const [i,j,u,v]=grid(x,z),k=j*n+i,a=dem[k],b=dem[k+1],c=dem[k+n],d=dem[k+n+1];
+ return (u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v))*TERRAIN.scale;
 }
-export function isWater(x, z) {
-  if (inRiver(x, z)) return true;
-  if (onDongbaekIsland(x, z)) return false;
-  if (!inSeaSide(x, z)) return false;
-  if (beachAt(x, z)) return false;
-  return true;
-}
-
-/* ================= 산 · 구릉 (실제 산세를 압축 반영) ================= */
+export function roadTerrainHeight(x,z){return terrainHeight(x,z);}
+export function waterClass(x,z){const i=clamp(Math.round((x+half)/step),0,n-1),j=clamp(Math.round((z+half)/step),0,n-1);return wb[j*n+i];}
+export function onDongbaekIsland(x,z){return Math.hypot(x-1481*LEGACY_X,z+694*LEGACY_Z)<58*2.9;}
+export function isWater(x,z){return waterClass(x,z)!==0 && !beachAt(x,z);}
+export function inLand(x,z){return !isWater(x,z);}
 export const mountains = [
   { id: 'hwangnyeong', name: '황령산', x: -585, z: -900, r: 420, h: 150 },
   { id: 'geumnyeon', name: '금련산', x: -45, z: -600, r: 290, h: 86 },
@@ -134,50 +124,7 @@ export const mountains = [
   { id: 'jangsan_spur', name: '장산 남릉', x: 2180, z: -1560, r: 240, h: 60 },
   { id: 'geumjeong', name: '금정산', x: -1560, z: -3350, r: 820, h: 220 },
   { id: 'gamcheon_hill', name: '감천 언덕', x: -2815, z: 1665, r: 200, h: 22 },
-];
-
-/* ================= 지형 높이 ================= */
-function naturalHeight(x, z) {
-  // 바다
-  if (inRiver(x, z)) return -3.2;
-  const dbk = onDongbaekIsland(x, z);
-  if (!inSeaSide(x, z)) {
-    // 육지
-    if (beachAt(x, z)) return 0.32 + 0.08 * Math.sin(x * 0.045) * Math.sin(z * 0.05);
-  } else if (!dbk) {
-    if (beachAt(x, z)) return 0.32 + 0.08 * Math.sin(x * 0.045) * Math.sin(z * 0.05);
-    // 바다 밑: 해안에서 멀어질수록 깊어짐
-    return -4.6 - 2.6 * Math.sin(x * 0.0016 + 0.5) * Math.cos(z * 0.0014);
-  }
-  // 도시 기본 미세 요철
-  let h = 0.9 + 0.32 * Math.sin(x * 0.0022 + 0.4) * Math.cos(z * 0.0021 + 0.2);
-  // 산복도로 쪽 도시 사면: 평지에서 경사지로 연속적으로 상승한다.
-  for (const [cx,cz,rx,rz,amp] of [[-2180,430,580,620,26],[-2530,1300,420,550,22],[-1360,1850,350,570,18],[2300,-1300,330,440,17]]) {
-    const q=((x-cx)/rx)**2+((z-cz)/rz)**2; h += amp*Math.exp(-q*2.7);
-  }
-  // 산 (종형)
-  for (const m of mountains) {
-    const d = Math.hypot(x - m.x, z - m.z);
-    if (d < m.r) {
-      const t = d / m.r;
-      const f = 1 - t * t;
-      const shape = f * f * (0.78 + 0.22 * Math.cos(t * 5.1));
-      h += m.h * shape;
-    }
-  }
-  // 공원은 살짝 평탄하게
-  const pk = parkAt(x, z);
-  if (pk) h *= 0.72;
-  // 해변 근처는 모래 높이로 부드럽게
-  for (const b of beaches) {
-    if (x > b.bb.x0 - 46 && x < b.bb.x1 + 46 && z > b.bb.z0 - 46 && z < b.bb.z1 + 46) {
-      const dx = Math.max(b.bb.x0 - x, 0, x - b.bb.x1), dz = Math.max(b.bb.z0 - z, 0, z - b.bb.z1);
-      const d = Math.hypot(dx, dz);
-      if (d < 46) h = h * (d / 46) + 0.42 * (1 - d / 46);
-    }
-  }
-  return Math.max(0.42, h);
-}
+].map(m=>({...m,x:m.x*LEGACY_X,z:m.z*LEGACY_Z,r:m.r*2.9,h:m.h*2.9}));
 
 /* ================= 랜드마크 · 빠른 이동 ================= */
 const LM = (id, name, desc, x, z, opt = {}) => ({
@@ -186,9 +133,9 @@ const LM = (id, name, desc, x, z, opt = {}) => ({
   camDist: opt.camDist || 18, camPitch: opt.camPitch || 0.22, ...opt,
 });
 
-export const landmarks = [
-  LM('haeundae', '해운대 해수욕장', '동쪽 백사장 · 엘시티 조망', 1935, -935,
-    { spawn: [-175, 8], camDist: 12, camPitch: 0.14, desc: '해운대 백사장 · 해운대해변로 · 엘시티 조망' }),
+export const legacyLandmarks = [
+  LM('haeundae', '해운대 해수욕장', '동쪽 백사장 · 엘시티 조망', 1941, -1010,
+    { spawn: [-164.7, 28.9], camDist: 12, camPitch: 0.14, desc: '해운대 백사장 · 해운대해변로 · 엘시티 조망' }),
   LM('lct', '엘시티 (LCT)', '101층 랜드마크 타워 + 주거타워 2동', 2010, -1018,
     { spawn: [32, -42], camDist: 42, camPitch: 0.30, desc: '해운대 엘시티 더샵 · 411m 101층 타워 3동' }),
   LM('dongbaek', '동백섬 · 누리마루', '해안 산책로 · 절벽 · APEC 하우스', 1481, -694,
@@ -197,8 +144,8 @@ export const landmarks = [
     { spawn: [66, 24], camDist: 34, camPitch: 0.28, desc: '마린시티 초고층 주상복합 타워 군' }),
   LM('centum', '센텀시티 · 영화의전당', '빅루프 캔틸레버 · 벡스코 · 신세계', 776, -1475,
     { spawn: [34, 28], camDist: 26, camPitch: 0.22, desc: '영화의전당 · 벡스코 · 신세계 센텀' }),
-  LM('gwangan', '광안리 해수욕장', '곡선 백사장 · 카페거리 · 광안대교', 476, -662,
-    { spawn: [-23, 16], camDist: 16, camPitch: 0.15, desc: '광안리 백사장 · 광안해변로 카페거리' }),
+  LM('gwangan', '광안리 해수욕장', '곡선 백사장 · 카페거리 · 광안대교', 444, -685,
+    { spawn: [-39.4, 16.2], camDist: 16, camPitch: 0.15, desc: '광안리 백사장 · 광안해변로 카페거리' }),
   LM('gwanganbridge', '광안대교 (다이아몬드브리지)', '복층 현수교 · 상층·하층 도로 주행', 790, -430,
     { spawn: [0, 0], camDist: 30, camPitch: 0.26, desc: '광안대교 2층 현수교 · 상층 22m / 하층 12m' }),
   LM('hwangnyeong', '황령산 송신탑', '산지 고저차 · 방송 송신탑 · 전망', -600, -900,
@@ -224,90 +171,16 @@ export const landmarks = [
   }
   return l;
 });
+export const landmarks=legacyLandmarks.map(l=>({...l,x:l.x*LEGACY_X,z:l.z*LEGACY_Z,spawn:[l.spawn[0]*LEGACY_X,l.spawn[1]*LEGACY_Z]}));
 export const landmarkById = (id) => landmarks.find((l) => l.id === id);
 
 /* ================= 도로망 (OSM 실제 도로를 압축·정제) ================= */
 export const LANE_W = 3.6;
-export const roads = [];
-export const junctions = JUNCTIONS.map(([x, z]) => ({ x, z, name: '' }));
-
-let roadSeq = 0;
-for (const d of [...ROAD_DEFS.filter(r => r.kind === 'bridge'), ...CLEAN_ROADS]) {
-  if (d.kind === 'bridge') {
-    if (d.bridgeType === 'gwangan') {
-      // gwangan-0 한쪽 차로를 중심선으로 사용, 복층(상층 22m · 하층 12m) 두 장을 만든다
-      if (d.id !== 'gwangan-0') continue;
-      const pts = d.points.map((p) => [p[0], p[1]]);
-      roads.push({ id: 'gwangan_upper', name: '광안대교 상층', kind: 'bridge', bridgeType: 'gwangan', bridgeDeck: 'upper', lanes: 4, median: false, busLane: false, speed: 80, sidewalk: 1.4, yBias: 0, deckY: DECK_Y, points: pts, length: d.length });
-      roads.push({ id: 'gwangan_lower', name: '광안대교 하층', kind: 'bridge', bridgeType: 'gwangan', bridgeDeck: 'lower', lanes: 4, median: false, busLane: false, speed: 80, sidewalk: 1.4, yBias: 1, deckY: DECK_Y_LOWER, points: pts.map((p) => [p[0], p[1]]), length: d.length });
-      continue;
-    }
-    if (d.bridgeType === 'hangbu') {
-      if (d.id !== ROAD_DEFS.find((q) => q.bridgeType === 'hangbu').id) continue; // 한쪽 방향만
-      roads.push({ id: 'hangbu', name: '부산항대교', kind: 'bridge', bridgeType: 'hangbu', lanes: 4, median: false, busLane: false, speed: 70, sidewalk: 1.2, yBias: 0, deckY: 30, points: d.points.map((p) => [p[0], p[1]]), length: d.length });
-      continue;
-    }
-    if (d.bridgeType === 'southarch') { if (d.id !== 'southarch-6') continue; roads.push({ ...d, sidewalk: 1.2, deckY: 14, median: false, laneW: 3.2 }); continue; }
-  }
-  roads.push({
-    id: d.id || ('road' + (roadSeq++)), name: d.name, kind: d.kind, lanes: d.lanes || 4,
-    laneW: d.laneW || LANE_W, inferred: !!d.inferred, median: !!d.median, busLane: !!d.busLane, speed: d.speed || 50, sidewalk: d.sw ?? d.sidewalk ?? 2.5,
-    yBias: d.yBias || (roadSeq++ % 8), points: d.points, length: d.length || 0,
-  });
-}
-// Graded street corridors, based on existing compressed topography (not survey DEM).
-// Flatten only the narrow road bench; surrounding hills retain natural contours.
-const gradeGrid=new Map(), GC=32;
-const gKey=(x,z)=>Math.floor(x/GC)+','+Math.floor(z/GC);
-function initGrades(){
-  for(const r of roads){
-    if(r.kind==='bridge'||r.kind==='expressway'||r.kind==='alley')continue;
-    const width=(r.laneW||LANE_W)*r.lanes/2+(r.median?1:0)+(r.sidewalk||0);
-    const reach=width+22;
-    const p=r.points.map(([x,z])=>({x,z,h:Math.max(naturalHeight(x,z),isWater(x,z)?3.6:.42)}));
-    if(p.length<2)continue;
-    // Bidirectional grade envelope: preserve elevation while limiting abrupt rises/drop-offs.
-    const grade=r.kind==='arterial'?.105:.16;
-    for(let pass=0;pass<3;pass++){
-      for(let k=1;k<p.length;k++){const a=p[k-1],b=p[k],d=Math.hypot(b.x-a.x,b.z-a.z);b.h=Math.min(b.h,a.h+d*grade);}
-      for(let k=p.length-2;k>=0;k--){const a=p[k+1],b=p[k],d=Math.hypot(b.x-a.x,b.z-a.z);b.h=Math.min(b.h,a.h+d*grade);}
-    }
-    // Where an original centreline goes over a waterway, keep a low bridge deck above water.
-    for(let k=0;k<p.length;k++)if(isWater(p[k].x,p[k].z)){
-      const q=p[k];q.h=Math.max(q.h,3.6);
-      for(let j=k-1;j>=0;j--){const a=p[j],b=p[j+1];a.h=Math.max(a.h,b.h-Math.hypot(a.x-b.x,a.z-b.z)*grade);if(a.h<=naturalHeight(a.x,a.z)+.05)break;}
-      for(let j=k+1;j<p.length;j++){const a=p[j],b=p[j-1];a.h=Math.max(a.h,b.h-Math.hypot(a.x-b.x,a.z-b.z)*grade);if(a.h<=naturalHeight(a.x,a.z)+.05)break;}
-    }
-    for(let k=1;k<p.length;k++){
-      const a=p[k-1],b=p[k],o={a,b,width,reach};
-      for(let gx=Math.floor((Math.min(a.x,b.x)-reach)/GC);gx<=Math.floor((Math.max(a.x,b.x)+reach)/GC);gx++)
-        for(let gz=Math.floor((Math.min(a.z,b.z)-reach)/GC);gz<=Math.floor((Math.max(a.z,b.z)+reach)/GC);gz++){const key=gx+','+gz;let arr=gradeGrid.get(key);if(!arr)gradeGrid.set(key,arr=[]);arr.push(o);}
-    }
-  }
-}
-initGrades();
-function gradedHeight(x,z,forRoad=false){
-  const base=naturalHeight(x,z);
-  if(!forRoad&&isWater(x,z))return base;
-  const near=gradeGrid.get(gKey(x,z));if(!near)return base;
-  let weight=0,sum=0,max=0;
-  for(const q of near){const {a,b,width,reach}=q,dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;if(l<.01)continue;
-    const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/l,0,1),d=Math.hypot(x-a.x-dx*t,z-a.z-dz*t);
-    if(d>reach)continue;
-    const w=1-smoothstep(width,reach,d);const k=w/Math.max(2,d+2)**2;
-    weight+=k;sum+=(a.h+(b.h-a.h)*t)*k;max=Math.max(max,w);
-  }
-  return weight?base*(1-max)+sum/weight*max:base;
-}
-export function terrainHeight(x,z){return gradedHeight(x,z,false);}
-export function roadTerrainHeight(x,z){return gradedHeight(x,z,true);}
-
-// 광안대교·부산항대교 중앙 좌표(빠른 이동 스폰용)
-export const bridges = {
-  gwangan: roads.find((r) => r.id === 'gwangan_upper'),
-  hangbu: roads.find((r) => r.id === 'hangbu'),
-};
-
+export const roads=ACTUAL_ROADS;
+export const junctions=ACTUAL_JUNCTIONS;
+// Anchor famous bridge fast-travel views to actual OSM bridge centerline.
+function longestBridge(pattern){return roads.filter(r=>r.kind==='bridge'&&pattern.test(r.name)).sort((a,b)=>b.length-a.length)[0]||roads.filter(r=>r.kind==='bridge').sort((a,b)=>b.length-a.length)[0];}
+export const bridges={gwangan:longestBridge(/광안대교|광안대로/),hangbu:longestBridge(/부산항대교/)};
 /* ================= 구역 · 건물 데이터 ================= */
 export const districts = [
   { id: 'haeundae', name: '해운대', x: 1800, z: -960, rx: 420, rz: 330 },
@@ -323,7 +196,7 @@ export const districts = [
   { id: 'busanport', name: '부산항', x: -900, z: 1120, rx: 360, rz: 300 },
   { id: 'songdo', name: '송도', x: -2500, z: 2250, rx: 330, rz: 330 },
   { id: 'deokcheon', name: '덕천·북구', x: -1500, z: -1900, rx: 700, rz: 500 },
-];
+].map(d=>({...d,x:d.x*LEGACY_X,z:d.z*LEGACY_Z,rx:d.rx*LEGACY_X,rz:d.rz*LEGACY_Z}));
 
 // 복층 교량(광안대교 상층 22m · 부산항대교 30m) 위 빠른 이동 지점 좌표 계산
 function polyMid(points) {
@@ -350,14 +223,14 @@ function polyMid(points) {
   const hm = polyMid(bridges.hangbu.points);
   for (const l of landmarks) {
     if (l.id === 'gwanganbridge') {
-      l.x = Math.round(gm.x); l.z = Math.round(gm.z); l.deckY = DECK_Y;
+      l.x = Math.round(gm.x); l.z = Math.round(gm.z); l.deckY = Math.max(terrainHeight(l.x,l.z)+6,DECK_Y);
       l.yaw = Math.atan2(gm.tx, gm.tz);
       l.camYaw = Math.atan2(-gm.tx, -gm.tz) + 0.5;
       l.camDist = 30; l.camPitch = 0.22;
-      l.desc = '광안대교 복층 현수교 · 상층 22m / 하층 12m 도로 주행';
+      l.desc = '광안대교 실제 OSM 도로 · 교량 높이 추정';
     }
     if (l.id === 'busanport') {
-      l.x = Math.round(hm.x); l.z = Math.round(hm.z); l.deckY = 30;
+      l.x = Math.round(hm.x); l.z = Math.round(hm.z); l.deckY = Math.max(terrainHeight(l.x,l.z)+6,30);
       l.yaw = Math.atan2(hm.tx, hm.tz);
       l.camYaw = Math.atan2(-hm.tx, -hm.tz) + 0.55;
       l.camDist = 34; l.camPitch = 0.22;
@@ -367,10 +240,10 @@ function polyMid(points) {
 // 광안대교 하층 빠른 이동용 보조 지점 (지도·테스트 API용)
 export const gwanganLowerSpot = (() => { const m = polyMid(bridges.gwangan.points); return { x: Math.round(m.x), z: Math.round(m.z), y: DECK_Y_LOWER, tx: m.tx, tz: m.tz }; })();
 
-export const buildings = BUILDINGS;
+export const buildings = ACTUAL_BUILDINGS;
 
 export const mapInfo = {
   center: [LON0, LAT0],
-  scaleNote: '부산 실제 지리 1/3 수평 압축 · 1유닛=1m 실척 · 7,000m × 7,000m',
+  scaleNote: '실제 OSM 도로 및 Copernicus GLO-30, 1유닛≈1m · 21km×21km',
   worldSize: WORLD_SIZE,
 };

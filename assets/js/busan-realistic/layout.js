@@ -3,8 +3,8 @@
 //    (roads.js 표본화 · buildings.js 배치 · landmarks.js 랜드마크 지오메트리/장애물 · world.js 수목/스폰이 모두 이 모듈을 공유)
 import * as T from '../landing/vendor/three.module.min.js';
 import {
-  LANE_W, roads, landmarks, terrainHeight, isWater, beachAt, inRiver, parkAt, hash2, clamp,
-} from './map.js?v=20261231busan3';
+  LANE_W, roads, legacyLandmarks as landmarks, LEGACY_X, LEGACY_Z, terrainHeight, isWater, beachAt, inRiver, parkAt, hash2, clamp,
+} from './map.js?v=20261231busan8';
 
 /* ================= 규칙 상수 ================= */
 export const LAYOUT_RULES = {
@@ -68,7 +68,7 @@ export function sampleRoadRibbon(def) {
   for (let i=0;i<pts.length-1;i++) {
     const a=pts[i], b=pts[i+1], l=Math.hypot(b[0]-a[0],b[1]-a[1]);
     if (l<0.05) continue;
-    const n=Math.max(1,Math.ceil(l/5));
+    const n=Math.max(1,Math.ceil(l/20)); // ★ busan8: 5m→20m 적응 표본화 (959k→~310k 표본, DEM 30m 해상도와 정합)
     for(let k=0;k<n;k++) sp.push({x:a[0]+(b[0]-a[0])*k/n,z:a[1]+(b[1]-a[1])*k/n});
   }
   const end=pts[pts.length-1]; sp.push({x:end[0],z:end[1]});
@@ -178,91 +178,12 @@ class Grid {
 }
 
 /* ================= 감천문화마을 계단식 주택 (결정적 배치 · 도로·수면 회피) ================= */
-let _gamcheon = null;
-export function gamcheonHouses() {
-  if (_gamcheon) return _gamcheon;
-  const L = landmarks.find((l) => l.id === 'gamcheon'); const cx = L.x, cz = L.z;
-  const segs = roadCorridorSegs(LAYOUT_RULES.roadMargin);
-  const clearOfRoadsWater = (hx, hz, w, d, yaw) => {
-    const O = obb(hx, hz, w, d, yaw); const bb = obbBBox(O, 2);
-    for (const sg of segs) {
-      const sb = sg.bb;
-      if (sb[0] > bb[1] || sb[1] < bb[0] || sb[2] > bb[3] || sb[3] < bb[2]) continue;
-      if (satDepth(O, sg.O, 0) > 0) return false;
-    }
-    // 경계 표본 + 여유
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const pt = (lx, lz) => [hx + lx * c + lz * s, hz - lx * s + lz * c];
-    const hw = w / 2, hd = d / 2;
-    const edges = [[[-hw, hd], [hw, hd], s, c], [[hw, hd], [hw, -hd], c, -s], [[hw, -hd], [-hw, -hd], -s, -c], [[-hw, -hd], [-hw, hd], -c, s]];
-    for (const [a, b, nx, nz] of edges) {
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]); const n = Math.max(1, Math.ceil(len / 2.5));
-      for (let k = 0; k <= n; k++) {
-        const t = k / n; const p = pt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
-        if (waterAt(p[0], p[1])) return false;
-        if (waterAt(p[0] + nx * LAYOUT_RULES.waterMargin, p[1] + nz * LAYOUT_RULES.waterMargin)) return false;
-      }
-    }
-    return true;
-  };
-  const placed = [];
-  for (let row = 0; row < 8; row++) {
-    const zBase = cz + 74 - row * 17;
-    const nHouse = 5 + ((row * 3) % 3);
-    for (let h = 0; h < nHouse; h++) {
-      const bx0 = cx - 66 + h * 21 + (hash2(row, h, 3) - 0.5) * 6 + (row % 2) * 6;
-      const bz0 = zBase + (hash2(row, h, 5) - 0.5) * 6;
-      const w = 8.2 + hash2(row, h, 9) * 4.2, d = 7.4 + hash2(row, h, 11) * 3.2;
-      const yaw = (hash2(row, h, 13) - 0.5) * 0.35 + (row % 2 ? 0.08 : -0.05);
-      let chosen = null;
-      for (const [ox, oz] of [[0, 0], [-4, 0], [4, 0], [0, -3], [0, 3], [-8, 0], [8, 0]]) {
-        const hx = bx0 + ox, hz = bz0 + oz;
-        if (!clearOfRoadsWater(hx, hz, w, d, yaw)) continue;
-        let clash = false;
-        for (const p of placed) {
-          if (satDepth(obb(hx, hz, w, d, yaw), obb(p.x, p.z, p.w, p.d, p.yaw), 0.5) > 0) { clash = true; break; }
-        }
-        if (clash) continue;
-        chosen = { x: hx, z: hz, w, d, yaw, row, h };
-        break;
-      }
-      if (chosen) placed.push(chosen);
-    }
-  }
-  _gamcheon = placed;
-  return placed;
-}
-
-/* ================= 부산항 컨테이너 더미 (결정적 배치 · landmarks.js와 동일 규칙) ================= */
-let _containers = null;
-export function portContainers() {
-  if (_containers) return _containers;
-  const segs = roadCorridorSegs(LAYOUT_RULES.roadMargin);
-  const out = [];
-  for (let i = 0; i < 90; i++) {
-    const x = -1480 + hash2(i, 1, 9) * 640, z = 1200 + hash2(i, 2, 9) * 130;
-    if (terrainHeight(x, z) < 0.6) continue;
-    const stack = 1 + Math.floor(hash2(i, 3, 9) * 3);
-    const yaw = hash2(i, 5, 9) * 0.3;
-    // 부산항대교 corridor(고가 하부 포함)와 겹치는 더미는 제외
-    const O = obb(x, z, 12, 2.5, yaw); const bb = obbBBox(O, 2);
-    let clash = false;
-    for (const sg of segs) {
-      const sb = sg.bb;
-      if (sb[0] > bb[1] || sb[1] < bb[0] || sb[2] > bb[3] || sb[3] < bb[2]) continue;
-      if (satDepth(O, sg.O, 0) > 0) { clash = true; break; }
-    }
-    if (clash) continue;
-    out.push({ x, z, stack, yaw, w: 12, d: 2.5 });
-  }
-  _containers = out;
-  return out;
-}
-
-/* ================= 랜드마크 보호 구역 =================
-   반환 항목: { kind:'box', x,z,w,d,yaw, m } | { kind:'circle', x,z,r, m } | { kind:'ellipse', x,z,rx,rz, m }
-   m: 보호구역 여유 배율(기본 1 → LAYOUT_RULES.landmarkMargin × m). solid:true면 플레이어·차량 장애물. */
+export function gamcheonHouses(){return [];}
+export function portContainers(){return [];}
+let cachedZones;
+export function landmarkGroupSafe(id){return landmarkZones().some(z=>z.group===id&&z.solid);}
 export function landmarkZones() {
+  if(cachedZones)return cachedZones;
   const Z = [];
   const box = (name, group, x, z, w, d, yaw = 0, m = 1, solid = true, virtual = false) => Z.push({ kind: 'box', name, group, x, z, w, d, yaw, m, solid, virtual });
   const circ = (name, group, x, z, r, m = 1, solid = true, virtual = false) => Z.push({ kind: 'circle', name, group, x, z, r, m, solid, virtual });
@@ -328,7 +249,32 @@ export function landmarkZones() {
   for (const [px, pz] of PORT_CRANES) box('부산항 크레인', 'port', px, pz, 20, 20, 0, 0.67);
   for (const c of portContainers()) box('부산항 컨테이너', 'port', c.x, c.z, c.w, c.d, c.yaw, 0.4);
 
-  return Z;
+  // Old compressed landmark models are allowed only where their complete conservative
+  // bounding boxes do not touch any surveyed road (including pedestrian ways).
+  const scale=Math.max(LEGACY_X,LEGACY_Z);
+  const zones=Z.filter(z=>z.solid&&!['gamcheon','port'].includes(z.group)).map(z=>{
+    const out={...z,x:z.x*LEGACY_X,z:z.z*LEGACY_Z};
+    if(z.kind==='box'){const c=Math.abs(Math.cos(z.yaw)),t=Math.abs(Math.sin(z.yaw));out.w=(c*z.w+t*z.d)*scale;out.d=(t*z.w+c*z.d)*scale;out.yaw=0;}
+    else out.r=z.r*scale;
+    return out;
+  });
+  const bad=new Set();
+  for(const z of zones){
+    if(bad.has(z.group))continue;
+    const O=obb(z.x,z.z,z.w??z.r*2,z.d??z.r*2,0),bb=obbBBox(O,2);
+    outer:for(const d of roads){
+      if(d.tunnel||d.layer<0)continue;
+      const r=(d.width||d.lanes*d.laneW)/2+(d.sidewalk||0)+1;
+      for(let j=1;j<d.points.length;j++){
+        const a=d.points[j-1],b=d.points[j];
+        if(Math.max(a[0],b[0])+r<bb[0]||Math.min(a[0],b[0])-r>bb[1]||Math.max(a[1],b[1])+r<bb[2]||Math.min(a[1],b[1])-r>bb[3])continue;
+        const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;
+        const B={cx:(a[0]+b[0])/2,cz:(a[1]+b[1])/2,hw:l/2+r,hd:r,ux:dx/l,uz:dz/l,vx:-dz/l,vz:dx/l};
+        if(satDepth(O,B,1)>0){bad.add(z.group);break outer;}
+      }
+    }
+  }
+  return cachedZones=zones.filter(z=>!bad.has(z.group));
 }
 
 /* 랜드마크 고유 야드(도로·건물 제외에 쓰이는 보호구역만; 지형 검사용) */
@@ -337,6 +283,16 @@ export function zoneMarginOf(z, margin) { return margin * (z.m === undefined ? 1
 /* ================= 일반 건물 배치 해결 ================= */
 export function resolveBuildingPlacements(rawBuildings, opts = {}) {
   const R = { ...LAYOUT_RULES, ...opts };
+  if(rawBuildings[0]?.real){
+    const zones=landmarkZones(),placed=[],skipped=[];
+    for(let i=0;i<rawBuildings.length;i++){
+      const b=rawBuildings[i],O=obb(b.x,b.z,b.w,b.d,-b.yaw);
+      const clash=zones.some(z=>z.kind==='box'?satDepth(O,obb(z.x,z.z,z.w,z.d,0),1)>0:circleDepth(z.x,z.z,z.r+1,O)>0);
+      if(clash){skipped.push({...b,index:i,reason:'landmark'});continue;}
+      placed.push({...b,index:i,scale:1,moved:false,...groundFit(b.x,b.z,b.w,b.d,b.yaw,b.h)});
+    }
+    return {placed,skipped,rules:R,stats:{raw:rawBuildings.length,placed:placed.length,skipped:skipped.length,moved:0,shrunk:0,skippedBy:{landmark:skipped.length},keptRatio:placed.length/rawBuildings.length}};
+  }
   const segs = roadCorridorSegs(R.roadMargin);
   const zones = landmarkZones();
 
