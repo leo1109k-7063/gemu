@@ -241,7 +241,7 @@ body.touch .inventoryDialog { height:min(750px,98dvh); }
 .mcGrid.g9 { grid-template-columns:repeat(9,minmax(0,1fr)); }
 .mcGrid.g2 { grid-template-columns:repeat(2,minmax(0,1fr)); max-width:104px; }
 .mcGrid.g3 { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:156px; }
-.mcSlot { position:relative; aspect-ratio:1/1; min-width:0; width:100%; border-radius:8px; border:1px solid #ffffff22; background:#12262299; display:grid; place-items:center; padding:0; overflow:visible; color:#f0f3e2; touch-action:manipulation; }
+.mcSlot { position:relative; aspect-ratio:1/1; min-width:0; width:100%; border-radius:8px; border:1px solid #ffffff22; background:#12262299; display:grid; place-items:center; padding:0; overflow:visible; color:#f0f3e2; touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 .mcSlot.has { background:#1c3a33cc; border-color:#ffffff3a; }
 .mcSlot:hover { border-color:#e6d99d; background:#25463d; }
 .mcSlot.sel { box-shadow:0 0 0 2px #e8d68d inset; border-color:#e8d68d; }
@@ -257,6 +257,14 @@ body.touch .inventoryDialog { height:min(750px,98dvh); }
 .mcSlot.mcResult { width:clamp(52px,12vw,64px); border:2px solid #e8d68d88; background:#1a352e; }
 .mcSlot.mcResult.off { opacity:.45; border-color:#ffffff22; }
 .mcSlot.mcResult.empty:after { content:'?'; font-size:22px; color:#ffffff33; }
+.mcBtn, .mcTouch, .mcCraftRow, .mcBookList { touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+.inventoryDialog { touch-action:manipulation; }
+.mcTouch .mcBtn { touch-action:manipulation; -webkit-touch-callout:none; }
+.rdBox { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 2px; padding:8px 10px; border:1px solid #ffffff24; border-radius:10px; background:#ffffff08; font-size:12px; color:#e8efdc; }
+.rdBox input[type=range] { flex:1; min-width:120px; accent-color:#dbe7ae; touch-action:manipulation; }
+.rdBox span { font-weight:800; color:#f4f0c8; white-space:nowrap; }
+.rdBox small { flex-basis:100%; color:#a9bfb0; font-size:10px; }
+
 .mcCraftRow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .mcCraftRow .mcArrow { font-size:22px; color:#dfd59b; font-weight:900; }
 .mcBtns,.mcTouch { display:flex; gap:6px; flex-wrap:wrap; }

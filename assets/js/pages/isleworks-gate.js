@@ -5,12 +5,12 @@ import { testerStatus, testerError } from '../tester-api.js?v=63';
 import { createIsleNet, isleJoinWorld } from './isleworks-multi.js?v=20261231isle3';
 
 const $ = (id) => document.getElementById(id);
-const GAME_SRC = '../assets/js/pages/isleworks_workshops.js?v=20261231isle4';
+const GAME_SRC = '../assets/js/pages/isleworks_workshops.js?v=20261231isle5';
 let busy = false;
 
 function loadGame() {
   const catalog=document.createElement('script');
-  catalog.src='../assets/js/pages/isleworks-catalog.js?v=20261231isle4';
+  catalog.src='../assets/js/pages/isleworks-catalog.js?v=20261231isle5';
   catalog.onerror=()=>{$('error').style.display='grid';};
   catalog.onload=()=>{
   const s = document.createElement('script');
