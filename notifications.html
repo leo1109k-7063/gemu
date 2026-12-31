@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="assets/css/design.css">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/game-new.css">
-  <link rel="stylesheet" href="assets/css/notifications.css?v=20261223glucky1">
+  <link rel="stylesheet" href="assets/css/notifications.css?v=20261231gemini1">
   <link rel="stylesheet" href="assets/css/responsive.css?v=20261221resp2">
   <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -55,6 +55,14 @@
           <input id="newChatSearch" type="search" maxlength="16" placeholder="닉네임 검색" aria-label="편지 보낼 닉네임 검색" autocomplete="off">
           <div id="newChatResults" class="new-chat-results"></div>
         </div>
+        <button type="button" id="geminiChatCard" class="gemini-chat-card" aria-label="다루 AI 챗봇 열기">
+          <span class="gemini-chat-icon" aria-hidden="true">✨</span>
+          <span class="gemini-chat-body">
+            <span class="gemini-chat-name">다루</span>
+            <span class="gemini-chat-sub">AI 챗봇 · 파일 · 이미지</span>
+          </span>
+          <span class="gemini-chat-badge">AI</span>
+        </button>
         <button type="button" id="globalChatCard" class="global-chat-card" aria-label="전체 채팅방 열기">
           <span class="global-chat-icon" aria-hidden="true">🌐</span>
           <span class="global-chat-body">
@@ -108,6 +116,28 @@
           <p id="chatStatus" class="chat-status" role="status"></p>
           <div id="chatToast" class="chat-toast" role="status" aria-live="polite" hidden></div>
         </div>
+
+        <!-- ✨ 다루 AI 챗봇 (Edge Function gemini-chat · 대화 내역 localStorage) -->
+        <div class="chat-conv gemini-conv" id="geminiConv" hidden>
+          <div class="chat-conv-head gemini-conv-head">
+            <button type="button" id="geminiBack" class="chat-back" aria-label="목록으로">← 목록으로</button>
+            <strong id="geminiTitle">✨ 다루</strong>
+            <span class="chat-peer-sub" id="geminiSub">AI 챗봇 · 파일 · 이미지</span>
+            <button type="button" id="geminiClear" class="chat-refresh gemini-clear" aria-label="대화 지우기" title="대화 지우기">🗑</button>
+          </div>
+
+          <div id="geminiMessages" class="chat-messages gemini-messages" tabindex="0" aria-live="off"></div>
+
+          <div id="geminiAttachPreview" class="gemini-attach-preview" hidden></div>
+
+          <form id="geminiComposer" class="chat-composer gemini-composer" autocomplete="off">
+            <button type="button" id="geminiAttachBtn" class="gemini-attach-btn" aria-label="파일 또는 이미지 첨부" title="파일 · 이미지 첨부">📎</button>
+            <input type="file" id="geminiFileInput" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,application/pdf,.pdf,.txt,.md,.csv,.json,.html,.htm,.sql,.js,.mjs,.ts,.css,.py,.xml,.yml,.yaml,.log" multiple hidden>
+            <textarea id="geminiInput" rows="1" maxlength="8000" enterkeyhint="send" placeholder="다루에게 물어보기" aria-label="다루에게 보낼 메시지 입력"></textarea>
+            <button type="submit" id="geminiSendBtn" class="chat-send-btn gemini-send-btn" aria-label="전송">전송</button>
+          </form>
+          <p id="geminiStatus" class="chat-status gemini-status" role="status"></p>
+        </div>
       </section>
     </section>
   </div>
@@ -137,6 +167,6 @@
   </div>
 </main>
 
-<script type="module" src="assets/js/pages/notifications.js?v=20261223green1"></script>
+<script type="module" src="assets/js/pages/notifications.js?v=20261231gemini1"></script>
 </body>
 </html>

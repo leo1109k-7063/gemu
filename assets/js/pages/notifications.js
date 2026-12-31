@@ -14,6 +14,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { avatarSVG } from '../avatar.js?v=71fix2';
 import { renderEmoticonBubble } from '../chat-emoticons.js?v=20261223gchat1';
 import { coinToSilver, silverToCoin, money } from '../acx-api.js?v=20261222notif1';
+import { initGeminiChat, showGeminiChat } from './gemini-chat.js?v=20261231gemini1';
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 3500;
@@ -256,6 +257,7 @@ function applyLettersEnabled(enabled) {
     state.peer = null;
     state.peerProfile = null;
     state.mode = 'dm';
+    closeGeminiView();
     $('panelChat')?.classList.remove('conv-open');
   }
   if (!on && state.tab === 'chat') setTab('alerts', { silent: true });
@@ -581,9 +583,37 @@ async function refreshThreads(silent = false) {
   }
 }
 
+/* ---------- ✨ 다루 AI 챗봇 (notifications.html 고정 카드 · gemini-chat.js 모듈) ---------- */
+function closeGeminiView() {
+  const conv = $('geminiConv');
+  if (conv) conv.hidden = true;
+  $('geminiChatCard')?.classList.remove('active');
+  if (state.mode === 'gemini') state.mode = 'dm';
+}
+
+function openGemini() {
+  state.mode = 'gemini';
+  state.peer = null;
+  state.peerProfile = null;
+  state.messages = [];
+  state.msgSig = '';
+  $('newChatBox') && ($('newChatBox').hidden = true);
+  $('chatTransferPanel') && ($('chatTransferPanel').hidden = true);
+  $('chatEmpty').hidden = true;
+  $('chatConv').hidden = true;
+  $('geminiConv').hidden = false;
+  $('panelChat').classList.add('conv-open');
+  $('globalChatCard')?.classList.remove('active');
+  $('geminiChatCard')?.classList.add('active');
+  setChatStatus('');
+  renderThreads();
+  showGeminiChat();
+}
+
 /* ---------- 대화 창 ---------- */
 function openPeer(peerId, nickname) {
   if (!state.lettersEnabled || !peerId) return;
+  closeGeminiView();
   state.mode = 'dm';
   state.peer = { id: peerId, nickname: nickname || '' };
   const known = state.threads.find(t => t.peer_id === peerId);
@@ -610,6 +640,7 @@ function openPeer(peerId, nickname) {
 // 🌐 전체 채팅방 — 모든 유저 참여 · 실시간 · 💸 선착순 1명 송금 봉투
 function openGlobal() {
   if (!state.lettersEnabled) return;
+  closeGeminiView();
   state.mode = 'global';
   state.peer = null;
   state.peerProfile = null;
@@ -631,6 +662,7 @@ function openGlobal() {
 }
 
 function closePeer() {
+  closeGeminiView();
   state.peer = null;
   state.peerProfile = null;
   state.mode = 'dm';
@@ -1370,6 +1402,8 @@ function bindEvents() {
   });
 
   $('globalChatCard')?.addEventListener('click', openGlobal);
+  $('geminiChatCard')?.addEventListener('click', openGemini);
+  $('geminiBack')?.addEventListener('click', closePeer);
 
   $('chatBack')?.addEventListener('click', closePeer);
   $('chatRefresh')?.addEventListener('click', () => {
@@ -1440,6 +1474,7 @@ async function init() {
   $('notifApp').hidden = false;
   applyInputMode();
   bindEvents();
+  initGeminiChat({ getBankToken, isMobileInput });
   await loadAlerts();
   await refreshThreads(true);
   const wanted = new URLSearchParams(location.search).get('tab');
