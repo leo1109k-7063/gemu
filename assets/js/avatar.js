@@ -2,7 +2,7 @@
 // 망점 무늬 3단계(밝음·중간·어두움)는 캐릭터마다 접두어를 붙인 <pattern>으로 만든다.
 // 작은 크기일수록 점 간격과 선 굵기를 키워 뭉개지지 않게 한다.
 
-import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s1';
+import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s2';
 
 const INK = '#15171C';
 const PAPER = '#fff';
