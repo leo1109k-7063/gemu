@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>2027 정미년 신정 이벤트 아이템 4종 — JS 디자인 시안 V3</title>
+<title>2027 정미년 신정 이벤트 아이템 4종 — JS 디자인 시안 V4</title>
 <link rel="stylesheet" href="../assets/css/design.css?v=2027s1">
 <style>
   :root { --gold:#F3C24E; --gold2:#FFE9A8; --red:#C8202C; --bg0:#160510; --bg1:#2A0A16; --line:rgba(243,194,78,.35); --txt:#FBEFE6; --dim:#D3B9AE; }
@@ -76,7 +76,7 @@
   <header class="top">
     <div>
       <span class="badge">디자인 시안 · DB 지급·상점 노출 없음</span>
-      <h1>🐏 2027 <span class="han">丁未年</span> 정미년 신정 이벤트<br>무료 지급 아이템 4종 — V3 황금 밸런스</h1>
+      <h1>🐏 2027 <span class="han">丁未年</span> 정미년 신정 이벤트<br>무료 지급 아이템 4종 — V4 펫 다듬기</h1>
       <p class="sub">AI 이미지가 아닌 <b>실제 gemu 아바타 렌더러 규격(120×120 SVG · assets/js/avatar.js + PARTS)</b> 그대로 그린 시안입니다.
       확인 후 <code>avatar_items</code> 행만 넣으면 상점·아바타에 그대로 붙습니다.</p>
     </div>
@@ -122,10 +122,10 @@
 
     <article class="panel">
       <h3>2027 기념 펫 <span class="kind">펫</span></h3>
-      <p class="lead">둥실 떠오르며 나는 보송보송한 붉은 양(<code>fx-float</code>·깃털 결 아기 천사 날개 <code>fx-flap</code>). 초롱초롱 큰 눈·핑크 볼터치·작은 꼬리, 몸통 옆면에 입체 금색 <b>2027</b>.</p>
+      <p class="lead">둥실 떠오르며 나는 보송보송한 붉은 양(<code>fx-float</code>). 날개를 걷어 내고 양쪽 귀를 얼굴 위쪽에 나란히 단 동글동글한 모습 — 초롱초롱 큰 눈·핑크 볼터치·작은 꼬리, 몸통 옆면에 입체 금색 <b>2027</b>.</p>
       <div class="row" style="align-items:flex-start">
         <div class="stack"><div class="frame f-big" id="pet-big"></div><div class="cap"><b>나는 모습</b> · 금색 2027</div></div>
-        <div class="stack"><div class="frame f-mid" id="pet-near"></div><div class="cap">아바타 옆에 붙은 <b>실제 배율</b>(×1.5)</div></div>
+        <div class="stack"><div class="frame f-mid" id="pet-near"></div><div class="cap">아바타 옆에 붙은 <b>실제 배율</b>(×1.34)</div></div>
       </div>
     </article>
   </section>
@@ -152,19 +152,19 @@
 
   <footer>
     <b>구성 파일</b> — <code>assets/js/event-2027-items.js</code>(4종 PARTS + 메타 + 독립 아이콘) · <code>assets/js/avatar-parts.js</code>(EVENT_2027_PARTS 합치기 1줄) ·
-    <code>assets/js/avatar.js</code>(<code>cover:'frame'</code> 얼굴 열린 후드 링 레이어 · <code>hoof</code> 발굽 · <code>sleeveFill</code> 소매 단색) · <code>assets/css/design.css</code>(<code>fx-flap</code> 날갯짓) · <code>tester/event-2027-preview.html</code>(이 페이지)<br>
+    <code>assets/js/avatar.js</code>(<code>cover:'frame'</code> 얼굴 열린 후드 링 레이어 · <code>hoof</code> 발굽 · <code>sleeveFill</code> 소매 단색 · 펫 배치) · <code>assets/css/design.css</code> · <code>tester/event-2027-preview.html</code>(이 페이지)<br>
     <b>아이템 ID</b> — <code>acc_bokjumeoni_2027</code> · <code>bg_jeongmi_2027</code> · <code>outfit_red_sheep_2027</code> · <code>pet_yeong_2027</code> &nbsp;|&nbsp;
     <b>주의</b> — 시안 단계: Supabase <code>avatar_items</code> 행 추가·지급·상점/홈 노출 없음.
   </footer>
 </div>
 
 <script type="module">
-import { mountAvatar, normalize } from '../assets/js/avatar.js?v=2027s3';
-import { PARTS } from '../assets/js/avatar-parts.js?v=2027s3';
-import { EVENT_2027_META, bokjumeoniIconSVG } from '../assets/js/event-2027-items.js?v=2027s3';
+import { mountAvatar, normalize } from '../assets/js/avatar.js?v=2027s4';
+import { PARTS } from '../assets/js/avatar-parts.js?v=2027s4';
+import { EVENT_2027_META, bokjumeoniIconSVG } from '../assets/js/event-2027-items.js?v=2027s4';
 
 const $ = (id) => document.getElementById(id);
-const PET_VB = '53 0 75 60'; // 펫 단독 클로즈업 범위 (날개·궤적·반짝이 포함)
+const PET_VB = '67 2 56 56'; // 펫 단독 클로즈업 범위 (V4: 날개 삭제 후 몸통·귀·반짝이에 맞춰 조임)
 const base = normalize({});
 const LOOK = {
   bg:      { ...base, bg: 'bg_jeongmi_2027' },

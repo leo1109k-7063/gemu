@@ -1,9 +1,9 @@
-// 2027 정미년(丁未年) 신정 이벤트 · 무료 지급 아이템 4종 — JS 드로잉 시안 모듈 (V3)
+// 2027 정미년(丁未年) 신정 이벤트 · 무료 지급 아이템 4종 — JS 드로잉 시안 모듈 (V4)
 // 기존 아바타 렌더러(assets/js/avatar.js · avatar-parts.js, 120×120 SVG 규격)에 그대로 얹히는 PARTS 형태다.
 //   복주머니       → acc   (layer:'body', 손에 들리는 소품) + 독립 슬롯 아이콘 bokjumeoniIconSVG()  ※ V1 원문 복구
 //   정미년 배경    → bg    (원형 배경, 위쪽에 丁未年 금박 명판)                                    ※ V1 원문 복구
 //   붉은 양 슈트   → outfit (cover:'frame' — 얼굴은 살리고 얼굴 둘레 양털 후드 링만 두른다, 뿔 없음·작은 귀·금방울) ※ V1 기반
-//   2027 기념 펫   → pet   (둥실 나는 붉은 양, 몸에 금색 그라데이션 2027)                            ※ V2 기반 퀄 업
+//   2027 기념 펫   → pet   (둥실 나는 붉은 양, 날개 없이 양쪽 귀를 얼굴 위쪽에 대칭으로, 몸에 금색 2027)     ※ V4 다듬기
 // ※ 시안 단계: 여기서는 PARTS 에만 병합될 뿐, avatar_items DB 행·상점 노출은 없다.
 
 export const EVENT_2027_META = {
@@ -25,7 +25,7 @@ export const EVENT_2027_META = {
     },
     {
       id: 'pet_yeong_2027', name: '2027 기념 펫', slot: 'pet', kind: '펫',
-      desc: '둥실 나는 붉은 양 — 깃털 결 아기 천사 날개와 부유 모션, 몸에 입체 금색 2027.',
+      desc: '둥실 나는 붉은 양 — 얼굴 위쪽 양쪽 귀와 부유 모션, 몸에 입체 금색 2027.',
     },
   ],
 };
@@ -172,13 +172,13 @@ function jeongmiBgMarkup(k) {
       `</g>` +
       // 먼 바다의 작은 배 실루엣
       `<g opacity=".85"><path d="M26 108.5 H38 L35.6 111.6 H28.4 Z" fill="#1A0A22"/><path d="M32 108.5 V102.6 L37 107.2 H32.4 Z" fill="#FFB36B" opacity=".85"/></g>` +
-      // 위쪽 한자 명판 丁未年 — 머리카락(정수리 y≈21.5)에 가리지 않게 원 위쪽 가장자리를 따라 얇게
-      `<path d="M32.6 6.6 Q60 2.2 87.4 6.6 L92.6 19.2 Q60 21.8 27.4 19.2 Z" fill="#3A0912" fill-opacity=".84" stroke="url(#${id}-jmgold)" stroke-width="1.05" stroke-linejoin="round"/>` +
-      `<path d="M36.4 8.2 Q60 4.4 83.6 8.2 L87.6 17.9 Q60 20.1 32.4 17.9 Z" fill="none" stroke="#FFDD86" stroke-width=".4" stroke-dasharray="1.2 1.4" opacity=".85"/>` +
-      `<g font-family="${HAN}" font-weight="900" font-size="11.8" text-anchor="middle" fill="url(#${id}-jmgold)" stroke="#3F0A0E" stroke-width=".7" paint-order="stroke fill" stroke-linejoin="round">` +
-        `<text x="42" y="16.4">丁</text><text x="60" y="16.4">未</text><text x="78" y="16.4">年</text>` +
+      // 위쪽 한자 명판 丁未年 — 머리카락(정수리 y≈21.5)·양 후드 꼭대기(y≈9.4)와 겹침을 줄이려 원 위쪽 가장자리를 따라 더 얇고 낮게
+      `<path d="M32.6 4.8 Q60 0.6 87.4 4.8 L92.2 16.4 Q60 19.0 27.8 16.4 Z" fill="#3A0912" fill-opacity=".84" stroke="url(#${id}-jmgold)" stroke-width="1.05" stroke-linejoin="round"/>` +
+      `<path d="M36.4 6.2 Q60 2.2 83.6 6.2 L87.4 15.1 Q60 17.3 32.6 15.1 Z" fill="none" stroke="#FFDD86" stroke-width=".4" stroke-dasharray="1.2 1.4" opacity=".85"/>` +
+      `<g font-family="${HAN}" font-weight="900" font-size="10.3" text-anchor="middle" fill="url(#${id}-jmgold)" stroke="#3F0A0E" stroke-width=".7" paint-order="stroke fill" stroke-linejoin="round">` +
+        `<text x="42" y="13.4">丁</text><text x="60" y="13.4">未</text><text x="78" y="13.4">年</text>` +
       `</g>` +
-      `<path d="M30.4 15.6 l1.05 -1.05 l1.05 1.05 l-1.05 1.05 Z M87.5 15.6 l1.05 -1.05 l1.05 1.05 l-1.05 1.05 Z" fill="#FFDD86" opacity=".9"/>` +
+      `<path d="M30.6 13.4 l1.05 -1.05 l1.05 1.05 l-1.05 1.05 Z M89.4 13.4 l1.05 -1.05 l1.05 1.05 l-1.05 1.05 Z" fill="#FFDD86" opacity=".9"/>` +
     `</g>` +
     `<circle cx="60" cy="60" r="57.4" fill="none" stroke="#FFD873" stroke-width=".9" opacity=".55"/>` +
     `<circle cx="60" cy="60" r="58" fill="none" ${sw(k, 0.9)}/>`;
@@ -292,22 +292,7 @@ function redSheepOutfitOver(k) {
 function yeongoPetDraw(k) {
   const id = k.id;
   const line = (w = 1) => `stroke-width="${((k.sw ?? 2.4) * w).toFixed(2)}"`;
-  // 아기 천사 날개 — 깃털 3장이 부챗살처럼 펼쳐진 하얀/크림 날개 (fx-flap 유지)
-  const wing = (flip) => {
-    const st = ((k.sw ?? 2.4) * 0.56).toFixed(2);
-    const feather = (cx, cy, rx, ry, rot, quill, hi) =>
-      `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${cx} ${cy})" fill="url(#${id}-petwing)" stroke="#B9785A" stroke-width="${st}"/>` +
-      (hi ? `<ellipse cx="${cx - 0.6}" cy="${cy - 0.6}" rx="${rx * 0.62}" ry="${ry * 0.48}" transform="rotate(${rot} ${cx - 0.6} ${cy - 0.6})" fill="#FFFFFF" opacity=".8"/>` : '') +
-      `<path d="${quill}" fill="none" stroke="#D9A86A" stroke-width=".5" stroke-linecap="round"/>`;
-    return `<g${flip ? ` transform="translate(202 0) scale(-1 1)"` : ''} style="${FLAT}">` +
-      `<g class="fx-flap" style="transform-box:view-box;transform-origin:95px 29px">` +
-        feather(87.2, 20.4, 7.8, 3.25, -38, 'M90.6 23.8 L83.4 16.2', true) +
-        feather(87.6, 25.4, 7.6, 3.15, -14, 'M92.4 27.1 L83 23.2', true) +
-        feather(89.2, 30.0, 6.4, 2.8, 6, 'M94.2 30.3 L84.8 29.6', false) +
-        `<circle cx="93.4" cy="29" r="2.3" fill="#FFF9EE" stroke="#B9785A" stroke-width="${st}"/>` +
-      `</g>` +
-    `</g>`;
-  };
+  // V4: 날개(하얀 동그라미 3장 부채꼴 + 깃대 선)는 완전히 삭제 — 부유 모션(fx-float)과 작은 구름만 남긴다
   // 부드러운 2~3톤 붉은 양털 몸통
   const body = [
     [101, 35.2, 9.4], [93.2, 36.4, 5.4], [108.8, 36.4, 5.4], [96.4, 29.8, 5.5], [105.6, 29.8, 5.5],
@@ -320,13 +305,8 @@ function yeongoPetDraw(k) {
       `<linearGradient id="${id}-petgold" x1="0" y1="0" x2="0" y2="1">` +
         `<stop offset="0" stop-color="#FFF8CC"/><stop offset=".45" stop-color="#FFD64F"/><stop offset="1" stop-color="#D9880F"/>` +
       `</linearGradient>` +
-      `<linearGradient id="${id}-petwing" x1="0" y1="0" x2="0" y2="1">` +
-        `<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFEED2"/>` +
-      `</linearGradient>` +
     `</defs>` +
     `<g class="fx-float">` +
-      // 위로 펼친 아기 천사 날개 두 장 (몸통 뒤)
-      wing(false) + wing(true) +
       // 동글동글 발굽 다리 4개
       `<g fill="#43201F" stroke="#2A0F10" stroke-width="${((k.sw ?? 2.4) * 0.45).toFixed(2)}">` +
         `<rect x="93.1" y="41.8" width="3.2" height="5.6" rx="1.6"/>` +
@@ -348,16 +328,18 @@ function yeongoPetDraw(k) {
       `</g><g fill="url(#${id}-petwool)">` +
         body.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('') +
       `</g>` +
-      // 볼륨 하이라이트 + 털 결
-      `<ellipse cx="100.4" cy="30.4" rx="5.6" ry="2.6" fill="#FF9A9E" opacity=".38"/>` +
+      // 털 결 (V4: 몸통 위쪽의 붕 뜬 반투명 하이라이트 타원은 제거 — 그라데이션과 2027이 또렷하게)
       fleeceMark(100.2, 28.4, 0.46, SHEEP_LIGHT, .5) + fleeceMark(105.4, 29.2, 0.42, SHEEP_LIGHT, .48) +
       fleeceMark(96.8, 42.2, 0.4, '#FF8A90', .45) + fleeceMark(104.6, 42.4, 0.4, '#FF8A90', .45) +
       fleeceMark(109.8, 40.2, 0.36, '#FF8A90', .42) +
       // 몸통 옆면에 입체감 있는 금색 그라데이션 + 진한 붉은 외곽선 2027
       `<text x="102.6" y="39.2" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="6.3" letter-spacing=".1" fill="url(#${id}-petgold)" stroke="#6E0E16" stroke-width=".95" paint-order="stroke fill" stroke-linejoin="round" transform="rotate(-4 102.6 39.2)">2027</text>` +
-      // 얼굴 바깥쪽으로 자연스럽게 붙은 왼쪽 귀 (얼굴 겹침 0)
-      `<ellipse cx="82.3" cy="32.6" rx="3.3" ry="1.85" transform="rotate(-20 82.3 32.6)" fill="${SHEEP_RED}" stroke="${SHEEP_DARK}" stroke-width="${((k.sw ?? 2.4) * 0.55).toFixed(2)}"/>` +
-      `<path d="M80.9 32.6 C81.7 31.8 82.6 31.5 83.6 31.4" fill="none" stroke="#F29A9A" stroke-width=".5" stroke-linecap="round"/>` +
+      // 양쪽 귀 — 얼굴 중심(89.8, 30.8)보다 위쪽에 좌우 대칭으로 살짝 처지게 (V4)
+      [false, true].map((flip) =>
+        `<g${flip ? ' transform="translate(179.6 0) scale(-1 1)"' : ''} style="${FLAT}">` +
+          `<ellipse cx="82.4" cy="26.2" rx="3.3" ry="1.85" transform="rotate(-22 82.4 26.2)" fill="${SHEEP_RED}" stroke="${SHEEP_DARK}" stroke-width="${((k.sw ?? 2.4) * 0.55).toFixed(2)}"/>` +
+          `<path d="M80.9 26.8 C81.7 26 82.7 25.7 83.7 25.6" fill="none" stroke="#F29A9A" stroke-width=".5" stroke-linecap="round"/>` +
+        `</g>`).join('') +
       // 크림 양 얼굴
       `<circle cx="89.8" cy="30.8" r="6.2" fill="${SHEEP_CREAM}" stroke="${SHEEP_DARK}" ${line(0.75)}/>` +
       `<ellipse cx="89.8" cy="34.4" rx="3.9" ry="2.4" fill="#FFD6BE" opacity=".55"/>` +
@@ -377,8 +359,8 @@ function yeongoPetDraw(k) {
       `<path d="M88.2 35 Q88.9 36.3 89.8 35.2 Q90.7 36.3 91.4 35" fill="none" stroke="#7A1A24" stroke-width=".5" stroke-linecap="round"/>` +
       // 아래쪽 아주 연한 작은 구름 1개 + 작은 반짝이 2개
       `<path d="M105.4 48.6 C104.3 48.6 103.7 47.9 103.7 47.1 C103.7 46.2 104.5 45.6 105.4 45.8 C105.8 44.4 106.9 43.7 108.3 43.7 C109.8 43.7 110.9 44.4 111.3 45.8 C112.7 45.4 113.8 46.3 113.8 47.3 C113.8 48 113.2 48.6 112.4 48.6 Z" fill="#FFF9F3" stroke="#F2DDCD" stroke-width=".4" opacity=".85"/>` +
-      `<path class="fx-twinkle" style="--d:.15s" d="${sparkPath(118.2, 16, 2.6)}" fill="#FFE07A" stroke="#B0781A" stroke-width=".4"/>` +
-      `<path class="fx-twinkle" style="--d:.6s" d="${sparkPath(76, 15.2, 2)}" fill="#FFE07A" stroke="#B0781A" stroke-width=".35"/>` +
+      `<path class="fx-twinkle" style="--d:.15s" d="${sparkPath(114.2, 17.2, 2.3)}" fill="#FFE07A" stroke="#B0781A" stroke-width=".4"/>` +
+      `<path class="fx-twinkle" style="--d:.6s" d="${sparkPath(82, 21.2, 1.7)}" fill="#FFE07A" stroke="#B0781A" stroke-width=".35"/>` +
     `</g>`;
 }
 
@@ -389,11 +371,12 @@ export const EVENT_2027_PARTS = {
       layer: 'body',
       desc: '전통 붉은 비단 복주머니 · 금실 매듭 · 술 · 금색 福 자수',
       // 아바타 오른손(96.8, 90.5)에 금실을 걸어 든 모습 — 몸통·얼굴 아래 레이어
+      // 슈트와 함께 찰 때 금방울·지퍼·크림 배를 가리지 않게 오른쪽으로 살짝 옮기고 바깥쪽으로 8° 기울임 (V4)
       draw: (k) =>
-        `<g class="fx-float" style="--d:.45s;transform-box:view-box;transform-origin:78px 80px">` +
-          `<path d="M78.6 79.8 Q85.6 76.6 93.6 86.2" fill="none" stroke="#F3C24E" stroke-width="${((k.sw ?? 2.4) * 0.62).toFixed(2)}" stroke-linecap="round"/>` +
-          `<path d="M78.6 79.8 Q85.6 76.6 93.6 86.2" fill="none" stroke="#8A5A00" stroke-width=".35" stroke-dasharray="1.2 1.2" stroke-linecap="round"/>` +
-          `<g transform="translate(78 93.2) rotate(-7) scale(0.6)" style="${FLAT}">${bokjumeoniMarkup(k)}</g>` +
+        `<g class="fx-float" style="--d:.45s;transform-box:view-box;transform-origin:86px 82px">` +
+          `<path d="M87.4 81.4 Q93.4 77.8 95.4 85.6" fill="none" stroke="#F3C24E" stroke-width="${((k.sw ?? 2.4) * 0.62).toFixed(2)}" stroke-linecap="round"/>` +
+          `<path d="M87.4 81.4 Q93.4 77.8 95.4 85.6" fill="none" stroke="#8A5A00" stroke-width=".35" stroke-dasharray="1.2 1.2" stroke-linecap="round"/>` +
+          `<g transform="translate(85 93.9) rotate(8) scale(0.56)" style="${FLAT}">${bokjumeoniMarkup(k)}</g>` +
         `</g>`,
     },
   },
@@ -419,7 +402,7 @@ export const EVENT_2027_PARTS = {
   pet: {
     pet_yeong_2027: {
       name: '2027 기념 펫',
-      desc: '둥실 나는 붉은 양 — 작은 날개, 몸에 금색 2027',
+      desc: '둥실 나는 붉은 양 — 양쪽 귀, 몸에 금색 2027',
       draw: (k) => yeongoPetDraw(k),
     },
   },

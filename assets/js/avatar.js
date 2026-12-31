@@ -2,7 +2,7 @@
 // 망점 무늬 3단계(밝음·중간·어두움)는 캐릭터마다 접두어를 붙인 <pattern>으로 만든다.
 // 작은 크기일수록 점 간격과 선 굵기를 키워 뭉개지지 않게 한다.
 
-import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s3';
+import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s4';
 
 const INK = '#15171C';
 const PAPER = '#fff';
@@ -155,7 +155,8 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
           drop('hat', a.outfit === 'outfit_dev' ? `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>` : call(hat.draw))) +
     `</g>` +
     // 펫은 (101, 32) 둘레에 그린 것을 1.5배로 키워 오른쪽 위에
-    `<g class="av-pet" style="transform-box:view-box;transform-origin:0 0" transform="translate(97 33) scale(${['pet_bug_alpha','pet_hamster_new','pet_lizard_71'].includes(a.pet) ? 1.18 : 1.5}) translate(-101 -32)">${drop('pet', call(pet.draw))}</g>` +
+    // 2027 기념 펫은 날개가 없어 1.34배로 살짝 줄여 오른쪽 위에 살짝 옮겨 안착 (V4)
+    `<g class="av-pet" style="transform-box:view-box;transform-origin:0 0" transform="${a.pet === 'pet_yeong_2027' ? 'translate(100 30.3) scale(1.34) translate(-101 -32)' : `translate(97 33) scale(${['pet_bug_alpha','pet_hamster_new','pet_lizard_71'].includes(a.pet) ? 1.18 : 1.5}) translate(-101 -32)`}">${drop('pet', call(pet.draw))}</g>` +
     `</svg>`;
 }
 
