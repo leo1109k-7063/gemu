@@ -772,7 +772,8 @@ export function makeCar(d){
   for(const w of wheels){w.steer.rotation.y=w.isFront?(state.steer||0)*.58:0;w.spin.rotation.x=angle}
   for(const d of doors){const a=state.doorAmounts?.[d.slot]??state.doorAmount??0;d.group.position.copy(d.pivot);d.group.rotation.set(0,0,0);if(d.mode==='slide'){d.group.position.x+=d.side*a*.13;d.group.position.z-=a*.58}else if(d.mode==='butterfly'){d.group.rotation.x=a*.76;d.group.rotation.y=-d.side*a*.83}else d.group.rotation.y=-d.side*a*1.02}
   drl.emissiveIntensity=state.lights?2.0:.27;tail.emissiveIntensity=state.lights?2.2:.23;projector.emissiveIntensity=state.lights?4:0;
-  const blink=Math.floor((state.time||0)*2)%2===0; indicators.forEach((m,i)=>m.emissiveIntensity=blink&&(state.signal==='hazard'||state.signal===(i===0?'left':'right'))?4:0);
+  // 모델 좌표계: 전방 +Z·상방 +Y 기준으로 차량 왼쪽은 +X. indicators[0]은 x<0(차량 오른쪽) 램프 → left=index1(+X), right=index0(-X).
+  const blink=Math.floor((state.time||0)*2)%2===0; indicators.forEach((m,i)=>m.emissiveIntensity=blink&&(state.signal==='hazard'||state.signal===(i===0?'right':'left'))?4:0);
  };
  if(loft)loft.release();
  return {g,body,doors,wheels,beams,boardingPoints,eye,target:V(eye.x,eye.y-.065,half+8),L,W,H,update,setColor:c=>body.color.set(c)};

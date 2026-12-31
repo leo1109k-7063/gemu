@@ -2,13 +2,30 @@
 //    쇼룸 실차 모델(vehicles/model.js)을 그대로 소환하고, specs.js 문자열 제원에서 산출한 물리(vehicle-physics.js)로 달린다.
 import * as T from '../landing/vendor/three.module.min.js';
 import { CARS, VEHICLE_MAP } from '../vehicles/data.js?v=20261229cars6';
-import { makeCar } from '../vehicles/model.js?v=20261229cars6';
+import { makeCar } from '../vehicles/model.js?v=20261231busan4';
+import { SPECS } from '../vehicles/specs.js?v=20261230cars7';
 import { getPhysics, formatSpecLine, MISSING_SPECS } from './vehicle-physics.js?v=20261230gta1';
 import { WORLD_HALF, clamp } from './map.js?v=20261224npc1';
 
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * Math.min(1, t);
+
+/* ==================== 변속기 형태(기어 UI) 분류 ====================
+   - manual  : specs.js 변속기 문자열에 MT 사양이 있는 차량 → 수동 H-패턴 기어봉(1~6/R/N)
+   - buttons : 기어봉이 없는 전기차(단일 감속기)·로터리 다이얼·칼럼 전자식 → 좌상단 P/R/N/D 버튼
+   - auto    : 그 외 AT·DCT·CVT → 좌상단 세로 슬롯 P/R/N/D 기어봉 */
+const BUTTON_SHIFTER_IDS = new Set(['battista', 'modely', 'xe8', 'gclass']);
+export function shifterTypeOf(id) {
+  if (BUTTON_SHIFTER_IDS.has(id)) return 'buttons';
+  if (/(\d+)\s*단\s*MT/.test(String(SPECS[id]?.gear || ''))) return 'manual';
+  return 'auto';
+}
+export function manualGearCountOf(id, physics) {
+  const m = /(\d+)\s*단\s*MT/.exec(String(SPECS[id]?.gear || ''));
+  if (m) return Math.max(3, Math.min(6, parseInt(m[1], 10)));
+  return Math.max(3, Math.min(6, physics?.gears || 5));
+}
 
 export function createDriveSystem({ scene, camera, world, controls, rig, weapons, npcs, onEvent, toast, manualGear = false, ignitionRequired = false }) {
   const MAX_CARS = 3;
@@ -187,17 +204,22 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     scene.add(model.g);
     const sp = findSpawnPoint(def);
     const gi = world.groundInfo(sp.x, sp.z);
+    const shifter = shifterTypeOf(id);
+    const gearCount = shifter === 'manual' ? manualGearCountOf(id, physics) : 1;
+    const gearLimits = {};
+    for (let g = 1; g <= gearCount; g++) gearLimits[g] = physics.vmaxMs * Math.pow(g / gearCount, 0.9); // 단수별 상한 속도(m/s)
     const inst = {
       serial: ++serial, def, physics, model,
       x: sp.x, y: gi.y, z: sp.z, heading: sp.heading,
       vx: 0, vz: 0, vF: 0, vR: 0, steer: 0, steerAngle: 0, wheelAngle: 0,
       handbrake: false, lights: false, signal: 'off', onRoad: sp.onRoad, roadName: sp.roadName || '',
-      ignition: !ignitionRequired, gear: manualGear ? 'P' : 'D', sideBrake: false,
+      ignition: !ignitionRequired, gear: manualGear ? (shifter === 'manual' ? 'N' : 'P') : 'D', sideBrake: false,
+      shifter, gearCount, gearLimits, lastShiftHintGear: null,
       bumps: 0, lastPedKill: 0,
     };
     cars.push(inst);
     applyPose(inst, 0, true);
-    emit('summon', { id, name: def.name, count: cars.length, max: MAX_CARS, onRoad: sp.onRoad, roadName: sp.roadName || '', physics });
+    emit('summon', { id, name: def.name, count: cars.length, max: MAX_CARS, onRoad: sp.onRoad, roadName: sp.roadName || '', physics, shifter });
     return inst;
   }
 
@@ -221,7 +243,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     inst.sideBrake = false; inst.signal = 'off'; inst.handbrake = false;
     pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false;
     if (ignitionRequired) inst.ignition = false;
-    if (manualGear) inst.gear = 'P';
+    if (manualGear) inst.gear = inst.shifter === 'manual' ? 'N' : 'P';
+    inst.lastShiftHintGear = null;
     controls.cam.yaw = inst.heading + Math.PI;
     controls.cam.pitch = 0.2;
     controls.cam.targetDist = Math.min(14, Math.max(7.5, inst.def.L * 1.75));
@@ -229,7 +252,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     camInit = false;
     if (rig) rig.group.visible = false;
     try { weapons?.setTrigger(false); } catch {}
-    emit('enter', { id: inst.def.id, name: inst.def.name, ignition: !!inst.ignition, gear: inst.gear });
+    emit('enter', { id: inst.def.id, name: inst.def.name, ignition: !!inst.ignition, gear: inst.gear, shifter: inst.shifter, gearCount: inst.gearCount });
     return true;
   }
   function safeExitSpot(inst) {
@@ -261,7 +284,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.handbrake = false; handbrakeBtn = false;
     inst.sideBrake = false; inst.signal = 'off'; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false;
     if (ignitionRequired) inst.ignition = false;
-    if (manualGear) inst.gear = 'P';
+    if (manualGear) inst.gear = inst.shifter === 'manual' ? 'N' : 'P';
+    inst.lastShiftHintGear = null;
     const spot = safeExitSpot(inst);
     active = null;
     if (rig) rig.group.visible = true;
@@ -301,13 +325,13 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const keySteer = (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0) - (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0);
     const engineOn = !ignitionRequired || !!inst.ignition;
     let throttleIn = 0, brakeIn = 0, st = 0;
+    const gearNum = /^[1-9]$/.test(inst.gear) ? +inst.gear : 0;
     if (manualGear) {
       const accel = pedalAccel || keyThr > 0.04;
       const brake = pedalBrake || keyThr < -0.04;
       st = clamp(keySteer + uiSteer - (joy.x || 0), -1, 1);
       if (engineOn) {
-        if (inst.gear === 'D') { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
-        else if (inst.gear === 'R') { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
+        if (gearNum > 0 || inst.gear === 'D' || inst.gear === 'R') { throttleIn = accel ? 1 : 0; brakeIn = brake ? 1 : 0; }
         else { brakeIn = brake ? 1 : 0; } // P·N: 구동 없음
       } else if (brake) brakeIn = 1;
       if (inst.gear === 'P') brakeIn = 1; // 파킹 락
@@ -321,8 +345,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const wantsGo = pedalAccel || keyThr > 0.04;
     if (manualGear && wantsGo && !engineOn) {
       if (clock - lastNeedHintAt > 1.2) { lastNeedHintAt = clock; lastIgnHintAt = clock; emit('needIgnition', {}); }
-    } else if (manualGear && wantsGo && engineOn && (inst.gear === 'P' || inst.gear === 'N')) {
-      if (clock - lastNeedHintAt > 1.2) { lastNeedHintAt = clock; emit('needGear', { gear: inst.gear }); }
+    } else if (manualGear && wantsGo && engineOn && (inst.shifter === 'manual' ? inst.gear === 'N' : (inst.gear === 'P' || inst.gear === 'N'))) {
+      if (clock - lastNeedHintAt > 1.2) { lastNeedHintAt = clock; emit('needGear', { gear: inst.gear, shifter: inst.shifter }); }
     }
     const hand = K.has('Space') || handbrakeBtn || !!inst.sideBrake || (manualGear && inst.gear === 'P');
     inst.handbrake = hand; // 표시용 — inst.handbrake 를 다시 입력으로 읽지 않는다(고착 버그 수정)
@@ -340,9 +364,25 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
         if (inst.gear === 'R') {
           if (vF > 0.6) vF = Math.max(0, vF - P.brakeMs2 * throttleIn * dt);
           else { vF -= Math.min(P.aGrip * 0.62, (P.powerW * P.eff * 0.75) / (P.massKg * Math.max(3.5, Math.abs(vF)))) * throttleIn * dt; reversing = vF < -0.1; }
-        } else {
+        } else if (inst.gear === 'D') {
           if (vF < -0.6) vF = Math.min(0, vF + P.brakeMs2 * throttleIn * dt);
           else vF += engineA(vF) * throttleIn * dt;
+        } else if (gearNum > 0) {
+          // 수동 H-패턴: 단수별 상한 속도 내에서 가속(고단 출발도 부드럽게 가능), 상한 도달 시 엔진 회전 한계로 가속 정지
+          const lim = inst.gearLimits?.[gearNum] || vmax;
+          if (vF < -0.6) vF = Math.min(0, vF + P.brakeMs2 * throttleIn * dt);
+          else if (vF < lim) {
+            const gain = clamp(1 - 0.09 * (gearNum - 1), 0.5, 1);
+            vF = Math.min(lim, vF + engineA(vF) * gain * throttleIn * dt);
+          }
+        }
+        // 수동: 단수 상한 88% 도달 시 다음 단 안내(단수당 1회)
+        if (gearNum > 0 && !hand && gearNum < (inst.gearCount || 1)) {
+          const lim = inst.gearLimits?.[gearNum] || vmax;
+          if (vF > lim * 0.88 && inst.lastShiftHintGear !== inst.gear) {
+            inst.lastShiftHintGear = inst.gear;
+            emit('shiftHint', { from: gearNum, to: gearNum + 1 });
+          }
         }
       }
       if (brakeIn > 0.04) {
@@ -637,6 +677,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       heading: inst ? +inst.heading.toFixed(3) : null,
       speedKmh: inst && Number.isFinite(inst.vF) ? Math.round(Math.abs(inst.vF) * 3.6) : 0, vF: inst && Number.isFinite(inst.vF) ? +inst.vF.toFixed(2) : 0,
       steer: inst ? +inst.steer.toFixed(2) : 0, handbrake: !!inst?.handbrake, gear: inst ? gearLabel(inst) : null,
+      shifterType: inst ? inst.shifter : null, gearCount: inst ? (inst.gearCount || 1) : 1, manualTrans: !!inst && inst.shifter === 'manual',
+      gearLimits: inst ? inst.gearLimits : null,
       ignition: inst ? !!inst.ignition : false, ignitionRequired, manualGear,
       sideBrake: !!inst?.sideBrake, signal: inst?.signal || 'off',
       steerAngle: inst ? +inst.steerAngle.toFixed(3) : 0, mode: manualGear ? 'classroom' : 'arcade',
@@ -658,14 +700,20 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function setGear(g) {
     if (!manualGear || !active) return false;
     g = String(g || '').toUpperCase();
-    if (!['P', 'R', 'N', 'D'].includes(g)) return false;
-    if (g === active.gear) return true;
-    const vF = active.vF;
-    if ((g === 'R' || g === 'P') && vF > 2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(vF * 3.6) }); return false; }
-    if ((g === 'D' || g === 'P') && vF < -2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(-vF * 3.6) }); return false; }
-    active.gear = g;
-    if (g === 'P') active.sideBrake = false;
-    emit('gear', { gear: g });
+    const inst = active;
+    const isManual = inst.shifter === 'manual';
+    const valid = isManual
+      ? (g === 'N' || g === 'R' || (/^[1-9]$/.test(g) && +g <= (inst.gearCount || 6)))
+      : ['P', 'R', 'N', 'D'].includes(g);
+    if (!valid) return false;
+    if (g === inst.gear) return true;
+    const vF = inst.vF;
+    if (g === 'R' && vF > 2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(vF * 3.6) }); return false; }
+    if (!isManual && (g === 'D' || g === 'P') && vF < -2.5) { emit('gearBlocked', { gear: g, speedKmh: Math.round(-vF * 3.6) }); return false; }
+    inst.gear = g;
+    inst.lastShiftHintGear = null;
+    if (g === 'P') inst.sideBrake = false;
+    emit('gear', { gear: g, shifter: inst.shifter });
     return true;
   }
   function setIgnition(on) {
@@ -674,7 +722,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     if (on === !!active.ignition) return true;
     if (!on) {
       const moving = Math.abs(active.vF) > 1.0;
-      const safe = active.gear === 'P' || !!active.sideBrake || pedalBrake || !!(controls.keys && controls.keys.has('Space'));
+      const safe = active.gear === 'P' || !!active.sideBrake || pedalBrake || !!(controls.keys && (controls.keys.has('Space') || controls.keys.has('KeyS') || controls.keys.has('ArrowDown')));
       if (moving && !safe) { emit('ignitionBlocked', { speedKmh: Math.round(Math.abs(active.vF) * 3.6) }); return false; }
       active.vx = active.vz = active.vF = active.vR = 0;
     }
@@ -688,7 +736,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function setSignal(mode) { if (!active) return 'off'; const m = signalModes.includes(mode) ? mode : 'off'; active.signal = m; emit('signal', { signal: m }); return m; }
   function toggleSignal(mode) { if (!active) return 'off'; const cur = active.signal; return setSignal(cur === mode && mode !== 'off' ? 'off' : mode); }
   function clearAll() { for (const c of [...cars]) removeCar(c); active = null; handbrakeBtn = false; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; }
-  const carList = () => CARS.map((d) => { const p = getPhysics(d.id); return { id: d.id, name: d.name, en: d.en, cat: d.cat, era: d.era, color: d.color, vmaxKmh: p ? p.vmaxKmh : 0, t100: p ? (p.t100Target !== null ? p.t100Target : p.t50Target !== null ? p.t50Target : p.t100) : 0, t100Target: p ? p.t100Target : null, t50Target: p ? p.t50Target : null, powerText: p?.powerText || '', driveText: p?.driveText || '', gearText: p?.gearText || '' }; });
+  const carList = () => CARS.map((d) => { const p = getPhysics(d.id); return { id: d.id, name: d.name, en: d.en, cat: d.cat, era: d.era, color: d.color, vmaxKmh: p ? p.vmaxKmh : 0, t100: p ? (p.t100Target !== null ? p.t100Target : p.t50Target !== null ? p.t50Target : p.t100) : 0, t100Target: p ? p.t100Target : null, t50Target: p ? p.t50Target : null, powerText: p?.powerText || '', driveText: p?.driveText || '', gearText: p?.gearText || '', shifter: shifterTypeOf(d.id), gearCount: shifterTypeOf(d.id) === 'manual' ? manualGearCountOf(d.id, p) : 1 }; });
 
   return {
     summon, enter, exit, toggle, nearCar, nearestCar, update, getState, getTargets, setHandbrake, clearAll,
@@ -696,7 +744,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     isDriving: () => !!active,
     get active() { return active; },
     get cars() { return cars; },
-    carList, formatSpecLine, missingSpecs: MISSING_SPECS,
+    carList, formatSpecLine, missingSpecs: MISSING_SPECS, shifterTypeOf,
     MAX_CARS,
   };
 }

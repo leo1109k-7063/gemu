@@ -13,7 +13,7 @@ import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from '../seou
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261230gta1';
 import { createCombat } from '../seoul-realistic/combat.js?v=20261230gta1';
-import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan3';
+import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan4';
 import { createScopeSystem } from '../seoul-realistic/scope.js?v=20261230gta1';
 import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from '../seoul-realistic/vehicle-physics.js?v=20261230gta1';
 import { CATS as VEH_CATS } from '../vehicles/data.js?v=20261229cars6';
@@ -236,6 +236,7 @@ async function start() {
       if (code === 'KeyF' && drive.nearCar()) return true;
       return false;
     });
+    const isDriveGear = (g, man) => man ? (/^[1-9]$/.test(String(g)) || g === 'R') : (g === 'D' || g === 'R');
     function handleDriveEvent(type, data) {
       if (type === 'bump') {
         const msg = data.kind === 'wall' ? '💥 건물·구조물 충돌! 속도 주의' : data.kind === 'traffic' ? '🚗 차량 접촉! 감속하세요' : data.kind === 'ped' ? '🚶 보행자 접촉!' : '⚠️ 충돌!';
@@ -255,10 +256,12 @@ async function start() {
         resetCockpitInputs();
         syncWeaponButtons();
         updateDriveHud();
-        toast(`🚗 ${data.name} 탑승 — START(시동) → 기어 D/R → 액셀 · F 하차`, 2600);
-        if (!drive.getState().ignition) showDriveMsg('🔑 시동을 켜 주세요 (START / E)', 2600);
+        const gearTxt = data.shifter === 'manual' ? '기어 1/R' : '기어 D/R';
+        toast(`🚗 ${data.name} 탑승 — START(시동) → ${gearTxt} → 액셀 · F 하차`, 2600);
+        if (!drive.getState().ignition) showDriveMsg('🔑 시동을 켜 주세요 (START / E)', 2600, 'ignOff');
       } else if (type === 'exit') {
         document.body.classList.remove('driving');
+        document.body.classList.remove('drive-manual');
         $('driveHud')?.classList.add('hidden');
         $('driveCockpit')?.classList.add('hidden');
         $('btnDriveM')?.classList.add('hidden');
@@ -271,19 +274,23 @@ async function start() {
       } else if (type === 'ignition') {
         updateDriveHud();
         playIgnitionSound(!!data.on);
-        if (data.on) showDriveMsg('🔑 시동 ON — 기어를 D 또는 R에 넣고 출발하세요', 2200);
-        else showDriveMsg('⏻ 시동 OFF', 1200);
+        if (data.on) showDriveMsg(drive.getState().manualTrans ? '🔑 시동 ON — 기어를 1단 또는 R에 넣고 출발하세요' : '🔑 시동 ON — 기어를 D 또는 R에 넣고 출발하세요', 2200, 'ignOn');
+        else showDriveMsg('⏻ 시동 OFF', 1200, 'ignOff');
       } else if (type === 'ignitionBlocked') {
-        toast('🛑 주행 중에는 시동을 끌 수 없어요 — 정지(P/브레이크) 후 끄세요', 1700);
+        toast(drive.getState().manualTrans ? '🛑 주행 중에는 시동을 끌 수 없어요 — 정지(브레이크·사이드브레이크) 후 끄세요' : '🛑 주행 중에는 시동을 끌 수 없어요 — 정지(P/브레이크) 후 끄세요', 1700);
       } else if (type === 'needIgnition') {
-        showDriveMsg('🔑 시동을 켜 주세요 (START / E)', 1400);
+        showDriveMsg('🔑 시동을 켜 주세요 (START / E)', 1400, 'needIgn');
         toast('🔑 시동을 켜 주세요', 1200);
       } else if (type === 'needGear') {
-        showDriveMsg('⚙️ 기어를 D 또는 R에 넣어 주세요', 1400);
-        toast('⚙️ 기어를 D 또는 R에 넣어 주세요', 1200);
+        const txt = data?.shifter === 'manual' ? '⚙️ 기어를 1단 또는 R에 넣어 주세요' : '⚙️ 기어를 D 또는 R에 넣어 주세요';
+        showDriveMsg(txt, 1400, 'needGear');
+        toast(txt, 1200);
+      } else if (type === 'shiftHint') {
+        showDriveMsg(`⬆ ${data.to}단으로 올리세요`, 900, 'shift');
       } else if (type === 'gear' || type === 'gearBlocked') {
         updateDriveHud();
         if (type === 'gearBlocked') toast(`⚙️ ${data.gear} 기어는 정지 후 변속하세요 (${data.speedKmh} km/h)`, 1500);
+        else if (driveMsgKind === 'ignOn' && isDriveGear(data.gear, drive.getState().manualTrans)) showDriveMsg('');
       } else if (type === 'sideBrake') {
         updateDriveHud();
         toast(data.on ? 'Ⓟ 사이드브레이크 체결' : 'Ⓟ 사이드브레이크 해제', 1100);
@@ -535,14 +542,15 @@ async function start() {
 
     /* ---------- 🚗 운전 교실 스타일 콕핏 UI (핸들·페달·기어·시동·방향지시등·사이드브레이크) ---------- */
     const cockpitInput = { wheelPointerId: null, wheelStartAngle: 0, wheelStartSteer: 0, pedalPointer: { accel: null, brake: null } };
-    let driveMsgTimer = 0;
+    const gearInput = { pointerId: null, preview: null, layout: null };
+    let driveMsgTimer = 0, driveMsgKind = '';
     let ignitionAudioCtx = null;
-    function showDriveMsg(text, ms = 1500) {
+    function showDriveMsg(text, ms = 1500, kind = '') {
       const el = $('driveMsg'); if (!el) return;
       clearTimeout(driveMsgTimer);
-      if (!text) { el.classList.remove('show'); el.textContent = ''; return; }
-      el.textContent = text; el.classList.add('show');
-      if (ms > 0) driveMsgTimer = setTimeout(() => el.classList.remove('show'), ms);
+      if (!text) { el.classList.remove('show'); el.textContent = ''; driveMsgKind = ''; return; }
+      el.textContent = text; el.classList.add('show'); driveMsgKind = kind;
+      if (ms > 0) driveMsgTimer = setTimeout(() => { el.classList.remove('show'); driveMsgKind = ''; }, ms);
     }
     function playIgnitionSound(on) {
       try {
@@ -568,7 +576,66 @@ async function start() {
       cockpitInput.pedalPointer.accel = null; cockpitInput.pedalPointer.brake = null;
       $('pedalAccel')?.classList.remove('down'); $('pedalBrake')?.classList.remove('down');
       $('driveWheel')?.classList.remove('drag');
+      gearInput.pointerId = null; gearInput.preview = null;
+      $('gearLever')?.classList.remove('drag');
+      document.querySelectorAll('.gh-knob.preview, .gl-knob.dragging').forEach((k) => k.classList.remove('preview', 'dragging'));
       try { drive?.releaseInputs?.(); } catch {}
+    }
+    /* ---------- 🚦 좌상단 기어 UI: 자동 레버(세로 슬롯) · 수동 H패턴 · 전자식 버튼 ---------- */
+    const GEAR_AUTO_SEQ = ['P', 'R', 'N', 'D'];
+    const GEAR_AUTO_TOP = { P: 13, R: 37.6, N: 62.3, D: 87 };
+    function manualGateLayout(n) {
+      n = Math.max(3, Math.min(6, n || 5));
+      const odd = n % 2 === 1;
+      const cols = odd ? (n + 1) / 2 : n / 2 + 1;
+      const offset = odd ? 0 : 1;
+      const slots = [];
+      for (let g = 1; g <= n; g++) slots.push({ g: String(g), col: Math.floor((g - 1) / 2) + offset, row: g % 2 === 1 ? 'top' : 'bottom' });
+      slots.push(odd ? { g: 'R', col: cols - 1, row: 'bottom' } : { g: 'R', col: 0, row: 'top' });
+      const padX = cols >= 4 ? 14 : (cols === 3 ? 20 : 28), topY = 24, botY = 76;
+      const pos = { N: { x: 50, y: 50 } };
+      for (const s of slots) pos[s.g] = { x: cols > 1 ? padX + (s.col / (cols - 1)) * (100 - padX * 2) : 50, y: s.row === 'top' ? topY : botY, col: s.col, row: s.row };
+      return { n, cols, slots, pos };
+    }
+    function buildManualGate(n) {
+      const host = $('gearH'); if (!host) return;
+      const L = manualGateLayout(n);
+      gearInput.layout = L;
+      host.replaceChildren();
+      const colXs = new Map();
+      for (const s of L.slots) if (!colXs.has(s.col)) colXs.set(s.col, L.pos[s.g].x);
+      [...colXs.keys()].sort((a, b) => a - b).forEach((c) => { const sp = document.createElement('span'); sp.className = 'gh-col'; sp.setAttribute('aria-hidden', 'true'); sp.style.left = colXs.get(c) + '%'; host.append(sp); });
+      const rail = document.createElement('span'); rail.className = 'gh-rail'; rail.setAttribute('aria-hidden', 'true'); host.append(rail);
+      for (const s of L.slots) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'gh-mark gear-pick'; b.dataset.gear = s.g;
+        b.textContent = s.g; b.setAttribute('aria-label', s.g === 'R' ? 'R 후진 기어' : `${s.g}단 기어`);
+        b.style.left = L.pos[s.g].x + '%'; b.style.top = L.pos[s.g].y + '%';
+        b.addEventListener('click', () => { if (drive.isDriving()) { drive.setGear(s.g); updateDriveHud(); } });
+        host.append(b);
+      }
+      const knob = document.createElement('div'); knob.className = 'gh-knob'; knob.id = 'gearHKnob'; knob.setAttribute('aria-hidden', 'true'); knob.textContent = 'N'; host.append(knob);
+      host.dataset.count = String(L.n);
+    }
+    function buildGearButtons() {
+      const host = $('gearButtons'); if (!host) return;
+      host.replaceChildren();
+      for (const g of GEAR_AUTO_SEQ) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'gb-btn gear-pick'; b.dataset.gear = g; b.textContent = g; b.setAttribute('aria-label', `${g} 기어`);
+        b.addEventListener('click', () => { if (drive.isDriving()) { drive.setGear(g); updateDriveHud(); } });
+        host.append(b);
+      }
+    }
+    function gearHPreviewTo(gear) {
+      const knob = $('gearHKnob'), L = gearInput.layout; if (!knob || !L) return;
+      const p = L.pos[gear] || L.pos.N;
+      knob.classList.add('preview');
+      knob.textContent = gear;
+      knob.style.left = p.x + '%'; knob.style.top = p.y + '%';
+      gearInput.preview = gear;
+    }
+    function clearGearPreview() {
+      gearInput.preview = null;
+      document.querySelectorAll('#gearH .gh-knob.preview, #gearLever .gl-knob.dragging').forEach((k) => k.classList.remove('preview', 'dragging'));
     }
     function buildDriveCockpit() {
       const wheel = $('driveWheel');
@@ -625,7 +692,67 @@ async function start() {
       };
       window.addEventListener('pointerup', globalRelease);
       window.addEventListener('pointercancel', globalRelease);
-      document.querySelectorAll('.dc-gear').forEach((b) => b.addEventListener('click', () => { if (drive.isDriving()) { drive.setGear(b.dataset.gear); updateDriveHud(); } }));
+      // ---- 기어 UI 바인딩: 자동 레버 드래그 · 수동 H패턴 게이트 드래그 · 버튼식 클릭 ----
+      const lever = $('gearLever');
+      if (lever) {
+        const autoPreview = (clientY) => {
+          const r = lever.getBoundingClientRect(); if (!r.height) return;
+          const pct = Math.max(0, Math.min(100, ((clientY - r.top) / r.height) * 100));
+          let best = 'P', bd = 1e9;
+          for (const g of GEAR_AUTO_SEQ) { const d = Math.abs(GEAR_AUTO_TOP[g] - pct); if (d < bd) { bd = d; best = g; } }
+          const knob = $('gearLeverKnob'); if (knob) { knob.classList.add('dragging'); knob.style.top = GEAR_AUTO_TOP[best] + '%'; }
+          document.querySelectorAll('#gearLever .gl-mark').forEach((b) => b.classList.toggle('on', b.dataset.gear === best));
+          gearInput.preview = best;
+        };
+        lever.addEventListener('pointerdown', (e) => {
+          if (!drive.isDriving() || drive.getState().shifterType !== 'auto') return;
+          if (e.target?.closest?.('button.gl-mark')) return; // 라벨 클릭은 click 핸들러가 처리
+          e.preventDefault();
+          try { lever.setPointerCapture(e.pointerId); } catch {}
+          gearInput.pointerId = e.pointerId; lever.classList.add('drag');
+          autoPreview(e.clientY);
+        });
+        lever.addEventListener('pointermove', (e) => { if (gearInput.pointerId !== e.pointerId) return; e.preventDefault(); autoPreview(e.clientY); });
+        const endLever = (e) => {
+          if (gearInput.pointerId === null) return;
+          if (e && e.pointerId !== undefined && e.pointerId !== gearInput.pointerId) return;
+          gearInput.pointerId = null; lever.classList.remove('drag');
+          if (gearInput.preview) drive.setGear(gearInput.preview);
+          clearGearPreview(); updateDriveHud();
+        };
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) lever.addEventListener(ev, endLever);
+        lever.querySelectorAll('.gl-mark').forEach((b) => b.addEventListener('click', () => { if (drive.isDriving() && drive.getState().shifterType === 'auto') { drive.setGear(b.dataset.gear); updateDriveHud(); } }));
+      }
+      const gearHost = $('gearH');
+      if (gearHost) {
+        const toGear = (e) => {
+          const L = gearInput.layout; if (!L) return null;
+          const r = gearHost.getBoundingClientRect(); if (!r.width || !r.height) return null;
+          const x = ((e.clientX - r.left) / r.width) * 100, y = ((e.clientY - r.top) / r.height) * 100;
+          if (Math.abs(y - 50) < 14) return 'N';
+          const row = y < 50 ? 'top' : 'bottom';
+          let best = null, bd = 1e9;
+          for (const s of L.slots) if (s.row === row) { const d = Math.abs(L.pos[s.g].x - x); if (d < bd) { bd = d; best = s.g; } }
+          return best;
+        };
+        gearHost.addEventListener('pointerdown', (e) => {
+          if (!drive.isDriving() || drive.getState().shifterType !== 'manual') return;
+          if (e.target?.closest?.('button.gh-mark')) return;
+          e.preventDefault();
+          try { gearHost.setPointerCapture(e.pointerId); } catch {}
+          gearInput.pointerId = e.pointerId;
+          const g = toGear(e); if (g) gearHPreviewTo(g);
+        });
+        gearHost.addEventListener('pointermove', (e) => { if (gearInput.pointerId !== e.pointerId) return; e.preventDefault(); const g = toGear(e); if (g) gearHPreviewTo(g); });
+        const endH = (e) => {
+          if (gearInput.pointerId === null) return;
+          if (e && e.pointerId !== undefined && e.pointerId !== gearInput.pointerId) return;
+          gearInput.pointerId = null;
+          if (gearInput.preview) drive.setGear(gearInput.preview);
+          clearGearPreview(); updateDriveHud();
+        };
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) gearHost.addEventListener(ev, endH);
+      }
       $('btnIgnition')?.addEventListener('click', () => { if (drive.isDriving()) { sfx.ensure?.(); drive.toggleIgnition(); updateDriveHud(); } });
       $('btnSideBrake')?.addEventListener('click', () => { if (drive.isDriving()) { drive.toggleSideBrake(); updateDriveHud(); } });
       $('btnSigLeft')?.addEventListener('click', () => { if (drive.isDriving()) { drive.toggleSignal('left'); updateDriveHud(); } });
@@ -747,19 +874,44 @@ async function start() {
         if (driveHudCache.spec !== st.carId) { driveHudCache.spec = st.carId; const el = $('dhSpec'); if (el) el.textContent = formatSpecLine(st.carId); }
         const bar = $('dhRpm');
         if (bar) {
-          const speedPct = Math.min(100, (Math.abs(st.vF) / Math.max(1, st.physics.vmaxMs)) * 100);
+          const maxV = Math.max(1, st.physics.vmaxMs);
+          const gearRef = st.manualTrans ? (st.gear === 'R' ? Math.min(12, maxV * 0.22) : (st.gearLimits?.[st.gear] || maxV)) : maxV;
+          const speedPct = Math.min(100, (Math.abs(st.vF) / Math.max(1, gearRef)) * 100);
           const idle = st.ignition ? 7 + Math.sin(performance.now() / 90) * 1.2 : 0;
           bar.style.width = Math.max(idle, speedPct).toFixed(1) + '%';
         }
         hud.classList.toggle('rev', st.gear === 'R');
         hud.classList.toggle('engine-off', !st.ignition);
-        // 방향지시등 HUD 점멸
+        // 시동 ON 안내는 D/R(수동 1~6/R) 선택 또는 출발 즉시 사라짐
+        if (driveMsgKind === 'ignOn' && (st.speedKmh >= 1 || isDriveGear(st.gear, st.manualTrans))) showDriveMsg('');
+        // 방향지시등 HUD 점멸 (버튼 + 내부 화살표)
         const sig = st.signal || 'off';
         $('dhSigL')?.classList.toggle('on', sig === 'left' || sig === 'hazard');
         $('dhSigR')?.classList.toggle('on', sig === 'right' || sig === 'hazard');
         $('dhSigH')?.classList.toggle('on', sig === 'hazard');
-        // 콕핏 상태 동기화
-        document.querySelectorAll('.dc-gear').forEach((b) => b.classList.toggle('on', b.dataset.gear === st.gear));
+        // 기어 UI 동기화 (자동 레버 / 수동 H패턴 / 전자식 버튼)
+        const shifter = st.shifterType || 'auto';
+        if (document.body.classList.contains('drive-manual') !== !!st.manualTrans) document.body.classList.toggle('drive-manual', !!st.manualTrans);
+        if (driveHudCache.shifter !== shifter) {
+          driveHudCache.shifter = shifter;
+          $('gearLever')?.classList.toggle('hidden', shifter !== 'auto');
+          $('gearH')?.classList.toggle('hidden', shifter !== 'manual');
+          $('gearButtons')?.classList.toggle('hidden', shifter !== 'buttons');
+          clearGearPreview();
+        }
+        if (shifter === 'manual') {
+          if ($('gearH')?.dataset.count !== String(st.gearCount)) buildManualGate(st.gearCount);
+          const L = gearInput.layout, knob = $('gearHKnob');
+          if (L && knob && gearInput.preview === null) { const p = L.pos[st.gear] || L.pos.N; knob.textContent = st.gear; knob.style.left = p.x + '%'; knob.style.top = p.y + '%'; }
+          document.querySelectorAll('#gearH .gh-mark').forEach((b) => b.classList.toggle('on', b.dataset.gear === st.gear));
+        } else if (shifter === 'buttons') {
+          if (!$('gearButtons')?.childElementCount) buildGearButtons();
+          document.querySelectorAll('#gearButtons .gb-btn').forEach((b) => b.classList.toggle('on', b.dataset.gear === st.gear));
+        } else {
+          const knob = $('gearLeverKnob');
+          if (knob && gearInput.preview === null) knob.style.top = (GEAR_AUTO_TOP[st.gear] ?? 13) + '%';
+          document.querySelectorAll('#gearLever .gl-mark').forEach((b) => b.classList.toggle('on', b.dataset.gear === st.gear));
+        }
         $('btnSigLeft')?.classList.toggle('on', sig === 'left' || sig === 'hazard');
         $('btnSigRight')?.classList.toggle('on', sig === 'right' || sig === 'hazard');
         $('btnSigHazard')?.classList.toggle('on', sig === 'hazard');

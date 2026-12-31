@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101820">
 <title>🌊 부산 3D 오픈월드 | 테스터 센터</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌊%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan3">
+<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan4">
 <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
@@ -111,13 +111,30 @@
   <div class="dh-top"><b id="dhName">차량</b><span id="dhGear" class="badge">P</span></div>
   <div class="dh-speed"><b id="dhSpeed">0</b><span>km/h</span><span id="dhIgn" class="dh-ign">OFF</span></div>
   <div class="dh-bar"><i id="dhRpm"></i></div>
-  <div class="dh-sigs" aria-hidden="true"><span id="dhSigL">◀</span><span id="dhSigH">▲</span><span id="dhSigR">▶</span></div>
+  <div class="dh-sigs" role="group" aria-label="방향지시등 · 비상등">
+    <button type="button" id="btnSigLeft" class="dh-sig" aria-label="좌측 방향지시등"><span id="dhSigL">◀</span></button>
+    <button type="button" id="btnSigHazard" class="dh-sig" aria-label="비상등"><span id="dhSigH">▲</span></button>
+    <button type="button" id="btnSigRight" class="dh-sig" aria-label="우측 방향지시등"><span id="dhSigR">▶</span></button>
+  </div>
   <div class="dh-spec" id="dhSpec"></div>
 </section>
 <button type="button" id="ctxAction" class="hidden">🚗 탑승 (F)</button>
 
 <!-- 🚗 3D 운전교실 스타일 운전 콕핏 (탑승 중에만 표시) -->
 <section id="driveCockpit" class="hidden" aria-label="운전 조작">
+  <!-- 좌측 상단: 기어 UI — 자동 레버(세로 슬롯 P/R/N/D) · 수동 H-패턴(JS 생성) · 전자식 버튼(JS 생성) -->
+  <div id="gearPod" aria-label="기어 선택">
+    <div id="gearLever" class="gear-ui" role="group" aria-label="자동 기어 레버 P R N D">
+      <span class="gl-rail" aria-hidden="true"></span>
+      <button type="button" class="gl-mark gear-pick" data-gear="P" aria-label="P 기어">P</button>
+      <button type="button" class="gl-mark gear-pick" data-gear="R" aria-label="R 기어">R</button>
+      <button type="button" class="gl-mark gear-pick" data-gear="N" aria-label="N 기어">N</button>
+      <button type="button" class="gl-mark gear-pick" data-gear="D" aria-label="D 기어">D</button>
+      <div class="gl-knob" id="gearLeverKnob" aria-hidden="true"><i></i></div>
+    </div>
+    <div id="gearH" class="gear-ui hidden" role="group" aria-label="수동 H패턴 기어"></div>
+    <div id="gearButtons" class="gear-ui hidden" role="group" aria-label="전자식 기어 버튼"></div>
+  </div>
   <div id="driveWheel" role="slider" aria-label="핸들 조향 (좌우로 드래그)" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
     <div id="driveWheelSpin">
       <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -140,25 +157,13 @@
     <button type="button" id="pedalBrake" class="d-pedal brake" aria-label="브레이크"><b>브레이크</b><small>BRAKE</small></button>
     <button type="button" id="pedalAccel" class="d-pedal accel" aria-label="액셀"><b>액셀</b><small>ACCEL</small></button>
   </div>
-  <div id="driveConsole" class="panel">
-    <div class="dc-gears" role="group" aria-label="기어 선택">
-      <button type="button" class="dc-gear" data-gear="P" aria-label="P 기어">P</button>
-      <button type="button" class="dc-gear" data-gear="R" aria-label="R 기어">R</button>
-      <button type="button" class="dc-gear" data-gear="N" aria-label="N 기어">N</button>
-      <button type="button" class="dc-gear" data-gear="D" aria-label="D 기어">D</button>
-    </div>
-    <div class="dc-row">
-      <button type="button" id="btnIgnition" class="dc-ign" aria-label="시동 START STOP"><span class="ign-led" aria-hidden="true"></span><b id="ignBtnLabel">START</b></button>
-      <span id="ignState" class="ign-state">OFF</span>
-      <button type="button" id="btnSideBrake" class="dc-side" aria-label="사이드브레이크">Ⓟ 사이드</button>
-    </div>
-    <div class="dc-signals" role="group" aria-label="방향지시등">
-      <button type="button" id="btnSigLeft" aria-label="좌측 방향지시등">◀</button>
-      <button type="button" id="btnSigHazard" aria-label="비상등">▲</button>
-      <button type="button" id="btnSigRight" aria-label="우측 방향지시등">▶</button>
-    </div>
-    <button type="button" id="btnExitDrive" class="dc-exit">🚪 하차 (F)</button>
+  <!-- 하단 중앙: 동그란 시동 버튼 + 그 옆에 사이드 브레이크 -->
+  <div id="driveConsole" aria-label="시동 · 사이드브레이크">
+    <button type="button" id="btnIgnition" class="dc-round dc-ign" aria-label="시동 START STOP"><span class="ign-led" aria-hidden="true"></span><b id="ignBtnLabel">START</b><span id="ignState" class="ign-state">OFF</span></button>
+    <button type="button" id="btnSideBrake" class="dc-round dc-side" aria-label="사이드브레이크"><span class="dc-ico" aria-hidden="true">Ⓟ</span><span class="dc-txt">사이드</span></button>
   </div>
+  <!-- 하차: 오른쪽 끝 -->
+  <button type="button" id="btnExitDrive" class="dc-exit">🚪 하차 (F)</button>
   <div id="driveMsg" role="status" aria-live="polite"></div>
 </section>
 
@@ -252,6 +257,6 @@
   </div>
 </div>
 
-<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan3"></script>
+<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan4"></script>
 </body>
 </html>
