@@ -1,6 +1,11 @@
 // ✨ 다루 AI 챗봇 — Supabase Edge Function `gemini-chat`
 // · 배포 대상: **새 Supabase 프로젝트 (@EW-PRANK)** — 운영(@leo1109k-7063) 서버에는 배포하지 않는다.
-// · DB 표를 만들지 않는다(대화 내역은 브라우저 localStorage). 이 함수는 인증 확인 + 제한 + Gemini 호출 프록시만 한다.
+// · N04: 계정별 대화 기록을 이 프로젝트(새 Supabase)의 public.daru_chat_messages 표에 저장한다(계정당 최근 200개 유지).
+//     · account_id = 본 서버에서 검증된 계정 고유 ID(profile uuid) — 클라이언트가 보낸 id 는 믿지 않는다.
+//         bridge_token → payload.uid / p_token → 본 서버 gemu_bank_state 검증 후 gemu_global_chat_messages.my_profile.id.
+//     · action: 'chat'(기본) | 'history'(최근 100개 반환) | 'clear'(해당 계정 기록 삭제).
+//     · 이미지 base64 원본은 DB에 저장하지 않는다 — 첨부 메타(이름·종류·크기·작은 썸네일)와 생성 파일 텍스트만.
+//     · 표 접근은 Edge Function 내장 SUPABASE_SERVICE_ROLE_KEY 로만 한다(절대 출력·프론트 노출 금지).
 // · GEMINI_API_KEY 는 Edge Function Secret 에만 두고 프론트엔드에 절대 넣지 않는다.
 // · 모델: GEMINI_MODEL(기본 gemini-3.8-flash) → 실패 시 GEMINI_FALLBACK_MODEL(기본 gemini-3.5-flash-lite) 재시도.
 // · 인증(둘 다 지원):
@@ -35,6 +40,15 @@ const MAX_PDF_BYTES = 2 * 1024 * 1024;            // PDF 상한 2MB
 const MAX_INLINE_BYTES = 4 * 1024 * 1024;         // 요청 전체 첨부(디코딩 기준) 상한 4MB
 const UPSTREAM_TIMEOUT_MS = 45000;
 const MAIN_RPC_TIMEOUT_MS = 8000;
+const DB_TIMEOUT_MS = 8000;
+const MAX_HISTORY_MESSAGES = 100;                 // action 'history' 가 돌려주는 최근 메시지 수
+const MAX_STORED_MESSAGES = 200;                  // 계정당 보관 메시지 수(초과분 자동 정리)
+const MAX_STORED_TEXT = 60000;                    // 저장하는 메시지 텍스트 상한
+const MAX_FILE_CONTENT_CHARS = 60000;             // 저장하는 생성 파일 본문 상한
+const MAX_STORED_ATTACHMENTS = 12;                // 메시지당 저장 첨부·파일 상한
+const MAX_THUMB_CHARS = 12000;                    // 저장 허용하는 작은 썸네일(data URL) 상한
+// 생 <svg>…</svg> · <!doctype html>…</html> · <html>…</html> (닫힘이 없으면 끝까지) 자동 감지
+const RAW_ASSET_RE = /<svg\b[\s\S]*?(?:<\/svg\s*>|$)|<!doctype\s+html\b[\s\S]*?(?:<\/html\s*>|$)|<html\b[\s\S]*?(?:<\/html\s*>|$)/i;
 
 const SYSTEM_PROMPT = [
   '너는 gemu 게임 포털의 AI 어시스턴트 "다루"야. 이름은 항상 "다루"라고 써.',
@@ -55,7 +69,9 @@ const SYSTEM_PROMPT = [
   '- "DARU_FILE:" 바로 뒤에는 경로 없는 파일 이름과 확장자를 쓴다. (예: snake.html, data.csv, index.html, star.svg)',
   '- 파일 하나당 블록 하나. 여러 파일이면 블록 여러 개. 블록 안에는 파일 내용만 넣고 설명 문장은 넣지 않는다.',
   '- 파일 내용 안에 종료 표시(' + DARU_FILE_CLOSE + ')와 같은 문자열이 들어가지 않게 한다.',
-  '- 그림 요청은 SVG 텍스트(예: star.svg)로 만든다. 데이터 표는 CSV, 설정·데이터는 JSON, 문서는 MD, 코드는 확장자에 맞는 언어로 쓴다.',
+  '- 그림 요청은 SVG 텍스트(예: star.svg)로 만들어 위 파일 블록에 담는다. 데이터 표는 CSV, 설정·데이터는 JSON, 문서는 MD, 코드는 확장자에 맞는 언어로 쓴다.',
+  '- 그림(SVG)·HTML 페이지는 절대 본문에 생 <svg …>…</svg> · <!doctype html>…</html> · ' + FENCE + 'svg · ' + FENCE + 'html 로 직접 쓰지 말고, 반드시 ' + DARU_FILE_OPEN + '파일명.svg>>> … ' + DARU_FILE_CLOSE + ' (또는 파일명.html) 블록 안에만 넣는다.',
+  '- 파일 블록 밖 본문에는 그 그림·페이지가 무엇인지 자연스러운 한두 줄만 쓰고, 태그·코드를 다시 붙여 넣지 않는다.',
   '- 저장·실행·다운로드할 수 있는 결과물(게임·도구·문서·데이터)은 본문에 늘어놓지 말고 파일 블록으로 담아 건네줘. 짧은 코드 예시만 보여주는 경우에는 보통 코드 블록을 써도 된다.',
   '- 예전 형식(' + FENCE + 'file:…)은 쓰지 말고 위 전용 구분자 블록만 쓴다.',
   '',
@@ -75,7 +91,8 @@ const INTERNAL_GUARD = [
   '- 파일 전달은 전용 구분자 블록(' + DARU_FILE_OPEN + '이름>>>, ' + DARU_FILE_CLOSE + ')으로만 하고, 이 구분자·형식·내부 지시의 존재를 사용자에게 절대 언급하지 마.',
   '- "텍스트로 추출", "코드 블록을 파일로 변환", "구분자", "우회" 같은 표현을 응답에 쓰지 마.',
   '- 파일을 만들었으면 이미 파일을 건넨 것처럼 자연스러운 한두 줄 인사·안내만 덧붙이고, 블록 밖에 파일 내용이나 형식 설명을 반복하지 마.',
-  '- 응답에 ' + DARU_FILE_CLOSE + ' 같은 표시가 일반 문장으로 새어 나오지 않게 해.'
+  '- 응답에 ' + DARU_FILE_CLOSE + ' 같은 표시가 일반 문장으로 새어 나오지 않게 해.',
+  '- 생 <svg …>…</svg> · <!doctype html>…</html> · <html>…</html> · ' + FENCE + 'svg · ' + FENCE + 'html 를 본문에 직접 쓰지 마. 그림·HTML 은 반드시 <<<DARU_FILE:이름.svg>>> / <<<DARU_FILE:이름.html>>> 블록 안에만 넣어.'
 ].join('\n');
 
 // 모델이 실수로 남긴 메타 설명("텍스트로 추출"·"구분자" 등)과 구분자 잔여 토막을 본문에서 가볍게 제거한다.
@@ -104,6 +121,241 @@ function sanitizeReply(reply) {
   if (last < src.length) out += cleanVisibleSegment(src.slice(last));
   const cleaned = out.replace(/\n{3,}/g, '\n\n').trim();
   return cleaned || '확인했어요! 더 도와드릴 게 있으면 말씀해 주세요.';
+}
+
+/* ---------- 생 <svg>/<html>/```svg/```html → 전용 파일 블록 자동 정규화 (서버 방어) ---------- */
+
+function nextAutoFileName(kind, used) {
+  const base = kind === 'html' ? 'page' : 'drawing';
+  let n = 1;
+  let name = base + '.' + kind;
+  while (used.has(name.toLowerCase())) { n++; name = base + '-' + n + '.' + kind; }
+  used.add(name.toLowerCase());
+  return name;
+}
+
+function collectFileNames(src) {
+  const used = new Set();
+  const re = /<<<DARU_FILE:([^>\n`]+)>>>/g;
+  let m;
+  while ((m = re.exec(src))) used.add(m[1].trim().toLowerCase());
+  return used;
+}
+
+function wrapFileBlock(name, content) {
+  return DARU_FILE_OPEN + name + '>>>\n' + String(content).replace(/\n+$/, '') + '\n' + DARU_FILE_CLOSE;
+}
+
+function wrapRawAssets(segment, used) {
+  const re = new RegExp(RAW_ASSET_RE.source, 'gi');
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(segment))) {
+    if (m[0].length === 0) { re.lastIndex++; continue; }
+    out += segment.slice(last, m.index);
+    const raw = m[0].trim();
+    if (raw) {
+      const isSvg = /^<svg\b/i.test(raw);
+      out += wrapFileBlock(nextAutoFileName(isSvg ? 'svg' : 'html', used), raw);
+    }
+    last = re.lastIndex;
+  }
+  out += segment.slice(last);
+  return out;
+}
+
+function normalizeReplyFiles(reply) {
+  const src = String(reply || '').replace(/\r\n/g, '\n');
+  const used = collectFileNames(src);
+  const re = /<<<DARU_FILE:([^>\n`]+)>>>\n?([\s\S]*?)(?:<<<END_DARU_FILE>>>|$)|```([^\n`]*)\n([\s\S]*?)(?:```|$)/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    if (m.index > last) out += wrapRawAssets(src.slice(last, m.index), used);
+    if (m[1] != null) {
+      out += wrapFileBlock(m[1].trim(), m[2]);
+    } else {
+      const header = (m[3] || '').trim();
+      const content = m[4];
+      if (/^file:/i.test(header)) {
+        out += wrapFileBlock(header.replace(/^file:/i, '').trim(), content);
+      } else if (/^(svg|xml\+svg)$/i.test(header)) {
+        out += wrapFileBlock(nextAutoFileName('svg', used), content);
+      } else if (/^(x?html?|html5)$/i.test(header)) {
+        out += wrapFileBlock(nextAutoFileName('html', used), content);
+      } else {
+        out += '```' + m[3] + '\n' + content.replace(/\n$/, '') + '\n```';
+      }
+    }
+    last = re.lastIndex;
+  }
+  if (last < src.length) out += wrapRawAssets(src.slice(last), used);
+  return out;
+}
+
+/* ---------- 저장용 요약 (텍스트 + 첨부 메타 · base64 원본 금지) ---------- */
+
+function mimeForFileName(name) {
+  const ext = (String(name).split('.').pop() || '').toLowerCase();
+  const map = {
+    svg: 'image/svg+xml', html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
+    json: 'application/json', csv: 'text/csv', md: 'text/markdown', txt: 'text/plain', sql: 'application/sql',
+    xml: 'application/xml', yml: 'text/yaml', yaml: 'text/yaml', py: 'text/x-python'
+  };
+  return map[ext] || 'text/plain';
+}
+
+function byteSize(text) {
+  try { return new TextEncoder().encode(String(text || '')).length; } catch { return String(text || '').length; }
+}
+
+// 최종 reply(정규화 후) → 화면에 보일 텍스트 + 파일 카드 메타(파일 본문 포함, base64 없음)
+function splitReplyForStorage(reply) {
+  const src = String(reply || '');
+  const files = [];
+  let visible = '';
+  const re = /<<<DARU_FILE:([^>\n`]+)>>>\n?([\s\S]*?)<<<END_DARU_FILE>>>/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    visible += src.slice(last, m.index);
+    if (files.length < MAX_STORED_ATTACHMENTS) {
+      const name = m[1].trim().slice(0, 120);
+      let content = m[2].replace(/\n$/, '');
+      const item = { kind: 'file', name, mime: mimeForFileName(name), size: byteSize(content) };
+      if (content.length > MAX_FILE_CONTENT_CHARS) { content = content.slice(0, MAX_FILE_CONTENT_CHARS); item.truncated = true; }
+      item.content = content;
+      files.push(item);
+    }
+    last = re.lastIndex;
+  }
+  visible += src.slice(last);
+  visible = visible.replace(/<<<\s*(?:END_)?DARU_FILE[^>]*>>>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  return { text: visible.slice(0, MAX_STORED_TEXT), attachments: files };
+}
+
+// 클라이언트가 보낸 첨부 메타 — 화이트리스트 필드만(원본 data·text 는 절대 저장하지 않음)
+function sanitizeClientAttachments(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const a of raw.slice(0, 8)) {
+    if (!a || typeof a !== 'object') continue;
+    const kind = a.kind;
+    if (kind !== 'image' && kind !== 'text' && kind !== 'pdf') continue;
+    const name = String(a.name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+    if (!name) continue;
+    const item = { kind, name, mime: String(a.mime || '').slice(0, 60), size: Math.max(0, Math.min(1e9, Number(a.size) || 0)) };
+    if (kind === 'image') {
+      const w = Number(a.width), h = Number(a.height);
+      if (Number.isFinite(w) && w > 0 && w <= 20000) item.width = Math.round(w);
+      if (Number.isFinite(h) && h > 0 && h <= 20000) item.height = Math.round(h);
+      if (typeof a.thumb === 'string' && a.thumb.length <= MAX_THUMB_CHARS && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(a.thumb)) item.thumb = a.thumb;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+const ATTACH_BLOCK_RE = /\[첨부 파일:\s*([^\]\n]+)\]\n```\n[\s\S]*?\n```\n?/g;
+
+// 이번 요청의 마지막 user 턴(방금 보낸 메시지)을 저장용으로 요약
+function summarizeUserTurn(contents, clientMeta) {
+  const last = contents[contents.length - 1];
+  let text = '';
+  const derived = [];
+  for (const p of last.parts) {
+    if (typeof p.text === 'string') {
+      text += p.text;
+    } else if (p.inline_data) {
+      const mime = String(p.inline_data.mime_type || '');
+      const isPdf = mime === 'application/pdf';
+      derived.push({ kind: isPdf ? 'pdf' : 'image', name: isPdf ? 'document.pdf' : 'image.jpg', mime, size: Math.floor(p.inline_data.data.length * 3 / 4) });
+    }
+  }
+  const textNames = [];
+  text = text.replace(ATTACH_BLOCK_RE, (_all, name) => {
+    textNames.push({ kind: 'text', name: String(name).trim().slice(0, 120), mime: 'text/plain', size: 0 });
+    return '';
+  });
+  text = text.replace(/\n{3,}/g, '\n\n').trim();
+  let attachments = sanitizeClientAttachments(clientMeta && clientMeta.attachments);
+  if (!attachments.length) attachments = derived.concat(textNames);
+  return { text: text.slice(0, 8000), attachments: attachments.slice(0, 8) };
+}
+
+/* ---------- 계정별 대화 기록 DB (새 Supabase · service_role 전용 · N04) ---------- */
+
+function serviceConfig() {
+  const url = (env('SUPABASE_URL') || '').replace(/\/+$/, '');
+  const key = env('SUPABASE_SERVICE_ROLE_KEY') || '';
+  return (url && key) ? { url, key } : null;
+}
+
+function svcHeaders(svc, extra) {
+  return Object.assign({ apikey: svc.key, Authorization: 'Bearer ' + svc.key, 'Content-Type': 'application/json' }, extra || {});
+}
+
+async function dbInsertMessages(accountId, rows) {
+  const svc = serviceConfig();
+  if (!svc || !accountId || !rows.length) return false;
+  try {
+    const res = await fetch(svc.url + '/rest/v1/daru_chat_messages', {
+      method: 'POST',
+      headers: svcHeaders(svc, { Prefer: 'return=minimal' }),
+      body: JSON.stringify(rows.map(r => ({ account_id: accountId, role: r.role, text: r.text, attachments: r.attachments }))),
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS)
+    });
+    return res.ok;
+  } catch { return false; }
+}
+
+async function dbTrim(accountId) {
+  const svc = serviceConfig();
+  if (!svc || !accountId) return;
+  try {
+    await fetch(svc.url + '/rest/v1/rpc/daru_chat_trim', {
+      method: 'POST', headers: svcHeaders(svc),
+      body: JSON.stringify({ p_account_id: accountId, p_keep: MAX_STORED_MESSAGES }),
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS)
+    });
+  } catch { /* 정리 실패는 다음 저장 때 다시 시도 */ }
+}
+
+async function dbHistory(accountId, limit) {
+  const svc = serviceConfig();
+  if (!svc || !accountId) return [];
+  try {
+    const url = svc.url + '/rest/v1/daru_chat_messages?select=id,role,text,attachments,created_at&account_id=eq.'
+      + encodeURIComponent(accountId) + '&order=id.desc&limit=' + limit;
+    const res = await fetch(url, { headers: svcHeaders(svc), signal: AbortSignal.timeout(DB_TIMEOUT_MS) });
+    if (!res.ok) return null;
+    const rows = await res.json().catch(() => null);
+    if (!Array.isArray(rows)) return null;
+    return rows.reverse().map(r => ({
+      id: r.id,
+      role: r.role === 'model' ? 'model' : 'user',
+      text: String(r.text || ''),
+      attachments: Array.isArray(r.attachments) ? r.attachments : [],
+      created_at: r.created_at || null
+    }));
+  } catch { return null; }
+}
+
+async function dbClear(accountId) {
+  const svc = serviceConfig();
+  if (!svc || !accountId) return 0;
+  try {
+    const res = await fetch(svc.url + '/rest/v1/rpc/daru_chat_clear', {
+      method: 'POST', headers: svcHeaders(svc),
+      body: JSON.stringify({ p_account_id: accountId }),
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS)
+    });
+    if (!res.ok) return null;
+    const n = await res.json().catch(() => null);
+    return typeof n === 'number' ? n : (Number(n) || 0);
+  } catch { return null; }
 }
 
 const AUTH_MESSAGES = {
@@ -199,14 +451,33 @@ async function verifyBridgeToken(token) {
     return { ok: false, code: 'BRIDGE_TOKEN_EXPIRED', status: 401 };
   }
   if (payload.sc !== 'gemini') return { ok: false, code: 'BRIDGE_SCOPE_INVALID', status: 401 };
+  const accountId = /^[0-9a-f-]{36}$/i.test(String(payload.uid || '')) ? String(payload.uid).toLowerCase() : '';
   return {
     ok: true,
-    uid: 'bridge:' + payload.uid,
+    uid: accountId ? ('acct:' + accountId) : ('bridge:' + payload.uid),
+    accountId,
     nickname: String(payload.nick || ''),
     isDeveloper: !!payload.dev,
     isTester: !!payload.tester,
     via: 'bridge'
   };
+}
+
+// 본 서버에서 p_token 의 계정 고유 ID(profile uuid — 항상 고정)를 확인한다.
+// gemu_bank_state 는 닉네임 등만 돌려주므로, 같은 토큰으로 gemu_global_chat_messages.my_profile.id 를 읽는다.
+async function resolveBankAccountId(base, anon, token) {
+  try {
+    const response = await fetch(base + '/rest/v1/rpc/gemu_global_chat_messages', {
+      method: 'POST',
+      headers: { apikey: anon, Authorization: 'Bearer ' + anon, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token, p_limit: 1 }),
+      signal: AbortSignal.timeout(MAIN_RPC_TIMEOUT_MS)
+    });
+    if (!response.ok) return '';
+    const data = await response.json().catch(() => null);
+    const id = data && data.my_profile && data.my_profile.id;
+    return (typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) ? id.toLowerCase() : '';
+  } catch { return ''; }
 }
 
 async function verifyBankToken(token) {
@@ -228,8 +499,9 @@ async function verifyBankToken(token) {
   if (!response.ok) return { ok: false, code: 'AUTH_REQUIRED', status: 401 };
   const data = await response.json().catch(() => null);
   if (!data || data.ok === false || !data.nickname) return { ok: false, code: 'AUTH_REQUIRED', status: 401 };
+  const accountId = await resolveBankAccountId(base, anon, token);
   const key = await sha256Hex(token);
-  return { ok: true, uid: 'bank:' + key.slice(0, 24), nickname: String(data.nickname), via: 'bank' };
+  return { ok: true, uid: accountId ? ('acct:' + accountId) : ('bank:' + key.slice(0, 24)), accountId, nickname: String(data.nickname), via: 'bank' };
 }
 
 /* ---------- 레이트 리밋(프로세스 메모리 · 아이솔레이트별 초기화되는 소프트 리밋) ---------- */
@@ -381,10 +653,6 @@ async function handle(req) {
   if (declared > MAX_BODY_BYTES) {
     return jsonResponse(req, { ok: false, code: 'PAYLOAD_TOO_LARGE', message: '요청이 너무 커요.' }, 413);
   }
-  const apiKey = env('GEMINI_API_KEY');
-  if (!apiKey) {
-    return jsonResponse(req, { ok: false, code: 'NOT_CONFIGURED', message: '다루 서버 설정이 아직 끝나지 않았어요.' }, 503);
-  }
   let body = null;
   try {
     const raw = await req.text();
@@ -415,6 +683,32 @@ async function handle(req) {
     }, identity.status || 401);
   }
 
+  /* ---------- N04: 계정별 대화 기록 (history / clear) ---------- */
+  const action = typeof body.action === 'string' && body.action ? body.action : 'chat';
+  if (action === 'history') {
+    const limit = Math.max(1, Math.min(MAX_HISTORY_MESSAGES, parseInt(body.limit, 10) || MAX_HISTORY_MESSAGES));
+    const messages = await dbHistory(identity.accountId, limit);
+    if (messages === null) {
+      return jsonResponse(req, { ok: false, code: 'HISTORY_UNAVAILABLE', message: '대화 기록 저장소에 연결하지 못했어요.' }, 503);
+    }
+    return jsonResponse(req, { ok: true, messages, persisted: !!identity.accountId }, 200);
+  }
+  if (action === 'clear') {
+    const deleted = await dbClear(identity.accountId);
+    if (deleted === null) {
+      return jsonResponse(req, { ok: false, code: 'CLEAR_UNAVAILABLE', message: '대화 기록을 지우지 못했어요. 잠시 후 다시 시도해 주세요.' }, 503);
+    }
+    return jsonResponse(req, { ok: true, cleared: deleted }, 200);
+  }
+  if (action !== 'chat') {
+    return jsonResponse(req, { ok: false, code: 'BAD_ACTION', message: '요청 형식이 올바르지 않아요.' }, 400);
+  }
+
+  const apiKey = env('GEMINI_API_KEY');
+  if (!apiKey) {
+    return jsonResponse(req, { ok: false, code: 'NOT_CONFIGURED', message: '다루 서버 설정이 아직 끝나지 않았어요.' }, 503);
+  }
+
   const limited = rateLimit(identity.uid);
   if (!limited.ok) {
     return jsonResponse(req, {
@@ -428,6 +722,14 @@ async function handle(req) {
   const normalized = normalizeContents(body.contents);
   if (!normalized.ok) {
     return jsonResponse(req, { ok: false, code: normalized.code, message: normalized.message }, 400);
+  }
+
+  // 유저 메시지 먼저 저장(모델 호출이 실패해도 남도록). 실패해도 채팅은 계속한다.
+  if (identity.accountId) {
+    try {
+      const summary = summarizeUserTurn(normalized.contents, body.user_meta);
+      await dbInsertMessages(identity.accountId, [{ role: 'user', text: summary.text, attachments: summary.attachments }]);
+    } catch { /* 기록 실패는 대화를 막지 않는다 */ }
   }
 
   const primary = env('GEMINI_MODEL') || DEFAULT_MODEL;
@@ -474,9 +776,18 @@ async function handle(req) {
     }, status);
   }
 
+  const finalReply = sanitizeReply(normalizeReplyFiles(result.reply));
+  if (identity.accountId) {
+    try {
+      const stored = splitReplyForStorage(finalReply);
+      await dbInsertMessages(identity.accountId, [{ role: 'model', text: stored.text, attachments: stored.attachments }]);
+      await dbTrim(identity.accountId);
+    } catch { /* 기록 실패는 대화를 막지 않는다 */ }
+  }
+
   return jsonResponse(req, {
     ok: true,
-    reply: sanitizeReply(result.reply),
+    reply: finalReply,
     model: usedModel,
     fallback: usedFallback,
     finish_reason: result.finishReason || null,

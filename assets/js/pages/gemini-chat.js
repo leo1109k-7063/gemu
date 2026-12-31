@@ -1,24 +1,31 @@
-// ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini1)
+// ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini3)
 // · 대상: 로그인한 모든 회원(일반·교사·개발자·테스터) — 편지(letters_enabled) 설정과 무관하게 이 모듈 자체는 열려 있다.
-// · 대화 내역: 브라우저 localStorage(gemu-gemini-chat-v1)에만 보관(DB 표 0개). 최근 60개 메시지, 서버에는 최근 20턴만 전송.
-// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini2 의 GEMINI_CHAT_ENDPOINT)
+// · 대화 내역(N04): 계정별 DB(새 Supabase daru_chat_messages, Edge Function action 'history'/'clear')가 원본.
+//   - 열릴 때·계정이 바뀔 때 history API 로 최근 100개를 불러오고, 브라우저 localStorage(gemu-gemini-chat-v1)는
+//     같은 로그인 토큰 지문(acct)일 때만 쓰는 빠른 캐시로만 둔다(다른 계정 캐시가 섞이지 않게).
+//   - '대화 비우기'(휴지통)를 누르면 이 계정의 DB 기록도 함께 지운다.
+// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini3 의 GEMINI_CHAT_ENDPOINT)
 //   - 주소가 비어 있으면 "다루 서버 연결 준비 중" 안내만 깔끔하게 표시(오류 없음).
 //   - 인증: 본 서버 gemu_split_bridge_issue(scope 'gemini') 브리지 토큰을 먼저 시도하고, 안 되면 v1 은행 토큰(p_token)으로 폴백.
 // · 첨부(유저 → 다루):
 //   - 이미지(PNG/JPG/WEBP): 캔버스로 최대 1024px 리사이즈 + JPEG 압축 → base64 inline_data. 미리보기 썸네일 + 삭제 ✕.
 //   - 텍스트/코드/CSV/JSON/MD/HTML/SQL/TXT: FileReader 로 읽어(≤200KB) 프롬프트에 [첨부 파일: 이름] 블록으로 첨부.
 //   - PDF(≤2MB, 1개): base64 inline_data(application/pdf).
+//   - 서버 기록에는 이미지 base64 원본을 저장하지 않고 첨부 메타(이름·종류·크기·작은 썸네일)만 남긴다.
 // · 다운로드( 다루 → 유저): 응답의 전용 구분자 블록(<<<DARU_FILE:파일명>>> … <<<END_DARU_FILE>>>)을 파싱해
 //   📎 파일명 · 크기 · 저장 카드로 변환(구분자·메타 문구는 화면에 절대 노출하지 않음). 예전 ```file: 블록도 하위 호환으로 지원.
+//   · 본문에 구분자 없이 나온 생 <svg …>…</svg> · <!doctype html>…</html> · ```svg · ```html 도
+//     자동으로 drawing.svg / page.html(다수면 -2, -3) 파일 카드로 추출하고 생 태그 텍스트는 본문에서 완전히 지운다.
 //   .svg 는 인라인 미리보기 + SVG 저장 · PNG 저장 버튼.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
-import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini2';
+import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini3';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'gemu-gemini-chat-v1';
 const RPC_BASE = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/`;
 
 const MAX_HISTORY = 60;
+const MAX_DB_HISTORY = 100;
 const MAX_TURNS = 20;
 const MAX_INPUT_CHARS = 8000;
 const MAX_IMAGES = 3;
@@ -68,7 +75,10 @@ const state = {
   statusTimer: null,
   saveWarned: false,
   getBankToken: null,
-  isMobile: null
+  isMobile: null,
+  acct: '',
+  historyBusy: false,
+  accountListener: false
 };
 
 /* ---------- 공통 도우미 ---------- */
@@ -130,14 +140,49 @@ function setStatus(text, error = false, autoClearMs = 0) {
   }
 }
 
-/* ---------- localStorage 대화 내역 ---------- */
+/* ---------- localStorage 대화 내역(같은 로그인 토큰 지문일 때만 쓰는 빠른 캐시 · 원본은 계정 DB) ---------- */
+function tokenFingerprint() {
+  let token = '';
+  try { token = state.getBankToken ? (state.getBankToken() || '') : ''; } catch { token = ''; }
+  if (!token) return 'anon';
+  let h = 5381;
+  for (let i = 0; i < token.length; i++) h = ((h * 33) ^ token.charCodeAt(i)) >>> 0;
+  return 't' + h.toString(16);
+}
+
+function messageFromDb(row) {
+  const role = row && row.role === 'model' ? 'model' : 'user';
+  const atts = row && Array.isArray(row.attachments) ? row.attachments : [];
+  const at = row && typeof row.created_at === 'string' ? row.created_at : new Date().toISOString();
+  const id = 'db' + (row && row.id != null ? row.id : uid());
+  if (role === 'model') {
+    const files = atts.filter(a => a && a.kind === 'file' && typeof a.name === 'string' && typeof a.content === 'string');
+    let text = String(row.text || '');
+    for (const f of files) {
+      const body = f.content.replace(/<<<END_DARU_FILE>>>/g, '');
+      text += (text ? '\n\n' : '') + `<<<DARU_FILE:${f.name}>>>\n${body}\n<<<END_DARU_FILE>>>`;
+    }
+    return { id, role, text, at, model: '', attachments: [] };
+  }
+  const list = atts
+    .filter(a => a && typeof a.name === 'string' && (a.kind === 'image' || a.kind === 'text' || a.kind === 'pdf'))
+    .map(a => ({
+      kind: a.kind, name: a.name, mime: a.mime || '', size: Number(a.size) || 0,
+      width: Number(a.width) || undefined, height: Number(a.height) || undefined,
+      thumb: typeof a.thumb === 'string' && a.thumb.startsWith('data:image/') ? a.thumb : ''
+    }));
+  return { id, role, text: String(row.text || ''), at, model: '', attachments: list };
+}
+
 function loadHistory() {
   state.messages = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed?.messages) ? parsed.messages : (Array.isArray(parsed) ? parsed : []);
+    // 계정 지문이 다르면(다른 계정·비로그인) 이전 계정 캐시를 절대 섞지 않는다.
+    if (!parsed || parsed.acct !== state.acct) return;
+    const list = Array.isArray(parsed?.messages) ? parsed.messages : [];
     state.messages = list
       .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string')
       .map(m => ({
@@ -172,10 +217,10 @@ function saveHistory() {
       for (const a of list[i].attachments) { delete a.data; delete a.text; }
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, messages: list }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 2, acct: state.acct, messages: list }));
     } catch {
       for (const m of list) for (const a of m.attachments) { delete a.data; delete a.text; delete a.thumb; }
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, messages: list })); }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 2, acct: state.acct, messages: list })); }
       catch {
         if (!state.saveWarned) {
           state.saveWarned = true;
@@ -364,11 +409,14 @@ function renderAttachPreview() {
   box.append(clear);
 }
 
-/* ---------- 답변 파싱: <<<DARU_FILE:이름>>> … <<<END_DARU_FILE>>> → 파일 카드 · 일반 코드 블록 ----------
+/* ---------- 답변 파싱: <<<DARU_FILE:이름>>> … <<<END_DARU_FILE>>> → 파일 카드 · 일반 코드 블록 · 생 SVG/HTML 자동 감지 ----------
    · 전용 구분자 블록은 화면 텍스트에서 완전히 제거하고 파일 카드로만 보여 준다.
    · 예전 ```file:이름…``` 블록도 하위 호환으로 같은 카드가 된다.
+   · 우선순위: (1) 전용 구분자 (2) 생 <svg>…</svg> / <!doctype html>…</html> / <html>…</html> (미닫힘 <svg 는 끝까지)
+                 (3) 파일명 없는 ```svg / ```html 펜스 → 자동 drawing.svg / page.html (다수면 -2, -3).
    · 모델이 실수로 남긴 "텍스트로 추출"·"구분자" 같은 메타 문구와 구분자 잔여물은 숨긴다. */
 const META_LEAK_RE = /(텍스트로\s*(?:추출|변환)|코드\s?블록(?:을|으로)?\s*(?:파일로)?\s*(?:변환|바꾸|저장)|구분자(?:를|로)?\s*(?:쓰|사용|넣|분리|기준)|DARU_FILE|첨부\s*파일로\s*변환|파일\s*블록(?:으로|을)\s*(?:변환|바꾸|담))/i;
+const RAW_ASSET_RE = /<svg\b[\s\S]*?(?:<\/svg\s*>|$)|<!doctype\s+html\b[\s\S]*?(?:<\/html\s*>|$)|<html\b[\s\S]*?(?:<\/html\s*>|$)/i;
 
 function stripMetaLeak(text) {
   let t = String(text || '');
@@ -382,35 +430,68 @@ function stripMetaLeak(text) {
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+function nextAutoName(kind, used) {
+  const base = kind === 'html' ? 'page' : 'drawing';
+  let n = 1;
+  let name = base + '.' + kind;
+  while (used.has(name.toLowerCase())) { n++; name = base + '-' + n + '.' + kind; }
+  used.add(name.toLowerCase());
+  return name;
+}
+
+function extractRawAssets(segment, used) {
+  const out = [];
+  const re = new RegExp(RAW_ASSET_RE.source, 'gi');
+  let last = 0;
+  let m;
+  while ((m = re.exec(segment))) {
+    if (m[0].length === 0) { re.lastIndex++; continue; }
+    if (m.index > last) {
+      const visible = stripMetaLeak(segment.slice(last, m.index));
+      if (visible) out.push({ type: 'text', content: visible });
+    }
+    const raw = m[0].trim();
+    if (raw) {
+      const isSvg = /^<svg\b/i.test(raw);
+      out.push({ type: 'file', name: nextAutoName(isSvg ? 'svg' : 'html', used), content: raw.replace(/\r\n/g, '\n') });
+    }
+    last = re.lastIndex;
+  }
+  if (last < segment.length) {
+    const visible = stripMetaLeak(segment.slice(last));
+    if (visible) out.push({ type: 'text', content: visible });
+  }
+  return out;
+}
+
 function parseReply(text) {
   const src = String(text || '').replace(/\r\n/g, '\n');
+  const used = new Set();
+  const preRe = /<<<DARU_FILE:([^>\n`]+)>>>/g;
+  let pm;
+  while ((pm = preRe.exec(src))) used.add(pm[1].trim().toLowerCase());
+
   const blocks = [];
-  // 1) 완성된 전용 구분자 블록  2) (닫힘이 빠진) 마지막 구분자 블록  3) 일반/예전 file: 코드 펜스
-  const re = /<<<DARU_FILE:([^>\n`]+)>>>\n?([\s\S]*?)<<<END_DARU_FILE>>>|<<<DARU_FILE:([^>\n`]+)>>>\n?([\s\S]*)$|```([^\n`]*)\n([\s\S]*?)```/g;
+  // 1) 완성된 전용 구분자 블록  2) (닫힘이 빠진) 마지막 구분자 블록  3) 코드 펜스(뒤 닫힘 없으면 끝까지)
+  const re = /<<<DARU_FILE:([^>\n`]+)>>>\n?([\s\S]*?)(?:<<<END_DARU_FILE>>>|$)|```([^\n`]*)\n([\s\S]*?)(?:```|$)/g;
   let last = 0;
   let m;
   while ((m = re.exec(src))) {
-    if (m.index > last) {
-      const visible = stripMetaLeak(src.slice(last, m.index));
-      if (visible) blocks.push({ type: 'text', content: visible });
-    }
+    if (m.index > last) blocks.push(...extractRawAssets(src.slice(last, m.index), used));
     if (m[1] != null) {
       blocks.push({ type: 'file', name: m[1].trim(), content: m[2].replace(/\r\n/g, '\n') });
-    } else if (m[3] != null) {
-      blocks.push({ type: 'file', name: m[3].trim(), content: m[4].replace(/\r\n/g, '\n') });
     } else {
-      const header = (m[5] || '').trim();
-      const content = m[6].replace(/\r\n/g, '\n');
+      const header = (m[3] || '').trim();
+      const content = m[4].replace(/\r\n/g, '\n');
       if (/^file:/i.test(header)) blocks.push({ type: 'file', name: header.replace(/^file:/i, '').trim(), content });
+      else if (/^(svg|xml\+svg)$/i.test(header)) blocks.push({ type: 'file', name: nextAutoName('svg', used), content });
+      else if (/^(x?html?|html5)$/i.test(header)) blocks.push({ type: 'file', name: nextAutoName('html', used), content });
       else blocks.push({ type: 'code', lang: header, content });
     }
     last = re.lastIndex;
   }
-  if (last < src.length) {
-    const visible = stripMetaLeak(src.slice(last));
-    if (visible) blocks.push({ type: 'text', content: visible });
-  }
-  return blocks;
+  if (last < src.length) blocks.push(...extractRawAssets(src.slice(last), used));
+  return blocks.filter(b => b.type !== 'text' || b.content);
 }
 
 function safeFileName(name) {
@@ -814,6 +895,17 @@ function buildContents() {
 }
 
 async function askGemini(contents) {
+  const data = await edgeRequest({ contents, user_meta: latestUserMeta() });
+  if (typeof data.reply !== 'string' || !data.reply.trim()) {
+    const err = new Error('다루가 빈 답변을 보냈어요. 다시 시도해 주세요.');
+    err.code = 'EMPTY_REPLY';
+    throw err;
+  }
+  return data;
+}
+
+// Edge Function 공통 호출 — 인증 토큰(bridge 우선, 없으면 p_token)을 붙이고 JSON 응답을 돌려준다.
+async function edgeRequest(payload) {
   const endpoint = resolveEndpoint();
   const headers = { 'Content-Type': 'application/json' };
   if (GEMINI_CHAT_ANON_KEY) {
@@ -821,7 +913,7 @@ async function askGemini(contents) {
     headers.Authorization = `Bearer ${GEMINI_CHAT_ANON_KEY}`;
   }
   const bankToken = state.getBankToken ? state.getBankToken() : '';
-  const body = { contents };
+  const body = { ...payload };
   const bridge = await getBridgeToken(bankToken);
   if (bridge) body.bridge_token = bridge;
   else if (bankToken) body.p_token = bankToken;
@@ -841,12 +933,53 @@ async function askGemini(contents) {
     err.code = code;
     throw err;
   }
-  if (typeof data.reply !== 'string' || !data.reply.trim()) {
-    const err = new Error('다루가 빈 답변을 보냈어요. 다시 시도해 주세요.');
-    err.code = 'EMPTY_REPLY';
-    throw err;
-  }
   return data;
+}
+
+// 이번 전송의 첨부 메타(이미지 원본 base64 data 는 제외 — 작은 썸네일만)를 서버 기록용으로 보낸다.
+function latestUserMeta() {
+  const last = [...state.messages].reverse().find(m => m.role === 'user');
+  if (!last) return { attachments: [] };
+  return {
+    attachments: (last.attachments || []).map(a => ({
+      kind: a.kind, name: a.name, mime: a.mime, size: a.size,
+      width: a.width, height: a.height,
+      thumb: a.kind === 'image' && typeof a.thumb === 'string' && a.thumb.length <= 12000 ? a.thumb : ''
+    }))
+  };
+}
+
+// 계정별 DB 대화 기록 로드 — 성공하면 DB 를 원본으로 삼아 화면·캐시를 교체한다.
+async function syncHistoryFromServer(opts = {}) {
+  if (!isConfigured() || state.historyBusy) return;
+  if (!(state.getBankToken && state.getBankToken())) return;
+  const acct = tokenFingerprint();
+  state.historyBusy = true;
+  try {
+    const data = await edgeRequest({ action: 'history', limit: MAX_DB_HISTORY });
+    if (state.acct !== acct || state.busy) return; // 그새 계정이 바뀌었거나 전송 중
+    const rows = Array.isArray(data.messages) ? data.messages : [];
+    if (!rows.length && !opts.force) return;
+    state.messages = rows.map(messageFromDb);
+    saveHistory();
+    render();
+  } catch { /* 기록 서버 미지원·오프라인 → 로컬 캐시 유지 */ }
+  finally { state.historyBusy = false; }
+}
+
+// 로그인 계정(토큰)이 바뀌었는지 확인 — 바뀌었으면 이전 캐시를 비우고 그 계정의 DB 기록을 불러온다.
+function checkAccountChange() {
+  const acct = tokenFingerprint();
+  if (acct === state.acct) return false;
+  state.acct = acct;
+  state.bridge = { token: '', exp: 0, blockedUntil: 0 };
+  state.messages = [];
+  state.attachments = [];
+  loadHistory();
+  renderAttachPreview();
+  render();
+  syncHistoryFromServer({ force: true });
+  return true;
 }
 
 async function submitGemini() {
@@ -899,17 +1032,23 @@ function applyGeminiInputMode() {
   updateComposerState();
 }
 
-function clearConversation() {
+async function clearConversation() {
   if (state.busy) return;
   if (!state.messages.length) return;
-  if (!confirm('다루와의 대화를 모두 지울까요? 이 브라우저에 저장된 내역만 지워요.')) return;
+  if (!confirm('다루와의 대화를 모두 지울까요? 이 계정에 저장된 대화 기록도 함께 지워요.')) return;
   state.messages = [];
   state.attachments = [];
   state.bridge = { token: '', exp: 0, blockedUntil: 0 };
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* 무시 */ }
   renderAttachPreview();
   render();
-  setStatus('다루 대화를 모두 지웠어요.', false, 3000);
+  if (!isConfigured()) { setStatus('다루 대화를 모두 지웠어요.', false, 3000); return; }
+  try {
+    await edgeRequest({ action: 'clear' });
+    setStatus('다루 대화를 모두 지웠어요.', false, 3000);
+  } catch {
+    setStatus('대화 화면은 비웠지만 서버 기록을 지우지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+  }
 }
 
 /* ---------- 이벤트 ---------- */
@@ -941,6 +1080,13 @@ function bindGeminiEvents() {
   });
   $('geminiClear')?.addEventListener('click', clearConversation);
   window.addEventListener('resize', () => { applyGeminiInputMode(); });
+  if (!state.accountListener) {
+    state.accountListener = true;
+    // 다른 탭에서 로그인·로그아웃(계정 변경)이 일어나면 이전 계정 캐시가 섞이지 않게 다시 불러온다.
+    window.addEventListener('storage', ev => {
+      if (ev.key === 'arcade-profile' || ev.key === 'gemu-bank-auth-v1') checkAccountChange();
+    });
+  }
 }
 
 /* ---------- 공개 API ---------- */
@@ -951,12 +1097,15 @@ export function initGeminiChat(opts = {}) {
     state.bound = true;
     bindGeminiEvents();
   }
+  state.acct = tokenFingerprint();
   loadHistory();
   renderAttachPreview();
   render();
+  syncHistoryFromServer();
 }
 
 export function showGeminiChat() {
+  if (!checkAccountChange()) syncHistoryFromServer();
   applyGeminiInputMode();
   render();
   setTimeout(() => { if (isConfigured()) $('geminiInput')?.focus(); }, 30);

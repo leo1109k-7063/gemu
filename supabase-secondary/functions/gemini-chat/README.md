@@ -3,7 +3,10 @@
 `gemu` 알림·채팅 페이지(`notifications.html` → 💬 채팅 탭 → **✨ 다루** 고정 카드)가 호출하는 새 Supabase(**@EW-PRANK**) 프로젝트 전용 Edge Function입니다.
 운영 Supabase(`idzbckhztsdnzablelaf`)에는 배포하지 않습니다.
 
-- **DB 표 0개** — 대화 내역은 브라우저 `localStorage`(`gemu-gemini-chat-v1`)에만 저장합니다.
+- **계정별 대화 기록(N04)** — 이 프로젝트의 `public.daru_chat_messages` 표에 계정(본 서버 profile uuid)별로 저장합니다(계정당 최근 200개 자동 유지). 브라우저 `localStorage`(`gemu-gemini-chat-v1`)는 같은 로그인 토큰 지문일 때만 쓰는 빠른 캐시입니다.
+  - `account_id` 는 클라이언트가 보낸 값이 아니라 **인증으로 확인한 값**입니다 — 브리지 토큰 `payload.uid` / v1 `p_token` 은 본 서버 `gemu_bank_state` 로 검증한 뒤 `gemu_global_chat_messages.my_profile.id`(항상 고정되는 profile uuid).
+  - 이미지 base64 원본·파일 본문 원문은 저장하지 않습니다. 첨부는 메타 `[{kind,name,mime,size,width,height,thumb(작은 썸네일만)}]`, 모델이 만든 파일은 `attachments` 에 `[{kind:'file',name,mime,size,content}]` 로 담고 `text` 는 깔끔한 표시 문장만 남깁니다.
+  - `daru_chat_messages` 는 RLS ON · anon/authenticated 직접 접근 0 — Edge Function 내장 `SUPABASE_SERVICE_ROLE_KEY` 만 관리합니다(시크릿 이름만 있고 값은 절대 출력·노출하지 않음).
 - **API 키는 서버에만** — `GEMINI_API_KEY` 는 Edge Function Secret 에만 두고 프론트엔드·git 에는 절대 넣지 않습니다.
 - **모델** — 기본 `gemini-3.8-flash` → 실패(429·5xx·모델 오류 등) 시 `gemini-3.5-flash-lite` 로 자동 폴백.
 
@@ -13,8 +16,9 @@
 | --- | --- |
 | `supabase-secondary/functions/gemini-chat/index.ts` | Edge Function 본체(인증·제한·시스템 프롬프트·Gemini 프록시) |
 | `supabase-secondary/sql/118_gemini_bridge_scope_main.sql` | **(선택)** 본 서버에 `gemu_split_bridge_issue` scope `'gemini'` 추가 (브리지 토큰 경로) |
+| `supabase-working/N04_daru_chat_history_I.sql` | **N04**: 새 Supabase 전용 계정별 대화 기록 표 `daru_chat_messages` + `daru_chat_trim`·`daru_chat_clear` RPC |
 | `assets/js/gemini-config.js` | 프론트엔드가 읽는 Edge Function URL·publishable 키 |
-| `assets/js/pages/gemini-chat.js` | 채팅 UI·첨부(이미지 리사이즈·텍스트/PDF)·파일 카드/SVG 미리보기·localStorage |
+| `assets/js/pages/gemini-chat.js` | 채팅 UI·첨부(이미지 리사이즈·텍스트/PDF)·파일 카드/SVG 미리보기·생 `<svg>`/`<html>` 자동 카드 추출·계정별 DB 기록(history/clear)·localStorage 캐시 |
 
 ## 1. 배포 전 준비
 
@@ -90,6 +94,18 @@ export const GEMINI_CHAT_ANON_KEY = '<새 프로젝트 publishable(anon) 키>';
 }
 ```
 
+### 요청 `action` (N04)
+
+| `action` | 바디 | 응답 |
+| --- | --- | --- |
+| 없음 / `"chat"` | 위 `contents` (+ 선택 `user_meta: {attachments:[{kind,name,mime,size,width,height,thumb}]}`) | 아래 채팅 응답 |
+| `"history"` | `{ "action": "history", "limit": 100 }` | `{ "ok": true, "messages": [{ id, role, text, attachments, created_at }…], "persisted": true }` (오래된 순 · 최근 100개) |
+| `"clear"` | `{ "action": "clear" }` | `{ "ok": true, "cleared": 12 }` (그 계정 기록만 삭제) |
+
+- 세 `action` 모두 같은 인증(`bridge_token` / `p_token`)이 필요합니다. 인증 확인 후 계정 고유 ID(profile uuid)를 구해 그 계정 행만 읽고 씁니다.
+- `chat` 은 유저 메시지를 Gemini 호출 전에 저장하고, 성공한 모델 응답(정규화·정리 후)을 `text` + 파일 `attachments` 로 나눠 저장한 뒤 `daru_chat_trim(account_id, 200)` 으로 계정당 200개만 남깁니다. 저장이 실패해도 채팅 응답은 정상입니다.
+- `history`/`clear` 는 Gemini 키가 없어도 동작합니다.
+
 ### 응답
 
 - 성공 `200`: `{ "ok": true, "reply": "…", "model": "gemini-3.8-flash", "fallback": false, "finish_reason": "STOP", "usage": {…} }`
@@ -113,6 +129,8 @@ export const GEMINI_CHAT_ANON_KEY = '<새 프로젝트 publishable(anon) 키>';
 - Edge Function 의 `sanitizeReply` 와 프론트 파서(`assets/js/pages/gemini-chat.js` 의 `parseReply`·`stripMetaLeak`)가 블록 밖에 남은 메타 문구·구분자 잔여물을 제거하고, 전용 구분자 블록은 화면 텍스트에서 완전히 지운 뒤 **`📎 파일명 · 크기 · 저장`** 카드로만 렌더링합니다.
 - 예전 ```` ```file:이름 ```` 블록도 하위 호환으로 같은 카드가 됩니다.
 - `.svg` 는 카드 안에 **인라인 미리보기 + `SVG 저장` · `PNG 저장`** 버튼이 붙습니다.
+- **생 `<svg>` / `<html>` 누출 근본 수정(N04)**: 시스템 프롬프트·내부 지시에 "절대 본문에 생 `<svg …>…</svg>`, `<!doctype html>…</html>`, ```` ```svg ````, ```` ```html ```` 를 직접 쓰지 말고 반드시 `<<<DARU_FILE:파일명.확장자>>> … <<<END_DARU_FILE>>>` 블록으로만" 을 명시합니다.
+- 그래도 새어 나온 경우 **서버 `normalizeReplyFiles`** 가 생 `<svg>`/`<!doctype html>`/`<html>`(미닫힘 `<svg>` 는 끝까지)과 파일명 없는 ```` ```svg ````/```` ```html ```` 펜스를 `drawing.svg` / `page.html`(다수면 `-2`, `-3`) `<<<DARU_FILE:…>>>` 블록으로 자동 래핑하고, **프론트 `parseReply`** 도 같은 규칙으로 한 번 더 파일 카드로 추출해 생 XML·태그 텍스트를 본문에서 완전히 지웁니다(이중 방어).
 
 ## 4. 안전·부하 방어
 
@@ -134,5 +152,5 @@ export const GEMINI_CHAT_ANON_KEY = '<새 프로젝트 publishable(anon) 키>';
 
 ## 5. 확인 방법
 
-- 로컬 하네스: `python3 /workspace/work/gemini-chat-verify.py` — Playwright 로 채팅 UI(일반 대화·이미지 리사이즈·텍스트 파일·CSV 다운로드 카드·SVG 미리보기/저장·**"뱀 게임 만들어줘" → snake.html 카드(구분자·우회 문구 0건)**·누출 방어·Z Flip7)와 **이 Edge Function 코드 자체**(Deno shim + mock Gemini/본 서버, 시스템 프롬프트·내부 지시·`sanitizeReply` 누출 방어 포함)를 함께 검증합니다.
+- 로컬 하네스: `python3 /workspace/work/gemini-chat-verify.py` — Playwright 로 채팅 UI(일반 대화·이미지 리사이즈·텍스트 파일·CSV 다운로드 카드·SVG 미리보기/저장·**"뱀 게임 만들어줘" → snake.html 카드(구분자·우회 문구 0건)**·누출 방어·**생 `<svg>`→drawing.svg / `<!doctype html>`→page.html / ```svg·```html 자동 카드·계정별 DB 복원·대화 비우기**·Z Flip7)와 **이 Edge Function 코드 자체**(Deno shim + mock Gemini/본 서버/새 DB, 시스템 프롬프트·내부 지시·`sanitizeReply`·`normalizeReplyFiles`·DB 저장/trim/history/clear 포함)를 함께 검증합니다.
 - 라이브 확인(배포 후): `notifications.html?tab=chat` → ✨ 다루 → 인사 → `CSV 파일 만들어 줘` → 다운로드 카드 저장.
