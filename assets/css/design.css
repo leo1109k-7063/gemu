@@ -244,6 +244,9 @@ a:hover { color: var(--accent-hover); }
 .av-live .fx-meteor    { animation: fx-meteor 2.4s ease-in-out infinite var(--d, 0s); }
 .av-live .fx-wave      { animation: fx-wave 1.8s ease-out infinite var(--d, 0s); }
 .av-live .fx-wobble    { animation: fx-wobble 1.4s ease-in-out infinite var(--d, 0s); }
+/* 2027 정미년 펫 — 작은 날개 퍼덕임 (날개 뿌리 기준, 부품이 transform-origin을 inline으로 정함) */
+@keyframes fx-flap     { 0%, 100% { transform: rotate(-9deg) scaleY(1); } 50% { transform: rotate(12deg) scaleY(.74); } }
+.av-live .fx-flap      { animation: fx-flap .62s ease-in-out infinite var(--d, 0s); }
 .av-live .fx-scan      { animation: fx-scan 2s ease-in-out infinite; }
 /* 71fix2: 돈비 오라 — 지폐가 위에서 아래로 떨어지며 사라진다 (부품마다 --d로 시차) */
 @keyframes fx-money-rain {

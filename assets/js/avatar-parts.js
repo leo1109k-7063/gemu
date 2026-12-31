@@ -7,6 +7,9 @@
 // 움직임: class="fx-spin" 등은 내 캐릭터·1~3위(.av-live)에서만 돈다(design.css). px 중심을 쓸 땐 style에 transform-box:view-box
 // 가격·등급·판매 여부는 Supabase avatar_items 표에서 관리한다.
 
+// 2027 정미년 신정 이벤트 4종 시안(복주머니·정미년 배경·붉은 양 슈트·2027 기념 펫) — 별도 모듈의 PARTS를 그대로 합친다
+import { EVENT_2027_PARTS } from './event-2027-items.js?v=2027s1';
+
 export const SLOTS = ['face', 'hair', 'hat', 'eyes', 'mouth', 'outfit', 'acc', 'pet', 'aura', 'bg'];
 
 export const SLOT_NAMES = {
@@ -1378,6 +1381,9 @@ export const PARTS = {
     },
   },
 };
+
+// 2027 정미년 4종 시안 부품 합치기 (DB에 행이 없으므로 상점·홈 노출은 없다)
+for (const slot of Object.keys(EVENT_2027_PARTS)) Object.assign(PARTS[slot], EVENT_2027_PARTS[slot]);
 
 // 저장된 값이 없거나 모르는 부품일 때 쓰는 기본값
 export const DEFAULTS = {

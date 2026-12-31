@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>2027 정미년 신정 이벤트 아이템 4종 — JS 디자인 시안</title>
+<link rel="stylesheet" href="../assets/css/design.css?v=2027s1">
+<style>
+  :root { --gold:#F3C24E; --gold2:#FFE9A8; --red:#C8202C; --bg0:#160510; --bg1:#2A0A16; --line:rgba(243,194,78,.35); --txt:#FBEFE6; --dim:#D3B9AE; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; }
+  body {
+    font-family:'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic',Arial,sans-serif;
+    color:var(--txt);
+    background:
+      radial-gradient(1100px 520px at 12% -8%, rgba(200,32,44,.42), transparent 60%),
+      radial-gradient(900px 480px at 92% 4%, rgba(243,194,78,.16), transparent 60%),
+      linear-gradient(180deg, var(--bg1) 0%, var(--bg0) 46%, #0C0309 100%);
+    min-height:100vh;
+  }
+  .wrap { max-width:1180px; margin:0 auto; padding:26px 22px 44px; }
+  header.top { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:800; letter-spacing:.2px; color:#3A090E; background:linear-gradient(180deg,#FFE9A8,#F3C24E); border-radius:999px; padding:5px 12px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  h1 { margin:10px 0 6px; font-family:'Noto Serif CJK KR','Noto Sans CJK KR','Malgun Gothic',serif; font-size:31px; line-height:1.22; letter-spacing:-.5px; }
+  h1 .han { color:var(--gold); }
+  .sub { margin:0; color:var(--dim); font-size:14px; line-height:1.55; }
+  .meta { text-align:right; font-size:12px; color:var(--dim); line-height:1.7; white-space:nowrap; }
+  .meta b { color:var(--gold2); }
+  h2.sec { display:flex; align-items:center; gap:10px; font-size:17px; margin:26px 0 12px; letter-spacing:-.2px; }
+  h2.sec::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--gold); box-shadow:0 0 0 4px rgba(243,194,78,.16); }
+  h2.sec small { font-weight:500; color:var(--dim); font-size:12.5px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .card { position:relative; border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg, rgba(70,14,26,.86), rgba(28,7,16,.9)); box-shadow:0 10px 26px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,233,168,.12); padding:14px; }
+  .card .vis { display:grid; place-items:center; height:206px; border-radius:13px; background:radial-gradient(circle at 50% 42%, rgba(255,233,168,.10), rgba(0,0,0,.22) 70%); overflow:hidden; }
+  .card .vis svg { width:100%; height:100%; display:block; }
+  .card .nm { margin:11px 2px 3px; font-size:16px; font-weight:800; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .card .kind { font-size:11px; font-weight:800; color:#3A090E; background:var(--gold); border-radius:999px; padding:3px 8px; white-space:nowrap; }
+  .card .id { font-family:ui-monospace,Consolas,monospace; font-size:11px; color:#E9C98C; opacity:.85; margin:0 2px; }
+  .card .ds { margin:7px 2px 0; font-size:12px; color:var(--dim); line-height:1.5; }
+  .big-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .panel { border:1px solid var(--line); border-radius:20px; background:linear-gradient(180deg, rgba(58,11,22,.85), rgba(20,5,12,.92)); box-shadow:0 12px 30px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,233,168,.1); padding:18px 18px 16px; }
+  .panel h3 { margin:0 0 4px; font-size:18px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .panel h3 .kind { font-size:11px; font-weight:800; color:#3A090E; background:var(--gold); border-radius:999px; padding:3px 9px; }
+  .panel .lead { margin:0 0 12px; font-size:12.5px; color:var(--dim); line-height:1.55; }
+  .row { display:flex; align-items:center; justify-content:center; gap:18px; flex-wrap:wrap; }
+  .frame { border-radius:16px; background:radial-gradient(circle at 50% 45%, rgba(255,233,168,.10), rgba(0,0,0,.26) 72%); border:1px solid rgba(255,233,168,.14); display:grid; place-items:center; overflow:hidden; }
+  .frame svg { width:100%; height:100%; display:block; }
+  .f-icon { width:330px; height:330px; }
+  .f-big { width:330px; height:330px; }
+  .f-mid { width:220px; height:220px; }
+  .f-slot { width:92px; height:92px; }
+  .cap { text-align:center; font-size:11.5px; color:var(--dim); margin-top:7px; line-height:1.45; }
+  .cap b { color:var(--gold2); }
+  .stack { display:flex; flex-direction:column; align-items:center; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .chip { font-size:11px; border:1px solid rgba(243,194,78,.4); color:var(--gold2); border-radius:999px; padding:3px 9px; background:rgba(243,194,78,.08); }
+  .hero { display:grid; grid-template-columns:480px 1fr; gap:24px; align-items:center; border:1px solid var(--line); border-radius:22px; padding:20px 24px; background:
+      radial-gradient(420px 300px at 22% 40%, rgba(200,32,44,.32), transparent 70%),
+      linear-gradient(135deg, rgba(70,14,26,.92), rgba(22,6,14,.95)); box-shadow:0 14px 34px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,233,168,.12); }
+  .hero .vis { width:480px; height:480px; display:grid; place-items:center; }
+  .hero .vis svg { width:100%; height:100%; display:block; }
+  .hero h3 { margin:0 0 8px; font-size:22px; font-family:'Noto Serif CJK KR','Noto Sans CJK KR',serif; }
+  .hero p { margin:0 0 12px; color:var(--dim); font-size:13.5px; line-height:1.65; }
+  .slot-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0 14px; }
+  .slot { display:flex; align-items:center; gap:8px; border:1px solid rgba(243,194,78,.28); border-radius:11px; padding:7px 10px; background:rgba(0,0,0,.22); font-size:12.5px; }
+  .slot i { font-style:normal; width:36px; text-align:center; font-size:10.5px; font-weight:800; color:#3A090E; background:var(--gold); border-radius:6px; padding:2px 0; }
+  .sizes { display:flex; align-items:flex-end; gap:16px; margin-top:6px; }
+  .sizes .frame { border-radius:14px; }
+  footer { margin-top:26px; border-top:1px solid rgba(243,194,78,.22); padding-top:14px; font-size:12px; color:var(--dim); line-height:1.75; }
+  footer code { font-family:ui-monospace,Consolas,monospace; color:#F4D596; background:rgba(243,194,78,.08); border-radius:6px; padding:1px 6px; }
+  @media (max-width:1000px) { .grid4 { grid-template-columns:repeat(2,1fr); } .big-grid { grid-template-columns:1fr; } .hero { grid-template-columns:1fr; } .hero .vis { width:100%; height:auto; aspect-ratio:1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <span class="badge">디자인 시안 · DB 지급·상점 노출 없음</span>
+      <h1>🐏 2027 <span class="han">丁未年</span> 정미년 신정 이벤트<br>무료 지급 아이템 4종 — JS 렌더 시안</h1>
+      <p class="sub">AI 이미지가 아닌 <b>실제 gemu 아바타 렌더러 규격(120×120 SVG · assets/js/avatar.js + PARTS)</b> 그대로 그린 시안입니다.
+      확인 후 <code>avatar_items</code> 행만 넣으면 상점·아바타에 그대로 붙습니다.</p>
+    </div>
+    <div class="meta">
+      모듈 <b>assets/js/event-2027-items.js</b><br>
+      렌더 <b>avatarSVG()</b> · <b>bokjumeoniIconSVG()</b><br>
+      이벤트 <b>2027 정미년 신정</b>
+    </div>
+  </header>
+
+  <h2 class="sec">4종 한눈에 <small>복주머니 · 정미년 배경 · 붉은 양 슈트 · 2027 기념 펫</small></h2>
+  <section class="grid4" id="overview"></section>
+
+  <h2 class="sec">종류별 상세 <small>단독 클로즈업 · 착용/장착 상태</small></h2>
+  <section class="big-grid">
+    <article class="panel">
+      <h3>복주머니 <span class="kind">아이템 · 소품(손에 들기)</span></h3>
+      <p class="lead">전통 붉은 비단 주머니에 금실 꽃매듭·술, 중앙에 금색 <b>福</b> 자수. <b>acc</b> 슬롯 <code>layer:'body'</code>로 오른손에 금실을 걸어 들고, 슬롯 아이콘은 <code>bokjumeoniIconSVG()</code>로 따로 그립니다.</p>
+      <div class="row" style="align-items:flex-start">
+        <div class="stack"><div class="frame f-icon" id="pj-icon"></div><div class="cap"><b>단독 클로즈업</b> · 슬롯 아이콘</div></div>
+        <div class="stack"><div class="frame f-mid" id="pj-held"></div><div class="cap"><b>손에 든 모습</b> · acc 장착</div></div>
+        <div class="stack"><div class="frame f-slot" id="pj-slot"></div><div class="cap">92px<br>슬롯 크기</div></div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <h3>정미년 배경 <span class="kind">배경</span></h3>
+      <p class="lead">해 뜨는 일출 — 위쪽 금박 명판에 한자 <b>丁未年</b>, 아침노을 그라데이션 하늘·구름·산맥·바다 반영. <b>bg</b> 슬롯.</p>
+      <div class="row" style="align-items:flex-start">
+        <div class="stack"><div class="frame f-big" id="bg-big"></div><div class="cap"><b>丁未年 배경</b> 장착 (기본 아바타)</div></div>
+        <div class="stack"><div class="frame f-slot" id="bg-slot"></div><div class="cap">92px<br>상점 썸네일</div></div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <h3>붉은 양 슈트 <span class="kind">옷 · 머리 전체 커버</span></h3>
+      <p class="lead">머리카락·얼굴·모자를 전부 덮는 붉은 양 올인원 후드. 말린 양뿔·양 귀·복슬복슬한 털 결·금방울, 소매 끝은 <b>발굽</b>. <code>cover:'head'</code>로 머리 레이어에 후드를 그립니다.</p>
+      <div class="row" style="align-items:flex-start">
+        <div class="stack"><div class="frame f-big" id="suit-big"></div><div class="cap"><b>정면</b> · 머리까지 완전히 덮음</div></div>
+        <div class="stack"><div class="frame f-mid" id="suit-head"></div><div class="cap"><b>후드 클로즈업</b> · 뿔·귀·털·얼굴</div></div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <h3>2027 기념 펫 <span class="kind">펫</span></h3>
+      <p class="lead">둥실 떠오르며 나는 붉은 양(<code>fx-float</code>·날개 <code>fx-flap</code>). 몸통에 금색 <b>2027</b>, 말린 뿔·이마 털·짧은 다리 발굽·날갯짓.</p>
+      <div class="row" style="align-items:flex-start">
+        <div class="stack"><div class="frame f-big" id="pet-big"></div><div class="cap"><b>나는 모습</b> · 금색 2027</div></div>
+        <div class="stack"><div class="frame f-mid" id="pet-near"></div><div class="cap">아바타 옆에 붙은 <b>실제 배율</b>(×1.5)</div></div>
+      </div>
+    </article>
+  </section>
+
+  <h2 class="sec">아바타 착용 종합 샷 <small>붉은 양 슈트 + 정미년 배경 + 복주머니 + 2027 기념 펫</small></h2>
+  <section class="hero">
+    <div class="vis" id="combo"></div>
+    <div>
+      <h3>한 벌로 다 착용하면</h3>
+      <p>같은 아바타에 4종을 모두 장착한 실제 <code>avatarSVG()</code> 출력입니다. 배경(後) → 몸통·슈트·복주머니 → 팔(발굽) → 머리(양 후드) → 펫 순서로 기존 렌더러 레이어를 그대로 탑니다.</p>
+      <div class="slot-list">
+        <div class="slot"><i>배경</i> 정미년 배경 · 丁未年</div>
+        <div class="slot"><i>옷</i> 붉은 양 슈트 · 머리 커버</div>
+        <div class="slot"><i>소품</i> 복주머니 · 손에 든 福</div>
+        <div class="slot"><i>펫</i> 2027 기념 펫 · 금색 2027</div>
+      </div>
+      <div class="sizes">
+        <div><div class="frame" style="width:150px;height:150px" id="thumb200"></div><div class="cap">150px</div></div>
+        <div><div class="frame" style="width:96px;height:96px" id="thumb96"></div><div class="cap">96px</div></div>
+        <div><div class="frame" style="width:64px;height:64px" id="thumb64"></div><div class="cap">64px</div></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <b>구성 파일</b> — <code>assets/js/event-2027-items.js</code>(4종 PARTS + 메타 + 독립 아이콘) · <code>assets/js/avatar-parts.js</code>(EVENT_2027_PARTS 합치기 1줄) ·
+    <code>assets/js/avatar.js</code>(<code>cover:'head'</code> 후드 레이어 · <code>hoof</code> 발굽 · <code>sleeveFill</code> 소매 단색) · <code>assets/css/design.css</code>(<code>fx-flap</code> 날갯짓) · <code>tester/event-2027-preview.html</code>(이 페이지)<br>
+    <b>아이템 ID</b> — <code>acc_bokjumeoni_2027</code> · <code>bg_jeongmi_2027</code> · <code>outfit_red_sheep_2027</code> · <code>pet_yeong_2027</code> &nbsp;|&nbsp;
+    <b>주의</b> — 시안 단계: Supabase <code>avatar_items</code> 행 추가·지급·상점/홈 노출 없음.
+  </footer>
+</div>
+
+<script type="module">
+import { mountAvatar, normalize } from '../assets/js/avatar.js?v=2027s1';
+import { PARTS } from '../assets/js/avatar-parts.js?v=2027s1';
+import { EVENT_2027_META, bokjumeoniIconSVG } from '../assets/js/event-2027-items.js?v=2027s1';
+
+const $ = (id) => document.getElementById(id);
+const PET_VB = '54 2 74 57'; // 펫 단독 클로즈업 범위 (날개·궤적·반짝이 포함)
+const base = normalize({});
+const LOOK = {
+  bg:      { ...base, bg: 'bg_jeongmi_2027' },
+  suit:    { ...base, outfit: 'outfit_red_sheep_2027' },
+  held:    { ...base, acc: 'acc_bokjumeoni_2027' },
+  pet:     { ...base, pet: 'pet_yeong_2027' },
+  combo:   { ...base, bg: 'bg_jeongmi_2027', outfit: 'outfit_red_sheep_2027', acc: 'acc_bokjumeoni_2027', pet: 'pet_yeong_2027' },
+};
+
+// 아바타의 다른 레이어를 지워 한 부품만 남긴다 (펫 단독 클로즈업용)
+function isolate(svg, keepSelector) {
+  for (const c of [...svg.children]) {
+    if (c.tagName.toLowerCase() === 'defs' || c.matches(keepSelector)) continue;
+    c.remove();
+  }
+  return svg;
+}
+// viewBox만 잘라 벡터 그대로 확대 (아바타 없이 해당 부위 클로즈업)
+function crop(svg, vb) {
+  svg.setAttribute('viewBox', vb);
+  svg.removeAttribute('width');
+  svg.removeAttribute('height');
+  svg.style.width = '100%';
+  svg.style.height = '100%';
+  return svg;
+}
+
+/* ---- 4종 한눈에 ---- */
+const overview = [
+  { meta: EVENT_2027_META.items[0], html: `<div class="vis">${bokjumeoniIconSVG(200)}</div>` },
+  { meta: EVENT_2027_META.items[1], html: `<div class="vis" data-av="bg"></div>` },
+  { meta: EVENT_2027_META.items[2], html: `<div class="vis" data-av="suit"></div>` },
+  { meta: EVENT_2027_META.items[3], html: `<div class="vis" data-av="pet"></div>` },
+];
+$('overview').innerHTML = overview.map(({ meta, html }) => `
+  <article class="card">
+    ${html}
+    <div class="nm"><span>${meta.name}</span><span class="kind">${meta.kind.split('(')[0].trim()}</span></div>
+    <div class="id">${meta.id} · ${meta.slot}</div>
+    <p class="ds">${meta.desc}</p>
+  </article>`).join('');
+for (const el of document.querySelectorAll('[data-av]')) {
+  const kind = el.dataset.av;
+  mountAvatar(el, kind === 'pet' ? LOOK.pet : kind === 'bg' ? LOOK.bg : LOOK.suit, 200, { label: kind });
+  if (kind === 'pet') crop(isolate(el.querySelector('svg'), '.av-pet'), PET_VB);
+}
+
+/* ---- 상세 ---- */
+$('pj-icon').innerHTML = bokjumeoniIconSVG(330);
+$('pj-slot').innerHTML = bokjumeoniIconSVG(92);
+mountAvatar($('pj-held'), LOOK.held, 220, { label: '복주머니를 든 아바타' });
+
+mountAvatar($('bg-big'), LOOK.bg, 330, { label: '정미년 배경' });
+mountAvatar($('bg-slot'), LOOK.bg, 92, { label: '정미년 배경 썸네일' });
+
+mountAvatar($('suit-big'), LOOK.suit, 330, { label: '붉은 양 슈트 정면' });
+mountAvatar($('suit-head'), LOOK.suit, 220, { label: '붉은 양 후드 클로즈업' });
+crop($('suit-head').querySelector('svg'), '6 0 108 92');
+
+mountAvatar($('pet-big'), LOOK.pet, 330, { label: '2027 기념 펫', live: true });
+crop(isolate($('pet-big').querySelector('svg'), '.av-pet'), PET_VB);
+mountAvatar($('pet-near'), LOOK.suit, 220, { label: '아바타 옆 2027 기념 펫' });
+
+/* ---- 종합 ---- */
+mountAvatar($('combo'), LOOK.combo, 480, { label: '2027 정미년 4종 종합', live: true });
+mountAvatar($('thumb200'), LOOK.combo, 150, { label: '종합 150px' });
+mountAvatar($('thumb96'), LOOK.combo, 96, { label: '종합 96px' });
+mountAvatar($('thumb64'), LOOK.combo, 64, { label: '종합 64px' });
+
+// 렌더 확인용 표식 (스크린샷 스크립트가 읽는다)
+window.__EVENT2027_READY = {
+  parts: Object.keys(PARTS.acc).filter((k) => k.includes('2027')).concat(Object.keys(PARTS.bg).filter((k) => k.includes('2027')), Object.keys(PARTS.outfit).filter((k) => k.includes('2027')), Object.keys(PARTS.pet).filter((k) => k.includes('2027'))),
+  svgCount: document.querySelectorAll('svg').length,
+};
+document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // 망점 무늬 3단계(밝음·중간·어두움)는 캐릭터마다 접두어를 붙인 <pattern>으로 만든다.
 // 작은 크기일수록 점 간격과 선 굵기를 키워 뭉개지지 않게 한다.
 
-import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=71fix2';
+import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s1';
 
 const INK = '#15171C';
 const PAPER = '#fff';
@@ -93,11 +93,18 @@ function drawNeck(k) {
 }
 
 /* ---------- 손 흔들기용 팔 (평소엔 숨김, .av--wave 때 올라옴) ---------- */
-function drawArm(k, sleeve) {
+// outfit.sleeveFill(단색 소매) · outfit.hoof(발굽 손)는 옷 부품이 스스로 정한 경우에만 쓴다
+function drawArm(k, outfit = {}) {
+  const fill = outfit.sleeveFill || k[outfit.sleeve] || k.M;
+  const hoof = outfit.hoof;
   return `<g class="av-arm">` +
-    `<path d="M89 126 L91.5 99 C92 94.5 101.5 94.5 102 99 L104.5 126 Z" fill="${k[sleeve] || k.M}" ${sw(k)}/>` +
-    `<ellipse cx="90.8" cy="92.5" rx="2.6" ry="3.6" transform="rotate(-25 90.8 92.5)" fill="${k.L}" ${sw(k)}/>` +
-    `<circle cx="96.8" cy="90.5" r="6.6" fill="${k.L}" ${sw(k)}/>` +
+    `<path d="M89 126 L91.5 99 C92 94.5 101.5 94.5 102 99 L104.5 126 Z" fill="${fill}" ${sw(k)}/>` +
+    (hoof
+      ? `<path d="M89.6 87.4 C93 82.6 102.2 82.6 103.8 88.6 C105 94.8 101.4 99.8 95.4 98.8 C90.6 98 88.2 92.4 89.6 87.4 Z" fill="${hoof.color}" stroke="${hoof.ink}" stroke-width="${(k.sw * 1.2).toFixed(2)}"/>` +
+        `<path d="M96.6 85.4 L97.4 94.8" fill="none" stroke="${hoof.ink}" stroke-width="${(k.sw * 0.85).toFixed(2)}" stroke-linecap="round"/>` +
+        `<path d="M91.6 89.4 Q92.6 86.8 94.8 85.8" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="${(k.sw * 0.55).toFixed(2)}" stroke-linecap="round"/>`
+      : `<ellipse cx="90.8" cy="92.5" rx="2.6" ry="3.6" transform="rotate(-25 90.8 92.5)" fill="${k.L}" ${sw(k)}/>` +
+        `<circle cx="96.8" cy="90.5" r="6.6" fill="${k.L}" ${sw(k)}/>`) +
     `</g>`;
 }
 
@@ -113,6 +120,7 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
   const hat = P('hat'), pet = P('pet'), aura = P('aura');
   const call = (fn) => (fn ? fn(k) : '');
   const drop = (slot, markup) => (fresh === slot && markup ? `<g class="av-item-new">${markup}</g>` : markup);
+  const coversHead = outfit.cover === 'head'; // 머리까지 덮는 옷(예: 붉은 양 슈트)은 머리 레이어의 over(k)를 그린다
 
   if (live) startBlinking();
   const clip = `M-30 -40 H150 V60 H118 A58 58 0 0 1 2 60 H-30 Z`; // 위는 열고 아래는 배경 원을 따라 자름
@@ -125,16 +133,18 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
     `<g class="av-aura">${drop('aura', call(aura.draw))}</g>` +
     `<g clip-path="url(#${k.id}-clip)">` +
       `<g class="av-body">${call(outfit.behind)}${drawNeck(k)}${drop('outfit', call(outfit.draw))}${acc.layer === 'body' ? drop('acc', call(acc.draw)) : ''}</g>` +
-      drawArm(k, outfit.sleeve) +
+      drawArm(k, outfit) +
     `</g>` +
     `<g class="av-head">` +
-      (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.back))) +
-      drawFace(k, face, hair.ears !== false) +
-      `<g class="${a.eyes === 'eyes_dev' ? 'av-mask' : 'av-eyes'}">${drop('eyes', call(eyes.draw))}</g>` +
-      drop('mouth', call(mouth.draw)) +
-      (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.front))) +
-      (acc.layer !== 'body' ? drop('acc', call(acc.draw)) : '') +
-      drop('hat', a.outfit === 'outfit_dev' ? `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>` : call(hat.draw)) +
+      (coversHead
+        ? drop('outfit', call(outfit.over)) // 머리 전체를 덮는 옷: 얼굴·머리·모자 대신 옷의 후드를 그린다
+        : (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.back))) +
+          drawFace(k, face, hair.ears !== false) +
+          `<g class="${a.eyes === 'eyes_dev' ? 'av-mask' : 'av-eyes'}">${drop('eyes', call(eyes.draw))}</g>` +
+          drop('mouth', call(mouth.draw)) +
+          (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.front))) +
+          (acc.layer !== 'body' ? drop('acc', call(acc.draw)) : '') +
+          drop('hat', a.outfit === 'outfit_dev' ? `<path d="M35 78 Q20 60 29 35 Q39 10 60 10 Q81 10 91 35 Q100 60 85 78 L76 84 Q91 57 77 36 Q60 22 43 36 Q29 57 44 84Z" fill="#111318" stroke="#08090b" stroke-width="2"/>` : call(hat.draw))) +
     `</g>` +
     // 펫은 (101, 32) 둘레에 그린 것을 1.5배로 키워 오른쪽 위에
     `<g class="av-pet" style="transform-box:view-box;transform-origin:0 0" transform="translate(97 33) scale(${['pet_bug_alpha','pet_hamster_new','pet_lizard_71'].includes(a.pet) ? 1.18 : 1.5}) translate(-101 -32)">${drop('pet', call(pet.draw))}</g>` +
