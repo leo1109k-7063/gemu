@@ -53,10 +53,11 @@ body.ny-body {
 .ny-sun {
   position: absolute;
   left: 50%;
-  bottom: -34vmax;
+  bottom: var(--ny-sun-bottom, -34vmax);
   width: 78vmax;
   height: 78vmax;
   transform: translateX(-50%);
+  transition: bottom 1.4s ease, opacity 1.4s ease;
   border-radius: 50%;
   background: radial-gradient(circle,
     rgba(255, 246, 212, .95) 0%,
@@ -65,15 +66,16 @@ body.ny-body {
     rgba(206, 56, 56, .30) 34%,
     rgba(120, 20, 44, .14) 48%,
     transparent 64%);
-  opacity: .92;
+  opacity: var(--ny-sun-opacity, .92);
 }
 .ny-rays {
   position: absolute;
   left: 50%;
-  bottom: -56vmax;
+  bottom: calc(var(--ny-sun-bottom, -34vmax) - 22vmax);
   width: 118vmax;
   height: 118vmax;
   transform: translateX(-50%);
+  transition: bottom 1.4s ease, opacity 1.4s ease;
   border-radius: 50%;
   background: repeating-conic-gradient(from 0deg,
     rgba(255, 220, 140, .10) 0deg 4deg,
@@ -81,7 +83,7 @@ body.ny-body {
   -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 32%, transparent 62%);
   mask-image: radial-gradient(circle, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 32%, transparent 62%);
   animation: ny-rays-turn 90s linear infinite;
-  opacity: .8;
+  opacity: var(--ny-rays-opacity, .8);
 }
 @keyframes ny-rays-turn { to { transform: translateX(-50%) rotate(360deg); } }
 
@@ -95,7 +97,8 @@ body.ny-body {
   background: linear-gradient(180deg, rgba(24, 9, 24, 0) 0%, rgba(16, 6, 20, .62) 46%, #08030F 100%);
   -webkit-clip-path: polygon(0% 100%, 0% 68%, 6% 58%, 12% 64%, 19% 46%, 26% 62%, 33% 54%, 41% 70%, 49% 60%, 56% 74%, 63% 56%, 71% 68%, 78% 52%, 86% 66%, 93% 58%, 100% 68%, 100% 100%);
   clip-path: polygon(0% 100%, 0% 68%, 6% 58%, 12% 64%, 19% 46%, 26% 62%, 33% 54%, 41% 70%, 49% 60%, 56% 74%, 63% 56%, 71% 68%, 78% 52%, 86% 66%, 93% 58%, 100% 68%, 100% 100%);
-  opacity: .9;
+  opacity: var(--ny-hills-opacity, .9);
+  transition: opacity 1.4s ease;
 }
 
 canvas.ny-fx {
@@ -106,6 +109,37 @@ canvas.ny-fx {
   z-index: 0;
   pointer-events: none;
   display: block;
+  opacity: var(--ny-fx-opacity, 1);
+  transition: opacity 1.2s ease;
+}
+
+/* ---------- KST 시각별 하늘 프리셋 (1분마다 data-sky 전환) ---------- */
+body.ny-body[data-sky="night"] {
+  --ny-sun-bottom: -34vmax; --ny-sun-opacity: .92; --ny-rays-opacity: .8; --ny-hills-opacity: .9; --ny-fx-opacity: 1;
+}
+body.ny-body[data-sky="dawn"] {
+  --ny-sun-bottom: -29vmax; --ny-sun-opacity: .62; --ny-rays-opacity: .55; --ny-hills-opacity: .86; --ny-fx-opacity: .6;
+  background-image:
+    radial-gradient(120% 36% at 50% 104%, #FFE4B0 0%, #FFA27A 10%, rgba(214, 92, 110, .85) 24%, rgba(96, 46, 110, .55) 42%, rgba(22, 14, 50, 0) 66%),
+    linear-gradient(180deg, #070B22 0%, #12123A 28%, #351A4C 52%, #6E2B56 72%, #B5555C 88%, #33152A 100%);
+}
+body.ny-body[data-sky="sunrise"] {
+  --ny-sun-bottom: -22vmax; --ny-sun-opacity: .96; --ny-rays-opacity: .92; --ny-hills-opacity: .92; --ny-fx-opacity: .8;
+  background-image:
+    radial-gradient(110% 60% at 50% 108%, #FFF3C8 0%, #FFC566 10%, #FF8448 24%, rgba(208, 68, 62, .74) 40%, rgba(96, 24, 58, 0) 64%),
+    linear-gradient(180deg, #0A1230 0%, #221A48 24%, #56254A 46%, #A33C48 64%, #E6824C 82%, #47202C 100%);
+}
+body.ny-body[data-sky="day"] {
+  --ny-sun-bottom: -26vmax; --ny-sun-opacity: .78; --ny-rays-opacity: .55; --ny-hills-opacity: .78; --ny-fx-opacity: .28;
+  background-image:
+    radial-gradient(100% 48% at 50% 112%, rgba(255, 230, 180, .9) 0%, rgba(255, 196, 130, .55) 16%, rgba(255, 170, 120, 0) 48%),
+    linear-gradient(180deg, #12264F 0%, #22427C 26%, #3F69A8 52%, #82A8D8 80%, #EAC99C 100%);
+}
+body.ny-body[data-sky="sunset"] {
+  --ny-sun-bottom: -24vmax; --ny-sun-opacity: .92; --ny-rays-opacity: .88; --ny-hills-opacity: .92; --ny-fx-opacity: .75;
+  background-image:
+    radial-gradient(120% 46% at 50% 106%, #FFE7A6 0%, #FFA54C 9%, #F26A3C 22%, rgba(196, 56, 58, .8) 36%, rgba(84, 24, 60, 0) 62%),
+    linear-gradient(180deg, #170D2E 0%, #371640 28%, #78243F 50%, #BC4838 70%, #F08C4C 86%, #3C1826 100%);
 }
 
 /* ---------- 상단 바 ---------- */
@@ -430,7 +464,11 @@ canvas.ny-fx {
 }
 .ny-card-vis {
   position: relative;
-  height: clamp(96px, 8vw, 104px);
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  box-sizing: border-box;
+  padding: 4.5%;
   border-radius: 13px;
   background: radial-gradient(circle at 50% 42%, rgba(255, 233, 168, .13), rgba(0, 0, 0, .28) 72%);
   border: 1px solid rgba(255, 233, 168, .12);
@@ -438,8 +476,9 @@ canvas.ny-fx {
   place-items: center;
   overflow: hidden;
 }
-.ny-card-vis svg { width: 100%; height: 100%; display: block; }
-.ny-card-vis.is-icon svg { width: auto; height: 92%; max-width: 92%; }
+.ny-card-vis svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; display: block; }
+.ny-card-vis.is-icon { padding: 8%; }
+.ny-card-vis.is-icon svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
 .ny-card-top {
   display: flex;
   align-items: center;
@@ -543,7 +582,7 @@ canvas.ny-fx {
   .ny-sec-head p { font-size: 11.5px; }
   .ny-grid { gap: 9px; }
   .ny-card { padding: 8px 8px 10px; border-radius: 15px; }
-  .ny-card-vis { height: clamp(88px, 26vw, 112px); }
+  .ny-card-vis { width: 100%; aspect-ratio: 1 / 1; height: auto; }
   .ny-card-top { margin-top: 7px; }
   .ny-card-top h3 { font-size: 13.5px; }
   .ny-kind { font-size: 10px; padding: 2px 6px; }

@@ -16,7 +16,7 @@ const ERR = {
   NO_COINS: '코인이 모자라요',
   BAD_PARTNER: '친구 번호를 다시 골라 주세요',
 };
-const RARITY = { common: '일반', rare: '희귀', legend: '전설' };
+const RARITY = { common: '일반', rare: '희귀', legend: '전설', developer: 'Developer', tester: 'Tester', event: '이벤트 한정' };
 const STATUS = {
   requested: ['tag-pending', '승인 대기'],
   approved: ['tag-done', '승인'],

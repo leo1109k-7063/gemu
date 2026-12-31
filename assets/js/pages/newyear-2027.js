@@ -13,8 +13,9 @@ import { mountAvatar, bindReactions, normalize } from '../avatar.js?v=2027ny1';
    1) CLAIM_ENABLED = true
    2) CLAIM_RPC 에 지급 SQL 이 만든 RPC 이름을 넣는다 (인자: p_token, p_profile_id)
    ===================================================================== */
-const CLAIM_ENABLED = false;
-const CLAIM_RPC = 'claim_newyear_2027_items'; // TODO: 지급 SQL 확정 후 실제 RPC 이름으로 교체
+const CLAIM_ENABLED = true;
+const CLAIM_RPC = 'gemu_claim_newyear_2027';      // 120 SQL · (p_token text) → jsonb
+const STATUS_RPC = 'gemu_newyear_2027_status';     // 120 SQL · (p_token text) → jsonb
 /* ===================================================================== */
 
 const ITEM_IDS = {
@@ -146,20 +147,29 @@ async function claimItems() {
         Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ p_token: token, p_profile_id: profile.id }),
+      body: JSON.stringify({ p_token: token }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.message || '지급 요청에 실패했어요.');
-    // 지급 성공
+    // 지급 성공 (신규 지급 또는 이미 받음)
     btn.classList.add('is-done');
-    btn.textContent = '✅ 지급 완료! 4종 아이템을 받았어요';
-    setStatus('2027 정미년 아이템 4종이 내 보관함에 들어왔어요! 상점 → 꾸미기에서 장착해 보세요.', 'ok');
+    if (data && data.already_claimed) {
+      btn.textContent = '✅ 이미 받았어요';
+      setStatus('이 계정은 이미 2027 정미년 아이템 4종을 받았어요. 상점 → 꾸미기에서 장착해 보세요.', 'ok');
+    } else {
+      btn.textContent = '✅ 지급 완료! 4종 아이템을 받았어요';
+      setStatus('2027 정미년 아이템 4종이 내 보관함에 들어왔어요! 상점 → 꾸미기에서 장착해 보세요.', 'ok');
+    }
   } catch (err) {
     const msg = String(err?.message || err || '');
     if (/ALREADY|이미/.test(msg)) {
       btn.classList.add('is-done');
       btn.textContent = '✅ 이미 받았어요';
       setStatus('이 계정은 이미 2027 정미년 아이템 4종을 받았어요.', 'ok');
+    } else if (/NOT_EVENT_WINDOW/.test(msg)) {
+      btn.disabled = false;
+      btn.textContent = prev;
+      setStatus('지급 시간이 아니에요 · 2027년 1월 1일(금) 00:00~23:59 (한국시간) 하루 동안만 받을 수 있어요.', 'error');
     } else {
       btn.disabled = false;
       btn.textContent = prev;
@@ -183,6 +193,34 @@ function initClaim() {
     btn.textContent = '🎁 지급 준비 중 (곧 오픈)';
     setStatus('아이템 지급 연결을 준비하고 있어요 · 곧 이 버튼으로 받을 수 있어요!');
   }
+}
+
+/* 로그인 상태면 서버에서 수령 여부/이벤트 창을 읽어 버튼 표시를 맞춘다 */
+async function refreshClaimState() {
+  if (!CLAIM_ENABLED) return;
+  const btn = $('ny-claim');
+  if (!btn) return;
+  const profile = getSession();
+  const token = getBankToken();
+  if (!profile || profile.authVersion !== 2 || !profile.id || !token) return;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${STATUS_RPC}`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token }),
+    });
+    if (!res.ok) return;
+    const st = await res.json().catch(() => null);
+    if (!st || !st.ok) return;
+    if (st.claimed) {
+      btn.disabled = true;
+      btn.classList.add('is-done');
+      btn.textContent = '✅ 이미 받았어요';
+      setStatus('이 계정은 이미 2027 정미년 아이템 4종을 받았어요. 상점 → 꾸미기에서 장착해 보세요.', 'ok');
+    } else if (!st.in_window) {
+      setStatus('지급 시간 전이에요 · 2027년 1월 1일(금) 00:00~23:59 (한국시간) 하루 동안만 받을 수 있어요.', '');
+    }
+  } catch { /* 상태 조회 실패 시 기본 버튼 유지 */ }
 }
 
 /* ---------- 은은한 폭죽 · 불꽃 파티클 (Canvas) ---------- */
@@ -377,8 +415,37 @@ function initFireworks() {
   start();
 }
 
+/* ---------- KST 시각에 맞춘 해 뜨고 지는 하늘 프리셋 (1분마다 전환) ---------- */
+function kstHour() {
+  const q = new URLSearchParams(location.search).get('ny2027_hour');
+  if (q !== null && q !== '' && isFinite(Number(q))) {
+    const v = Number(q);
+    return ((v % 24) + 24) % 24;
+  }
+  const n = new Date();
+  const k = new Date(n.getTime() + n.getTimezoneOffset() * 60000 + 9 * 3600000);
+  return k.getHours() + k.getMinutes() / 60;
+}
+function skyStage(h) {
+  if (h >= 19 || h < 5.5) return 'night';   // 19:00~05:30 밤
+  if (h < 6.5) return 'dawn';                // 05:30~06:30 여명
+  if (h < 8) return 'sunrise';               // 06:30~08:00 일출
+  if (h < 17) return 'day';                  // 08:00~17:00 낮
+  return 'sunset';                           // 17:00~19:00 노을
+}
+function applySky() {
+  const h = kstHour();
+  const stage = skyStage(h);
+  document.body.dataset.sky = stage;
+  document.documentElement.dataset.sky = stage;
+  window.__NEWYEAR2027_SKY = { hour: h, stage };
+  return stage;
+}
+
 /* ---------- 시작 ---------- */
 async function main() {
+  applySky();
+  setInterval(applySky, 60000);
   // 미리보기 모드 표시
   if (PREVIEW) {
     const chip = $('ny-chip');
@@ -389,6 +456,7 @@ async function main() {
   }
 
   initClaim();
+  await refreshClaimState();
   initFireworks();
   bindReactions(document);
 
@@ -421,6 +489,8 @@ async function main() {
     event: EVENT_DATE,
     claimEnabled: CLAIM_ENABLED,
     claimRpc: CLAIM_RPC,
+    statusRpc: STATUS_RPC,
+    sky: applySky(),
     preview: PREVIEW,
     items: mod ? mod.EVENT_2027_META.items.map((it) => it.id) : [],
     slots: slotCount,

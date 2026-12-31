@@ -824,6 +824,8 @@ dialog.sheet .card { max-height: calc(100vh - 32px); overflow: auto; }
 .shop-item.is-locked svg.av { opacity: .45; }
 .shop-rarity { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 900; background: var(--accent-tint); color: var(--accent); }
 .r-legend .shop-rarity { background: rgba(209,154,0,.16); color: #8A6400; }
+.shop-item.r-event { border-color: rgba(200,32,44,.75); }
+.r-event .shop-rarity { background: linear-gradient(180deg, #C8202C, #8E1422); color: #FFE9A8; }
 .shop-name { font-size: 15px; font-weight: 700; text-align: center; }
 .shop-price { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 900; }
 .shop-price.short { color: var(--ink-2); opacity: .7; }

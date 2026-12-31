@@ -89,7 +89,7 @@ async function rpc(name, body) {
 const level = () =>
   Number(shop?.level?.level ?? shop?.level ?? 1);
 
-const RARITY = { common: '일반', rare: '희귀', legend: '전설', developer: 'Developer', tester: 'Tester' };
+const RARITY = { common: '일반', rare: '희귀', legend: '전설', developer: 'Developer', tester: 'Tester', event: '이벤트 한정' };
 
 const rarityOf = item => {
   const value = String(item?.rarity || 'common').toLowerCase();
@@ -175,7 +175,9 @@ function drawPreview() {
   );
 
   $('selected-name').textContent = selected
-    ? `${selected.name}${rarityOf(selected) !== 'common' ? ` · ${RARITY[rarityOf(selected)]}` : ''} · ${selected.price}코인`
+    ? (rarityOf(selected) === 'event'
+        ? `${selected.name} · 이벤트 한정 · 기념 페이지에서 획득`
+        : `${selected.name}${rarityOf(selected) !== 'common' ? ` · ${RARITY[rarityOf(selected)]}` : ''} · ${selected.price}코인`)
     : '아이템을 골라 보세요.';
 
   const button = $('action');
