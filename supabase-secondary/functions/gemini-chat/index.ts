@@ -7,6 +7,10 @@
 //     · 이미지 base64 원본은 DB에 저장하지 않는다 — 첨부 메타(이름·종류·크기·작은 썸네일)와 생성 파일 텍스트만.
 //     · 표 접근은 Edge Function 내장 SUPABASE_SERVICE_ROLE_KEY 로만 한다(절대 출력·프론트 노출 금지).
 // · GEMINI_API_KEY 는 Edge Function Secret 에만 두고 프론트엔드에 절대 넣지 않는다.
+// · 멀티 API 키 페일오버(gemini5): GEMINI_API_KEY(1번) · GEMINI_API_KEY_2(2번) · GEMINI_API_KEY_3 … + 선택 GEMINI_API_KEYS(콤마 구분).
+//     · 각 모델 M에 대해 key #1 → key #2 → … 순서로 먼저 시도하고, 모든 키가 실패(429·5xx·네트워크·타임아웃 등)해야 다음 폴백 모델로 이동.
+//     · 400/404 처럼 키를 바꿔도 의미 없는 에러는 다른 키를 시도하지 않고 바로 다음 폴백 모델로 넘어간다.
+//     · 응답에는 키 문자열·프리픽스를 절대 넣지 않는다(개발자 화면에 한해 성공 시 api_key_slot 숫자만).
 // · 모델: 중앙 카탈로그 MODEL_CATALOG(단일 소스) — 요청 model(미지정 시 gemini-3.5-flash-lite) → 실패 시 해당 모델 fallbacks 체인
 //     (기본 3.5-flash-lite → 3.1-flash-lite(500 RPD) 순서로 자동 재시도 · 무료 20 RPD 3.8-flash로는 넘어가지 않는다).
 // · 권한 게이트: isDeveloper 는 서버가 판정한다(브리지 토큰 payload.dev / p_token → gemu_global_chat_messages.my_profile.is_developer).
@@ -820,6 +824,29 @@ async function callGeminiModel(model, apiKey, upstreamContents) {
   return { ok: true, reply, finishReason: candidate.finishReason || null, usage: data.usageMetadata || null };
 }
 
+/* ---------- 멀티 API 키 슬롯 수집(gemini5) ---------- */
+// 순서: GEMINI_API_KEY(슬롯 1) → GEMINI_API_KEY_2(2) → GEMINI_API_KEY_3 … → 선택 GEMINI_API_KEYS(콤마 구분).
+// 빈 값·중복은 제외하고, 수집한 배열의 인덱스+1 이 응답의 api_key_slot(숫자) 이다. 키 값은 절대 외부로 내보내지 않는다.
+function geminiApiKeys() {
+  const keys = [];
+  const add = (v) => {
+    const k = typeof v === 'string' ? v.trim() : '';
+    if (k && !keys.includes(k)) keys.push(k);
+  };
+  add(env('GEMINI_API_KEY'));
+  for (let i = 2; i <= 20; i++) add(env('GEMINI_API_KEY_' + i));
+  const multi = env('GEMINI_API_KEYS');
+  if (multi) {
+    for (const part of multi.split(',')) add(part);
+  }
+  return keys;
+}
+
+// 키를 바꿔도 의미 없는 에러(잘못된 요청·모델 미지원 등) — 이 모델의 나머지 키는 건너뛰고 다음 폴백 모델로 간다.
+function isKeyAgnosticFailure(status) {
+  return status === 400 || status === 404 || status === 405 || status === 422;
+}
+
 /* ---------- 메인 핸들러 ---------- */
 
 async function handle(req) {
@@ -888,8 +915,8 @@ async function handle(req) {
     return jsonResponse(req, { ok: false, code: 'BAD_ACTION', message: '요청 형식이 올바르지 않아요.' }, 400);
   }
 
-  const apiKey = env('GEMINI_API_KEY');
-  if (!apiKey) {
+  const apiKeys = geminiApiKeys();
+  if (!apiKeys.length) {
     return jsonResponse(req, { ok: false, code: 'NOT_CONFIGURED', message: '다루 서버 설정이 아직 끝나지 않았어요.' }, 503);
   }
 
@@ -927,6 +954,7 @@ async function handle(req) {
   }
 
   // 요청 모델 → 폴백 체인(해당 모델의 fallbacks + 공통 꼬리: 3.1 Flash-Lite(500 RPD) · 3.5 Flash-Lite)
+  // 각 모델마다 key #1 → key #2 → … 순서로 먼저 시도하고, 이 모델의 모든 키가 실패해야 다음 폴백 모델로 이동한다.
   const chain = [selectedEntry.id];
   for (const fb of (selectedEntry.fallbacks || [])) {
     if (fb && fb !== selectedEntry.id && MODEL_BY_ID.has(fb) && !chain.includes(fb)) chain.push(fb);
@@ -940,15 +968,20 @@ async function handle(req) {
   let result = null;
   let usedModel = '';
   let usedFallback = false;
-  for (let i = 0; i < chain.length; i++) {
-    const attempt = await callGeminiModel(chain[i], apiKey, upstreamContents);
-    if (attempt.ok) {
-      result = attempt;
-      usedModel = chain[i];
-      usedFallback = i > 0;
-      break;
+  let usedKeySlot = 0;
+  for (let i = 0; i < chain.length && !result; i++) {
+    for (let k = 0; k < apiKeys.length; k++) {
+      const attempt = await callGeminiModel(chain[i], apiKeys[k], upstreamContents);
+      if (attempt.ok) {
+        result = attempt;
+        usedModel = chain[i];
+        usedFallback = i > 0;
+        usedKeySlot = k + 1;
+        break;
+      }
+      lastError = attempt;
+      if (isKeyAgnosticFailure(attempt.status)) break; // 키를 바꿔도 무의미한 에러 → 다음 폴백 모델로
     }
-    lastError = attempt;
   }
 
   if (!result) {
@@ -984,7 +1017,7 @@ async function handle(req) {
     } catch { /* 기록 실패는 대화를 막지 않는다 */ }
   }
 
-  return jsonResponse(req, {
+  const payload = {
     ok: true,
     reply: finalReply,
     requested_model: selectedEntry.id,
@@ -992,7 +1025,10 @@ async function handle(req) {
     fallback: usedFallback,
     finish_reason: result.finishReason || null,
     usage: result.usage || null
-  }, 200);
+  };
+  // 키 슬롯 숫자(1 | 2 …)는 개발자 화면에만 노출한다 — 키 문자열·프리픽스는 절대 넣지 않는다.
+  if (isDeveloper) payload.api_key_slot = usedKeySlot;
+  return jsonResponse(req, payload, 200);
 }
 
 Deno.serve(handle);
