@@ -7,7 +7,12 @@
 //     · 이미지 base64 원본은 DB에 저장하지 않는다 — 첨부 메타(이름·종류·크기·작은 썸네일)와 생성 파일 텍스트만.
 //     · 표 접근은 Edge Function 내장 SUPABASE_SERVICE_ROLE_KEY 로만 한다(절대 출력·프론트 노출 금지).
 // · GEMINI_API_KEY 는 Edge Function Secret 에만 두고 프론트엔드에 절대 넣지 않는다.
-// · 모델: GEMINI_MODEL(기본 gemini-3.8-flash) → 실패 시 GEMINI_FALLBACK_MODEL(기본 gemini-3.5-flash-lite) 재시도.
+// · 모델: 중앙 카탈로그 MODEL_CATALOG(단일 소스) — 요청 model(미지정 시 gemini-3.8-flash) → 실패 시 해당 모델 fallbacks 체인
+//     (helium → hydrogen → 3.8-flash → 3.1-flash-lite → 3.5-flash-lite) 순서로 자동 재시도.
+// · 권한 게이트: isDeveloper 는 서버가 판정한다(브리지 토큰 payload.dev / p_token → gemu_global_chat_messages.my_profile.is_developer).
+//     · 클라이언트가 보낸 role·isDeveloper 는 절대 신뢰하지 않는다.
+//     · 일반 회원은 기본(3.8-flash) 외 개발자 전용 모델 요청 시 403 MODEL_FORBIDDEN, 없는/비선택 모델은 400 BAD_MODEL.
+//     · 전체 공개 전환: 시크릿 GEMINI_PUBLIC_MODELS=id1,id2,... 로 원하는 모델만 코드 수정 없이 개방.
 // · 인증(둘 다 지원):
 //     (1) bridge_token: 본 서버가 발급한 단기 서명 토큰 gb1.<b64url payload>.<hex HMAC-SHA256>, scope 'gemini'
 //         → GEMINI_BRIDGE_SECRET(본 서버 gemu_split_bridge_config.hmac_secret 과 같은 값)로 HMAC 검증.
@@ -19,7 +24,104 @@ const FENCE = '```';
 const DARU_FILE_OPEN = '<<<DARU_FILE:';
 const DARU_FILE_CLOSE = '<<<END_DARU_FILE>>>';
 const DEFAULT_MODEL = 'gemini-3.8-flash';
-const DEFAULT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_TAIL = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+const FEATURE_LIMITS = ['Batch API', 'Flex', 'Google Search Grounding (Gemini 3+ 무료 미제공)'];
+const RATE_LIMIT_URL = 'https://aistudio.google.com/rate-limit';
+
+// GET /v1beta/models (2026-12, GEMINI_API_KEY) 에 실제 존재하지만 위 목록에 없는 나머지 모델 — 참고용(선택 비활성).
+const OTHER_API_MODELS = [
+  ['gemini-flash-latest', 'Gemini Flash Latest', '별칭(latest)'],
+  ['gemini-flash-lite-latest', 'Gemini Flash-Lite Latest', '별칭(latest)'],
+  ['gemini-pro-latest', 'Gemini Pro Latest', '별칭(latest) · Pro 계열'],
+  ['gemini-3.6-flash', 'Gemini 3.6 Flash', ''],
+  ['gemini-3.7-flash', 'Gemini 3.7 Flash', ''],
+  ['gemini-2.5-flash', 'Gemini 2.5 Flash', '구세대 Flash'],
+  ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite', '구세대 Flash-Lite'],
+  ['gemini-3-flash-preview', 'Gemini 3 Flash Preview', '프리뷰'],
+  ['gemini-3.1-flash-lite-preview', 'Gemini 3.1 Flash-Lite Preview', '프리뷰'],
+  ['gemini-4-argon', 'Gemini 4 Argon', ''],
+  ['gemini-4-carbon', 'Gemini 4 Carbon', ''],
+  ['gemini-4-neon', 'Gemini 4 Neon', ''],
+  ['gemini-4-helium', 'Gemini 4 Helium', 'gemini-helium 과 별개 ID'],
+  ['gemini-3.5-transcribe', 'Gemini 3.5 Transcribe', '음성 전사 계열'],
+  ['gemini-3.5-transcribe-live', 'Gemini 3.5 Transcribe Live', '실시간 전사 계열'],
+  ['gemini-3.5-live-translate-preview', 'Gemini 3.5 Live Translate Preview', '실시간 번역'],
+  ['gemini-3.1-flash-live-preview', 'Gemini 3.1 Flash Live Preview', 'Live'],
+  ['gemini-3.8-live', 'Gemini 3.8 Live', 'Live'],
+  ['gemini-3.8-live-extended-thinking', 'Gemini 3.8 Live Extended Thinking', 'Live'],
+  ['gemini-2.5-flash-native-audio-latest', 'Gemini 2.5 Flash Native Audio Latest', 'Native Audio'],
+  ['gemini-2.5-flash-native-audio-preview-09-2025', 'Gemini 2.5 Flash Native Audio Preview 09-2025', 'Native Audio'],
+  ['gemini-2.5-flash-native-audio-preview-12-2025', 'Gemini 2.5 Flash Native Audio Preview 12-2025', 'Native Audio'],
+  ['gemini-3.1-flash-tts-preview', 'Gemini 3.1 Flash TTS Preview', 'TTS'],
+  ['gemini-3.8-flash-tts', 'Gemini 3.8 Flash TTS', 'TTS'],
+  ['gemini-3.8-flash-lite-tts', 'Gemini 3.8 Flash Lite TTS', 'TTS'],
+  ['gemini-2.5-pro-preview-tts', 'Gemini 2.5 Pro Preview TTS', 'TTS'],
+  ['lyria-3-clip-preview', 'Lyria 3 Clip Preview', '음악 생성'],
+  ['lyria-3-pro-preview', 'Lyria 3 Pro Preview', '음악 생성'],
+  ['lyria-3.5', 'Lyria 3.5', '음악 생성'],
+  ['gemini-robotics-er-2-preview', 'Gemini Robotics-ER 2 Preview', '로보틱스'],
+  ['gemini-robotics-er-2-streaming-preview', 'Gemini Robotics-ER 2 Streaming Preview', '로보틱스'],
+  ['gemini-2.5-computer-use-preview-10-2025', 'Gemini 2.5 Computer Use Preview', 'Computer Use'],
+  ['antigravity-preview-05-2026', 'Antigravity Agent Preview 05-2026', '에이전트'],
+  ['antigravity-preview-09-2026', 'Antigravity Agent Preview 09-2026', '에이전트'],
+  ['antigravity-preview-latest', 'Antigravity Agent Preview Latest', '에이전트'],
+  ['deep-research-max-preview-04-2026', 'Deep Research Max Preview', '리서치'],
+  ['deep-research-preview-04-2026', 'Deep Research Preview', '리서치'],
+  ['aqa', 'Attributed Question Answering', 'generateAnswer 전용'],
+  ['gemini-decision-1', 'Gemini Decision 1', '의사결정·분류 전용(createDecision) — 일반 채팅 generateContent 미지원'],
+  ['gemini-decision-2', 'Gemini Decision 2', '의사결정·분류 전용(createDecision) — 일반 채팅 generateContent 미지원']
+];
+
+// 중앙 모델 카탈로그 — 단일 소스. 2026-12 Gemini API `GET /v1beta/models` 실제 목록과 대조함.
+//  · group: 'chat'(채팅 선택 가능) | 'other'(기타 무료 모델 참고 · 선택 비활성) | 'unavailable'(무료 티어 미지원)
+//  · selectable: 채팅 모델로 선택 가능한지 · minRole: 'user'(기본 공개) | 'developer'(개발자 전용)
+//  · 전체 공개 전환: 시크릿 GEMINI_PUBLIC_MODELS=id1,id2,... 한 줄만 넣으면 코드 수정 없이 그 모델들이
+//    일반 회원에게도 허용되고 프론트 선택 UI 까지 자동으로 열린다(카탈로그 minRole 변경도 가능).
+const MODEL_CATALOG = [
+  // ── A. 텍스트 · 범용 · 추론 (채팅 즉시 선택 가능) ──
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', short: '3.8 Flash', desc: '기본 균형형', quota: '5 RPM / 20 RPD', group: 'chat', selectable: true, minRole: 'user', note: '기본 모델 · 무료 20 RPD', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
+  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', short: '3.5 Flash', desc: '품질 비교용', quota: '5 RPM / 250K TPM / 20 RPD', group: 'chat', selectable: true, minRole: 'developer', note: '', fallbacks: ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', short: '3.5 Lite', desc: '경량 고속', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'developer', note: '', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', short: '3.1 Lite', desc: '대량 요청에 가장 넉넉', quota: '500 RPD', group: 'chat', selectable: true, minRole: 'developer', note: 'Gemini 중 최다 RPD', fallbacks: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (수소)', short: '수소', desc: '빠른 코딩·추론', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'developer', note: '실호출 200 확인', fallbacks: ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
+  { id: 'gemini-helium', label: 'Gemini Helium (헬륨)', short: '헬륨', desc: '최고 성능 · 웹/코딩', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'developer', note: 'API 목록·generateContent 지원 확인(고수요 시 503)', fallbacks: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
+  { id: 'gemma-4-31b-it', label: 'Gemma 4 31B', short: 'Gemma 4 31B', desc: '대량 텍스트 유리', quota: '30 RPM / 14,400 RPD', group: 'chat', selectable: true, minRole: 'developer', note: '오픈 웨이트 · 일부 1,500 표기', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] },
+  { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 26B', short: 'Gemma 4 26B', desc: '오픈 웨이트 경량', quota: '30 RPM / 1,500 RPD', group: 'chat', selectable: true, minRole: 'developer', note: '', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] },
+  // ── B. 기타 무료 모델 (참고 · 채팅 선택 비활성) ──
+  { id: 'gemini-transcribe-1', label: 'Gemini Transcribe 1', short: 'Transcribe 1', desc: '음성 전사', quota: '30 RPM / 100K TPM / 300 RPD', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-transcribe-live-1', label: 'Gemini Transcribe Live 1', short: 'Transcribe Live 1', desc: '실시간 전사', quota: '50K TPM', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-live-1', label: 'Gemini Live 1', short: 'Live 1', desc: '실시간(Live)', quota: '5 RPM / 65K TPM / 20 RPD', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-live-duplex-1', label: 'Gemini Live Duplex 1', short: 'Live Duplex 1', desc: '양방향 Live', quota: '동시 1 / 5 RPM / 65K TPM / 5 RPD', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-4-live', label: 'Gemini 4 Live', short: '4 Live', desc: 'Gemini 4 실시간 Live', quota: '65K TPM', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-4-live-translate', label: 'Gemini 4 Live Translate', short: '4 Live Translate', desc: '실시간 번역', quota: '20K TPM', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-embedding-001', label: 'Gemini Embedding 1', short: 'Embedding 1', desc: '임베딩', quota: '100 RPM / 30K TPM / 1,000 RPD', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-embedding-2', label: 'Gemini Embedding 2', short: 'Embedding 2', desc: '임베딩', quota: '100 RPM / 30K TPM / 1,000 RPD', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-embedding-2-preview', label: 'Gemini Embedding 2 Preview', short: 'Embedding 2P', desc: '임베딩(프리뷰)', quota: '100 RPM / 30K TPM / 1,000 RPD', group: 'other', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-2.5-flash-preview-tts', label: 'Gemini 2.5 Flash TTS', short: '2.5 TTS', desc: '음성 합성(TTS)', quota: '3 RPM / 10K TPM / 10 RPD', group: 'other', selectable: false, minRole: 'developer', note: '음성 합성 전용' },
+  { id: 'imagen-4.0-fast-generate-001', label: 'Imagen 4 Fast', short: 'Imagen 4 Fast', desc: '이미지 생성', quota: '일 25회', group: 'other', selectable: false, minRole: 'developer', note: 'v1beta 모델 목록 미노출(이미지 predict API)' },
+  { id: 'imagen-4.0-generate-001', label: 'Imagen 4', short: 'Imagen 4', desc: '이미지 생성', quota: '일 25회', group: 'other', selectable: false, minRole: 'developer', note: 'v1beta 모델 목록 미노출(이미지 predict API)' },
+  { id: 'imagen-4.0-ultra-generate-001', label: 'Imagen 4 Ultra', short: 'Imagen 4 Ultra', desc: '이미지 생성', quota: '일 25회', group: 'other', selectable: false, minRole: 'developer', note: 'v1beta 모델 목록 미노출(이미지 predict API)' },
+  ...OTHER_API_MODELS.map(([id, label, note]) => ({ id, label, short: label, desc: '', quota: '', group: 'other', selectable: false, minRole: 'developer', note: note || 'API 목록 존재 · 채팅 선택 비활성' })),
+  // ── C. 무료 티어 미지원 (참고) ──
+  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', short: '3.1 Pro', desc: 'Pro 계열', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '2026-04-01 무료 제거 · limit 0' },
+  { id: 'gemini-3.1-pro-preview-customtools', label: 'Gemini 3.1 Pro Preview Custom Tools', short: '3.1 Pro CT', desc: 'Pro 계열', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '2026-04-01 무료 제거 · limit 0' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', short: '2.5 Pro', desc: 'Pro 계열', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '2026-04-01 무료 제거 · limit 0' },
+  { id: 'gemini-nano-banana-3', label: 'Nano Banana 3', short: 'Nano Banana 3', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델' },
+  { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1', short: 'Nano Banana 2.1', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델' },
+  { id: 'gemini-3.1-flash-image', label: 'Nano Banana 2', short: 'Nano Banana 2', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델' },
+  { id: 'gemini-3.1-flash-image-preview', label: 'Nano Banana 2 Preview', short: 'Nano Banana 2P', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델(프리뷰)' },
+  { id: 'gemini-3-pro-image', label: 'Nano Banana Pro', short: 'Nano Banana Pro', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델' },
+  { id: 'gemini-3-pro-image-preview', label: 'Nano Banana Pro Preview', short: 'Nano Banana ProP', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델(프리뷰)' },
+  { id: 'nano-banana-pro-preview', label: 'Nano Banana Pro (preview alias)', short: 'Nano Banana Pro', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델(프리뷰 별칭)' },
+  { id: 'gemini-3.1-flash-lite-image', label: 'Nano Banana 2 Lite', short: 'Nano Banana 2 Lite', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '이미지 모델' },
+  { id: 'gemini-2.5-flash-image', label: 'Nano Banana (2.5)', short: 'Nano Banana 2.5', desc: '이미지 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '구형 이미지 모델' },
+  { id: 'lyria-4', label: 'Lyria 4', short: 'Lyria 4', desc: '음악 생성', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-omni-flash-preview', label: 'Gemini Omni Flash Preview', short: 'Omni Flash', desc: '옴니 모델', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '프리뷰' },
+  { id: 'gemini-omni-1.1-flash', label: 'Gemini Omni 1.1 Flash', short: 'Omni 1.1', desc: '옴니 모델', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '' },
+  { id: 'gemini-omni-1.2-flash', label: 'Gemini Omni 1.2 Flash', short: 'Omni 1.2', desc: '옴니 모델', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '' },
+  { id: 'genie-4', label: 'Genie 4', short: 'Genie 4', desc: '월드 모델', quota: '무료 미지원', group: 'unavailable', selectable: false, minRole: 'developer', note: '' }
+];
+const MODEL_BY_ID = new Map(MODEL_CATALOG.map(m => [m.id, m]));
 const DEFAULT_MAIN_URL = 'https://idzbckhztsdnzablelaf.supabase.co';
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://leo1109k-7063.github.io',
@@ -372,6 +474,73 @@ function env(key) {
   try { return Deno.env.get(key) || ''; } catch { return ''; }
 }
 
+/* ---------- 중앙 모델 카탈로그 접근 제어 (서버 전용 판정 · 클라이언트가 보낸 role/isDeveloper 는 절대 신뢰하지 않는다) ---------- */
+
+// GEMINI_PUBLIC_MODELS=id1,id2,... — 일반 회원에게도 열어 줄 모델 id 목록(비어 있으면 개발자 전용만 개방).
+function publicModelSet() {
+  const raw = env('GEMINI_PUBLIC_MODELS');
+  if (!raw || !raw.trim()) return null;
+  const set = new Set();
+  for (const part of raw.split(',')) {
+    const id = part.trim();
+    if (id && MODEL_BY_ID.has(id)) set.add(id);
+  }
+  return set.size ? set : null;
+}
+
+function canUseModel(entry, isDeveloper, publicSet) {
+  if (!entry || entry.selectable !== true) return false;
+  if (isDeveloper) return true;
+  if (entry.minRole !== 'developer') return true;
+  return !!(publicSet && publicSet.has(entry.id));
+}
+
+function modelView(entry) {
+  return {
+    id: entry.id,
+    label: entry.label,
+    short: entry.short || entry.label || entry.id,
+    desc: entry.desc || '',
+    quota: entry.quota || '',
+    group: entry.group || 'other',
+    note: entry.note || '',
+    selectable: entry.selectable === true,
+    fallbacks: Array.isArray(entry.fallbacks) ? entry.fallbacks.slice() : []
+  };
+}
+
+function allowedModelsFor(isDeveloper) {
+  const pub = publicModelSet();
+  return MODEL_CATALOG.filter(m => canUseModel(m, isDeveloper, pub)).map(modelView);
+}
+
+function modelShortsMap() {
+  const out = {};
+  for (const m of MODEL_CATALOG) out[m.id] = m.short || m.label || m.id;
+  return out;
+}
+
+function catalogInfo(isDeveloper) {
+  const pub = publicModelSet();
+  return {
+    models: MODEL_CATALOG.map(m => Object.assign(modelView(m), { allowed: canUseModel(m, isDeveloper, pub) })),
+    feature_limits: FEATURE_LIMITS.slice(),
+    policy_note: '프로젝트 단위 합산 · PT 자정 초기화 · 실시간 한도: aistudio.google.com/rate-limit',
+    rate_limit_url: RATE_LIMIT_URL
+  };
+}
+
+// history / models 공통 응답 메타
+function modelMeta(isDeveloper) {
+  return {
+    is_developer: !!isDeveloper,
+    default_model: DEFAULT_MODEL,
+    allowed_models: allowedModelsFor(isDeveloper),
+    model_shorts: modelShortsMap(),
+    catalog_info: catalogInfo(isDeveloper)
+  };
+}
+
 function allowedOrigins() {
   const raw = env('GEMINI_ALLOWED_ORIGINS');
   if (!raw) return DEFAULT_ALLOWED_ORIGINS;
@@ -463,9 +632,11 @@ async function verifyBridgeToken(token) {
   };
 }
 
-// 본 서버에서 p_token 의 계정 고유 ID(profile uuid — 항상 고정)를 확인한다.
-// gemu_bank_state 는 닉네임 등만 돌려주므로, 같은 토큰으로 gemu_global_chat_messages.my_profile.id 를 읽는다.
-async function resolveBankAccountId(base, anon, token) {
+// 본 서버에서 p_token 의 계정 고유 ID(profile uuid — 항상 고정)와 개발자 여부를 확인한다.
+// gemu_bank_state 는 닉네임 등만 돌려주므로, 같은 토큰으로 gemu_global_chat_messages.my_profile 을 읽는다.
+//   · my_profile.id           → account_id (계정별 대화 기록 키)
+//   · my_profile.is_developer → 개발자 전용 모델 게이트(서버가 game_profiles.is_developer 를 그대로 내려줌 · 실제 응답으로 확인)
+async function resolveBankProfile(base, anon, token) {
   try {
     const response = await fetch(base + '/rest/v1/rpc/gemu_global_chat_messages', {
       method: 'POST',
@@ -473,11 +644,13 @@ async function resolveBankAccountId(base, anon, token) {
       body: JSON.stringify({ p_token: token, p_limit: 1 }),
       signal: AbortSignal.timeout(MAIN_RPC_TIMEOUT_MS)
     });
-    if (!response.ok) return '';
+    if (!response.ok) return { accountId: '', isDeveloper: false };
     const data = await response.json().catch(() => null);
-    const id = data && data.my_profile && data.my_profile.id;
-    return (typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) ? id.toLowerCase() : '';
-  } catch { return ''; }
+    const prof = data && data.my_profile && typeof data.my_profile === 'object' ? data.my_profile : null;
+    const id = prof && prof.id;
+    const accountId = (typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) ? id.toLowerCase() : '';
+    return { accountId, isDeveloper: !!(prof && prof.is_developer === true) };
+  } catch { return { accountId: '', isDeveloper: false }; }
 }
 
 async function verifyBankToken(token) {
@@ -499,9 +672,16 @@ async function verifyBankToken(token) {
   if (!response.ok) return { ok: false, code: 'AUTH_REQUIRED', status: 401 };
   const data = await response.json().catch(() => null);
   if (!data || data.ok === false || !data.nickname) return { ok: false, code: 'AUTH_REQUIRED', status: 401 };
-  const accountId = await resolveBankAccountId(base, anon, token);
+  const profile = await resolveBankProfile(base, anon, token);
   const key = await sha256Hex(token);
-  return { ok: true, uid: accountId ? ('acct:' + accountId) : ('bank:' + key.slice(0, 24)), accountId, nickname: String(data.nickname), via: 'bank' };
+  return {
+    ok: true,
+    uid: profile.accountId ? ('acct:' + profile.accountId) : ('bank:' + key.slice(0, 24)),
+    accountId: profile.accountId,
+    nickname: String(data.nickname),
+    isDeveloper: profile.isDeveloper,
+    via: 'bank'
+  };
 }
 
 /* ---------- 레이트 리밋(프로세스 메모리 · 아이솔레이트별 초기화되는 소프트 리밋) ---------- */
@@ -683,7 +863,8 @@ async function handle(req) {
     }, identity.status || 401);
   }
 
-  /* ---------- N04: 계정별 대화 기록 (history / clear) ---------- */
+  /* ---------- N04: 계정별 대화 기록 (history / clear) + 모델 카탈로그 (models) ---------- */
+  const isDeveloper = identity.isDeveloper === true;
   const action = typeof body.action === 'string' && body.action ? body.action : 'chat';
   if (action === 'history') {
     const limit = Math.max(1, Math.min(MAX_HISTORY_MESSAGES, parseInt(body.limit, 10) || MAX_HISTORY_MESSAGES));
@@ -691,7 +872,10 @@ async function handle(req) {
     if (messages === null) {
       return jsonResponse(req, { ok: false, code: 'HISTORY_UNAVAILABLE', message: '대화 기록 저장소에 연결하지 못했어요.' }, 503);
     }
-    return jsonResponse(req, { ok: true, messages, persisted: !!identity.accountId }, 200);
+    return jsonResponse(req, Object.assign({ ok: true, messages, persisted: !!identity.accountId }, modelMeta(isDeveloper)), 200);
+  }
+  if (action === 'models') {
+    return jsonResponse(req, Object.assign({ ok: true }, modelMeta(isDeveloper)), 200);
   }
   if (action === 'clear') {
     const deleted = await dbClear(identity.accountId);
@@ -707,6 +891,16 @@ async function handle(req) {
   const apiKey = env('GEMINI_API_KEY');
   if (!apiKey) {
     return jsonResponse(req, { ok: false, code: 'NOT_CONFIGURED', message: '다루 서버 설정이 아직 끝나지 않았어요.' }, 503);
+  }
+
+  /* ---------- 모델 선택 검증 (서버 엄격 차단) ---------- */
+  const requestedModel = (typeof body.model === 'string' && body.model.trim()) ? body.model.trim() : DEFAULT_MODEL;
+  const selectedEntry = MODEL_BY_ID.get(requestedModel);
+  if (!selectedEntry || selectedEntry.selectable !== true) {
+    return jsonResponse(req, { ok: false, code: 'BAD_MODEL', message: '선택할 수 없는 모델이에요.', default_model: DEFAULT_MODEL }, 400);
+  }
+  if (!canUseModel(selectedEntry, isDeveloper, publicModelSet())) {
+    return jsonResponse(req, { ok: false, code: 'MODEL_FORBIDDEN', message: '이 모델은 지금 계정에서 사용할 수 없어요.', default_model: DEFAULT_MODEL }, 403);
   }
 
   const limited = rateLimit(identity.uid);
@@ -732,21 +926,25 @@ async function handle(req) {
     } catch { /* 기록 실패는 대화를 막지 않는다 */ }
   }
 
-  const primary = env('GEMINI_MODEL') || DEFAULT_MODEL;
-  const fallback = env('GEMINI_FALLBACK_MODEL') || DEFAULT_FALLBACK_MODEL;
-  const models = [primary];
-  if (fallback && fallback !== primary) models.push(fallback);
+  // 요청 모델 → 폴백 체인(해당 모델의 fallbacks + 공통 꼬리: 3.1 Flash-Lite(500 RPD) · 3.5 Flash-Lite)
+  const chain = [selectedEntry.id];
+  for (const fb of (selectedEntry.fallbacks || [])) {
+    if (fb && fb !== selectedEntry.id && MODEL_BY_ID.has(fb) && !chain.includes(fb)) chain.push(fb);
+  }
+  for (const tail of FALLBACK_TAIL) {
+    if (MODEL_BY_ID.has(tail) && !chain.includes(tail)) chain.push(tail);
+  }
   const upstreamContents = toUpstreamContents(normalized.contents);
 
   let lastError = null;
   let result = null;
   let usedModel = '';
   let usedFallback = false;
-  for (let i = 0; i < models.length; i++) {
-    const attempt = await callGeminiModel(models[i], apiKey, upstreamContents);
+  for (let i = 0; i < chain.length; i++) {
+    const attempt = await callGeminiModel(chain[i], apiKey, upstreamContents);
     if (attempt.ok) {
       result = attempt;
-      usedModel = models[i];
+      usedModel = chain[i];
       usedFallback = i > 0;
       break;
     }
@@ -772,7 +970,8 @@ async function handle(req) {
     return jsonResponse(req, {
       ok: false, code, message,
       upstream_status: upstream || null,
-      tried_models: models
+      requested_model: selectedEntry.id,
+      tried_models: chain
     }, status);
   }
 
@@ -788,6 +987,7 @@ async function handle(req) {
   return jsonResponse(req, {
     ok: true,
     reply: finalReply,
+    requested_model: selectedEntry.id,
     model: usedModel,
     fallback: usedFallback,
     finish_reason: result.finishReason || null,

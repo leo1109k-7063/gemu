@@ -1,12 +1,18 @@
-// ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini3)
+// ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini4)
 // · 대상: 로그인한 모든 회원(일반·교사·개발자·테스터) — 편지(letters_enabled) 설정과 무관하게 이 모듈 자체는 열려 있다.
 // · 대화 내역(N04): 계정별 DB(새 Supabase daru_chat_messages, Edge Function action 'history'/'clear')가 원본.
 //   - 열릴 때·계정이 바뀔 때 history API 로 최근 100개를 불러오고, 브라우저 localStorage(gemu-gemini-chat-v1)는
 //     같은 로그인 토큰 지문(acct)일 때만 쓰는 빠른 캐시로만 둔다(다른 계정 캐시가 섞이지 않게).
 //   - '대화 비우기'(휴지통)를 누르면 이 계정의 DB 기록도 함께 지운다.
-// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini3 의 GEMINI_CHAT_ENDPOINT)
+// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini4 의 GEMINI_CHAT_ENDPOINT)
 //   - 주소가 비어 있으면 "다루 서버 연결 준비 중" 안내만 깔끔하게 표시(오류 없음).
 //   - 인증: 본 서버 gemu_split_bridge_issue(scope 'gemini') 브리지 토큰을 먼저 시도하고, 안 되면 v1 은행 토큰(p_token)으로 폴백.
+// · 모델 선택(서버 주도 · 전체 공개 대비): history 응답의 allowed_models / catalog_info 로만 UI 를 그린다.
+//   - 일반 회원(allowed_models.length <= 1): 모델 버튼·패널·응답 모델 칩 전부 숨김(기존 화면 변화 0).
+//   - 개발자(allowed_models.length >= 2): 헤더의 모델 버튼을 누르면 채팅 모델(A · 한도 배지·현재 선택 체크) +
+//     기타 무료 모델(B · 접이식 참고) + 무료 미지원(C · 접이식) 패널이 열린다. 선택은 계정 지문별 localStorage 에 기억.
+//   - 전송 시 선택 모델을 `model` 로 전달. 403 MODEL_FORBIDDEN 이면 기본 모델로 안전 리셋 + 안내 토스트 후 자동 재시도.
+//   - 응답 버블 메타 줄에 실제 사용된 모델 칩(예: 헬륨, 수소, 3.8 Flash, 폴백 시 헬륨 → 3.5 Lite) 표시(개발자 화면만).
 // · 첨부(유저 → 다루):
 //   - 이미지(PNG/JPG/WEBP): 캔버스로 최대 1024px 리사이즈 + JPEG 압축 → base64 inline_data. 미리보기 썸네일 + 삭제 ✕.
 //   - 텍스트/코드/CSV/JSON/MD/HTML/SQL/TXT: FileReader 로 읽어(≤200KB) 프롬프트에 [첨부 파일: 이름] 블록으로 첨부.
@@ -18,10 +24,11 @@
 //     자동으로 drawing.svg / page.html(다수면 -2, -3) 파일 카드로 추출하고 생 태그 텍스트는 본문에서 완전히 지운다.
 //   .svg 는 인라인 미리보기 + SVG 저장 · PNG 저장 버튼.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
-import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini3';
+import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini4';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'gemu-gemini-chat-v1';
+const MODEL_STORE_KEY = 'gemu-gemini-model-v1';
 const RPC_BASE = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/`;
 
 const MAX_HISTORY = 60;
@@ -62,6 +69,8 @@ const EDGE_ERRORS = {
   ATTACHMENT_TOO_LARGE: '첨부 용량이 너무 커요. 줄여서 다시 보내 주세요.',
   BAD_ATTACHMENT: '첨부 형식이 올바르지 않아요.',
   PAYLOAD_TOO_LARGE: '첨부 용량이 너무 커요. 줄여서 다시 보내 주세요.',
+  BAD_MODEL: '선택할 수 없는 모델이에요. 다른 모델을 골라 주세요.',
+  MODEL_FORBIDDEN: '이 모델은 지금 계정에서 사용할 수 없어요. 기본 모델로 바꿨어요.',
   BAD_REQUEST: '보낼 내용을 확인해 주세요.'
 };
 
@@ -78,7 +87,15 @@ const state = {
   isMobile: null,
   acct: '',
   historyBusy: false,
-  accountListener: false
+  accountListener: false,
+  models: [],
+  modelShorts: {},
+  defaultModel: '',
+  catalogModels: [],
+  catalogInfo: null,
+  isDeveloper: false,
+  selectedModel: '',
+  modelPanelOpen: false
 };
 
 /* ---------- 공통 도우미 ---------- */
@@ -140,6 +157,324 @@ function setStatus(text, error = false, autoClearMs = 0) {
   }
 }
 
+/* ---------- 모델 선택 (서버 주도 카탈로그 · 개발자 전용 · 전체 공개 대비) ---------- */
+function loadModelPref() {
+  try {
+    const raw = localStorage.getItem(MODEL_STORE_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.acct !== state.acct || typeof parsed.model !== 'string') return '';
+    return parsed.model;
+  } catch { return ''; }
+}
+
+function saveModelPref() {
+  try {
+    localStorage.setItem(MODEL_STORE_KEY, JSON.stringify({ acct: state.acct, model: state.selectedModel || '' }));
+  } catch { /* 저장 실패는 무시 */ }
+}
+
+function modelShort(id) {
+  return (state.modelShorts && state.modelShorts[id]) || id || '';
+}
+
+function modelChipText(m) {
+  if (!m || !m.model) return '';
+  const actual = modelShort(m.model);
+  if (m.fallback && m.requested_model && m.requested_model !== m.model) return `${modelShort(m.requested_model)} → ${actual}`;
+  return actual;
+}
+
+let modelToastTimer = null;
+function showModelToast(text) {
+  if (!text) return;
+  let el = document.getElementById('gmModelToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'gmModelToast';
+    el.className = 'chat-toast ok gm-model-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.textContent = text;
+  el.hidden = false;
+  if (modelToastTimer) clearTimeout(modelToastTimer);
+  modelToastTimer = setTimeout(() => { el.hidden = true; modelToastTimer = null; }, 2400);
+}
+
+function makeQuotaBadges(quota) {
+  const wrap = document.createElement('span');
+  wrap.className = 'gm-model-quota';
+  for (const part of String(quota || '').split('/').map(s => s.trim()).filter(Boolean)) {
+    const b = document.createElement('span');
+    b.className = 'gm-quota-badge';
+    b.textContent = part;
+    wrap.append(b);
+  }
+  return wrap;
+}
+
+function applyModelMeta(data) {
+  if (!data || typeof data !== 'object') return;
+  const allowed = Array.isArray(data.allowed_models)
+    ? data.allowed_models.filter(m => m && typeof m.id === 'string').map(m => ({
+        id: m.id,
+        label: String(m.label || m.short || m.id),
+        short: String(m.short || m.label || m.id),
+        desc: String(m.desc || ''),
+        quota: String(m.quota || ''),
+        group: String(m.group || 'chat'),
+        note: String(m.note || '')
+      }))
+    : [];
+  state.models = allowed;
+  state.isDeveloper = !!data.is_developer;
+  state.defaultModel = (typeof data.default_model === 'string' && allowed.some(m => m.id === data.default_model))
+    ? data.default_model
+    : (allowed[0]?.id || '');
+  const merged = {};
+  for (const m of allowed) merged[m.id] = m.short;
+  if (data.model_shorts && typeof data.model_shorts === 'object') {
+    for (const k of Object.keys(data.model_shorts)) merged[k] = String(data.model_shorts[k]);
+  }
+  state.modelShorts = merged;
+  const info = (data.catalog_info && typeof data.catalog_info === 'object') ? data.catalog_info : null;
+  state.catalogInfo = info;
+  state.catalogModels = (info && Array.isArray(info.models)) ? info.models.filter(m => m && typeof m.id === 'string') : allowed;
+  const pref = loadModelPref();
+  if (pref && allowed.some(m => m.id === pref)) state.selectedModel = pref;
+  else if (!allowed.some(m => m.id === state.selectedModel)) state.selectedModel = state.defaultModel;
+  renderModelPicker();
+  if (state.modelPanelOpen) renderModelPanel();
+}
+
+function renderModelPicker() {
+  const btn = $('geminiModelBtn');
+  const show = state.models.length >= 2;
+  const head = btn ? btn.closest('.gemini-conv-head') : null;
+  if (head) head.classList.toggle('gm-has-model', show);
+  if (!btn) return;
+  btn.hidden = !show;
+  if (!show) { closeModelPanel(); return; }
+  const cur = state.models.find(m => m.id === state.selectedModel) || state.models[0];
+  if (cur && state.selectedModel !== cur.id) state.selectedModel = cur.id;
+  const label = $('geminiModelBtnLabel');
+  if (label && cur) label.textContent = cur.short || cur.label;
+  btn.title = cur ? `${cur.label}${cur.desc ? ' · ' + cur.desc : ''}` : '모델 선택';
+}
+
+function ensureModelPanel() {
+  const host = $('geminiConv');
+  if (!host) return null;
+  let panel = $('geminiModelPanel');
+  if (panel) return panel;
+  if (!$('geminiModelBackdrop')) {
+    const backdrop = document.createElement('div');
+    backdrop.id = 'geminiModelBackdrop';
+    backdrop.className = 'gm-model-backdrop';
+    backdrop.hidden = true;
+    backdrop.addEventListener('click', closeModelPanel);
+    host.append(backdrop);
+  }
+  panel = document.createElement('div');
+  panel.id = 'geminiModelPanel';
+  panel.className = 'gm-model-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'false');
+  panel.setAttribute('aria-label', '다루 모델 선택');
+  panel.hidden = true;
+  host.append(panel);
+  return panel;
+}
+
+function buildModelFold(titleText, hintText, items) {
+  const det = document.createElement('details');
+  det.className = 'gm-model-fold';
+  const sum = document.createElement('summary');
+  const st = document.createElement('span');
+  st.className = 'gm-model-fold-title';
+  st.textContent = titleText;
+  const cnt = document.createElement('span');
+  cnt.className = 'gm-model-fold-count';
+  cnt.textContent = String(items.length);
+  sum.append(st, cnt);
+  det.append(sum);
+  if (hintText) {
+    const h = document.createElement('p');
+    h.className = 'gm-model-fold-hint';
+    h.textContent = hintText;
+    det.append(h);
+  }
+  const ul = document.createElement('ul');
+  ul.className = 'gm-model-list gm-model-list-ref';
+  for (const m of items) {
+    const li = document.createElement('li');
+    li.className = 'gm-model-ref';
+    li.dataset.modelId = m.id;
+    li.dataset.group = m.group || '';
+    const nm = document.createElement('strong');
+    nm.className = 'gm-model-item-name';
+    nm.textContent = m.label || m.id;
+    li.append(nm);
+    const idEl = document.createElement('span');
+    idEl.className = 'gm-model-item-id';
+    idEl.textContent = m.id;
+    li.append(idEl);
+    if (m.quota) li.append(makeQuotaBadges(m.quota));
+    const dTxt = [m.desc, m.note].filter(Boolean).join(' · ');
+    if (dTxt) {
+      const d = document.createElement('span');
+      d.className = 'gm-model-item-desc';
+      d.textContent = dTxt;
+      li.append(d);
+    }
+    ul.append(li);
+  }
+  det.append(ul);
+  return det;
+}
+
+function renderModelPanel() {
+  const panel = ensureModelPanel();
+  if (!panel) return;
+  panel.replaceChildren();
+
+  const head = document.createElement('div');
+  head.className = 'gm-model-panel-head';
+  const title = document.createElement('strong');
+  title.textContent = '모델 선택';
+  const sub = document.createElement('span');
+  sub.className = 'gm-model-panel-sub';
+  sub.textContent = state.isDeveloper ? '개발자 전용 · 전체 카탈로그' : '전체 카탈로그';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'gm-model-close';
+  close.setAttribute('aria-label', '모델 선택 닫기');
+  close.textContent = '✕';
+  close.addEventListener('click', closeModelPanel);
+  head.append(title, sub, close);
+  panel.append(head);
+
+  const body = document.createElement('div');
+  body.className = 'gm-model-panel-body';
+
+  // A그룹 — 채팅 모델(탭해서 즉시 전환 · 한도 배지 · 현재 선택 체크)
+  const chatSec = document.createElement('section');
+  chatSec.className = 'gm-model-section';
+  const h4 = document.createElement('h4');
+  h4.textContent = '채팅 모델';
+  chatSec.append(h4);
+  const listChat = document.createElement('ul');
+  listChat.className = 'gm-model-list gm-model-list-chat';
+  for (const m of state.models) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    const current = m.id === state.selectedModel;
+    b.className = 'gm-model-item' + (current ? ' current' : '');
+    b.dataset.modelId = m.id;
+    b.dataset.group = 'chat';
+    b.setAttribute('aria-pressed', current ? 'true' : 'false');
+    const top = document.createElement('span');
+    top.className = 'gm-model-item-top';
+    const nm = document.createElement('strong');
+    nm.className = 'gm-model-item-name';
+    nm.textContent = m.label;
+    const check = document.createElement('span');
+    check.className = 'gm-model-check';
+    check.setAttribute('aria-hidden', 'true');
+    check.textContent = current ? '✓' : '';
+    top.append(nm, check);
+    b.append(top);
+    const idEl = document.createElement('span');
+    idEl.className = 'gm-model-item-id';
+    idEl.textContent = m.id;
+    b.append(idEl);
+    if (m.quota) b.append(makeQuotaBadges(m.quota));
+    const dTxt = [m.desc, m.note].filter(Boolean).join(' · ');
+    if (dTxt) {
+      const d = document.createElement('span');
+      d.className = 'gm-model-item-desc';
+      d.textContent = dTxt;
+      b.append(d);
+    }
+    b.addEventListener('click', () => selectModel(m.id));
+    li.append(b);
+    listChat.append(li);
+  }
+  chatSec.append(listChat);
+  body.append(chatSec);
+
+  // B그룹(기타 무료 모델 참고) · C그룹(무료 미지원) — 접이식 참고 리스트
+  const info = state.catalogInfo;
+  const others = (state.catalogModels || []).filter(m => m.group === 'other');
+  const unavail = (state.catalogModels || []).filter(m => m.group === 'unavailable');
+  body.append(buildModelFold('기타 무료 모델 (참고)', '채팅 선택 비활성 · 한도와 용도 참고용', others));
+  const cFold = buildModelFold('무료 미지원', '무료 티어 limit 0 · 참고용', unavail);
+  if (info && Array.isArray(info.feature_limits) && info.feature_limits.length) {
+    const fl = document.createElement('p');
+    fl.className = 'gm-model-footnote';
+    fl.textContent = '기능 제한: ' + info.feature_limits.join(' · ');
+    cFold.append(fl);
+  }
+  body.append(cFold);
+  panel.append(body);
+
+  const foot = document.createElement('div');
+  foot.className = 'gm-model-panel-foot';
+  foot.append('프로젝트 단위 합산 · PT 자정 초기화 · 실시간 한도: ');
+  const link = document.createElement('a');
+  link.href = (info && info.rate_limit_url) ? info.rate_limit_url : 'https://aistudio.google.com/rate-limit';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'aistudio.google.com/rate-limit';
+  foot.append(link);
+  panel.append(foot);
+}
+
+function openModelPanel() {
+  if (state.models.length < 2) return;
+  const panel = ensureModelPanel();
+  if (!panel) return;
+  renderModelPanel();
+  panel.hidden = false;
+  const bd = $('geminiModelBackdrop');
+  if (bd) bd.hidden = false;
+  state.modelPanelOpen = true;
+  const btn = $('geminiModelBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  try { panel.querySelector('.gm-model-item.current')?.scrollIntoView({ block: 'nearest' }); } catch { /* 무시 */ }
+}
+
+function closeModelPanel() {
+  const panel = $('geminiModelPanel');
+  if (panel) panel.hidden = true;
+  const bd = $('geminiModelBackdrop');
+  if (bd) bd.hidden = true;
+  state.modelPanelOpen = false;
+  const btn = $('geminiModelBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function selectModel(id) {
+  const cur = state.models.find(m => m.id === id);
+  if (!cur) return;
+  state.selectedModel = id;
+  saveModelPref();
+  renderModelPicker();
+  closeModelPanel();
+  showModelToast(`모델: ${cur.label}`);
+}
+
+function resetModelToDefault() {
+  const def = (state.defaultModel && state.models.some(m => m.id === state.defaultModel)) ? state.defaultModel : (state.models[0]?.id || '');
+  state.selectedModel = def;
+  saveModelPref();
+  renderModelPicker();
+  if (state.modelPanelOpen) renderModelPanel();
+}
+
 /* ---------- localStorage 대화 내역(같은 로그인 토큰 지문일 때만 쓰는 빠른 캐시 · 원본은 계정 DB) ---------- */
 function tokenFingerprint() {
   let token = '';
@@ -162,7 +497,7 @@ function messageFromDb(row) {
       const body = f.content.replace(/<<<END_DARU_FILE>>>/g, '');
       text += (text ? '\n\n' : '') + `<<<DARU_FILE:${f.name}>>>\n${body}\n<<<END_DARU_FILE>>>`;
     }
-    return { id, role, text, at, model: '', attachments: [] };
+    return { id, role, text, at, model: '', requested_model: '', fallback: false, attachments: [] };
   }
   const list = atts
     .filter(a => a && typeof a.name === 'string' && (a.kind === 'image' || a.kind === 'text' || a.kind === 'pdf'))
@@ -171,7 +506,7 @@ function messageFromDb(row) {
       width: Number(a.width) || undefined, height: Number(a.height) || undefined,
       thumb: typeof a.thumb === 'string' && a.thumb.startsWith('data:image/') ? a.thumb : ''
     }));
-  return { id, role, text: String(row.text || ''), at, model: '', attachments: list };
+  return { id, role, text: String(row.text || ''), at, model: '', requested_model: '', fallback: false, attachments: list };
 }
 
 function loadHistory() {
@@ -191,6 +526,8 @@ function loadHistory() {
         text: m.text.slice(0, 60000),
         at: typeof m.at === 'string' ? m.at : new Date().toISOString(),
         model: typeof m.model === 'string' ? m.model : '',
+        requested_model: typeof m.requested_model === 'string' ? m.requested_model : '',
+        fallback: m.fallback === true,
         attachments: Array.isArray(m.attachments)
           ? m.attachments
             .filter(a => a && typeof a.name === 'string' && (a.kind === 'image' || a.kind === 'text' || a.kind === 'pdf'))
@@ -204,6 +541,7 @@ function saveHistory() {
   try {
     const list = state.messages.slice(-MAX_HISTORY).map(m => ({
       id: m.id, role: m.role, text: m.text, at: m.at, model: m.model || '',
+      requested_model: m.requested_model || '', fallback: m.fallback === true,
       attachments: (m.attachments || []).map(a => ({
         kind: a.kind, name: a.name, mime: a.mime, size: a.size,
         width: a.width, height: a.height, thumb: a.thumb || '', data: a.data || '', text: a.text || ''
@@ -739,6 +1077,17 @@ function buildMessageRow(m) {
   const time = document.createElement('div');
   time.className = 'gm-time';
   time.textContent = fmtClock(m.at);
+  if (!mine && state.models.length >= 2) {
+    const chipText = modelChipText(m);
+    if (chipText) {
+      const chip = document.createElement('span');
+      chip.className = 'gm-model-chip';
+      chip.dataset.modelChip = '';
+      chip.textContent = chipText;
+      chip.title = `요청 ${m.requested_model || m.model} · 응답 ${m.model}${m.fallback ? ' (폴백)' : ''}`;
+      time.append(' ', chip);
+    }
+  }
   content.append(time);
   row.append(content);
   return row;
@@ -895,7 +1244,9 @@ function buildContents() {
 }
 
 async function askGemini(contents) {
-  const data = await edgeRequest({ contents, user_meta: latestUserMeta() });
+  const payload = { contents, user_meta: latestUserMeta() };
+  if (state.models.length >= 2 && state.selectedModel) payload.model = state.selectedModel;
+  const data = await edgeRequest(payload);
   if (typeof data.reply !== 'string' || !data.reply.trim()) {
     const err = new Error('다루가 빈 답변을 보냈어요. 다시 시도해 주세요.');
     err.code = 'EMPTY_REPLY';
@@ -958,6 +1309,8 @@ async function syncHistoryFromServer(opts = {}) {
   try {
     const data = await edgeRequest({ action: 'history', limit: MAX_DB_HISTORY });
     if (state.acct !== acct || state.busy) return; // 그새 계정이 바뀌었거나 전송 중
+    // allowed_models · catalog_info 는 대화가 비어 있어도 항상 반영(개발자 모델 선택 UI).
+    applyModelMeta(data);
     const rows = Array.isArray(data.messages) ? data.messages : [];
     if (!rows.length && !opts.force) return;
     state.messages = rows.map(messageFromDb);
@@ -975,6 +1328,15 @@ function checkAccountChange() {
   state.bridge = { token: '', exp: 0, blockedUntil: 0 };
   state.messages = [];
   state.attachments = [];
+  // 계정이 바뀌면 모델 선택 UI 도 서버 응답을 새로 받을 때까지 안전하게 비운다.
+  state.models = [];
+  state.modelShorts = {};
+  state.defaultModel = '';
+  state.catalogModels = [];
+  state.catalogInfo = null;
+  state.isDeveloper = false;
+  state.selectedModel = '';
+  renderModelPicker();
   loadHistory();
   renderAttachPreview();
   render();
@@ -1007,8 +1369,24 @@ async function submitGemini() {
   render();
   try {
     const contents = buildContents();
-    const data = await askGemini(contents);
-    state.messages.push({ id: uid(), role: 'model', text: data.reply, at: new Date().toISOString(), model: data.model || '', attachments: [] });
+    let data;
+    try {
+      data = await askGemini(contents);
+    } catch (e) {
+      if (e && e.code === 'MODEL_FORBIDDEN' && state.models.length >= 2) {
+        // 서버가 이 계정에 안 열어 준 모델 → 기본 모델로 안전 리셋 + 안내 토스트 후 기본 모델로 한 번 더 시도
+        resetModelToDefault();
+        showModelToast('이 모델은 사용할 수 없어요. 기본 모델로 바꿨어요.');
+        data = await askGemini(contents);
+      } else {
+        throw e;
+      }
+    }
+    state.messages.push({
+      id: uid(), role: 'model', text: data.reply, at: new Date().toISOString(),
+      model: data.model || '', requested_model: data.requested_model || data.model || '', fallback: !!data.fallback,
+      attachments: []
+    });
     state.messages = state.messages.slice(-MAX_HISTORY);
     saveHistory();
   } catch (e) {
@@ -1079,6 +1457,22 @@ function bindGeminiEvents() {
     if (input) input.value = '';
   });
   $('geminiClear')?.addEventListener('click', clearConversation);
+  $('geminiModelBtn')?.addEventListener('click', ev => {
+    ev.stopPropagation();
+    if (state.modelPanelOpen) closeModelPanel();
+    else openModelPanel();
+  });
+  document.addEventListener('click', ev => {
+    if (!state.modelPanelOpen) return;
+    const panel = $('geminiModelPanel');
+    const btn = $('geminiModelBtn');
+    if (panel && panel.contains(ev.target)) return;
+    if (btn && btn.contains(ev.target)) return;
+    closeModelPanel();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && state.modelPanelOpen) closeModelPanel();
+  });
   window.addEventListener('resize', () => { applyGeminiInputMode(); });
   if (!state.accountListener) {
     state.accountListener = true;
@@ -1100,6 +1494,7 @@ export function initGeminiChat(opts = {}) {
   state.acct = tokenFingerprint();
   loadHistory();
   renderAttachPreview();
+  renderModelPicker();
   render();
   syncHistoryFromServer();
 }

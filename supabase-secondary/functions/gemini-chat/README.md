@@ -8,7 +8,11 @@
   - 이미지 base64 원본·파일 본문 원문은 저장하지 않습니다. 첨부는 메타 `[{kind,name,mime,size,width,height,thumb(작은 썸네일만)}]`, 모델이 만든 파일은 `attachments` 에 `[{kind:'file',name,mime,size,content}]` 로 담고 `text` 는 깔끔한 표시 문장만 남깁니다.
   - `daru_chat_messages` 는 RLS ON · anon/authenticated 직접 접근 0 — Edge Function 내장 `SUPABASE_SERVICE_ROLE_KEY` 만 관리합니다(시크릿 이름만 있고 값은 절대 출력·노출하지 않음).
 - **API 키는 서버에만** — `GEMINI_API_KEY` 는 Edge Function Secret 에만 두고 프론트엔드·git 에는 절대 넣지 않습니다.
-- **모델** — 기본 `gemini-3.8-flash` → 실패(429·5xx·모델 오류 등) 시 `gemini-3.5-flash-lite` 로 자동 폴백.
+- **모델** — 중앙 카탈로그 `MODEL_CATALOG`(단일 소스 · 2026-12 `GET /v1beta/models` 실제 목록 대조)에서 고릅니다. 기본 `gemini-3.8-flash`(일반 회원 유일 공개) → 실패(429·5xx·모델 오류·타임아웃) 시 해당 모델의 `fallbacks` 체인 순서로 자동 재시도(예: `helium → hydrogen → 3.8-flash → 3.1-flash-lite → 3.5-flash-lite`).
+  - **개발자 전용 모델 선택**: A그룹 채팅 모델 8종(`gemini-3.8-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-4-hydrogen`, `gemini-helium`, `gemma-4-31b-it`, `gemma-4-26b-a4b-it`)은 `minRole: 'developer'`(3.8-flash 만 `'user'`). B그룹(기타 무료 모델 참고)과 C그룹(무료 미지원)은 `selectable: false` 참고 목록으로 `history` 응답의 `catalog_info`에 내려갑니다.
+  - **개발자 판별은 서버가 직접**: 브리지 토큰은 서명된 `payload.dev`, v1 `p_token` 은 본 서버 `gemu_global_chat_messages.my_profile.is_developer`(= `game_profiles.is_developer`)를 읽습니다. 클라이언트가 보낸 `role`·`is_developer` 는 절대 신뢰하지 않습니다.
+  - 일반 회원이 개발자 전용 모델을 요청하면 `403 MODEL_FORBIDDEN`, 없는/비선택 모델은 `400 BAD_MODEL`.
+  - **전체 공개 전환**: 시크릿 `GEMINI_PUBLIC_MODELS=gemini-3.8-flash,gemini-4-hydrogen,gemini-helium` 한 줄만 넣으면 코드 수정 없이 그 모델들이 일반 회원에게도 허용되고 프론트 선택 UI 까지 자동으로 열립니다.
 
 ## 파일
 
@@ -98,8 +102,9 @@ export const GEMINI_CHAT_ANON_KEY = '<새 프로젝트 publishable(anon) 키>';
 
 | `action` | 바디 | 응답 |
 | --- | --- | --- |
-| 없음 / `"chat"` | 위 `contents` (+ 선택 `user_meta: {attachments:[{kind,name,mime,size,width,height,thumb}]}`) | 아래 채팅 응답 |
-| `"history"` | `{ "action": "history", "limit": 100 }` | `{ "ok": true, "messages": [{ id, role, text, attachments, created_at }…], "persisted": true }` (오래된 순 · 최근 100개) |
+| 없음 / `"chat"` | 위 `contents` (+ 선택 `user_meta: {attachments:[…]}`, 선택 `model: "gemini-helium"`) | 아래 채팅 응답 |
+| `"history"` | `{ "action": "history", "limit": 100 }` | `{ "ok": true, "messages": [{ id, role, text, attachments, created_at }…], "persisted": true, "is_developer": false, "default_model": "gemini-3.8-flash", "allowed_models": [{ id, label, short, desc, quota, group, note, selectable, fallbacks }…], "model_shorts": {…}, "catalog_info": { models, feature_limits, policy_note, rate_limit_url } }` (오래된 순 · 최근 100개) |
+| `"models"` | `{ "action": "models" }` | 위 `history` 의 메타 부분(`is_developer` · `default_model` · `allowed_models` · `model_shorts` · `catalog_info`)만 반환 |
 | `"clear"` | `{ "action": "clear" }` | `{ "ok": true, "cleared": 12 }` (그 계정 기록만 삭제) |
 
 - 세 `action` 모두 같은 인증(`bridge_token` / `p_token`)이 필요합니다. 인증 확인 후 계정 고유 ID(profile uuid)를 구해 그 계정 행만 읽고 씁니다.
@@ -108,10 +113,11 @@ export const GEMINI_CHAT_ANON_KEY = '<새 프로젝트 publishable(anon) 키>';
 
 ### 응답
 
-- 성공 `200`: `{ "ok": true, "reply": "…", "model": "gemini-3.8-flash", "fallback": false, "finish_reason": "STOP", "usage": {…} }`
+- 성공 `200`: `{ "ok": true, "reply": "…", "requested_model": "gemini-helium", "model": "gemini-helium", "fallback": false, "finish_reason": "STOP", "usage": {…} }` (`fallback: true` 면 실제 응답은 폴백 체인의 다른 `model`)
 - 실패: `{ "ok": false, "code": "…", "message": "…" }` + HTTP 상태
-  - `400` `BAD_REQUEST` · `INPUT_TOO_LONG` · `TOO_MANY_ATTACHMENTS` · `ATTACHMENT_TOO_LARGE` · `BAD_ATTACHMENT`
+  - `400` `BAD_REQUEST` · `BAD_MODEL` · `INPUT_TOO_LONG` · `TOO_MANY_ATTACHMENTS` · `ATTACHMENT_TOO_LARGE` · `BAD_ATTACHMENT`
   - `401` `AUTH_REQUIRED` · `BRIDGE_TOKEN_INVALID` · `BRIDGE_TOKEN_EXPIRED` · `BRIDGE_SCOPE_INVALID`
+  - `403` `MODEL_FORBIDDEN` (이 계정에서 허용되지 않은 모델)
   - `429` `RATE_LIMITED` (헤더 `Retry-After`)
   - `503` `NOT_CONFIGURED` · `MAIN_SERVER_NOT_CONFIGURED`
   - `502` `UPSTREAM_FAILED` · `UPSTREAM_AUTH_FAILED` · `AUTH_UPSTREAM_FAILED`
