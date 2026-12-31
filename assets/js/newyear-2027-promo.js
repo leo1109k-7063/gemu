@@ -34,11 +34,12 @@
     var d = kst.getUTCDate();
     var date = y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d);
     if (date !== EVENT_DATE) return;
-
-    try {
-      if (sessionStorage.getItem(CLOSED_KEY) === EVENT_DATE) return;
-    } catch (e) {}
   }
+
+  // 한 세션에 한 번 닫았으면(미리보기 포함) 다시 띄우지 않는다
+  try {
+    if (sessionStorage.getItem(CLOSED_KEY) === EVENT_DATE) return;
+  } catch (e) {}
 
   var STYLE_ID = 'gemu-ny2027-promo-style';
   var CSS = [
