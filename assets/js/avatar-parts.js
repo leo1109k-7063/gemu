@@ -8,7 +8,7 @@
 // 가격·등급·판매 여부는 Supabase avatar_items 표에서 관리한다.
 
 // 2027 정미년 신정 이벤트 4종 시안(복주머니·정미년 배경·붉은 양 슈트·2027 기념 펫) — 별도 모듈의 PARTS를 그대로 합친다
-import { EVENT_2027_PARTS } from './event-2027-items.js?v=2027s2';
+import { EVENT_2027_PARTS } from './event-2027-items.js?v=2027s3';
 
 export const SLOTS = ['face', 'hair', 'hat', 'eyes', 'mouth', 'outfit', 'acc', 'pet', 'aura', 'bg'];
 

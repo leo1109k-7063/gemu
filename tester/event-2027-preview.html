@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>2027 정미년 신정 이벤트 아이템 4종 — JS 디자인 시안 V2</title>
+<title>2027 정미년 신정 이벤트 아이템 4종 — JS 디자인 시안 V3</title>
 <link rel="stylesheet" href="../assets/css/design.css?v=2027s1">
 <style>
   :root { --gold:#F3C24E; --gold2:#FFE9A8; --red:#C8202C; --bg0:#160510; --bg1:#2A0A16; --line:rgba(243,194,78,.35); --txt:#FBEFE6; --dim:#D3B9AE; }
@@ -76,7 +76,7 @@
   <header class="top">
     <div>
       <span class="badge">디자인 시안 · DB 지급·상점 노출 없음</span>
-      <h1>🐏 2027 <span class="han">丁未年</span> 정미년 신정 이벤트<br>무료 지급 아이템 4종 — V2 심플·담백 리디자인</h1>
+      <h1>🐏 2027 <span class="han">丁未年</span> 정미년 신정 이벤트<br>무료 지급 아이템 4종 — V3 황금 밸런스</h1>
       <p class="sub">AI 이미지가 아닌 <b>실제 gemu 아바타 렌더러 규격(120×120 SVG · assets/js/avatar.js + PARTS)</b> 그대로 그린 시안입니다.
       확인 후 <code>avatar_items</code> 행만 넣으면 상점·아바타에 그대로 붙습니다.</p>
     </div>
@@ -94,7 +94,7 @@
   <section class="big-grid">
     <article class="panel">
       <h3>복주머니 <span class="kind">아이템 · 소품(손에 들기)</span></h3>
-      <p class="lead">단정한 붉은 주머니에 금색 묶음끈 한 줄, 중앙에 <b>福</b> 한 글자, 작은 술. 꽃매듭·점선·반짝이를 모두 걷어 낸 담백한 모습. <b>acc</b> 슬롯 <code>layer:'body'</code>로 오른손에 금실을 걸어 들고, 슬롯 아이콘은 <code>bokjumeoniIconSVG()</code>로 따로 그립니다.</p>
+      <p class="lead">V1 원문 복구 — 붉은 비단 그라데이션 주머니에 금실 꽃매듭·술·금테 원 안 금색 <b>福</b> 자수. <b>acc</b> 슬롯 <code>layer:'body'</code>로 오른손에 금실을 걸어 들고, 슬롯 아이콘은 <code>bokjumeoniIconSVG()</code>로 따로 그립니다.</p>
       <div class="row" style="align-items:flex-start">
         <div class="stack"><div class="frame f-icon" id="pj-icon"></div><div class="cap"><b>단독 클로즈업</b> · 슬롯 아이콘</div></div>
         <div class="stack"><div class="frame f-mid" id="pj-held"></div><div class="cap"><b>손에 든 모습</b> · acc 장착</div></div>
@@ -104,7 +104,7 @@
 
     <article class="panel">
       <h3>정미년 배경 <span class="kind">배경</span></h3>
-      <p class="lead">차분한 일출 하늘 — 둥근 해, 낮은 산 두 겹, 배경 박스 없이 위쪽 하늘에 <b>丁未年</b>. <b>bg</b> 슬롯.</p>
+      <p class="lead">V1 원문 복구 — 해 뜨는 일출 하늘·해 광선·구름·산맥·바다, 원 위쪽 금박 명판 <b>丁未年</b>. <b>bg</b> 슬롯.</p>
       <div class="row" style="align-items:flex-start">
         <div class="stack"><div class="frame f-big" id="bg-big"></div><div class="cap"><b>丁未年 배경</b> 장착 (기본 아바타)</div></div>
         <div class="stack"><div class="frame f-slot" id="bg-slot"></div><div class="cap">92px<br>상점 썸네일</div></div>
@@ -112,17 +112,17 @@
     </article>
 
     <article class="panel">
-      <h3>붉은 양 슈트 <span class="kind">옷 · 머리 전체 커버</span></h3>
-      <p class="lead">머리카락·얼굴·모자를 전부 덮는 단정한 붉은 양 후드. 말린 뿔·작은 귀·크림 양 얼굴·크림 배, 소매 끝은 <b>발굽</b>. <code>cover:'head'</code>로 머리 레이어에 후드를 그립니다.</p>
+      <h3>붉은 양 슈트 <span class="kind">옷 · 얼굴 열린 양털 후드</span></h3>
+      <p class="lead">아바타 <b>본인 얼굴·표정이 후드 안에 그대로</b> 보이는 동글동글한 붉은 양털 후드 슈트. 큰 말린 뿔은 없애고 살짝 처진 작은 귀·작은 금방울·크림 배, 소매 끝은 <b>발굽</b>. <code>cover:'frame'</code>로 얼굴 둘레 양털 후드 링만 씌웁니다.</p>
       <div class="row" style="align-items:flex-start">
-        <div class="stack"><div class="frame f-big" id="suit-big"></div><div class="cap"><b>정면</b> · 머리까지 완전히 덮음</div></div>
-        <div class="stack"><div class="frame f-mid" id="suit-head"></div><div class="cap"><b>후드 클로즈업</b> · 뿔·귀·털·얼굴</div></div>
+        <div class="stack"><div class="frame f-big" id="suit-big"></div><div class="cap"><b>정면</b> · 아바타 얼굴 그대로 + 양털 후드</div></div>
+        <div class="stack"><div class="frame f-mid" id="suit-head"></div><div class="cap"><b>후드 클로즈업</b> · 얼굴 열린 양털 링·작은 귀</div></div>
       </div>
     </article>
 
     <article class="panel">
       <h3>2027 기념 펫 <span class="kind">펫</span></h3>
-      <p class="lead">둥실 떠오르며 나는 동글동글한 붉은 양(<code>fx-float</code>·작은 하얀 날개 <code>fx-flap</code>). 몸통에 금색 <b>2027</b>.</p>
+      <p class="lead">둥실 떠오르며 나는 보송보송한 붉은 양(<code>fx-float</code>·깃털 결 아기 천사 날개 <code>fx-flap</code>). 초롱초롱 큰 눈·핑크 볼터치·작은 꼬리, 몸통 옆면에 입체 금색 <b>2027</b>.</p>
       <div class="row" style="align-items:flex-start">
         <div class="stack"><div class="frame f-big" id="pet-big"></div><div class="cap"><b>나는 모습</b> · 금색 2027</div></div>
         <div class="stack"><div class="frame f-mid" id="pet-near"></div><div class="cap">아바타 옆에 붙은 <b>실제 배율</b>(×1.5)</div></div>
@@ -138,7 +138,7 @@
       <p>같은 아바타에 4종을 모두 장착한 실제 <code>avatarSVG()</code> 출력입니다. 배경(後) → 몸통·슈트·복주머니 → 팔(발굽) → 머리(양 후드) → 펫 순서로 기존 렌더러 레이어를 그대로 탑니다.</p>
       <div class="slot-list">
         <div class="slot"><i>배경</i> 정미년 배경 · 丁未年</div>
-        <div class="slot"><i>옷</i> 붉은 양 슈트 · 머리 커버</div>
+        <div class="slot"><i>옷</i> 붉은 양 슈트 · 얼굴 열린 양털 후드</div>
         <div class="slot"><i>소품</i> 복주머니 · 손에 든 福</div>
         <div class="slot"><i>펫</i> 2027 기념 펫 · 금색 2027</div>
       </div>
@@ -152,19 +152,19 @@
 
   <footer>
     <b>구성 파일</b> — <code>assets/js/event-2027-items.js</code>(4종 PARTS + 메타 + 독립 아이콘) · <code>assets/js/avatar-parts.js</code>(EVENT_2027_PARTS 합치기 1줄) ·
-    <code>assets/js/avatar.js</code>(<code>cover:'head'</code> 후드 레이어 · <code>hoof</code> 발굽 · <code>sleeveFill</code> 소매 단색) · <code>assets/css/design.css</code>(<code>fx-flap</code> 날갯짓) · <code>tester/event-2027-preview.html</code>(이 페이지)<br>
+    <code>assets/js/avatar.js</code>(<code>cover:'frame'</code> 얼굴 열린 후드 링 레이어 · <code>hoof</code> 발굽 · <code>sleeveFill</code> 소매 단색) · <code>assets/css/design.css</code>(<code>fx-flap</code> 날갯짓) · <code>tester/event-2027-preview.html</code>(이 페이지)<br>
     <b>아이템 ID</b> — <code>acc_bokjumeoni_2027</code> · <code>bg_jeongmi_2027</code> · <code>outfit_red_sheep_2027</code> · <code>pet_yeong_2027</code> &nbsp;|&nbsp;
     <b>주의</b> — 시안 단계: Supabase <code>avatar_items</code> 행 추가·지급·상점/홈 노출 없음.
   </footer>
 </div>
 
 <script type="module">
-import { mountAvatar, normalize } from '../assets/js/avatar.js?v=2027s2';
-import { PARTS } from '../assets/js/avatar-parts.js?v=2027s2';
-import { EVENT_2027_META, bokjumeoniIconSVG } from '../assets/js/event-2027-items.js?v=2027s2';
+import { mountAvatar, normalize } from '../assets/js/avatar.js?v=2027s3';
+import { PARTS } from '../assets/js/avatar-parts.js?v=2027s3';
+import { EVENT_2027_META, bokjumeoniIconSVG } from '../assets/js/event-2027-items.js?v=2027s3';
 
 const $ = (id) => document.getElementById(id);
-const PET_VB = '54 2 74 57'; // 펫 단독 클로즈업 범위 (날개·궤적·반짝이 포함)
+const PET_VB = '53 0 75 60'; // 펫 단독 클로즈업 범위 (날개·궤적·반짝이 포함)
 const base = normalize({});
 const LOOK = {
   bg:      { ...base, bg: 'bg_jeongmi_2027' },

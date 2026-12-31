@@ -2,7 +2,7 @@
 // 망점 무늬 3단계(밝음·중간·어두움)는 캐릭터마다 접두어를 붙인 <pattern>으로 만든다.
 // 작은 크기일수록 점 간격과 선 굵기를 키워 뭉개지지 않게 한다.
 
-import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s2';
+import { PARTS, SLOTS, DEFAULTS } from './avatar-parts.js?v=2027s3';
 
 const INK = '#15171C';
 const PAPER = '#fff';
@@ -120,7 +120,8 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
   const hat = P('hat'), pet = P('pet'), aura = P('aura');
   const call = (fn) => (fn ? fn(k) : '');
   const drop = (slot, markup) => (fresh === slot && markup ? `<g class="av-item-new">${markup}</g>` : markup);
-  const coversHead = outfit.cover === 'head'; // 머리까지 덮는 옷(예: 붉은 양 슈트)은 머리 레이어의 over(k)를 그린다
+  const coversHead = outfit.cover === 'head'; // 머리까지 덮는 옷은 머리 레이어의 over(k)를 그린다
+  const hoodFrame = outfit.cover === 'frame'; // 얼굴은 그대로 두고 얼굴 둘레 후드 링만 over(k)로 씌운다 (아바타 본인 얼굴·표정 유지)
 
   if (live) startBlinking();
   const clip = `M-30 -40 H150 V60 H118 A58 58 0 0 1 2 60 H-30 Z`; // 위는 열고 아래는 배경 원을 따라 자름
@@ -138,6 +139,13 @@ export function avatarSVG(avatar, size = 96, { label = '캐릭터', fresh = null
     `<g class="av-head">` +
       (coversHead
         ? drop('outfit', call(outfit.over)) // 머리 전체를 덮는 옷: 얼굴·머리·모자 대신 옷의 후드를 그린다
+        : hoodFrame
+        ? drawFace(k, face, false) + // 귀·머리카락은 후드로 덮고 얼굴·눈·코·입은 아바타 본인 것을 그대로
+          `<g class="${a.eyes === 'eyes_dev' ? 'av-mask' : 'av-eyes'}">${drop('eyes', call(eyes.draw))}</g>` +
+          drop('mouth', call(mouth.draw)) +
+          drop('outfit', call(outfit.over)) +
+          (acc.layer !== 'body' ? drop('acc', call(acc.draw)) : '') +
+          drop('hat', call(hat.draw))
         : (a.outfit === 'outfit_dev' ? '' : drop('hair', call(hair.back))) +
           drawFace(k, face, hair.ears !== false) +
           `<g class="${a.eyes === 'eyes_dev' ? 'av-mask' : 'av-eyes'}">${drop('eyes', call(eyes.draw))}</g>` +
