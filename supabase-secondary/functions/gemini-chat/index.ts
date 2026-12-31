@@ -7,11 +7,11 @@
 //     · 이미지 base64 원본은 DB에 저장하지 않는다 — 첨부 메타(이름·종류·크기·작은 썸네일)와 생성 파일 텍스트만.
 //     · 표 접근은 Edge Function 내장 SUPABASE_SERVICE_ROLE_KEY 로만 한다(절대 출력·프론트 노출 금지).
 // · GEMINI_API_KEY 는 Edge Function Secret 에만 두고 프론트엔드에 절대 넣지 않는다.
-// · 모델: 중앙 카탈로그 MODEL_CATALOG(단일 소스) — 요청 model(미지정 시 gemini-3.8-flash) → 실패 시 해당 모델 fallbacks 체인
-//     (helium → hydrogen → 3.8-flash → 3.1-flash-lite → 3.5-flash-lite) 순서로 자동 재시도.
+// · 모델: 중앙 카탈로그 MODEL_CATALOG(단일 소스) — 요청 model(미지정 시 gemini-3.5-flash-lite) → 실패 시 해당 모델 fallbacks 체인
+//     (기본 3.5-flash-lite → 3.1-flash-lite(500 RPD) 순서로 자동 재시도 · 무료 20 RPD 3.8-flash로는 넘어가지 않는다).
 // · 권한 게이트: isDeveloper 는 서버가 판정한다(브리지 토큰 payload.dev / p_token → gemu_global_chat_messages.my_profile.is_developer).
 //     · 클라이언트가 보낸 role·isDeveloper 는 절대 신뢰하지 않는다.
-//     · 일반 회원은 기본(3.8-flash) 외 개발자 전용 모델 요청 시 403 MODEL_FORBIDDEN, 없는/비선택 모델은 400 BAD_MODEL.
+//     · 일반 회원은 기본(3.5-flash-lite) 외 개발자 전용 모델(3.8-flash 포함) 요청 시 403 MODEL_FORBIDDEN, 없는/비선택 모델은 400 BAD_MODEL.
 //     · 전체 공개 전환: 시크릿 GEMINI_PUBLIC_MODELS=id1,id2,... 로 원하는 모델만 코드 수정 없이 개방.
 // · 인증(둘 다 지원):
 //     (1) bridge_token: 본 서버가 발급한 단기 서명 토큰 gb1.<b64url payload>.<hex HMAC-SHA256>, scope 'gemini'
@@ -23,7 +23,7 @@
 const FENCE = '```';
 const DARU_FILE_OPEN = '<<<DARU_FILE:';
 const DARU_FILE_CLOSE = '<<<END_DARU_FILE>>>';
-const DEFAULT_MODEL = 'gemini-3.8-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const FALLBACK_TAIL = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 const FEATURE_LIMITS = ['Batch API', 'Flex', 'Google Search Grounding (Gemini 3+ 무료 미제공)'];
 const RATE_LIMIT_URL = 'https://aistudio.google.com/rate-limit';
@@ -79,10 +79,10 @@ const OTHER_API_MODELS = [
 //    일반 회원에게도 허용되고 프론트 선택 UI 까지 자동으로 열린다(카탈로그 minRole 변경도 가능).
 const MODEL_CATALOG = [
   // ── A. 텍스트 · 범용 · 추론 (채팅 즉시 선택 가능) ──
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', short: '3.8 Flash', desc: '기본 균형형', quota: '5 RPM / 20 RPD', group: 'chat', selectable: true, minRole: 'user', note: '기본 모델 · 무료 20 RPD', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', short: '3.8 Flash', desc: '고성능 균형형', quota: '5 RPM / 20 RPD', group: 'chat', selectable: true, minRole: 'developer', note: '개발자 전용 · 무료 20 RPD', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
   { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', short: '3.5 Flash', desc: '품질 비교용', quota: '5 RPM / 250K TPM / 20 RPD', group: 'chat', selectable: true, minRole: 'developer', note: '', fallbacks: ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', short: '3.5 Lite', desc: '경량 고속', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'developer', note: '', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] },
-  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', short: '3.1 Lite', desc: '대량 요청에 가장 넉넉', quota: '500 RPD', group: 'chat', selectable: true, minRole: 'developer', note: 'Gemini 중 최다 RPD', fallbacks: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', short: '3.5 Lite', desc: '경량 고속', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'user', note: '기본 모델 · 초고속 경량', fallbacks: ['gemini-3.1-flash-lite'] },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', short: '3.1 Lite', desc: '대량 요청에 가장 넉넉', quota: '500 RPD', group: 'chat', selectable: true, minRole: 'developer', note: 'Gemini 중 최다 RPD · 1순위 자동 백업', fallbacks: ['gemini-3.5-flash-lite'] },
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (수소)', short: '수소', desc: '빠른 코딩·추론', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'developer', note: '실호출 200 확인', fallbacks: ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
   { id: 'gemini-helium', label: 'Gemini Helium (헬륨)', short: '헬륨', desc: '최고 성능 · 웹/코딩', quota: '무료 제한적', group: 'chat', selectable: true, minRole: 'developer', note: 'API 목록·generateContent 지원 확인(고수요 시 503)', fallbacks: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] },
   { id: 'gemma-4-31b-it', label: 'Gemma 4 31B', short: 'Gemma 4 31B', desc: '대량 텍스트 유리', quota: '30 RPM / 14,400 RPD', group: 'chat', selectable: true, minRole: 'developer', note: '오픈 웨이트 · 일부 1,500 표기', fallbacks: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] },

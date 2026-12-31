@@ -1,10 +1,10 @@
-// ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini4)
+// ✨ 다루 AI 챗봇 — 알림·채팅 탭 고정 카드 + 대화 화면 (?v=20261231gemini5)
 // · 대상: 로그인한 모든 회원(일반·교사·개발자·테스터) — 편지(letters_enabled) 설정과 무관하게 이 모듈 자체는 열려 있다.
 // · 대화 내역(N04): 계정별 DB(새 Supabase daru_chat_messages, Edge Function action 'history'/'clear')가 원본.
 //   - 열릴 때·계정이 바뀔 때 history API 로 최근 100개를 불러오고, 브라우저 localStorage(gemu-gemini-chat-v1)는
 //     같은 로그인 토큰 지문(acct)일 때만 쓰는 빠른 캐시로만 둔다(다른 계정 캐시가 섞이지 않게).
 //   - '대화 비우기'(휴지통)를 누르면 이 계정의 DB 기록도 함께 지운다.
-// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini4 의 GEMINI_CHAT_ENDPOINT)
+// · 서버: 새 Supabase(@EW-PRANK) Edge Function `gemini-chat` (assets/js/gemini-config.js?v=20261231gemini5 의 GEMINI_CHAT_ENDPOINT)
 //   - 주소가 비어 있으면 "다루 서버 연결 준비 중" 안내만 깔끔하게 표시(오류 없음).
 //   - 인증: 본 서버 gemu_split_bridge_issue(scope 'gemini') 브리지 토큰을 먼저 시도하고, 안 되면 v1 은행 토큰(p_token)으로 폴백.
 // · 모델 선택(서버 주도 · 전체 공개 대비): history 응답의 allowed_models / catalog_info 로만 UI 를 그린다.
@@ -24,7 +24,7 @@
 //     자동으로 drawing.svg / page.html(다수면 -2, -3) 파일 카드로 추출하고 생 태그 텍스트는 본문에서 완전히 지운다.
 //   .svg 는 인라인 미리보기 + SVG 저장 · PNG 저장 버튼.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
-import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini4';
+import { GEMINI_CHAT_ENDPOINT, GEMINI_CHAT_ANON_KEY, GEMINI_CHAT_BRIDGE_ENABLED } from '../gemini-config.js?v=20261231gemini5';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'gemu-gemini-chat-v1';
