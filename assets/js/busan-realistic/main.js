@@ -2,6 +2,9 @@
 // 서울 맵(seoul-realistic)의 검증된 아바타·무기·차량·스코프 모듈을 그대로 재사용하고, 지리·랜드마크·건물은 부산 전용으로 새로 구축했다.
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
+import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
+import { createBusanNet, BUSAN_CHANNEL, BUSAN_WORLD_ID } from './multi.js?v=20261231busan7';
+import { createBusanPeerRenderer } from './multi-peers.js?v=20261231busan7';
 import {
   landmarks, landmarkById, districts, beaches, parks, bridges, WORLD_HALF, inLand, isWater, beachAt, parkAt, clamp, EYE_HEIGHT,
 } from './map.js?v=20261231busan3';
@@ -14,7 +17,7 @@ import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCate
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261231busan6';
 import { createCombat } from '../seoul-realistic/combat.js?v=20261230gta1';
 import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan6';
-import { createFistSystem } from './fist.js?v=20261231busan6';
+import { createFistSystem } from './fist.js?v=20261231busan7';
 import { createScopeSystem } from '../seoul-realistic/scope.js?v=20261230gta1';
 import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from '../seoul-realistic/vehicle-physics.js?v=20261230gta1';
 import { CATS as VEH_CATS } from '../vehicles/data.js?v=20261229cars6';
@@ -39,23 +42,60 @@ function toast(msg, ms = 1800) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-/* ==================== 권한 게이트 ==================== */
+/* ==================== 권한 게이트 (멀티플레이 전용 · 로그인 + Tester/Developer + 실시간 서버 연결 필수) ==================== */
 async function checkGate() {
-  const gate = $('gate'), status = $('gateStatus');
+  if (checkGate._busy) return;
+  checkGate._busy = true;
+  const gate = $('gate'), status = $('gateStatus'), retry = $('gateRetry');
+  if (retry) retry.hidden = true;
+  gate.hidden = false; gate.classList.remove('hide');
+  const setState = (state, text) => { gate.dataset.state = state; status.textContent = text; };
   try {
-    const role = await testerStatus();
-    if (role && role.allowed === true) {
-      gate.classList.add('hide'); gate.hidden = true;
-      start();
-    } else {
-      status.textContent = 'Tester 또는 Developer 권한이 있는 계정만 이용할 수 있습니다.';
-      gate.dataset.state = 'denied';
+    setState('checking', '권한 확인 중…');
+    const session = getSession();
+    const token = getBankToken();
+    if (!session || !session.id || !token) {
+      setState('login', '로그인이 필요합니다. 홈에서 로그인한 뒤 다시 시도해 주세요. (부산 3D 오픈월드는 멀티플레이 전용입니다)');
+      checkGate._busy = false;
+      return;
     }
+    let role;
+    try {
+      role = await testerStatus();
+    } catch (e) {
+      setState('error', testerError(e));
+      if (retry) retry.hidden = false;
+      checkGate._busy = false;
+      return;
+    }
+    if (!(role && role.allowed === true)) {
+      setState('denied', 'Tester 또는 Developer 권한이 있는 계정만 이용할 수 있습니다. (부산 3D 오픈월드는 멀티플레이 전용입니다)');
+      checkGate._busy = false;
+      return;
+    }
+    setState('connecting', '실시간 멀티 서버에 연결하는 중…');
+    const net = createBusanNet({ role });
+    try {
+      await net.connect();
+    } catch (e) {
+      try { net.disconnect(); } catch (_) {}
+      setState('error', '실시간 멀티 서버에 연결하지 못했습니다. 부산 3D 오픈월드는 멀티플레이 전용이라 서버에 연결되어야 시작할 수 있어요. 잠시 후 다시 시도해 주세요.');
+      if (retry) retry.hidden = false;
+      checkGate._busy = false;
+      return;
+    }
+    window.__BUSAN_NET__ = net;
+    window.__BUSAN_NET_ROLE__ = role;
+    gate.classList.add('hide'); gate.hidden = true;
+    checkGate._busy = false;
+    start(net);
   } catch (e) {
-    status.textContent = testerError(e);
-    gate.dataset.state = 'error';
+    setState('error', testerError(e));
+    if (retry) retry.hidden = false;
+    checkGate._busy = false;
   }
 }
+$('gateRetry')?.addEventListener('click', () => checkGate());
 
 /* ==================== 미니맵 베이스 페인팅 ==================== */
 function paintMapBase(world) {
@@ -115,7 +155,7 @@ function paintMapBase(world) {
 }
 
 /* ==================== 부팅 ==================== */
-async function start() {
+async function start(net = null) {
   const loadText = $('loadText'), loadBar = $('loadBar');
   const setLoading = (text, frac) => { if (loadText) loadText.textContent = text; if (loadBar) loadBar.style.width = `${Math.round(frac * 100)}%`; };
   try {
@@ -169,6 +209,11 @@ async function start() {
     canvas.addEventListener('webglcontextrestored', () => { window.__SEOUL_CONTEXT_LOST__ = false; resetTexturesForContext(false); toast('3D 화면이 복구되었습니다'); });
 
     const scene = new T.Scene();
+    // ---- 멀티(다른 플레이어 3D) 렌더러: 게이트에서 연결한 실시간 네트워크로만 동작 ----
+    const peerNet = net;
+    const peerRenderer = peerNet ? createBusanPeerRenderer({ scene }) : null;
+    if (peerNet && peerRenderer) peerNet.onEvent = (name, payload, peer) => { try { peerRenderer.onEvent(name, payload, peer); } catch (e) { console.warn('[busan-multi] event', e); } };
+    let punchSeq = 0;
     const camera = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 16000);
     camera.rotation.order = 'YXZ';
 
@@ -207,7 +252,11 @@ async function start() {
       scene, camera, mount: rig.weaponMount, effects, sfx,
       groundAt: (x, z) => world.heightAt(x, z),
       autoReload: true,
-      onFire: (info) => (combat ? combat.fireShot({ ...info, scoped: scope ? scope.isScoped() : false }) : null),
+      onFire: (info) => {
+        const res = combat ? combat.fireShot({ ...info, scoped: scope ? scope.isScoped() : false }) : null;
+        try { peerNet?.sendEvent('fire', { weaponId: info.def?.id || '', dx: +(info.dir?.x || 0).toFixed(2), dy: +(info.dir?.y || 0).toFixed(2), dz: +(info.dir?.z || 0).toFixed(2) }); } catch (_) {}
+        return res;
+      },
       onEvent: (type) => {
         updateWeaponHud(false);
         if (type === 'shot') scope?.onShot();
@@ -229,7 +278,7 @@ async function start() {
     });
     drive = createDriveSystem({ scene, camera, world, controls, rig, weapons, npcs, toast, onEvent: handleDriveEvent, manualGear: true, ignitionRequired: true });
     // ✊ 맨손 주먹질 시스템 (busan6) — 무기 미장착 시 좌클릭·J·모바일 '주먹' 버튼
-    const fist = createFistSystem({ camera, controls, rig, npcs, effects, sfx, world, weapons, drive, onHit: (info) => flashHitMarker(info) });
+    const fist = createFistSystem({ camera, controls, rig, npcs, effects, sfx, world, weapons, drive, onHit: (info) => flashHitMarker(info), onPunch: (info) => { punchSeq = info.seq || (punchSeq + 1); try { peerNet?.sendEvent('punch', { seq: punchSeq, side: info.side }); } catch (_) {} } });
     controls.setWheelInterceptor((e) => {
       if (scope.isScoped()) { scope.cycleZoom(e.deltaY > 0 ? 1 : -1); return true; }
       return false;
@@ -1336,6 +1385,35 @@ async function start() {
       wheelState.accumDeg = wheelState.displayDeg;
     }
 
+    /* ---------- 멀티 상태 샘플 (아바타 + 차량 + 단발 액션) ---------- */
+    let _lookRef = null, _lookCache = null;
+    function currentLook() {
+      const o = rig.outfit || null;
+      if (o !== _lookRef) { _lookRef = o; _lookCache = o ? { p: rig.preset, o } : { p: rig.preset }; }
+      return _lookCache;
+    }
+    function sampleNetState() {
+      const p = controls.player;
+      const w = weapons.getState();
+      const act = drive.active;
+      let moveMode = 'walk';
+      if (act) moveMode = 'drive';
+      else if (controls.state.fly) moveMode = 'fly';
+      else if (p.swim) moveMode = 'swim';
+      else if (controls.state.sprint) moveMode = 'sprint';
+      else if (p.running) moveMode = 'run';
+      return {
+        x: p.x, y: p.y, z: p.z, yaw: p.facingYaw, speed: p.speed || 0, moveMode,
+        onGround: !!p.onGround, swim: !!p.swim, punchSeq, weaponId: w.id || '',
+        inCar: !!act, carId: act ? act.def.id : '', carColor: act ? act.def.color : '',
+        carX: act ? act.x : 0, carY: act ? act.y : 0, carZ: act ? act.z : 0, carYaw: act ? act.heading : 0,
+        steer: act ? act.steer : 0, carSpeed: act ? act.vF : 0, signal: act ? (act.signal || 'off') : 'off',
+        hazard: !!act && act.signal === 'hazard', brake: act ? !!(act.braking || act.sideBrake || act.handbrake) : false,
+        lights: act ? !!act.lights : false,
+        look: currentLook(),
+      };
+    }
+
     function animate(now) {
       const rawDt = Math.max(0.001, (now - last) / 1000);
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -1387,6 +1465,14 @@ async function start() {
       updateWeaponHud(false);
       stepWheelVisual(Math.min(0.5, rawDt));
       updateDriveHud();
+      // ---- 멀티 동기화: 내 상태 송신(~12Hz 스로틀) + 다른 플레이어 3D 보간/렌더 ----
+      if (peerNet && peerRenderer) {
+        try {
+          peerNet.sendState(sampleNetState());
+          peerNet.tick();
+          peerRenderer.update(dt, peerNet.peers);
+        } catch (e) { if (!animate._netWarned) { animate._netWarned = true; console.warn('[busan-multi] tick', e); } }
+      }
       uiAcc += dt;
       if (uiAcc > 0.12) { uiAcc = 0; updateHud(); drawBigMapPlayer(); }
       renderer.render(scene, camera);
@@ -1405,6 +1491,7 @@ async function start() {
       fist, getFistState: () => fist.getState(), punch: () => fist.punch(),
       weapons, effects, sfx, combat, equipWeapon, selectCategory, cycleWeapon, flashHitMarker, toggleWeaponPanel,
       drive, scope, getPhysics, PHYSICS_TABLE, MISSING_SPECS, R7_MATCH, specCard, formatSpecLine,
+      multi: peerNet ? { net: peerNet, peers: peerRenderer, channel: BUSAN_CHANNEL, worldId: BUSAN_WORLD_ID, sampleState: sampleNetState } : null,
       get vehicleSpecs() { return drive.carList().map((c) => specCard(c.id)); },
       summonVehicle: (id) => { const inst = drive.summon(id); return inst ? { id: inst.def.id, serial: inst.serial, x: +inst.x.toFixed(1), z: +inst.z.toFixed(1), count: drive.cars.length } : null; }, enterVehicle: () => drive.enter(), exitVehicle: () => drive.exit(), toggleGaragePanel,
       toggleScope: () => scope.toggle(), getScopeState: () => scope.getState(), getDriveState: () => drive.getState(),

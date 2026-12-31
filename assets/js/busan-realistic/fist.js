@@ -12,7 +12,7 @@ const DAMAGE = 18;          // 주먹 1방 데미지
 const PUSH = 3.6;           // 추가 밀침 속도(충격량)
 const WALL = 0.85;          // 벽 판정 전방 거리(m)
 
-export function createFistSystem({ camera, controls, rig, npcs, effects, sfx, world, weapons, drive, onHit }) {
+export function createFistSystem({ camera, controls, rig, npcs, effects, sfx, world, weapons, drive, onHit, onPunch }) {
   let cooldown = 0;
   let animT = -1;
   let side = 1;            // 이번 스윙을 하는 손: +1 오른손, -1 왼손
@@ -30,6 +30,8 @@ export function createFistSystem({ camera, controls, rig, npcs, effects, sfx, wo
     if (controls.state && controls.state.fly) return false;
     side = nextSide; nextSide = -nextSide;
     animT = 0; hitDone = false; cooldown = COOLDOWN; stats.punches++;
+    // 멀티: 주먹 스윙 단발 브로드캐스트(busan7)
+    try { onPunch?.({ side, seq: stats.punches }); } catch (_) {}
     // 서 있는 채로 치면 카메라(조준) 방향으로 몸을 돌려 펀치한다 (걷는 중이면 진행 방향 유지)
     const p = controls.player;
     if (!p.moving) {

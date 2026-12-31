@@ -6,21 +6,25 @@
 <meta name="theme-color" content="#101820">
 <title>🌊 부산 3D 오픈월드 | 테스터 센터</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='50'%3E🌊%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan6">
+<link rel="stylesheet" href="../assets/css/busan-realistic.css?v=20261231busan7">
 <link rel="stylesheet" href="../assets/css/responsive.css?v=20261222pcwidth1">
 <script src="../assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
 <body>
 <canvas id="scene" aria-label="부산 3D 오픈월드 화면"></canvas>
 
-<!-- 권한 게이트 (Tester/Developer 전용) -->
-<section id="gate" role="status" aria-live="polite">
+<!-- 권한 게이트 (멀티플레이 전용 · Tester/Developer + 실시간 서버 연결 필수) -->
+<section id="gate" role="status" aria-live="polite" data-state="checking">
   <div class="gate-card">
     <div class="gate-badge">🌊</div>
     <h1>부산 3D 오픈월드</h1>
+    <p class="gate-sub">멀티플레이 전용 · 모든 접속자가 하나의 부산을 함께 누빕니다</p>
     <p id="gateStatus">권한 확인 중…</p>
-    <div class="gate-links"><a href="index.html">← 테스터 센터</a><a href="../index.html">홈으로</a></div>
-    <small>테스트 기능 · Tester / Developer 전용</small>
+    <div class="gate-links">
+      <button id="gateRetry" type="button" class="gate-retry" hidden>다시 시도</button>
+      <a href="index.html">← 테스터 센터</a><a href="../index.html">홈으로</a>
+    </div>
+    <small>멀티플레이 전용 · Tester / Developer 전용 · 실시간 멀티 서버 연결 필수</small>
   </div>
 </section>
 
@@ -41,6 +45,9 @@
   <div class="hud-line"><strong id="areaName">부산 · 해운대 해수욕장</strong><span id="modeBadge" class="badge">걷기</span><span id="timeBadge" class="badge gold">황금시간대</span></div>
   <small id="coords">x 0 · z 0 · 고도 0m</small>
 </header>
+
+<!-- 멀티 연결 배지 -->
+<div id="netBadge" role="status" aria-live="polite" aria-label="멀티 연결 상태">● 멀티 연결 확인 중…</div>
 
 <nav id="topbar" aria-label="탐험 도구">
   <label class="sel-wrap" title="시간대"><span>🕰️</span>
@@ -258,6 +265,6 @@
   </div>
 </div>
 
-<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan6"></script>
+<script type="module" src="../assets/js/busan-realistic/main.js?v=20261231busan7"></script>
 </body>
 </html>
