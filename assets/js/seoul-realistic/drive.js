@@ -11,6 +11,17 @@ const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * Math.min(1, t);
 
+// 터치 핸들 조향 곡선: 작은 중앙 데드존(0.025) + 완만한 지수(|u|^1.45) → 직진 미세 보정은 안정적, 풀 입력은 풀조향
+const STEER_DEADZONE = 0.025;
+const STEER_CURVE_EXP = 1.45;
+export function steerCurve(u) {
+  const x = clamp(Number(u) || 0, -1, 1);
+  const a = Math.abs(x);
+  if (a <= STEER_DEADZONE) return 0;
+  const t = (a - STEER_DEADZONE) / (1 - STEER_DEADZONE);
+  return Math.sign(x) * Math.pow(Math.min(1, t), STEER_CURVE_EXP);
+}
+
 /* ==================== 변속기 형태(기어 UI) 분류 ====================
    - manual  : specs.js 변속기 문자열에 MT 사양이 있는 차량 → 수동 H-패턴 기어봉(1~6/R/N)
    - buttons : 기어봉이 없는 전기차(단일 감속기)·로터리 다이얼·칼럼 전자식 → 좌상단 P/R/N/D 버튼
@@ -418,8 +429,8 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     }
     vF = clamp(vF, -vmaxRev, vmax);
 
-    // 조향각 (속도가 높을수록 최대 조향 제한 · 터치 핸들 드래그 시 빠른 추종)
-    const steerResp = P.steerRate * (uiSteerActive ? 2.6 : 1);
+    // 조향각 (속도가 높을수록 최대 조향 제한 · 터치 핸들 드래그 시 빠른 추종 — 시각 핸들은 main.js 에서 1:1 즉시 반영)
+    const steerResp = P.steerRate * (uiSteerActive ? 3.6 : 1);
     inst.steer += (st - inst.steer) * Math.min(1, dt * steerResp);
     const steerLimit = P.maxSteer * (1 - 0.6 * Math.min(1, Math.abs(vF) / (vmax * 0.55)));
     inst.steerAngle = inst.steer * steerLimit;
@@ -695,7 +706,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   }
   function setHandbrake(v) { handbrakeBtn = !!v; }
   function setPedals(o = {}) { if ('accel' in o) pedalAccel = !!o.accel; if ('brake' in o) pedalBrake = !!o.brake; }
-  function setSteerInput(v, activeDrag) { uiSteer = clamp(Number(v) || 0, -1, 1); if (activeDrag !== undefined) uiSteerActive = !!activeDrag; }
+  function setSteerInput(v, activeDrag) { uiSteer = steerCurve(clamp(Number(v) || 0, -1, 1)); if (activeDrag !== undefined) uiSteerActive = !!activeDrag; }
   function releaseInputs() { pedalAccel = false; pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; }
   function setGear(g) {
     if (!manualGear || !active) return false;

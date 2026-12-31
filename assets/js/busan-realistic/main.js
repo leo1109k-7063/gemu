@@ -13,7 +13,7 @@ import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from '../seou
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261230gta1';
 import { createCombat } from '../seoul-realistic/combat.js?v=20261230gta1';
-import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan4';
+import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan5';
 import { createScopeSystem } from '../seoul-realistic/scope.js?v=20261230gta1';
 import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from '../seoul-realistic/vehicle-physics.js?v=20261230gta1';
 import { CATS as VEH_CATS } from '../vehicles/data.js?v=20261229cars6';
@@ -542,6 +542,18 @@ async function start() {
 
     /* ---------- 🚗 운전 교실 스타일 콕핏 UI (핸들·페달·기어·시동·방향지시등·사이드브레이크) ---------- */
     const cockpitInput = { wheelPointerId: null, wheelStartAngle: 0, wheelStartSteer: 0, pedalPointer: { accel: null, brake: null } };
+    // 3D 운전교실식 1:1 누적 핸들: 바깥 림은 각도 누적(반 바퀴 이상도 안 튐), 중심부(반지름 28% 이내)는 수평 dx 로 부드럽게 회전
+    const WHEEL = {
+      LOCK_DEG: 270,          // 좌우 풀락 ±270° (드래그 각도 = 시각 회전각 1:1)
+      CENTER_FRAC: 0.28,      // 중심부 엄지 보호 반경 비율
+      CENTER_GAIN: 1.6,       // 중심부 dx(px) → 회전각 변환 완만도 (rad = dx / (r * gain))
+      CENTER_MAX_STEP: 24,    // 중심부 1회 이벤트 최대 회전(°): 급발진 방지
+      CENTER_MIN_R: 0.08,     // 림 드래그 중 중심 특이점 진입 시 각도 갱신 무시 반경 비율
+      AUTO_CENTER_RATE: 6.5,  // 손 뗀 뒤 0° 복원 지수 감쇠율(1/s) → 0.1s 52% · 0.3s 14% · 0.8s 0.6%
+      FOLLOW_RATE: 16,        // 키보드/물리 조향각과 핸들 시각 동기화 평활률(1/s)
+    };
+    const wheelState = { accumDeg: 0, displayDeg: 0, mode: 'follow', centerMode: false, ptrStartX: 0, ptrStartAccum: 0, lastAngle: 0, reanchor: false };
+    const _clampWheel = (d) => Math.max(-WHEEL.LOCK_DEG, Math.min(WHEEL.LOCK_DEG, d));
     const gearInput = { pointerId: null, preview: null, layout: null };
     let driveMsgTimer = 0, driveMsgKind = '';
     let ignitionAudioCtx = null;
@@ -573,6 +585,9 @@ async function start() {
     }
     function resetCockpitInputs() {
       cockpitInput.wheelPointerId = null;
+      wheelState.accumDeg = 0; wheelState.displayDeg = 0; wheelState.mode = 'follow'; wheelState.centerMode = false;
+      const wsp = $('driveWheelSpin'); if (wsp) wsp.style.transform = 'rotate(0.0deg)';
+      const wEl = $('driveWheel'); if (wEl) wEl.setAttribute('aria-valuenow', '0');
       cockpitInput.pedalPointer.accel = null; cockpitInput.pedalPointer.brake = null;
       $('pedalAccel')?.classList.remove('down'); $('pedalBrake')?.classList.remove('down');
       $('driveWheel')?.classList.remove('drag');
@@ -640,34 +655,72 @@ async function start() {
     function buildDriveCockpit() {
       const wheel = $('driveWheel');
       if (!wheel) return;
-      const angleOf = (e) => { const r = wheel.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
+      const wheelGeom = (e) => {
+        const r = wheel.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const rad = Math.max(1, Math.min(r.width, r.height) / 2);
+        const dx = e.clientX - cx, dy = e.clientY - cy;
+        return { cx, cy, rad, dx, dy, dist: Math.hypot(dx, dy) };
+      };
+      const applyWheelVisual = () => {
+        const spin = $('driveWheelSpin');
+        if (spin) spin.style.transform = `rotate(${wheelState.displayDeg.toFixed(1)}deg)`;
+        wheel.setAttribute('aria-valuenow', String(Math.round(_clampWheel(-wheelState.accumDeg / WHEEL.LOCK_DEG) * 100)));
+      };
+      // 반시계(-deg) = 좌조향(steer > 0), 시계(+deg) = 우조향(steer < 0)
+      const pushWheelSteer = (active) => drive.setSteerInput(_clampWheel(-wheelState.accumDeg / WHEEL.LOCK_DEG), active);
       wheel.addEventListener('pointerdown', (e) => {
         if (!drive.isDriving()) return;
         e.preventDefault();
         try { wheel.setPointerCapture(e.pointerId); } catch {}
+        const g = wheelGeom(e);
         cockpitInput.wheelPointerId = e.pointerId;
-        cockpitInput.wheelStartAngle = angleOf(e);
         cockpitInput.wheelStartSteer = drive.getState().steer || 0;
+        wheelState.mode = 'drag';
+        wheelState.accumDeg = wheelState.displayDeg; // 복원 중이던 각도에서 이어 잡기
+        wheelState.centerMode = g.dist < g.rad * WHEEL.CENTER_FRAC;
+        wheelState.ptrStartX = e.clientX;
+        wheelState.ptrStartAccum = wheelState.accumDeg;
+        wheelState.lastAngle = Math.atan2(g.dy, g.dx);
+        wheelState.reanchor = false;
         wheel.classList.add('drag');
-        drive.setSteerInput(cockpitInput.wheelStartSteer, true);
+        applyWheelVisual();
+        pushWheelSteer(true);
       });
       wheel.addEventListener('pointermove', (e) => {
         if (cockpitInput.wheelPointerId !== e.pointerId) return;
         e.preventDefault();
-        let d = angleOf(e) - cockpitInput.wheelStartAngle;
-        while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-        // 반시계(왼쪽) 회전 = 좌조향(+) — 화면 핸들 회전과 조향 부호 일치
-        const v = Math.max(-1, Math.min(1, cockpitInput.wheelStartSteer - d / (Math.PI * 0.62)));
-        drive.setSteerInput(v, true);
+        const g = wheelGeom(e);
+        if (wheelState.centerMode) {
+          // 중심부 엄지 보호: atan2 대신 수평 드래그(dx)를 완만한 회전각으로 변환 + 1회 최대 24° 제한
+          const dx = e.clientX - wheelState.ptrStartX;
+          const target = _clampWheel(wheelState.ptrStartAccum + (dx / (g.rad * WHEEL.CENTER_GAIN)) * (180 / Math.PI));
+          const prev = wheelState.accumDeg;
+          wheelState.accumDeg = _clampWheel(Math.max(prev - WHEEL.CENTER_MAX_STEP, Math.min(prev + WHEEL.CENTER_MAX_STEP, target)));
+        } else {
+          // 바깥 림: 직전 프레임 대비 delta 각도를 -π..+π 로 wrap해 누적 → 반 바퀴 이상 회전해도 반대편으로 튀지 않음
+          if (g.dist < g.rad * WHEEL.CENTER_MIN_R) { wheelState.reanchor = true; return; } // 중심 특이점 보호(각도 갱신 무시 + 다음 바깥점에서 기준 재설정)
+          const ang = Math.atan2(g.dy, g.dx);
+          if (wheelState.reanchor) { wheelState.reanchor = false; wheelState.lastAngle = ang; return; }
+          let d = ang - wheelState.lastAngle;
+          while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+          wheelState.lastAngle = ang;
+          wheelState.accumDeg = _clampWheel(wheelState.accumDeg + d * (180 / Math.PI));
+        }
+        wheelState.displayDeg = wheelState.accumDeg; // 드래그 중 1:1 즉시 추종
+        applyWheelVisual();
+        pushWheelSteer(true);
       });
       const endWheel = (e) => {
         if (cockpitInput.wheelPointerId === null) return;
         if (e && e.pointerId !== undefined && e.pointerId !== cockpitInput.wheelPointerId) return;
         cockpitInput.wheelPointerId = null;
         wheel.classList.remove('drag');
+        wheelState.mode = 'release'; // animate 에서 지수 감쇠로 매끈히 0° 복원
         drive.setSteerInput(0, false); // 손을 떼면 부드럽게 중앙 복원
       };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(ev, endWheel);
+      window.addEventListener('blur', () => { if (cockpitInput.wheelPointerId !== null) endWheel(); });
       const bindPedal = (id, key) => {
         const el = $(id); if (!el) return;
         el.addEventListener('pointerdown', (e) => {
@@ -920,11 +973,11 @@ async function start() {
         if (bi) bi.classList.toggle('on', !!st.ignition);
         if (bl) { const v = st.ignition ? 'STOP' : 'START'; if (bl.textContent !== v) bl.textContent = v; }
         if (isEl) { const v = st.ignition ? 'ON' : 'OFF'; if (isEl.textContent !== v) isEl.textContent = v; isEl.classList.toggle('on', !!st.ignition); }
-        // 스티어링 휠 회전 = 실제 조향각(steer)과 동기
+        // 스티어링 휠 회전 = 누적 드래그각(1:1) · 손 뗀 뒤 0° 복원 · 키보드 조향과 동기 (stepWheelVisual 에서 갱신)
         const spin = $('driveWheelSpin');
-        if (spin) spin.style.transform = `rotate(${(-(st.steer || 0) * 150).toFixed(1)}deg)`;
+        if (spin) spin.style.transform = `rotate(${wheelState.displayDeg.toFixed(1)}deg)`;
         const wheelEl = $('driveWheel');
-        if (wheelEl) wheelEl.setAttribute('aria-valuenow', String(Math.round((st.steer || 0) * 100)));
+        if (wheelEl) wheelEl.setAttribute('aria-valuenow', String(Math.round(_clampWheel(-wheelState.accumDeg / WHEEL.LOCK_DEG) * 100)));
         if (driveHudCache.ign !== st.ignition) { driveHudCache.ign = st.ignition; }
       }
       const ctx = $('ctxAction');
@@ -1184,7 +1237,28 @@ async function start() {
       modeBadge.className = 'badge ' + cls;
     }
 
+    // 핸들 시각 상태: 드래그 중 1:1 · 손 뗀 뒤 부드러운 0° 복원 · 키보드(A/D·←/→) 조향각과 매끈 동기화
+    function stepWheelVisual(dt) {
+      if (!drive?.isDriving?.()) return;
+      if (cockpitInput.wheelPointerId !== null) return; // 드래그 중엔 pointermove 가 accumDeg=displayDeg 1:1 처리
+      if (wheelState.mode === 'release') {
+        wheelState.displayDeg += (0 - wheelState.displayDeg) * (1 - Math.exp(-dt * WHEEL.AUTO_CENTER_RATE));
+        if (Math.abs(wheelState.displayDeg) < 0.05) { wheelState.displayDeg = 0; wheelState.mode = 'follow'; }
+        wheelState.accumDeg = wheelState.displayDeg;
+        return;
+      }
+      const K = controls.keys || new Set();
+      const keySteer = (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0) - (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0);
+      if (keySteer !== 0) wheelState.mode = 'follow';
+      const st = drive.getState();
+      const target = _clampWheel(-(st.steer || 0) * WHEEL.LOCK_DEG);
+      wheelState.displayDeg += (target - wheelState.displayDeg) * (1 - Math.exp(-dt * WHEEL.FOLLOW_RATE));
+      if (Math.abs(target - wheelState.displayDeg) < 0.05) wheelState.displayDeg = target;
+      wheelState.accumDeg = wheelState.displayDeg;
+    }
+
     function animate(now) {
+      const rawDt = Math.max(0.001, (now - last) / 1000);
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       fpsAcc += dt; fpsCount++;
@@ -1230,6 +1304,7 @@ async function start() {
       world.update(dt, camera);
       drawMinimap();
       updateWeaponHud(false);
+      stepWheelVisual(Math.min(0.5, rawDt));
       updateDriveHud();
       uiAcc += dt;
       if (uiAcc > 0.12) { uiAcc = 0; updateHud(); drawBigMapPlayer(); }
@@ -1244,6 +1319,7 @@ async function start() {
       softwareGL, rendererName, landmarks, setTimeOfDay: setTime, setAvatarPreset: setAvatar,
       npcs, setRandomAvatar, randomOutfit, outfitSummary, presetOutfit, wardrobeCatalog: catalogStats(),
       getPedestrians: () => npcs.getPedestrians(), npcStats: () => npcs.getStats(),
+      getWheelState: () => ({ accumDeg: +wheelState.accumDeg.toFixed(2), displayDeg: +wheelState.displayDeg.toFixed(2), mode: wheelState.mode, centerMode: wheelState.centerMode, lockDeg: WHEEL.LOCK_DEG, dragging: cockpitInput.wheelPointerId !== null }),
       focusNpc, viewLandmark, setFreeCam, clearFreeCam, travel,
       weapons, effects, sfx, combat, equipWeapon, selectCategory, cycleWeapon, flashHitMarker, toggleWeaponPanel,
       drive, scope, getPhysics, PHYSICS_TABLE, MISSING_SPECS, R7_MATCH, specCard, formatSpecLine,
