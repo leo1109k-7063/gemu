@@ -3,7 +3,7 @@
 // 근거리 NPC(PC 18m / 모바일 11m)는 중간 밀도의 얼굴·피부·의상(LOD2), 중거리는 저밀도 LOD1, 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
 // 전투: NPC HP·피격(헤드샷/몸통)·비틀거림·넉백·유혈(파티클은 combat/effects)·사망 쓰러짐·기절(스턴건)·시체 정리 후 리스폰.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from './avatar.js?v=20261228human4fix3';
+import { createAvatar } from './avatar.js?v=20261231face5';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from './wardrobe.js?v=20261224npc1';

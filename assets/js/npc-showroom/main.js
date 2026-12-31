@@ -1,7 +1,7 @@
 // 🧍 NPC · 인물 에셋 테스트 쇼룸 — 인물 V4(눈꺼풀 모프·8개 두개골·IK 보행·LOD3/2/1) · 의상 전체 카탈로그 · 동작/전투/무기 파지 미리보기
 import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
-import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261228human4fix3';
+import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231face5';
 import {
   SKIN_TONES, HAIR_COLORS, TOPS, BOTTOMS, SHOES, HAIRS, ACCESSORIES, ACC_BY_ID,
   TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, HAIR_BY_ID,

@@ -6,9 +6,9 @@ import {
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
 } from './map.js?v=20261224npc1';
 import { createWorld, TIME_PRESETS } from './world.js?v=20261228human4fix3';
-import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261228human4fix3';
+import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20261231face5';
 import { createControls } from './controls.js?v=20261230gta1';
-import { createNPCs } from './npcs.js?v=20261228human4fix3';
+import { createNPCs } from './npcs.js?v=20261231face5';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261230gta1';

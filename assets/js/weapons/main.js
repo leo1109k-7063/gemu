@@ -3,7 +3,7 @@ import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261228human4fix3';
-import { createAvatar } from '../seoul-realistic/avatar.js?v=20261228human4fix3';
+import { createAvatar } from '../seoul-realistic/avatar.js?v=20261231face5';
 import { presetOutfit } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
 
 const $ = (id) => document.getElementById(id);

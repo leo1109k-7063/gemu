@@ -1,12 +1,11 @@
-// 🧍 구체적 스킨 아바타 v4 — 해부학적 얼굴·절차적 PBR 재질·IK 보행·맞춤 의복
+// 🧍 구체적 스킨 아바타 v5 — 통합형 얼굴, 절차적 PBR 의복 및 IK 보행
 // 플레이어와 NPC가 동일한 아바타·의상 시스템을 공유한다. (wardrobe.js 카탈로그 + 공유 지오메트리/재질 캐시)
 import * as T from '../landing/vendor/three.module.min.js';
 import { torsoSurface, neckSurface, skirtSurface, armSurface, legSurface,
   makeFlex, handSurface, fingerSurface, shoeSurface, reducedSurface, pantsPanel, makePantsFlex,
   jacketPanel, jacketLapel, tailoredNeck, tailoredHem, tailoredPocket, zipperBand, zipperTeeth,
   tailorSeam, tailoredTie, tieKnot, crossbodyStrap, backpackStrap } from './human-geometry.js?v=20261228human4fix3';
-import { identity, realisticHead, faceMaps, bodyMaps, irisTexture, eyeGlobe, eyelid, eyeLine, lips, beardStubble,
-  nostril, eyebrow, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261228human4fix3';
+import { identity, realisticHead, faceMaps, bodyMaps, realisticEar, earBack, scalpHair, hairStrands, hairMaps, longHair, tiedHair } from './human-face-v4.js?v=20261231face5';
 import {
   SKIN_BY_ID, SKIN_TONES, HAIR_BY_ID, TOP_BY_ID, BOTTOM_BY_ID, SHOE_BY_ID, ACC_BY_ID,
   AVATAR_PRESET_DEFS, presetOutfit, randomOutfit, outfitSummary,
@@ -158,29 +157,20 @@ function skinMat(tone) {
   const s=SKIN_BY_ID[tone]||SKIN_TONES[2], tex=bodyMaps();
   return cachedMat('sk4|'+tone,()=>new T.MeshPhysicalMaterial({color:s.color,map:tex.map,roughness:.64,bumpMap:tex.bump,bumpScale:.00022,metalness:0,ior:1.43,specularIntensity:.38}));
 }
-function faceMat(tone,variant,beard=false) {
-  const s=SKIN_BY_ID[tone]||SKIN_TONES[2],tex=faceMaps(variant,beard);
-  return cachedMat('face4|'+tone+'|'+variant+'|'+beard,()=>new T.MeshPhysicalMaterial({color:s.color,vertexColors:true,map:tex.map,roughness:.95,roughnessMap:tex.rough,
-    bumpMap:tex.bump,bumpScale:.00036,metalness:0,ior:1.43,specularIntensity:.42,clearcoat:.025,clearcoatRoughness:.68}));
-}
-function lidMat(tone){
+function faceMat(tone,variant,beard=false,closed=false) {
   const s=SKIN_BY_ID[tone]||SKIN_TONES[2];
-  return cachedMat('lid4|'+tone,()=>new T.MeshPhysicalMaterial({color:new T.Color(s.color).multiplyScalar(.925),vertexColors:true,roughness:.61,ior:1.43,specularIntensity:.35,side:T.DoubleSide}));
+  return cachedMat('face5|'+tone+'|'+variant+'|'+beard+'|'+closed,()=>{
+    const tex=faceMaps(variant,beard,s.color,s.lip,closed);
+    // Absolute skin colour in the atlas; no metallic shine or noisy pore bump.
+    return new T.MeshStandardMaterial({color:0xffffff,map:tex.map,roughness:.86,metalness:0});
+  });
 }
-function skinShade(tone,kind){
-  const s=SKIN_BY_ID[tone]||SKIN_TONES[2],c=new T.Color(s.color);
-  if(kind==='ear')c.lerp(new T.Color(s.lip),.20);
-  else if(kind==='rim')c.lerp(new T.Color(s.lip),.25).multiplyScalar(.20);
-  else if(kind==='line')c.lerp(new T.Color(s.lip),.65).multiplyScalar(.32);
-  return cachedMat('shade4|'+tone+kind,()=>new T.MeshStandardMaterial({color:c,roughness:.76,side:T.DoubleSide}));
-}
-function lipMat(tone) {
+function earMat(tone){
   const s=SKIN_BY_ID[tone]||SKIN_TONES[2];
-  return cachedMat('lip4|'+tone,()=>new T.MeshPhysicalMaterial({color:new T.Color(s.color).lerp(new T.Color(s.lip),.58),vertexColors:true,roughness:.65,clearcoat:.045,clearcoatRoughness:.52,side:T.DoubleSide,specularIntensity:.38}));
+  return cachedMat('ear5|'+tone,()=>new T.MeshStandardMaterial({color:s.color,vertexColors:true,roughness:.84,metalness:0,side:T.DoubleSide}));
 }
 function hairMat(color) {return cachedMat('hr4|'+color,()=>new T.MeshPhysicalMaterial({color,vertexColors:true,roughness:.71,metalness:0,specularIntensity:.24,anisotropy:.20,side:T.DoubleSide}));}
 function hairShellMat(color) {const maps=hairMaps();return cachedMat('hs4|'+color,()=>new T.MeshPhysicalMaterial({color,vertexColors:true,map:maps.map,bumpMap:maps.bump,bumpScale:.00043,roughness:.67,metalness:0,specularIntensity:.30,anisotropy:.22,side:T.DoubleSide}));}
-function eyeMaterial(color){return cachedMat('eye4|'+color,()=>new T.MeshPhysicalMaterial({map:irisTexture(color),color:0xffffff,roughness:.29,clearcoat:.21,clearcoatRoughness:.26,ior:1.38,specularIntensity:.55,side:T.DoubleSide}));}
 const lodMaterialCache=new WeakMap();
 function lodMaterial(mat,tier){
   if(tier>=3||!mat.isMeshPhysicalMaterial)return mat;
@@ -705,7 +695,8 @@ export function createAvatar(opts = {}) {
   hipL.add(anchors.hipL); hipR.add(anchors.hipR); kneeL.add(anchors.kneeL); kneeR.add(anchors.kneeR);
   ankleL.add(anchors.ankleL); ankleR.add(anchors.ankleR);
 
-  const detailNodes = [], flexNodes = [], eyeNodes = [], fingers = [];
+  const detailNodes = [], flexNodes = [], fingers = [];
+  let faceNode=null, faceClosed=false;
   let lod=3;
   let swingK = 1;
   let lastDesc = null;
@@ -715,7 +706,7 @@ export function createAvatar(opts = {}) {
       const a = anchors[k];
       while (a.children.length) a.remove(a.children[0]);
     }
-    detailNodes.length = 0; flexNodes.length = 0; eyeNodes.length = 0; fingers.length = 0;
+    detailNodes.length = 0; flexNodes.length = 0; fingers.length = 0; faceNode=null; faceClosed=false;
   }
   function add(anchor, geo, mat, o = {}) {
     const m = new T.Mesh(geo, mat);
@@ -755,7 +746,7 @@ export function createAvatar(opts = {}) {
     hipR.position.x = 0.092;
 
     const skin = SKIN_BY_ID[desc.skin] || SKIN_TONES[2];
-    const mSkin = skinMat(skin.id), mLip = lipMat(skin.id), mHair = hairMat(desc.hair.color);
+    const mSkin = skinMat(skin.id), mHair = hairMat(desc.hair.color);
     const topDef = TOP_BY_ID[desc.top.id] || TOP_BY_ID.tee;
     const bottomDef = BOTTOM_BY_ID[desc.bottom.id] || BOTTOM_BY_ID.slim_jeans;
     const shoeDef = SHOE_BY_ID[desc.shoes.id] || SHOE_BY_ID.canvas_sneakers;
@@ -828,32 +819,25 @@ export function createAvatar(opts = {}) {
     /* ===== 목·머리 ===== */
     add(anchors.chest, neckSurface(), mSkin);
     const variant=identity(desc);
+    // The whole visible face, including eyes, brows, nose openings and lips, is on
+    // one continuous surface. Only the ears and hair have their own geometry.
     const face=add(anchors.head,realisticHead(variant),faceMat(skin.id,variant,!!desc.beard));
+    face.name='human-face-integrated-v5';
     face.userData.lowFace=realisticHead(variant,true);face.userData.highFace=face.geometry;
-    const mLid=lidMat(skin.id),mIris=eyeMaterial(desc.eye||0x3b2c20),mEyeLine=skinShade(skin.id,'rim');
+    face.userData.closedMaterial=()=>faceMat(skin.id,variant,!!desc.beard,true);
+    faceNode=face;
     for(const side of [-1,1]){
       add(anchors.head,earBack(variant,side),mSkin);
-      add(anchors.head,realisticEar(variant,side),mLid,{detail:true});
-      eyeNodes.push(add(anchors.head,eyeGlobe(variant,side),mIris,{detail:true}));
-      for(const upper of [true,false]){
-        eyeNodes.push(add(anchors.head,eyelid(variant,side,upper),mLid,{detail:true}));
-        eyeNodes.push(add(anchors.head,eyeLine(variant,side,upper),mEyeLine,{detail:true}));
-      }
-      add(anchors.head,eyebrow(variant,side),mHair,{detail:true});
-      add(anchors.head,nostril(variant,side),mEyeLine,{detail:true});
+      add(anchors.head,realisticEar(variant,side),earMat(skin.id),{detail:true});
     }
-    add(anchors.head,lips(variant,'upper'),mLip,{detail:true});
-    add(anchors.head,lips(variant,'lower'),mLip,{detail:true});
-    add(anchors.head,lips(variant,'line'),skinShade(skin.id,'line'),{detail:true});
     const hat=(desc.accessories||[]).find(a=>a.slot==='head');
     const covered=hat&&['baseball_cap','beanie','bucket_hat'].includes(hat.id);
     const style=desc.hair.style;
     const scalp=covered?'buzz':style;
     add(anchors.head,scalpHair(scalp,variant),hairShellMat(desc.hair.color));
-    if(scalp!=='buzz')add(anchors.head,hairStrands(scalp,variant),mHair,{detail:true});
+    if(['curly','spiky','mohawk'].includes(scalp))add(anchors.head,hairStrands(scalp,variant),mHair,{detail:true});
     if(['bob','long_straight','wavy_medium'].includes(style))add(anchors.head,longHair(style,variant),hairShellMat(desc.hair.color));
     if(['bun','tied','twin_tails'].includes(style))for(const g of tiedHair(style,variant))add(anchors.head,g,hairShellMat(desc.hair.color));
-    if(desc.beard)add(anchors.head,beardStubble(variant),mHair,{detail:true});
     
     /* ===== 액세서리: 머리/얼굴 ===== */
     const accBySlot = {};
@@ -1008,6 +992,7 @@ export function createAvatar(opts = {}) {
     lod=level;
     const show=level>=2;
     for(const n of detailNodes)n.visible=show;
+    faceClosed=false;
     model.traverse(n=>{
       const d=n.userData;if(d.lowFace)n.geometry=level>=3?d.highFace:level===2?d.medGeometry:d.lowFace;
       else if(d.lowGeometry)n.geometry=level>=3?d.highGeometry:level===2?d.medGeometry:d.lowGeometry;
@@ -1251,7 +1236,13 @@ export function createAvatar(opts = {}) {
     const blinkTime=(t+((lastDesc?.hair?.color||0)%11)*.31)%blinkCycle;
     const bt=blinkTime-(blinkCycle-.18),blink=bt<0?0:Math.sin(Math.PI*clamp(bt/.18,0,1))**1.35;
     if(lod>=2){
-      for(const e of eyeNodes)if(e.morphTargetInfluences)e.morphTargetInfluences[0]=blink;
+      // Shared cached open/closed textures, switched only when the brief blink
+      // changes state. No overlapping eyelid mesh or independent pupil movement.
+      const closed=blink>.43;
+      if(faceNode && !faceNode.userData._wOrig && closed!==faceClosed){
+        faceNode.material=closed?faceNode.userData.closedMaterial():faceNode.userData.highMaterial;
+        faceClosed=closed;
+      }
       const held=(lastDesc?.accessories||[]).some(a=>a.slot==='hand');
       const armedHold = holdK > 0.5;
       const punchSide = m.punch && m.punch.active ? (m.punch.side >= 0 ? 1 : -1) : 0;

@@ -4,14 +4,14 @@ import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
 import { createBusanNet, BUSAN_CHANNEL, BUSAN_WORLD_ID } from './multi.js?v=20261231busan8';
-import { createBusanPeerRenderer } from './multi-peers.js?v=20261231busan8';
+import { createBusanPeerRenderer } from './multi-peers.js?v=20261231face5';
 import {
   landmarks, landmarkById, districts, beaches, parks, bridges, WORLD_HALF, inLand, isWater, beachAt, parkAt, clamp, EYE_HEIGHT, waterClass,
 } from './map.js?v=20261231busan8';
 import { createWorld, TIME_PRESETS } from './world.js?v=20261231busan8';
-import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231busan8';
+import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231face5';
 import { createControls } from '../seoul-realistic/controls.js?v=20261231busan8';
-import { createNPCs } from './npcs.js?v=20261231busan8';
+import { createNPCs } from './npcs.js?v=20261231face5';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261231busan8';

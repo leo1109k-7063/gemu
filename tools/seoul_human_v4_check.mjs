@@ -2,7 +2,7 @@
 // Node.js 22+; no third-party packages, DOM, GPU or asset downloads required.
 // Run: node tools/seoul_human_v4_check.mjs
 import * as T from '../assets/js/landing/vendor/three.module.min.js';
-import {createAvatar,randomOutfit,presetOutfit,AVATAR_PRESETS} from '../assets/js/seoul-realistic/avatar.js?v=20261228human4fix3';
+import {createAvatar,randomOutfit,presetOutfit,AVATAR_PRESETS} from '../assets/js/seoul-realistic/avatar.js?v=20261231face5';
 import {TOPS,BOTTOMS,HAIRS,SHOES,ACCESSORIES,SKIN_TONES,mulberry32} from '../assets/js/seoul-realistic/wardrobe.js';
 const noop=()=>{},gradient=()=>({addColorStop:noop});
 const context=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{get:(o,k)=>o[k]??noop});
