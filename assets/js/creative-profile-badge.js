@@ -1,0 +1,4 @@
+// Optional non-blocking Creator status in existing profile. No core profile/coin mutation.
+import {studio} from './creative-api.js?v=2';
+import {getBankToken} from './game-api.js';
+(async()=>{if(!getBankToken())return;try{const s=await studio('creator/status');if(!s.creator)return;const target=document.getElementById('nick');if(!target||document.getElementById('gemu-creator-badge'))return;const a=document.createElement('a');a.id='gemu-creator-badge';a.href='creative-creator.html?'+new URLSearchParams({number:s.account_number});a.textContent='🎨 Creator';a.style.cssText='display:inline-block;margin:6px;padding:4px 10px;border-radius:20px;background:#dbe8ff;color:#254799;font-weight:700;text-decoration:none;font-size:.9rem';target.insertAdjacentElement('afterend',a);}catch{/* Fail silently: profile must continue if studio is offline. */}})();
