@@ -113,33 +113,147 @@ canvas.ny-fx {
   transition: opacity 1.2s ease;
 }
 
-/* ---------- KST 시각별 하늘 프리셋 (1분마다 data-sky 전환) ---------- */
-body.ny-body[data-sky="night"] {
-  --ny-sun-bottom: -34vmax; --ny-sun-opacity: .92; --ny-rays-opacity: .8; --ny-hills-opacity: .9; --ny-fx-opacity: 1;
-}
-body.ny-body[data-sky="dawn"] {
-  --ny-sun-bottom: -29vmax; --ny-sun-opacity: .62; --ny-rays-opacity: .55; --ny-hills-opacity: .86; --ny-fx-opacity: .6;
+/* ---------- 별 레이어 (밤·새벽에만 보임) ---------- */
+.ny-sky::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
   background-image:
-    radial-gradient(120% 36% at 50% 104%, #FFE4B0 0%, #FFA27A 10%, rgba(214, 92, 110, .85) 24%, rgba(96, 46, 110, .55) 42%, rgba(22, 14, 50, 0) 66%),
-    linear-gradient(180deg, #070B22 0%, #12123A 28%, #351A4C 52%, #6E2B56 72%, #B5555C 88%, #33152A 100%);
+    radial-gradient(1.2px 1.2px at 11.22% 29.97%, rgba(255,255,255,0.84) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 62.45% 51.67%, rgba(255,255,255,0.63) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 27.89% 44.11%, rgba(255,255,255,0.84) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 30.41% 16.67%, rgba(255,255,255,0.92) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 42.6% 15.01%, rgba(255,255,255,0.95) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 93.78% 25.77%, rgba(255,255,255,0.62) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 37.51% 47.28%, rgba(255,255,255,0.83) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 76.69% 56.5%, rgba(255,255,255,0.9) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 47.61% 33.85%, rgba(255,255,255,0.99) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 38.69% 6.19%, rgba(255,255,255,0.67) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 8.28% 41.61%, rgba(255,255,255,0.89) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 7.26% 15.09%, rgba(255,255,255,0.6) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 53.76% 37.67%, rgba(255,255,255,0.82) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 45.34% 8.73%, rgba(255,255,255,0.83) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 51.3% 32.34%, rgba(255,255,255,0.77) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 82.05% 24.66%, rgba(255,255,255,0.96) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 24.29% 2.11%, rgba(255,255,255,0.9) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 21.68% 47.93%, rgba(255,255,255,0.65) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 31.41% 27.72%, rgba(255,255,255,0.66) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 98.2% 45.62%, rgba(255,255,255,0.67) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 24.43% 36.94%, rgba(255,255,255,0.93) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 73.98% 30.02%, rgba(255,255,255,0.92) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 85.67% 10.07%, rgba(255,255,255,0.69) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 35.96% 37.53%, rgba(255,255,255,0.73) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 81.82% 12.72%, rgba(255,255,255,0.6) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 41.28% 1.47%, rgba(255,255,255,0.89) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 1.75% 42.87%, rgba(255,255,255,0.69) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 53.1% 8.42%, rgba(255,255,255,0.8) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 25.39% 4.83%, rgba(255,255,255,0.96) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 65.03% 9.77%, rgba(255,255,255,0.63) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 85.31% 24.65%, rgba(255,255,255,0.61) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 18.5% 36.85%, rgba(255,255,255,0.78) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 17.7% 18.61%, rgba(255,255,255,0.76) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 7.68% 12.72%, rgba(255,255,255,0.76) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 78.03% 33.53%, rgba(255,255,255,0.58) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 93.15% 32.41%, rgba(255,255,255,0.98) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 93.29% 11.33%, rgba(255,255,255,0.63) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 21.47% 59.99%, rgba(255,255,255,0.68) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 22.75% 13.75%, rgba(255,255,255,0.76) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 84.33% 25.05%, rgba(255,255,255,0.81) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 75.24% 48.44%, rgba(255,255,255,0.64) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 64.04% 36.51%, rgba(255,255,255,0.67) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 4.56% 9.52%, rgba(255,255,255,0.82) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 41.14% 30.43%, rgba(255,255,255,0.62) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 6.21% 57.9%, rgba(255,255,255,0.87) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 52.82% 48.58%, rgba(255,255,255,0.77) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 36.73% 38.48%, rgba(255,255,255,0.84) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 84.07% 49.53%, rgba(255,255,255,0.75) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 7.34% 16.64%, rgba(255,255,255,0.98) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 33.45% 46.86%, rgba(255,255,255,0.9) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 94.76% 29.47%, rgba(255,255,255,0.71) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 27.69% 23.4%, rgba(255,255,255,0.6) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 4.26% 58.35%, rgba(255,255,255,0.92) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 65.65% 13.28%, rgba(255,255,255,0.77) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 87.22% 33.89%, rgba(255,255,255,0.69) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 40.37% 51.31%, rgba(255,255,255,0.69) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 7.43% 34.68%, rgba(255,255,255,0.74) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 87.82% 61.48%, rgba(255,255,255,0.87) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 88.31% 58.99%, rgba(255,255,255,0.85) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 97.42% 37.21%, rgba(255,255,255,0.91) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 14.04% 1.98%, rgba(255,255,255,0.59) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 17.94% 15.95%, rgba(255,255,255,0.83) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 59.05% 6.93%, rgba(255,255,255,0.56) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 73.71% 10.93%, rgba(255,255,255,0.86) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 36.48% 8.51%, rgba(255,255,255,0.97) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 48.83% 56.78%, rgba(255,255,255,0.95) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 99.2% 29.93%, rgba(255,255,255,0.76) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 97.66% 53.55%, rgba(255,255,255,0.72) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 79.31% 24.51%, rgba(255,255,255,0.98) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 16.07% 40.92%, rgba(255,255,255,0.73) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 24.19% 3.94%, rgba(255,255,255,0.94) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 48.37% 31.59%, rgba(255,255,255,0.78) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 82.78% 52.44%, rgba(255,255,255,0.64) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 51.58% 58.56%, rgba(255,255,255,0.81) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 97.13% 32.94%, rgba(255,255,255,0.62) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 15.44% 29.11%, rgba(255,255,255,0.58) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 19.96% 21.19%, rgba(255,255,255,0.96) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 36.59% 25.39%, rgba(255,255,255,0.69) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 59.46% 42.42%, rgba(255,255,255,0.74) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 52.44% 33.52%, rgba(255,255,255,0.77) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 14.33% 42.7%, rgba(255,255,255,0.68) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 13.89% 22.67%, rgba(255,255,255,0.55) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 10.54% 9.46%, rgba(255,255,255,0.82) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 37.4% 8.18%, rgba(255,255,255,0.58) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 75.15% 25.36%, rgba(255,255,255,0.69) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 83.22% 25.35%, rgba(255,255,255,0.59) 0, #FFE9A8 55%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 47.87% 57.15%, rgba(255,255,255,0.82) 0, #E8F1FF 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 25.8% 61.98%, rgba(255,255,255,0.98) 0, #FFF6DC 55%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 9.95% 21.23%, rgba(255,255,255,0.8) 0, #FFFFFF 55%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 41.95% 32.33%, rgba(255,255,255,0.83) 0, #FFE9A8 55%, transparent 100%);
+  opacity: var(--ny-stars-opacity, 0);
+  transition: opacity 1.4s ease;
+  filter: drop-shadow(0 0 2px rgba(255, 246, 220, .85));
 }
+
+/* ---------- KST 시각별 하늘 프리셋 (1분마다 data-sky 전환) ---------- */
+/* 1) 밤 (19:00~05:30) — 깊은 밤남색 · 별 총총 · 해/빛줄기 완전 숨김 */
+body.ny-body[data-sky="night"] {
+  --ny-sun-bottom: -40vmax; --ny-sun-opacity: 0; --ny-rays-opacity: 0; --ny-hills-opacity: .94; --ny-fx-opacity: 1;
+  --ny-stars-opacity: 1;
+  background-image:
+    linear-gradient(180deg, #030616 0%, #060B26 30%, #0B1238 58%, #121540 80%, #0A0C26 100%);
+}
+/* 2) 새벽 (05:30~06:30) — 밤보다 살짝 밝은 청남색 + 은은한 여명 · 별은 조금 옅게 · 해는 아직 숨김 */
+body.ny-body[data-sky="dawn"] {
+  --ny-sun-bottom: -29vmax; --ny-sun-opacity: 0; --ny-rays-opacity: 0; --ny-hills-opacity: .90; --ny-fx-opacity: .62;
+  --ny-stars-opacity: .42;
+  background-image:
+    radial-gradient(120% 34% at 50% 106%, rgba(255, 220, 168, .62) 0%, rgba(255, 158, 122, .40) 12%, rgba(150, 96, 150, .30) 30%, rgba(40, 34, 96, 0) 62%),
+    linear-gradient(180deg, #0A1236 0%, #162054 28%, #2C3070 52%, #4E3C7C 74%, #7C5078 90%, #3A2444 100%);
+}
+/* 3) 일출 (06:30~08:00) — 기존 그대로: 산 능선 중앙에 해 + 금빛/붉은 빛줄기 */
 body.ny-body[data-sky="sunrise"] {
   --ny-sun-bottom: -22vmax; --ny-sun-opacity: .96; --ny-rays-opacity: .92; --ny-hills-opacity: .92; --ny-fx-opacity: .8;
+  --ny-stars-opacity: 0;
   background-image:
     radial-gradient(110% 60% at 50% 108%, #FFF3C8 0%, #FFC566 10%, #FF8448 24%, rgba(208, 68, 62, .74) 40%, rgba(96, 24, 58, 0) 64%),
     linear-gradient(180deg, #0A1230 0%, #221A48 24%, #56254A 46%, #A33C48 64%, #E6824C 82%, #47202C 100%);
 }
+/* 4) 낮 (08:00~17:00) — 맑은 파란 하늘 · 해를 화면 제일 위쪽으로 · 별 숨김 */
 body.ny-body[data-sky="day"] {
-  --ny-sun-bottom: -26vmax; --ny-sun-opacity: .78; --ny-rays-opacity: .55; --ny-hills-opacity: .78; --ny-fx-opacity: .28;
+  --ny-sun-bottom: calc(88vh - 39vmax); --ny-sun-opacity: .98; --ny-rays-opacity: .5; --ny-hills-opacity: .55; --ny-fx-opacity: 0;
+  --ny-stars-opacity: 0;
   background-image:
-    radial-gradient(100% 48% at 50% 112%, rgba(255, 230, 180, .9) 0%, rgba(255, 196, 130, .55) 16%, rgba(255, 170, 120, 0) 48%),
-    linear-gradient(180deg, #12264F 0%, #22427C 26%, #3F69A8 52%, #82A8D8 80%, #EAC99C 100%);
+    radial-gradient(70% 30% at 50% 0%, rgba(255, 250, 224, .92) 0%, rgba(255, 236, 170, .55) 22%, rgba(255, 232, 180, 0) 62%),
+    linear-gradient(180deg, #2E6CC4 0%, #3E82D8 24%, #5C9BE4 48%, #8CBCEE 74%, #C6E0F6 100%);
 }
+/* 5) 노을 (17:00~19:00) — 반대편이라 해/빛줄기 숨김 · 뚜렷한 보라 하늘 */
 body.ny-body[data-sky="sunset"] {
-  --ny-sun-bottom: -24vmax; --ny-sun-opacity: .92; --ny-rays-opacity: .88; --ny-hills-opacity: .92; --ny-fx-opacity: .75;
+  --ny-sun-bottom: -40vmax; --ny-sun-opacity: 0; --ny-rays-opacity: 0; --ny-hills-opacity: .92; --ny-fx-opacity: .7;
+  --ny-stars-opacity: .18;
   background-image:
-    radial-gradient(120% 46% at 50% 106%, #FFE7A6 0%, #FFA54C 9%, #F26A3C 22%, rgba(196, 56, 58, .8) 36%, rgba(84, 24, 60, 0) 62%),
-    linear-gradient(180deg, #170D2E 0%, #371640 28%, #78243F 50%, #BC4838 70%, #F08C4C 86%, #3C1826 100%);
+    radial-gradient(110% 34% at 50% 108%, rgba(255, 190, 214, .55) 0%, rgba(206, 130, 208, .42) 26%, rgba(120, 62, 178, 0) 64%),
+    linear-gradient(180deg, #1B0B45 0%, #341370 22%, #5A1E9E 44%, #8A3CC0 64%, #C57BD8 84%, #E9B8E8 100%);
 }
 
 /* ---------- 상단 바 ---------- */
