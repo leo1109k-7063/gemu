@@ -1,16 +1,23 @@
 import {post,HOST,friendly,studioSession} from './creative-api.js?v=3';
-import {createFitter} from './creative-fit.js?v=3';
+import {createFitter} from './creative-fit.js?v=20270101touch1';
 import {getBankToken} from './game-api.js';
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search),id=query.get('id'),version=query.get('version'),grant=query.get('grant');
 let fitter=null,port=null,frame=null,launchSeq=0,loading=false,activeBank=null;
+let immersive=false;
 let sessionId=null,lastActivity=0,lastPulse=0,wasActive=false,pulseBusy=false,timer=null,runRating=false;
 const status=(s,err=false)=>{$('status').textContent=s;$('status').classList.toggle('error',err);};
+function updateDisplay({mode,scale,pending,message=''}){
+ $('native-mode').setAttribute('aria-pressed',String(mode==='native'));$('fit-mode').setAttribute('aria-pressed',String(mode==='fit'));
+ $('display-info').textContent=pending?'측정 중':Math.round(scale*100)+'%';$('display-info').title=message|| (mode==='native'?'원본 터치 영역 유지':'수동으로 화면 맞춤');
+ if(message&&!pending)$('display-info').textContent='원본 100%';
+}
+function focusGame(){try{frame?.focus({preventScroll:true});}catch{frame?.focus();}}
 function clean(){
  if(timer){clearInterval(timer);timer=null;}
  if(sessionId&&getBankToken()===activeBank){post('play/tick',{session:sessionId,active:false,end:true}).catch(()=>{});}
  sessionId=null;lastActivity=0;lastPulse=0;wasActive=false;runRating=false;
- if(fitter){fitter.destroy();fitter=null;}if(port){port.close();port=null;}if(frame){frame.remove();frame=null;}
+ if(fitter){fitter.destroy();fitter=null;}$('native-mode').disabled=true;$('fit-mode').disabled=true;if(port){port.close();port=null;}if(frame){frame.remove();frame=null;}
 }
 function activeNow(){return !!frame&&document.visibilityState==='visible'&&document.hasFocus()&&document.activeElement===frame&&Date.now()-lastActivity<90000;}
 async function pulse(force=false){
@@ -54,16 +61,39 @@ async function launch(){
  };
  port.start();f.contentWindow.postMessage({type:'GEMU_CONNECT'},'*',[channel.port2]);
  });
- f.src=url.href;$('frame-space').append(f);fitter=createFitter($('frame-space'),f,()=>port?.postMessage({type:'GEMU_MEASURE'}));status('게임 로딩 중');
+ f.src=url.href;$('frame-space').append(f);fitter=createFitter($('frame-space'),f,()=>port?.postMessage({type:'GEMU_MEASURE'}),updateDisplay);$('native-mode').disabled=false;$('fit-mode').disabled=false;status('게임 로딩 중');
  }catch(e){status(friendly(e),true);}finally{loading=false;}
 }
 $('reload').onclick=launch;
-$('fit-reset').onclick=()=>fitter?.reset();
+$('native-mode').onclick=()=>{fitter?.setMode('native');focusGame();};
+$('fit-mode').onclick=()=>{fitter?.setMode('fit');focusGame();};
 $('rating').onclick=async()=>{try{const score=Number($('rating-value').value);await post('rating',{project:id,score});await refreshRating();$('rating-status').textContent='평점 '+score+'점 저장 완료';}catch(e){$('rating-status').textContent=friendly(e);}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){lastActivity=0;pulse(true);}});
 window.addEventListener('blur',()=>{lastActivity=0;pulse(true);});
 
-$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('frame-space').requestFullscreen();}catch(e){status('전체 화면을 사용할 수 없습니다.',true);}};
+function syncFullscreen(){
+ const full=immersive||document.fullscreenElement===$('frame-space');
+ $('exit-fullscreen').hidden=!full;$('fullscreen').textContent=full?'전체 화면 종료':'전체 화면';
+}
+async function exitFull(){
+ if(document.fullscreenElement===$('frame-space')){try{await document.exitFullscreen();}catch{}}
+ immersive=false;$('frame-space').classList.remove('immersive');syncFullscreen();focusGame();
+}
+$('fullscreen').onclick=async()=>{
+ if(immersive||document.fullscreenElement===$('frame-space')){await exitFull();return;}
+ try{
+  if(typeof $('frame-space').requestFullscreen!=='function')throw Error('unavailable');
+  await $('frame-space').requestFullscreen();
+ }catch{
+  // On mobile browsers that do not provide native fullscreen, expand the
+  // iframe to the browser's visible viewport without transforming it.
+  immersive=true;$('frame-space').classList.add('immersive');
+ }
+ syncFullscreen();focusGame();
+};
+$('exit-fullscreen').onclick=exitFull;
+document.addEventListener('fullscreenchange',syncFullscreen);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&immersive)exitFull();});
 window.addEventListener('storage',()=>{if(getBankToken()!==activeBank){++launchSeq;clean();status('로그인이 종료되었습니다. 홈에서 다시 로그인해 주세요.',true);}});
 window.addEventListener('pagehide',()=>{++launchSeq;clean();});
 window.addEventListener('pageshow',e=>{if(e.persisted)launch();});
