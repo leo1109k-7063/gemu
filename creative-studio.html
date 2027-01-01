@@ -1,5 +1,5 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Creative Studio · 게임놀이터</title><link rel="stylesheet" href="assets/css/creative-studio.css?v=2"></head>
-<body><header class="top"><a class="brand" href="index.html">GEMU <span>Creative</span></a><nav><a href="index.html">홈</a><a id="creator-link" href="creative-creator.html" hidden>Creator 프로필</a><button id="refresh" class="quiet">새로고침</button><span id="identity"></span></nav></header>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Creative Studio · 게임놀이터</title><link rel="stylesheet" href="assets/css/creative-studio.css?v=3"></head>
+<body><header class="top"><a class="brand" href="index.html">GEMU <span>Creative</span></a><nav><a href="shop.html#butter-shop" class="butter-pill" data-butter-wallet>— 버터</a><a id="income-link" href="creative-income.html" hidden>수익 마이페이지</a><a href="index.html">홈</a><a id="creator-link" href="creative-creator.html" hidden>Creator 프로필</a><button id="refresh" class="quiet">새로고침</button><span id="identity"></span></nav></header>
 <main>
 <section class="hero"><div><h1>크리에이티브 스튜디오</h1><p>창작 게임을 등록하고 함께 플레이하세요.</p></div><button id="new-project" class="primary">+ 게임 프로젝트</button></section>
 <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -7,7 +7,7 @@
 <div class="tabs" aria-label="보기"><button id="tab-public" aria-pressed="true">공개 게임</button><button id="tab-mine" aria-pressed="false">내 프로젝트</button><button id="tab-tests" aria-pressed="false">초대 테스트</button><button id="tab-mod" aria-pressed="false" hidden>개발자 검토</button></div>
 <section id="public-panel"><form id="search-form" class="searchbar"><label>검색<input id="search" maxlength="80" placeholder="게임 이름, 설명, 제작자"></label><label>장르<select id="genre"><option value="">전체</option></select></label><label>정렬<select id="sort"><option value="new">최신 공개</option><option value="popular">플레이 횟수</option><option value="live">현재 접속</option><option value="rating">평점</option><option value="time">플레이 시간</option></select></label><button type="submit" class="primary">검색</button></form><div class="subtle" id="result-count"></div><div id="public-games" class="cards"></div><div class="pagination"><button id="prev">이전</button><span id="page-number"></span><button id="next">다음</button></div></section>
 <section id="mine-panel" hidden><div id="my-games" class="cards"></div><h3 id="archive-heading" hidden>보관된 프로젝트</h3><div id="archived-games" class="cards"></div>
-<section id="manager" class="panel" hidden><div class="section-head"><div><h2 id="project-title"></h2><p id="project-description"></p></div><div class="actions"><button id="unpublish" class="quiet">비공개 전환</button><button id="archive" class="quiet">프로젝트 보관</button></div></div>
+<section id="manager" class="panel" hidden><div class="section-head"><div><h2 id="project-title"></h2><p id="project-description"></p></div><div class="actions"><button id="unpublish" class="quiet">비공개 전환</button><button id="share-project" class="quiet">게임 주소 복사</button><button id="archive" class="quiet">프로젝트 보관</button></div></div>
 <form id="edit-form" class="edit-form"><label>게임 이름<input id="edit-title" maxlength="80" required></label><label>장르<select id="edit-genre"></select></label><label>설명<textarea id="edit-description" maxlength="1000" rows="2"></textarea></label><button class="primary" type="submit">프로젝트 정보 저장</button></form>
 <label class="file-choice">게임 썸네일 (가로 이미지 권장)<input id="thumbnail" type="file" accept="image/png,image/jpeg,image/webp"></label><button id="thumbnail-upload">썸네일 저장</button><h3>성과 현황</h3><div id="project-stats" class="stats-grid"></div><div id="daily-stats" class="daily"></div>
 <h3>게임 파일 업로드</h3><p>HTML, ZIP 또는 여러 파일·폴더를 선택하세요. UTF-8 · 상대경로 · 파일당 최대 8 MiB · 버전당 최대 50 MiB · 최대 256개.</p>
@@ -17,4 +17,4 @@
 </section></section>
 <section id="tests-panel" hidden><div class="panel"><h2>초대 코드 등록</h2><form id="invite-form"><label>테스트 초대 코드<input id="invite-code" maxlength="22" required></label><button class="primary" type="submit">등록하고 테스트</button></form></div><div id="test-games" class="cards"></div></section>
 <section id="mod-panel" hidden><h2>신고 및 공개 제한</h2><div id="reports-list"></div><h2>공개 제한된 게임</h2><div id="hidden-list"></div></section>
-</main><script type="module" src="assets/js/creative-studio.js?v=2"></script></body></html>
+</main><script type="module" src="assets/js/creative-studio.js?v=3"></script></body></html>

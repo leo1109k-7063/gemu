@@ -1,15 +1,16 @@
-import {post,HOST,friendly,studioSession} from './creative-api.js?v=2';
+import {post,HOST,friendly,studioSession} from './creative-api.js?v=3';
+import {createFitter} from './creative-fit.js?v=3';
 import {getBankToken} from './game-api.js';
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search),id=query.get('id'),version=query.get('version'),grant=query.get('grant');
-let port=null,frame=null,launchSeq=0,loading=false,activeBank=null;
+let fitter=null,port=null,frame=null,launchSeq=0,loading=false,activeBank=null;
 let sessionId=null,lastActivity=0,lastPulse=0,wasActive=false,pulseBusy=false,timer=null,runRating=false;
 const status=(s,err=false)=>{$('status').textContent=s;$('status').classList.toggle('error',err);};
 function clean(){
  if(timer){clearInterval(timer);timer=null;}
  if(sessionId&&getBankToken()===activeBank){post('play/tick',{session:sessionId,active:false,end:true}).catch(()=>{});}
  sessionId=null;lastActivity=0;lastPulse=0;wasActive=false;runRating=false;
- if(port){port.close();port=null;}if(frame){frame.remove();frame=null;}
+ if(fitter){fitter.destroy();fitter=null;}if(port){port.close();port=null;}if(frame){frame.remove();frame=null;}
 }
 function activeNow(){return !!frame&&document.visibilityState==='visible'&&document.hasFocus()&&document.activeElement===frame&&Date.now()-lastActivity<90000;}
 async function pulse(force=false){
@@ -24,7 +25,7 @@ async function pulse(force=false){
  }catch(e){$('playtime').textContent='통계 연결 지연 · 게임 저장에는 영향 없음';}finally{pulseBusy=false;}
 }
 async function refreshRating(){
- if(version||grant)return;try{const d=await (await import('./creative-api.js?v=2')).studio('detail?'+new URLSearchParams({project:id}));$('rating').disabled=!d.can_rate;if(d.my_rating)$('rating-value').value=String(d.my_rating);$('rating-status').textContent=d.my_rating?'내 평점 '+d.my_rating+' / 5':d.can_rate?'평점 등록 가능':'유효 플레이 2분부터 평점 등록 가능';}catch{}
+ if(version||grant)return;try{const d=await (await import('./creative-api.js?v=3')).studio('detail?'+new URLSearchParams({project:id}));$('rating').disabled=!d.can_rate;if(d.my_rating)$('rating-value').value=String(d.my_rating);$('rating-status').textContent=d.my_rating?'내 평점 '+d.my_rating+' / 5':d.can_rate?'평점 등록 가능':'유효 플레이 2분부터 평점 등록 가능';}catch{}
 }
 
 async function launch(){
@@ -42,6 +43,7 @@ async function launch(){
  const channel=new MessageChannel();port=channel.port1;let rate=[];const ready=setTimeout(()=>{status('게임 실행됨 · SDK 연결 응답 없음');},5000);
  port.onmessage=async e=>{if(seq!==launchSeq||frame!==f||getBankToken()!==session.bank)return;const m=e.data;
  if(m?.type==='GEMU_HELLO'){clearTimeout(ready);port?.postMessage({type:'GEMU_READY',player:launch.player});status('게임 실행 중 · 계정 저장 연동됨');return;}
+ if(m?.type==='GEMU_SIZE'){fitter?.report(m);return;}
  if(m?.type==='GEMU_ACTIVITY'){if(activeNow()||document.visibilityState==='visible'&&document.hasFocus()&&document.activeElement===frame){lastActivity=Date.now();if(!wasActive)pulse();}return;}
  if(m?.type!=='GEMU_SAVE'||!Number.isSafeInteger(m.id)||!['save','load','delete'].includes(m.op)||typeof m.key!=='string'||!/^[A-Za-z0-9_.-]{1,64}$/.test(m.key))return;
  const current=port,now=Date.now();rate=rate.filter(t=>now-t<60000);
@@ -52,10 +54,11 @@ async function launch(){
  };
  port.start();f.contentWindow.postMessage({type:'GEMU_CONNECT'},'*',[channel.port2]);
  });
- f.src=url.href;$('frame-space').append(f);status('게임 로딩 중');
+ f.src=url.href;$('frame-space').append(f);fitter=createFitter($('frame-space'),f,()=>port?.postMessage({type:'GEMU_MEASURE'}));status('게임 로딩 중');
  }catch(e){status(friendly(e),true);}finally{loading=false;}
 }
 $('reload').onclick=launch;
+$('fit-reset').onclick=()=>fitter?.reset();
 $('rating').onclick=async()=>{try{const score=Number($('rating-value').value);await post('rating',{project:id,score});await refreshRating();$('rating-status').textContent='평점 '+score+'점 저장 완료';}catch(e){$('rating-status').textContent=friendly(e);}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){lastActivity=0;pulse(true);}});
 window.addEventListener('blur',()=>{lastActivity=0;pulse(true);});

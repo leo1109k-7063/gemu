@@ -122,6 +122,11 @@
   </header>
 
   <p class="small-note">상점에서는 보유 현금만 사용할 수 있어요. <a href="bank.html">은행에서 출금하기</a></p>
+  <section class="new-card" id="butter-shop" style="margin:14px 0;padding:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0">버터</h2><p class="small-note" style="margin:5px 0">크리에이터 후원 전용 재화 · 1,000버터 = 1코인 100실버</p></div><strong data-butter-wallet>— 버터</strong></div>
+    <form id="butter-buy-form" style="display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:12px"><label>1,000버터 묶음 <input id="butter-buy-lots" type="number" value="1" min="1" max="1000" required style="width:95px"></label><strong id="butter-buy-price">1코인 100실버</strong><button id="butter-buy-submit" class="btn btn-primary" type="submit" disabled>구매</button><a class="btn btn-line" href="creative-studio.html">크리에이터 찾기</a></form>
+    <p class="small-note">보유 현금: <strong data-butter-cash>—</strong></p><p role="status" id="butter-buy-status"></p>
+  </section>
   <nav class="shop-main-tabs" aria-label="상점 분류">
     <button type="button" class="btn btn-line" id="category-decoration" aria-selected="true">꾸미기 아이템</button>
     <button type="button" class="btn btn-line" id="category-game" aria-selected="false">게임 아이템</button>
@@ -276,5 +281,6 @@
   type="module"
   src="assets/js/pages/account-shop.js?v=20261231event120">
 </script>
+<script type="module">import {installBuy} from "./assets/js/creative-butter.js?v=3";installBuy();</script>
 </body>
 </html>
