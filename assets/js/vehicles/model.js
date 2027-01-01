@@ -776,5 +776,5 @@ export function makeCar(d){
   const blink=Math.floor((state.time||0)*2)%2===0; indicators.forEach((m,i)=>m.emissiveIntensity=blink&&(state.signal==='hazard'||state.signal===(i===0?'right':'left'))?4:0);
  };
  if(loft)loft.release();
- return {g,body,doors,wheels,beams,boardingPoints,eye,target:V(eye.x,eye.y-.065,half+8),L,W,H,update,setColor:c=>body.color.set(c)};
+ return {g,body,doors,wheels,beams,boardingPoints,steering,eye,target:V(eye.x,eye.y-.065,half+8),L,W,H,update,setColor:c=>body.color.set(c)};
 }

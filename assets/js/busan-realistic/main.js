@@ -4,19 +4,19 @@ import * as T from '../landing/vendor/three.module.min.js';
 import { testerStatus, testerError } from '../tester-api.js?v=63';
 import { getSession, getBankToken } from '../game-api.js?v=20261208bank1';
 import { createBusanNet, BUSAN_CHANNEL, BUSAN_WORLD_ID } from './multi.js?v=20261231busan8';
-import { createBusanPeerRenderer } from './multi-peers.js?v=20261231face5';
+import { createBusanPeerRenderer } from './multi-peers.js?v=20270101motion1';
 import {
   landmarks, landmarkById, districts, beaches, parks, bridges, WORLD_HALF, inLand, isWater, beachAt, parkAt, clamp, EYE_HEIGHT, waterClass,
 } from './map.js?v=20261231busan8';
 import { createWorld, TIME_PRESETS } from './world.js?v=20261231busan8';
-import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231face5';
-import { createControls } from '../seoul-realistic/controls.js?v=20261231busan8';
-import { createNPCs } from './npcs.js?v=20261231face5';
+import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20270101motion1';
+import { createControls } from '../seoul-realistic/controls.js?v=20270101motion1';
+import { createNPCs } from './npcs.js?v=20270101motion1';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from '../seoul-realistic/weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from '../seoul-realistic/weapons-motion.js?v=20261231busan8';
 import { createCombat } from '../seoul-realistic/combat.js?v=20261230gta1';
-import { createDriveSystem } from '../seoul-realistic/drive.js?v=20261231busan8';
+import { createDriveSystem } from '../seoul-realistic/drive.js?v=20270101motion1';
 import { createFistSystem } from './fist.js?v=20261231busan8';
 import { createScopeSystem } from '../seoul-realistic/scope.js?v=20261230gta1';
 import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from '../seoul-realistic/vehicle-physics.js?v=20261230gta1';
@@ -169,7 +169,7 @@ async function start(net = null) {
     const canvas = $('scene');
     let renderer;
     try {
-      renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer = new T.WebGLRenderer({ canvas, antialias: !matchMedia('(pointer: coarse)').matches && window.innerWidth>900, powerPreference: 'high-performance' });
     } catch (err) {
       loadText.textContent = '이 브라우저에서는 WebGL 3D를 켤 수 없습니다: ' + err.message;
       throw err;
@@ -223,7 +223,7 @@ async function start(net = null) {
 
     const isTouchEarly = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
     const mobileLike = window.innerWidth <= 900 || isTouchEarly;
-    const vehicleCount = mobileLike ? 60 : 108;
+    const vehicleCount = mobileLike ? 36 : 84;
     const world = createWorld(scene, renderer, { low: softwareGL, mobile: mobileLike, vehicleCount });
     {
       const lmMod = await import('./map.js?v=20261231busan8');
@@ -274,7 +274,7 @@ async function start(net = null) {
 
     setLoading('부산 유동인구와 실차 교통을 준비하는 중…', 0.8);
     await nextFrame();
-    const npcs = createNPCs(scene, { world, mobile: mobileLike, count: mobileLike ? 48 : 96, start: { x: controls.player.x, z: controls.player.z } });
+    const npcs = createNPCs(scene, { world, mobile: mobileLike, count: mobileLike ? 32 : 72, start: { x: controls.player.x, z: controls.player.z } });
     if (world.roads.traffic.recenter) world.roads.traffic.recenter(controls.player.x, controls.player.z);
     combat = createCombat({ scene, camera, world, npcs, effects, sfx, controls, onHitMarker: flashHitMarker, extraVehicles: () => (drive ? drive.getTargets() : []) });
 
@@ -290,6 +290,8 @@ async function start(net = null) {
       if (scope.isScoped()) { scope.cycleZoom(e.deltaY > 0 ? 1 : -1); return true; }
       return false;
     });
+    window.addEventListener('blur',()=>drive.releaseInputs());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)drive.releaseInputs();});
     controls.setActionGuard((code) => {
       if (drive.isDriving()) return ['KeyF', 'KeyE', 'KeyP', 'KeyR', 'Space', 'KeyC', 'ShiftLeft', 'ShiftRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code);
       if (code === 'KeyF' && drive.nearCar()) return true;
@@ -374,6 +376,7 @@ async function start(net = null) {
     const qBtn = $('btnQuality');
     const applyQuality = () => {
       world.setRenderPreset(quality, renderer);
+      if(mobileLike)renderer.setPixelRatio(Math.min(renderer.getPixelRatio(),quality==='high'?1.25:1));
       const p = world.RENDER_PRESETS[quality] || world.RENDER_PRESETS.normal;
       const r = gfxRadius || p.roadRadius;
       world.setRenderDistance(r);
@@ -1137,14 +1140,15 @@ async function start(net = null) {
       const ctx = $('ctxAction');
       if (ctx) {
         let cText = '', cShow = false, cDrive = false;
-        if (st.driving) { cShow = true; cDrive = true; cText = '🚪 하차 (F)'; }
+        if(st.transition){cShow=true;cText=st.transition==='enter'?'탑승 중…':'하차 중…';}
+        else if (st.driving) { cShow = true; cDrive = true; cText = '🚪 하차 (F)'; }
         else if (st.nearCar) { cShow = true; cText = `🚗 ${st.nearCar.name} 탑승 (F)`; }
         if (driveHudCache.ctx !== cText) { driveHudCache.ctx = cText; ctx.textContent = cText; }
         if (driveHudCache.ctxShow !== cShow) { driveHudCache.ctxShow = cShow; ctx.classList.toggle('hidden', !cShow); }
         if (driveHudCache.ctxDrive !== cDrive) { driveHudCache.ctxDrive = cDrive; ctx.classList.toggle('driving', cDrive); }
       }
       const dm = $('btnDriveM');
-      if (dm) { const show = st.driving || !!st.nearCar; dm.classList.toggle('hidden', !show); if (st.driving !== (driveHudCache.dmDrv === true)) { driveHudCache.dmDrv = st.driving; dm.textContent = st.driving ? '하차' : '탑승'; } }
+      if (dm) { const show = st.driving || !!st.nearCar || !!st.transition; dm.classList.toggle('hidden', !show); dm.disabled=!!st.transition; const label=st.transition?(st.transition==='enter'?'탑승 중':'하차 중'):(st.driving?'하차':'탑승'); if(dm.textContent!==label)dm.textContent=label; }
     }
 
     let baseMap = null, bigMapBase = null, baseMapPromise = null;
@@ -1198,7 +1202,7 @@ async function start(net = null) {
     function travel(id) {
       const lm = landmarkById(id);
       if (!lm) return false;
-      if (drive.isDriving()) drive.exit();
+      if (drive.isDriving()) drive.exit(true);
       scope.exit();
       let ok = false;
       if (lm.deckY !== undefined) {
@@ -1273,7 +1277,7 @@ async function start(net = null) {
       let near = null, nd = 1e9;
       for (const l of landmarks) { const d = Math.hypot(l.x - wx, l.z - wz); if (d < nd) { nd = d; near = l; } }
       if (near && nd < 260) { travel(near.id); }
-      else { freeCam = null; controls.placeAt(wx, wz); toast('이동: ' + Math.round(wx) + ', ' + Math.round(wz)); }
+      else { if(drive.isDriving())drive.exit(true); freeCam = null; controls.placeAt(wx, wz); toast('이동: ' + Math.round(wx) + ', ' + Math.round(wz)); }
       $('bigmap').classList.add('hidden');
     });
 
@@ -1332,7 +1336,7 @@ async function start(net = null) {
     /* ---------- 상태 ---------- */
     let freeCam = null;
     function setFreeCam(pos, target, fov = 58) {
-      if (drive?.isDriving()) drive.exit();
+      if (drive?.isDriving()) drive.exit(true);
       scope?.exit();
       freeCam = { pos: pos.slice(), target: target.slice(), fov };
       camera.position.set(...pos); camera.lookAt(...target);
@@ -1384,12 +1388,13 @@ async function start(net = null) {
       }
       areaName.textContent = '부산 · ' + area;
       coordsEl.textContent = `x ${Math.round(p.x)} · z ${Math.round(p.z)} · 고도 ${Math.round(p.y)}m · ${(fpsVal || 0).toFixed(0)} fps`;
-      let label = '걷기 5m/s', cls = '';
-      if (drive.isDriving()) { label = '🚗 주행 ' + drive.getState().speedKmh + ' km/h'; cls = 'sprint'; }
+      let label = '걷기 1.8m/s', cls = '';
+      if (drive.isTransitioning()) {label=drive.getState().transition==='enter'?'탑승 중':'하차 중';cls='sprint';}
+      else if (drive.isDriving()) { label = '🚗 주행 ' + drive.getState().speedKmh + ' km/h'; cls = 'sprint'; }
       else if (controls.state.fly) { label = '🕊️ 비행 40m/s'; cls = 'fly'; }
       else if (p.swim) { label = '수영'; cls = ''; }
-      else if (controls.state.sprint) { label = '⚡ 질주 40m/s'; cls = 'sprint'; }
-      else if (p.running) { label = '달리기 11m/s'; cls = ''; }
+      else if (controls.state.sprint) { label = '⚡ 질주 7.2m/s'; cls = 'sprint'; }
+      else if (p.running) { label = '달리기 4.8m/s'; cls = ''; }
       modeBadge.textContent = label;
       modeBadge.className = 'badge ' + cls;
     }
@@ -1424,7 +1429,7 @@ async function start(net = null) {
     function sampleNetState() {
       const p = controls.player;
       const w = weapons.getState();
-      const act = drive.active;
+      const act = drive.isTransitioning()?null:drive.active;
       let moveMode = 'walk';
       if (act) moveMode = 'drive';
       else if (controls.state.fly) moveMode = 'fly';
@@ -1443,7 +1448,9 @@ async function start(net = null) {
       };
     }
 
+    let overlayAt=0;
     function animate(now) {
+      if(document.hidden||window.__SEOUL_CONTEXT_LOST__){last=now;requestAnimationFrame(animate);return;}
       const rawDt = Math.max(0.001, (now - last) / 1000);
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
@@ -1465,7 +1472,7 @@ async function start(net = null) {
         // 차량 주행: controls.update(보행 물리·카메라) 대신 drive 가 물리·3인칭 추적 카메라를 담당
         drive.update(dt);
         weapons.update(dt);
-        rig.update(dt, { phase: 0, moving: false, running: false, onGround: true, vy: 0, speed: 0, facingYaw: p.facingYaw, hold: weapons.getHold() });
+        if(!drive.isDriving()) rig.update(dt, { phase: 0, moving: false, running: false, onGround: true, vy: 0, speed: 0, facingYaw: p.facingYaw, hold: weapons.getHold() });
       } else {
         controls.update(dt);
         // 무기 장착 중·주먹질 중 정지 상태에서는 카메라(조준점) 방향으로 몸을 돌린다 (GTA식 조준)
@@ -1479,7 +1486,7 @@ async function start(net = null) {
         weapons.update(dt);
         rig.update(dt, {
           phase: p.phase, moving: p.moving, running: p.running, onGround: p.onGround,
-          vy: p.vy, speed: controls.state.sprint ? 20 : p.speed, facingYaw: p.facingYaw, swim: p.swim,
+          vy: p.vy, speed: p.speed, facingYaw: p.facingYaw, swim: p.swim,
           hold: weapons.getHold(),
           punch: fist.getPose(),
         });
@@ -1490,10 +1497,8 @@ async function start(net = null) {
       effects.update(dt);
       npcs.update(dt, controls.player);
       world.update(dt, camera);
-      drawMinimap();
-      updateWeaponHud(false);
       stepWheelVisual(Math.min(0.5, rawDt));
-      updateDriveHud();
+      if(now-overlayAt>66){overlayAt=now;drawMinimap();updateWeaponHud(false);updateDriveHud();}
       // ---- 멀티 동기화: 내 상태 송신(~12Hz 스로틀) + 다른 플레이어 3D 보간/렌더 ----
       if (peerNet && peerRenderer) {
         try {
@@ -1524,6 +1529,7 @@ async function start(net = null) {
       get vehicleSpecs() { return drive.carList().map((c) => specCard(c.id)); },
       summonVehicle: (id) => { const inst = drive.summon(id); return inst ? { id: inst.def.id, serial: inst.serial, x: +inst.x.toFixed(1), z: +inst.z.toFixed(1), count: drive.cars.length } : null; }, enterVehicle: () => drive.enter(), exitVehicle: () => drive.exit(), toggleGaragePanel,
       toggleScope: () => scope.toggle(), getScopeState: () => scope.getState(), getDriveState: () => drive.getState(),
+      getMemoryStats:()=>({geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,drawCalls:renderer.info.render.calls,pixelRatio:renderer.getPixelRatio(),npcMaterialized:npcs.getStats().materialized}),
       getWeaponState: () => weapons.getState(),
       getCombatStats: () => (combat ? combat.getStats() : null),
       getEffectStats: () => effects.stats(),
@@ -1537,8 +1543,8 @@ async function start(net = null) {
       getRenderStats: () => ({ preset: quality, radius: gfxRadius, world: world.getRenderStats(), render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }, heap: (performance.memory ? { usedMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), totalMB: +(performance.memory.totalJSHeapSize / 1048576).toFixed(1) } : null) }),
       getState: () => ({ ...controls.getState(), time: world.time, preset: rig.preset, fps: fpsVal, freeCam: !!freeCam, stats: world.stats, npcStats: npcs.getStats(), carStats: world.roads.traffic.getStats ? world.roads.traffic.getStats() : null }),
       errors: window.__BUSAN_REAL_ERRORS__,
-      setView: (x, z, yaw, pitch = 0.2, dist = 8, yOverride) => controls.setView(x, z, yaw, pitch, dist, yOverride),
-      placeAt: (x, z, y, yaw) => controls.placeAt(x, z, y, yaw),
+      setView: (x,z,yaw,pitch=.2,dist=8,yOverride)=>{if(drive.isDriving())drive.exit(true);return controls.setView(x,z,yaw,pitch,dist,yOverride);},
+      placeAt: (x, z, y, yaw) => {if(drive.isDriving())drive.exit(true);return controls.placeAt(x,z,y,yaw);},
       setRefY: (y) => world.setRefY(y),
       debug: { paintMapBase, world, npcs },
     };

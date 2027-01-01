@@ -1,0 +1,62 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Motion subsystem QA (local)</title>
+<style>body{margin:0;background:#252c33;color:white;font:14px system-ui}canvas{display:block;width:100vw;height:75vh}#joy{position:fixed;bottom:15px;left:15px;width:110px;height:110px;background:#506070;border-radius:50%;touch-action:none}#knob{position:absolute;width:42px;height:42px;left:34px;top:34px;border-radius:50%;background:#aac1d8;pointer-events:none}#jump,#run{min-width:50px;min-height:48px}#out{margin-left:140px}</style>
+<canvas id="scene"></canvas><div id="joy"><div id="knob"></div></div><div id="out"><button id="jump">Jump</button><button id="run">Run</button><pre id="log">Loading</pre></div>
+<script type="module">
+import * as T from '../assets/js/landing/vendor/three.module.min.js';
+import {createAvatar} from '../assets/js/seoul-realistic/avatar.js?v=20270101motion1';
+import {createControls} from '../assets/js/seoul-realistic/controls.js?v=20270101motion1';
+import {createDriveSystem} from '../assets/js/seoul-realistic/drive.js?v=20270101motion1';
+import {sampleBoard,approachPath,standPoint,BOARD_SECONDS} from '../assets/js/seoul-realistic/character-motion.js?v=20270101motion1';
+const canvas=document.querySelector('canvas'), scene=new T.Scene(), camera=new T.PerspectiveCamera(62,canvas.clientWidth/canvas.clientHeight,.1,500);
+const renderer=new T.WebGLRenderer({canvas,antialias:false});
+renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.setPixelRatio(1);
+scene.background=new T.Color(0xa5b7c4);scene.add(new T.HemisphereLight(0xffffff,0x6a6762,2.0));
+const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(4,9,5);scene.add(sun);
+const ground=new T.Mesh(new T.PlaneGeometry(100,100),new T.MeshStandardMaterial({color:0x647176}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+const grid=new T.GridHelper(100,100);grid.position.y=.005;scene.add(grid);
+let block=false;
+const world={worldHalf:500,waterY:-5,groundInfo:()=>({y:0,water:false,bridge:false}),heightAt:()=>0,buildings:[],buildingsNear:()=>[],obstacleAt:()=>block?{x0:-1,x1:1,z0:-1,z1:1}:null,roads:{roadInfos:[],traffic:{getPositions:()=>[]}},time:'noon'};
+const rig=createAvatar();scene.add(rig.group);
+const controls=createControls({camera,dom:canvas,map:{landmarkById:()=>null},world,rig,isTouch:matchMedia('(pointer:coarse)').matches});
+controls.attachMobile({joyEl:document.getElementById('joy'),knobEl:document.getElementById('knob'),jumpEl:document.getElementById('jump'),runEl:document.getElementById('run')});
+const events=[],drive=createDriveSystem({scene,camera,world,controls,rig,weapons:{setTrigger(){}},npcs:{npcs:[],getPedestrians:()=>[]},onEvent:(a,b)=>events.push(a),toast:()=>{}});
+controls.setActionGuard(()=>drive.isDriving());
+const tick=(dt=1/60)=>{const p=controls.player;if(drive.isDriving())drive.update(dt);else{controls.update(dt);rig.update(dt,{phase:p.phase,moving:p.moving,running:p.running,onGround:p.onGround,vy:p.vy,speed:p.speed,facingYaw:p.facingYaw,swim:p.swim});drive.update(dt)}};
+const step=(n=60)=>{for(let i=0;i<n;i++)tick()};
+const render=()=>renderer.render(scene,camera);
+const assert=(v,msg)=>{if(!v)throw Error(msg);return msg};
+const near=(a,b,t=.02)=>Math.abs(a-b)<t;
+const checks=[];
+const test=(v,msg)=>checks.push(assert(v,msg));
+function walkCheck(){
+ controls.placeAt(0,0); controls.keys.add('KeyW');step(60);
+ test(controls.player.speed>1.65&&controls.player.speed<1.9,'Keyboard walk 1.8 m/s');
+ controls.keys.add('ShiftLeft');step(80);test(controls.player.speed>4.6&&controls.player.speed<4.9,'Keyboard run 4.8 m/s');
+ controls.releaseInputs();step(60);test(!controls.player.moving,'Release stops movement');
+ controls.placeAt(0,0);window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}));step(12);test(!controls.player.onGround&&controls.player.y>0.4,'Jump ascent');
+ window.dispatchEvent(new KeyboardEvent('keyup',{code:'Space'}));step(90);test(controls.player.onGround&&near(controls.player.y,0),'Landing returns to terrain');
+}
+function boardCheck(id){
+ controls.placeAt(0,0,0,0);controls.cam.yaw=Math.PI;
+ const car=drive.summon(id);test(!!car,'Summon '+id);
+ const point=car.model.boardingPoints.find(p=>p.front&&p.side<0),end=standPoint(point);
+ test(!approachPath({x:0,z:0},end,car.def.W,car.def.L,()=>true),'Reject inside-body route');
+ test(drive.enter(car),'Begin actual boarding '+id);let maxDoor=0,steps=0;
+ while(drive.isTransitioning()&&steps++<800){tick();maxDoor=Math.max(maxDoor,...car.doorAmounts);}
+ test(steps<800&&drive.isDriving()&&!drive.isTransitioning(),'Boarding completes '+id);
+ test(maxDoor>.9&&car.doorAmounts.every(n=>n===0),'Door opens then closes');
+ test(rig.group.visible&&!rig.weaponMount.visible,'Original player remains visible and weapon hidden');
+ const seat=car.model.g.localToWorld(new T.Vector3(point.seatX,point.seatY,point.seatZ));
+ test(Math.hypot(rig.group.position.x-seat.x,rig.group.position.z-seat.z)<.08,'Player aligns with real seat');
+ test([rig.group.position.x,rig.group.position.y,rig.parts.hipL.rotation.x].every(Number.isFinite),'Finite seated pose');
+ render();
+ car.vF=5;test(!drive.exit(),'Reject exit at speed');car.vF=0;
+ block=true;test(!drive.exit(),'Reject obstructed door');block=false;
+ test(drive.exit(),'Begin exit');steps=0;while(drive.isTransitioning()&&steps++<250)tick();
+ test(!drive.isDriving()&&rig.weaponMount.visible&&near(controls.player.y,0),'Exit restores walking and mount');
+ test(car.doorAmounts.every(n=>n===0),'Exit door closes');
+}
+window.qa={checks,rig,controls,drive,tick,step,render,walkCheck,boardCheck,runAll(){walkCheck();boardCheck('avante');drive.clearAll();boardCheck('battista');drive.clearAll();render();document.getElementById('log').textContent=checks.join('\n');return checks}, stats:()=>({...renderer.info.memory})};
+document.getElementById('log').textContent='Ready';
+render();
+</script>

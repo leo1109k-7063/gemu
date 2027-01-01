@@ -616,3 +616,6 @@ body.driving #driveHud{left:50%;bottom:94px;transform:translateX(-50%);width:292
 @media (max-width:940px) and (max-height:520px){
   #gfxPanel{left:120px;right:auto;top:72px;width:210px;max-height:calc(100vh - 80px);overflow:auto}
 }
+
+/* Shared open-world mobile control targets; no page-scale transforms. */
+@media (pointer:coarse){#ctxAction{min-height:48px;min-width:112px;touch-action:manipulation}#btnDriveM{min-height:48px;min-width:48px;touch-action:manipulation}#joy{touch-action:none}#joyKnob{pointer-events:none}#btnJump,#btnRun{min-height:44px;min-width:44px;touch-action:none}}

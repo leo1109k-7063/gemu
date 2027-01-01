@@ -5,8 +5,8 @@
 // · 단발 액션: 주먹 스윙 포즈(lastPunch) · 총구 섬광/사운드 · 말풍선(chat)
 // · 렌더 수 가드: 동시에 렌더하는 peer 를 MAX_RENDER_PEERS 로 제한 (배지 인원수에는 모두 포함)
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20261231face5';
-import { makeCar } from '../vehicles/model.js?v=20261231busan8';
+import { createAvatar, AVATAR_PRESETS } from '../seoul-realistic/avatar.js?v=20270101motion1';
+import { makeCar } from '../vehicles/model.js?v=20270101motion1';
 import { VEHICLE_MAP } from '../vehicles/data.js?v=20261229cars6';
 
 const TAU = Math.PI * 2;
@@ -92,7 +92,7 @@ export function createBusanPeerRenderer({ scene }) {
       try {
         const geos = new Set(), mats = new Set();
         v.car.g.traverse((o) => { if (o.isMesh) { if (o.geometry) geos.add(o.geometry); for (const m of [].concat(o.material)) if (m) mats.add(m); } });
-        geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose());
+        geos.forEach(g=>g.dispose()); const textures=new Set();mats.forEach(m=>{for(const v of Object.values(m))if(v?.isTexture)textures.add(v);m.dispose()});textures.forEach(t=>t.dispose());
       } catch (_) {}
     }
     try { v.brakeMat?.dispose(); } catch (_) {}
@@ -102,7 +102,7 @@ export function createBusanPeerRenderer({ scene }) {
   function disposeView(v) {
     if (v.sprite) { try { scene.remove(v.sprite); v.sprite.material.map?.dispose(); v.sprite.material.dispose(); } catch (_) {} v.sprite = null; }
     if (v.bubble) { try { scene.remove(v.bubble); v.bubble.material.map?.dispose(); v.bubble.material.dispose(); } catch (_) {} v.bubble = null; }
-    if (v.avatar) { try { scene.remove(v.avatar.group); } catch (_) {} v.avatar = null; }
+    if (v.avatar) { try { v.avatar.releaseOutfit?.(); scene.remove(v.avatar.group); } catch (_) {} v.avatar = null; }
     disposeCar(v);
     views.delete(v.id);
   }

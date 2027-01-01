@@ -336,3 +336,6 @@ body.scoped #hint{display:none}
 }
 /* 열린 패널 뒤에 가려지는 빠른 이동 헤더는 숨김(버튼 겹침 0) */
 #quick:has(~ #garagePanel:not(.hidden)),#quick:has(~ #weaponPanel:not(.hidden)),#quick:has(~ #avatarPanel:not(.hidden)){visibility:hidden}
+
+/* Shared open-world mobile control targets; no page-scale transforms. */
+@media (pointer:coarse){#ctxAction{min-height:48px;min-width:112px;touch-action:manipulation}#btnDriveM{min-height:48px;min-width:48px;touch-action:manipulation}#joy{touch-action:none}#joyKnob{pointer-events:none}#btnJump,#btnRun{min-height:44px;min-width:44px;touch-action:none}}

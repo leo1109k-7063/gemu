@@ -704,7 +704,7 @@ export function createAvatar(opts = {}) {
   function clearAnchors() {
     for (const k in anchors) {
       const a = anchors[k];
-      while (a.children.length) a.remove(a.children[0]);
+      while (a.children.length) { const child=a.children[0]; child.traverse(n=>{ if(n.isSkinnedMesh) n.skeleton?.dispose(); }); a.remove(child); }
     }
     detailNodes.length = 0; flexNodes.length = 0; fingers.length = 0; faceNode=null; faceClosed=false;
   }
@@ -714,14 +714,14 @@ export function createAvatar(opts = {}) {
     if (o.rx || o.ry || o.rz) m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
     if (o.sx !== undefined || o.sy !== undefined || o.sz !== undefined) m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
     m.userData.highMaterial=mat;
-    if(geo.userData.grid&&!geo.morphAttributes?.position?.length){m.userData.highGeometry=geo;m.userData.medGeometry=reducedSurface(geo,2);m.userData.lowGeometry=reducedSurface(geo,3);}
+    if(geo.userData.grid&&!geo.morphAttributes?.position?.length){m.userData.highGeometry=geo;}
     anchor.add(m);
     if (o.detail) detailNodes.push(m);
     return m;
   }
   function flex(anchor, geometry, material, joint, follow) {
     const f=makeFlex(geometry,material,joint);
-    f.mesh.userData.highMaterial=material;f.mesh.userData.highGeometry=geometry;f.mesh.userData.medGeometry=reducedSurface(geometry,2);f.mesh.userData.lowGeometry=reducedSurface(geometry,3);
+    f.mesh.userData.highMaterial=material;f.mesh.userData.highGeometry=geometry;
     anchor.add(f.mesh); flexNodes.push({bone:f.bone,follow});
     return f.mesh;
   }
@@ -823,7 +823,7 @@ export function createAvatar(opts = {}) {
     // one continuous surface. Only the ears and hair have their own geometry.
     const face=add(anchors.head,realisticHead(variant),faceMat(skin.id,variant,!!desc.beard));
     face.name='human-face-integrated-v5';
-    face.userData.lowFace=realisticHead(variant,true);face.userData.highFace=face.geometry;
+    face.userData.faceVariant=variant;face.userData.highFace=face.geometry;
     face.userData.closedMaterial=()=>faceMat(skin.id,variant,!!desc.beard,true);
     faceNode=face;
     for(const side of [-1,1]){
@@ -927,7 +927,7 @@ export function createAvatar(opts = {}) {
       if(!pants)flex(hpA,legSurface('skin'),mSkin,.42,knee);
       if(pants||bottomDef.kind==='shorts'){
         const geometry=pantsPanel(side,bottomDef.id,!pants),f=makePantsFlex(geometry,mBottom,side);
-        f.mesh.userData.highMaterial=mBottom;f.mesh.userData.highGeometry=geometry;f.mesh.userData.medGeometry=reducedSurface(geometry,2);f.mesh.userData.lowGeometry=reducedSurface(geometry,3);
+        f.mesh.userData.highMaterial=mBottom;f.mesh.userData.highGeometry=geometry;
         anchors.hips.add(f.mesh);flexNodes.push({bone:f.hip,follow:side<0?hipL:hipR},{bone:f.knee,follow:knee});
       }
       if (pants) {
@@ -994,14 +994,15 @@ export function createAvatar(opts = {}) {
     for(const n of detailNodes)n.visible=show;
     faceClosed=false;
     model.traverse(n=>{
-      const d=n.userData;if(d.lowFace)n.geometry=level>=3?d.highFace:level===2?d.medGeometry:d.lowFace;
-      else if(d.lowGeometry)n.geometry=level>=3?d.highGeometry:level===2?d.medGeometry:d.lowGeometry;
+      const d=n.userData;
+      if(d.highFace) n.geometry=level>=3?d.highFace:level===2?(d.medGeometry||=reducedSurface(d.highFace,2)):(d.lowFace||=realisticHead(d.faceVariant,true));
+      else if(d.highGeometry) n.geometry=level>=3?d.highGeometry:level===2?(d.medGeometry||=reducedSurface(d.highGeometry,2)):(d.lowGeometry||=reducedSurface(d.highGeometry,3));
       if(d.highMaterial)n.material=lodMaterial(d.highMaterial,level);
     });
   }
 
   /* ---------- 애니메이션 ---------- */
-  let t = 0, lean = 0, prevYaw = 0, holdK = 0;
+  let t = 0, lean = 0, prevYaw = 0, holdK = 0, wasGround=true, landing=0;
   // 팔꿈치 힌트(pole vector): 오른팔은 아래·약간 바깥, 왼팔은 아래·왼쪽
   const poleR = new T.Vector3(0.5, -1, -0.22), poleL = new T.Vector3(-0.62, -1, 0.05);
   const holdTargetR = new T.Vector3(), holdTargetL = new T.Vector3();
@@ -1039,9 +1040,21 @@ export function createAvatar(opts = {}) {
     const speedK = clamp((m.speed || 0) / 11, 0, 1.3);
     const phase = m.phase || 0;
     const airborne = !onGround;
+    if (onGround && !wasGround && !m.swim) landing=.20;
+    wasGround=onGround; landing=Math.max(0,landing-dt);
+    // Reset transient axes (seated, IK and previous movement must not leak into the next pose).
+    for (const j of joints) j.rotation.set(0,0,0);
     let armAmp = 0, bob = 0;
 
-    if (airborne) {
+    if (m.swim) {
+      const w=m.moving?Math.sin(phase):Math.sin(t*2)*.35;
+      model.rotation.x=m.moving?Math.PI*.35:.12;
+      hips.position.y=.96; spine.rotation.x=-.16; head.rotation.x=-.35;
+      shoulderL.rotation.set(-1.1+w*.95,0,-.33); shoulderR.rotation.set(-1.1-w*.95,0,.33);
+      elbowL.rotation.x=-.45;elbowR.rotation.x=-.45;
+      hipL.rotation.x=w*.28; hipR.rotation.x=-w*.28;
+      kneeL.rotation.x=.28; kneeR.rotation.x=.28;
+    } else if (airborne) {
       const up = clamp((m.vy || 0) / 12, -1, 1);
       hipL.rotation.x = -0.42 - up * 0.12; hipR.rotation.x = -0.12 + up * 0.2;
       kneeL.rotation.x = 0.9; kneeR.rotation.x = 0.45;
@@ -1057,7 +1070,7 @@ export function createAvatar(opts = {}) {
     } else if (moving) {
       const run = running || speedK > 0.75;
       const cycle=((phase/TAU)%1+1)%1,sp=Math.sin(phase),cp=Math.cos(phase);
-      const stride=(run?.35:.235)*swingK,stance=run?.47:.62;
+      const stride=(run?clamp((m.speed||4.8)*.085+.08,.30,.57):.30)*swingK,stance=run?.47:.62;
       const standY=run?.916:.952;
       bob=run?.028:.012;
       hips.position.y=standY+bob*(.35+.65*Math.abs(Math.cos(phase)));
@@ -1206,6 +1219,11 @@ export function createAvatar(opts = {}) {
       oel.rotation.x = oel.rotation.x * (1 - guard) + (-1.12) * guard;
     }
     // Smooth state transitions, forearm/knee skinning follows the exact same articulated pose.
+    if(landing>0 && onGround && !m.swim){
+      const k=Math.sin(landing/.20*Math.PI)*.55;
+      hips.position.y-=k*.18; hipL.rotation.x-=k*.40; hipR.rotation.x-=k*.40;
+      kneeL.rotation.x+=k*.85;kneeR.rotation.x+=k*.85;spine.rotation.x+=k*.22;
+    }
     const alpha=1-Math.exp(-Math.max(0,dt)*(moving?23:12));
     for(let i=0;i<joints.length;i++){
       const r=joints[i].rotation,j=i*3;
@@ -1302,7 +1320,7 @@ export function createAvatar(opts = {}) {
         wristL.rotation.x = mix(wristL.rotation.x, -0.10, de); wristR.rotation.x = mix(wristR.rotation.x, -0.10, de);
       }
     } else {
-      model.rotation.x = 0; model.position.x = 0; model.position.y = 0; model.position.z = 0;
+      model.rotation.x = m.swim?(m.moving?Math.PI*.35:.12):0; model.position.x = 0; model.position.y = 0; model.position.z = 0;
     }
     if (m.hurt > 0 && deadRaw <= 0 && holdK < 0.5) {
       const h = clamp(m.hurt, 0, 1);
@@ -1317,13 +1335,47 @@ export function createAvatar(opts = {}) {
     const targetLean = clamp(-dy / Math.max(dt, 0.001) * 0.06, -0.22, 0.22) * (moving ? 1 : 0.4);
     lean += (targetLean - lean) * Math.min(1, dt * 8);
     model.rotation.z = lean;
-    shadow.scale.setScalar(airborne ? .86 : 1);
+    shadow.visible=!m.swim; shadow.scale.setScalar(airborne ? .86 : 1);
+    for(const f of flexNodes)f.bone.rotation.copy(f.follow.rotation);
   }
 
+  // Shared car boarding pose: real player rig, not a replacement showroom mannequin.
+  // The timeline is already eased; apply directly to retain door/seat synchronization.
+  const wheelL=new T.Vector3(), wheelR=new T.Vector3();
+  function boardPose(dt, p) {
+    t+=dt; holdK=0; lean=0; model.rotation.set(0,0,0); model.position.set(0,0,0);
+    weaponMount.visible=false;
+    for(const j of joints)j.rotation.set(0,0,0);
+    const sit=clamp(p.sit||0,0,1), duck=clamp(p.duck||0,0,1),reach=clamp(p.reach||0,0,1),step=clamp(p.step||0,0,1);
+    hips.position.y=mix(.98,.59,sit);
+    spine.rotation.x=.035+.48*duck+(p.roofDuck||0)*sit;
+    head.rotation.x=-.16*duck; chest.rotation.y=-.10*reach;
+    const down=clamp(p.legDown??.38,.10,.72),forward=clamp(p.legForward??.42,.16,.62);
+    const d=Math.min(.848,Math.hypot(down,forward));
+    const k=Math.acos(clamp((d*d-.42*.42-.43*.43)/(2*.42*.43),-1,1));
+    const h=Math.atan2(-forward,down)-Math.atan2(.43*Math.sin(k),.42+.43*Math.cos(k));
+    hipL.rotation.set(mix(-.06-step*.7,h,sit),0,-.03); hipR.rotation.set(mix(-.02-step*.28,h,sit),0,.03);
+    kneeL.rotation.x=mix(.08+step*.98,k,sit);kneeR.rotation.x=mix(.08+step*.44,k,sit);
+    ankleL.rotation.x=-hipL.rotation.x-kneeL.rotation.x;ankleR.rotation.x=-hipR.rotation.x-kneeR.rotation.x;
+    shoulderL.rotation.set(mix(-.05-reach*.95,-.79,sit),0,-.10);
+    shoulderR.rotation.set(mix(-.04-reach*.26,-.79,sit),0,.10);
+    elbowL.rotation.x=mix(-.16-reach*.35,-.89,sit);elbowR.rotation.x=mix(-.14,-.89,sit);
+    if(p.wheelL && p.wheelR && sit>.94 && duck<.35){
+      root.updateMatrixWorld(true);
+      wheelL.copy(p.wheelL);wheelR.copy(p.wheelR);chest.worldToLocal(wheelL);chest.worldToLocal(wheelR);
+      solveArmIK(shoulderL,elbowL,wristL,wheelL,poleL,1);
+      solveArmIK(shoulderR,elbowR,wristR,wheelR,poleR,1);
+    }
+    for(const f of flexNodes)f.bone.rotation.copy(f.follow.rotation);
+    for(const f of fingers) f.mesh.rotation.x=f.base-(sit>.9?.55:.1);
+    shadow.visible=sit<.25; 
+  }
+  function endBoardPose(){weaponMount.visible=true;shadow.visible=true;wasGround=true;landing=0;prevYaw=root.rotation.y;lean=0;}
+  function releaseOutfit(){clearAnchors();root.visible=false;lastDesc=null;}
   if (!opts.deferOutfit) setPreset(opts.preset || 'vice');
 
   return {
-    group: root, model, shadow, weaponMount, setPreset, setOutfit, setLOD, update,
+    group: root, model, shadow, weaponMount, setPreset, setOutfit, setLOD, update, boardPose, endBoardPose, releaseOutfit,
     get preset() { return current; },
     get outfit() { return lastDesc; },
     presets: AVATAR_PRESETS,

@@ -2,6 +2,7 @@
 import * as T from '../landing/vendor/three.module.min.js';
 import { WORLD_HALF, WATER_Y, clamp } from './map.js?v=20261224npc1';
 
+import { WALK_SPEED, RUN_SPEED, SPRINT_SPEED, approachSpeed, gaitDistance } from './character-motion.js?v=20270101motion1';
 const TAU = Math.PI * 2;
 const lerpAngle = (a, b, t) => {
   let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -36,6 +37,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
      - 스폰·텔레포트·착지 시 건물 내부면 가장 가까운 바깥으로 자동 탈출시킨다. */
   const PLAYER_R = 0.34;
   const PLAYER_H = 1.72;
+  let vehicleProvider=()=>[];
   function resolveSolidOnce(x, z, y) {
     let hit = false;
     const blds = world.buildings;
@@ -85,6 +87,19 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
         x += nx * pen; z += nz * pen; hit = true;
       }
     }
+    // Parked cars use their own oriented body bounds; boarding temporarily owns the motion.
+    for(const car of vehicleProvider()){
+      if(y>car.y+car.def.H-.08||y+PLAYER_H<car.y)continue;
+      const c=Math.cos(car.heading),s=Math.sin(car.heading),dx=x-car.x,dz=z-car.z;
+      const lx=c*dx-s*dz,lz=s*dx+c*dz,hx=car.def.W/2,hz=car.def.L/2;
+      const qx=clamp(lx,-hx,hx),qz=clamp(lz,-hz,hz),ox=lx-qx,oz=lz-qz;
+      const d2=ox*ox+oz*oz;if(d2>=PLAYER_R*PLAYER_R)continue;
+      let nx,nz,pen;
+      if(d2>1e-10){const d=Math.sqrt(d2);nx=ox/d;nz=oz/d;pen=PLAYER_R-d;}
+      else if(hx-Math.abs(lx)<hz-Math.abs(lz)){nx=Math.sign(lx)||1;nz=0;pen=PLAYER_R+hx-Math.abs(lx);}
+      else{nx=0;nz=Math.sign(lz)||1;pen=PLAYER_R+hz-Math.abs(lz);}
+      x+=(c*nx+s*nz)*pen;z+=(-s*nx+c*nz)*pen;hit=true;
+    }
     return { x, z, hit };
   }
   function resolveSolid(x, z, y) {
@@ -104,7 +119,9 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
 
   const keys = new Set();
   const joy = { x: 0, y: 0, active: false };
-  let jumpQueued = false, jumpHeld = false;
+  let jumpQueued = false, jumpHeld = false, moveSpeed = 0;
+  let resetMobile = () => {};
+  function releaseInputs() { keys.clear(); jumpQueued = jumpHeld = false; moveSpeed=0; joy.x = joy.y = 0; joy.active = false; resetMobile(); }
   let dragging = false, dragId = null, lastPX = 0, lastPY = 0;
   const camPos = new T.Vector3();
   const camTarget = new T.Vector3();
@@ -127,7 +144,8 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   const onKeyUp = (e) => { keys.delete(e.code); if (e.code === 'Space') jumpHeld = false; };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', () => { keys.clear(); jumpHeld = false; });
+  window.addEventListener('blur', releaseInputs);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseInputs(); });
 
   /* ---------- 마우스/터치 드래그 회전 + 휠 줌 ---------- */
   const onContextMenu = (e) => e.preventDefault();
@@ -149,6 +167,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   dom.addEventListener('pointermove', onPointerMove);
   dom.addEventListener('pointerup', endDrag);
   dom.addEventListener('pointercancel', endDrag);
+  dom.addEventListener('lostpointercapture', endDrag);
   const onWheel = (e) => {
     e.preventDefault();
     if (wheelInterceptor && wheelInterceptor(e)) return;
@@ -182,12 +201,13 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   function attachMobile({ joyEl, knobEl, jumpEl, runEl, sprintEl, flyEl }) {
     if (joyEl) {
       let joyId = null, cx = 0, cy = 0;
-      const R = 48;
+      let R = 48;
       const start = (e) => {
         if (joyId !== null) return;
         joyId = e.pointerId;
         const r = joyEl.getBoundingClientRect();
         cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+        R = Math.max(20, Math.min(r.width,r.height) * .39);
         joy.active = true; move(e);
         try { joyEl.setPointerCapture(e.pointerId); } catch {}
         e.preventDefault(); e.stopPropagation();
@@ -198,24 +218,27 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
         const d = Math.hypot(dx, dy);
         if (d > R) { dx = dx / d * R; dy = dy / d * R; }
         joy.x = dx / R; joy.y = dy / R;
-        knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+        if (knobEl) knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
         e.preventDefault(); e.stopPropagation();
       };
       const end = (e) => {
         if (e.pointerId !== joyId) return;
         joyId = null; joy.active = false; joy.x = 0; joy.y = 0;
-        knobEl.style.transform = '';
+        if (knobEl) knobEl.style.transform = '';
       };
       joyEl.addEventListener('pointerdown', start);
       joyEl.addEventListener('pointermove', move);
       joyEl.addEventListener('pointerup', end);
       joyEl.addEventListener('pointercancel', end);
+      joyEl.addEventListener('lostpointercapture', end);
+      resetMobile = () => { joyId = null; if (knobEl) knobEl.style.transform = ''; };
       knobEl?.addEventListener('pointerdown', start);
     }
     if (jumpEl) {
-      jumpEl.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpQueued = true; jumpHeld = true; });
+      jumpEl.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpQueued = true; jumpHeld = true; try { jumpEl.setPointerCapture(e.pointerId); } catch {} });
       jumpEl.addEventListener('pointerup', () => { jumpHeld = false; });
       jumpEl.addEventListener('pointercancel', () => { jumpHeld = false; });
+      jumpEl.addEventListener('lostpointercapture', () => { jumpHeld = false; });
     }
     if (runEl) runEl.addEventListener('pointerdown', (e) => {
       e.preventDefault(); state.runToggle = !state.runToggle;
@@ -254,8 +277,10 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     let f = fwdKey - joy.y;
     let s = strafeKey + joy.x;
     const mag = Math.hypot(f, s);
+    const inputStrength = mag > .09 ? Math.min(1,(mag-.09)/.91) : 0;
     if (mag > 1) { f /= mag; s /= mag; }
-    player.moving = mag > 0.06;
+    player.moving = inputStrength > 0;
+    const oldX=player.x, oldZ=player.z;
 
     const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
     // 카메라 전방/우측 (yaw=π 이면 전방 = +z 남쪽, 우측 = -x 서쪽)
@@ -263,7 +288,8 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     let mx = fx * f + rx * s, mz = fz * f + rz * s;
     const ml = Math.hypot(mx, mz);
     if (ml > 1e-4) { mx /= ml; mz /= ml; }
-    player.moveX = mx; player.moveZ = mz;
+    if (player.moving) { player.moveX = mx; player.moveZ = mz; }
+    else if (moveSpeed > .04) { mx = player.moveX; mz = player.moveZ; }
 
     const shiftRun = keys.has('ShiftLeft') || keys.has('ShiftRight') || state.runToggle;
     let speed = 0;
@@ -286,7 +312,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
       player.y = nY;
       // 하강 중 건물 지붕 위에서 내려오면 내부로 들어가지 않도록 바깥으로 밀어낸다
       { const rr = resolveSolid(player.x, player.z, player.y); player.x = clamp(rr.x, -WH, WH); player.z = clamp(rr.z, -WH, WH); }
-      player.vy = 0; player.onGround = false; player.swim = false;
+      player.vy = 0; player.onGround = false; player.swim = false; player.speed = player.moving ? speed : 0; moveSpeed = 0;
       player.running = player.moving;
       player.facingYaw = lerpAngle(player.facingYaw, Math.atan2(mx || fx, mz || fz), dt * 8);
       if (player.moving) player.phase += dt * 6;
@@ -297,12 +323,10 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
       const inWater = gi.water && !gi.bridge;
       player.swim = inWater;
       if (inWater) player.onGround = false;
-      if (player.moving) {
-        if (inWater) speed = 3.4;
-        else if (state.sprint) speed = 40;
-        else if (shiftRun) speed = 11;
-        else speed = 5;
-        if (!player.onGround && !inWater) speed *= state.sprint ? 1 : 0.92;
+      const target = inputStrength * (inWater?2.2:state.sprint?SPRINT_SPEED:shiftRun?RUN_SPEED:WALK_SPEED);
+      moveSpeed = approachSpeed(moveSpeed,target,dt);
+      speed = moveSpeed * (!player.onGround && !inWater ? .92 : 1);
+      if (speed > .025) {
         const step = speed * dt;
         // 서브스텝: 0.26m 이하로 쪼개 이동하며 매 스텝 건물·랜드마크 충돌(슬라이드) + 급경사 제한 적용
         const dist = step;
@@ -331,8 +355,10 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
           player.x = tx; player.z = tz;
         }
       }
-      player.speed = speed;
-      player.running = (shiftRun || state.sprint) && player.moving && !inWater;
+      const travelled = Math.hypot(player.x-oldX,player.z-oldZ);
+      player.speed = travelled / Math.max(dt,.001);
+      player.moving = player.speed > .075;
+      player.running = player.moving && player.speed > 2.35 && !inWater;
 
       const gi2 = world.groundInfo(player.x, player.z);
       if (gi2.water && !gi2.bridge) {
@@ -375,10 +401,9 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
       }
       // 보행 위상
       if (player.moving) {
-        const rate = state.sprint ? 18 : (player.running ? 12.2 : 8.6);
-        player.phase += dt * rate * (player.swim ? 0.65 : 1);
+        player.phase = (player.phase + TAU * travelled / (player.swim ? 1.4 : gaitDistance(player.speed,player.running))) % TAU;
       } else {
-        player.phase += dt * 0.5;
+        /* retain last phase until next step */
       }
     }
 
@@ -423,17 +448,18 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
   function placeAt(x, z, groundY, yaw) {
     let px = clamp(x, -WH, WH), pz = clamp(z, -WH, WH);
     let gi = world.groundInfo(px, pz);
-    let py = groundY !== undefined ? groundY : (gi.water ? WY - 1.28 : gi.y);
+    let py = groundY !== undefined ? groundY : (gi.water && !gi.bridge ? WY - 1.28 : gi.y);
     // 스폰·빠른 이동·지도 클릭 텔레포트가 건물/랜드마크 내부면 바깥으로 밀어내고 지면 높이를 다시 잡는다
     const rr = resolveSolid(px, pz, py);
     if (rr.hit) {
       px = clamp(rr.x, -WH, WH); pz = clamp(rr.z, -WH, WH);
       gi = world.groundInfo(px, pz);
-      if (groundY === undefined) py = gi.water ? WY - 1.28 : gi.y;
+      if (groundY === undefined) py = gi.water && !gi.bridge ? WY - 1.28 : gi.y;
     }
     player.x = px; player.z = pz;
     player.y = py;
-    player.vy = 0; player.onGround = !gi.water; player.swim = !!gi.water;
+    player.vy = 0; player.onGround = !gi.water || !!gi.bridge; player.swim = !!gi.water && !gi.bridge;
+    moveSpeed = 0; player.speed=0; player.moving=player.running=false; jumpQueued=false;
     player.facingYaw = yaw ?? player.facingYaw;
     camInit = false;
   }
@@ -482,12 +508,13 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
 
   return {
     player, cam, state, keys, joy, update, travelToLandmark, setView, attachMobile,
-    setSprint, setFly, resetCamera, togglePointerLock, getState, placeAt, dispose,
+    setSprint, setFly, resetCamera, togglePointerLock, getState, placeAt, dispose, releaseInputs, updateCamera,
     setArmedProvider: (fn) => { armedProvider = fn || (() => false); },
     resolveSolid: (x, z, y) => resolveSolid(x, z, y === undefined ? player.y : y),
     isSolidAt: (x, z, y) => isSolidAt(x, z, y === undefined ? player.y : y),
     setLookScale: (fn) => { lookScale = fn || null; },
     setActionGuard: (fn) => { actionGuard = fn || null; },
+    setVehicleProvider:fn=>{vehicleProvider=fn||(()=>[]);},
     setWheelInterceptor: (fn) => { wheelInterceptor = fn || null; },
     isDragging: () => dragging,
   };

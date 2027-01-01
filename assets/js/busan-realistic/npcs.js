@@ -3,7 +3,7 @@
 // 근거리 NPC(PC 18m / 모바일 11m)는 중간 밀도의 얼굴·피부·의상(LOD2), 중거리는 저밀도 LOD1, 그 밖은 숨김 + 플레이어 반경 235m 밖은 재배치.
 // 전투: NPC HP·피격(헤드샷/몸통)·비틀거림·넉백·유혈(파티클은 combat/effects)·사망 쓰러짐·기절(스턴건)·시체 정리 후 리스폰.
 import * as T from '../landing/vendor/three.module.min.js';
-import { createAvatar } from '../seoul-realistic/avatar.js?v=20261231face5';
+import { createAvatar } from '../seoul-realistic/avatar.js?v=20270101motion1';
 import {
   randomOutfit, mulberry32, outfitSignature, outfitSummary,
 } from '../seoul-realistic/wardrobe.js?v=20261224npc1';
@@ -191,11 +191,10 @@ export function createNPCs(scene, opts = {}) {
     const mode = modes[i];
     const { o, sig } = freshOutfit(mode === 'phone' ? 'smartphone' : null);
     const avatar = createAvatar({ deferOutfit: true });
-    avatar.setOutfit(o);
-    avatar.setLOD(0);
+    avatar.setLOD(0); // build the visible outfit lazily, when entering the render radius
     group.add(avatar.group);
     const n = {
-      idx: i, mode, avatar, outfit: o, signature: sig,
+      idx: i, mode, avatar, outfit: o, signature: sig, visualReady:false, visualIdle:0,
       x: 0, y: 0, z: 0, yaw: rng() * TAU,
       walkKind: 'road', info: null, off: 0, s: 0, dir: 1, nudge: 0, side: 1,
       roam: null, tx: 0, tz: 0, pauseT: 0, home: null,
@@ -384,6 +383,7 @@ export function createNPCs(scene, opts = {}) {
       }
     }
 
+    let visualBuilds=0;
     const near2 = nearR * nearR, mid2 = midR * midR;
     for (let i = 0; i < npcs.length; i++) {
       const n = npcs[i];
@@ -492,8 +492,16 @@ export function createNPCs(scene, opts = {}) {
 
       // ---------- LOD ----------
       const level = d2 <= near2 ? 2 : d2 <= mid2 ? 1 : 0;
-      if (level !== n.lod) { n.avatar.setLOD(level); n.lod = level; }
-      if (!level) continue;
+      if(!level){
+        if(n.lod!==0)n.avatar.setLOD(0);n.lod=0;
+        if(n.visualReady && (n.visualIdle+=dt)>4){n.avatar.releaseOutfit();n.visualReady=false;n.visualIdle=0;}
+        continue;
+      }
+      n.visualIdle=0;
+      if(!n.visualReady){
+        if(visualBuilds>=2)continue;
+        n.avatar.setLOD(level);n.avatar.setOutfit(n.outfit);n.visualReady=true;n.lod=level;visualBuilds++;
+      }else if(level!==n.lod){n.avatar.setLOD(level);n.lod=level;}
 
       const g = n.avatar.group;
       g.position.set(n.x, n.y, n.z);
@@ -661,7 +669,7 @@ export function createNPCs(scene, opts = {}) {
       if (o.accessories.length) { withAcc++; totalAcc += o.accessories.length; }
     }
     return {
-      count: npcs.length, visible: near + mid, near, mid, walk, idle, phone, chat,
+      count: npcs.length, materialized: npcs.filter(n=>n.visualReady).length, visible: near + mid, near, mid, walk, idle, phone, chat,
       uniqueOutfits: sigs.size, uniqueTops: tops.size, uniqueBottoms: bottoms.size,
       uniqueShoes: shoes.size, uniqueHair: hair.size, uniqueAccessories: accSet.size,
       sleeveMix: { long: longSleeve, short: shortSleeve, sleeveless },

@@ -2,11 +2,12 @@
 //    쇼룸 실차 모델(vehicles/model.js)을 그대로 소환하고, specs.js 문자열 제원에서 산출한 물리(vehicle-physics.js)로 달린다.
 import * as T from '../landing/vendor/three.module.min.js';
 import { CARS, VEHICLE_MAP } from '../vehicles/data.js?v=20261229cars6';
-import { makeCar } from '../vehicles/model.js?v=20261231busan4';
+import { makeCar } from '../vehicles/model.js?v=20270101motion1';
 import { SPECS } from '../vehicles/specs.js?v=20261230cars7';
 import { getPhysics, formatSpecLine, MISSING_SPECS } from './vehicle-physics.js?v=20261230gta1';
 import { WORLD_HALF, clamp } from './map.js?v=20261224npc1';
 
+import { BOARD_SECONDS, standPoint, approachPath, sampleBoard } from './character-motion.js?v=20270101motion1';
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 // ★ busan6: 차량 충돌 캡슐 — 4개 원(앞·앞안쪽·뒤안쪽·뒤)으로 차체 전장을 빈틈없이 덮는다.
@@ -47,7 +48,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   const WH = (world && Number.isFinite(world.worldHalf)) ? world.worldHalf : WORLD_HALF;
   const MAX_CARS = 3;
   const cars = []; // { serial, def, physics, model, x, y, z, heading, vx, vz, steer, wheelAngle, ... }
-  let active = null;
+  let active = null, transition = null;
+  controls.setVehicleProvider?.(()=>cars);
+  const boardingPose={}, localVec=new T.Vector3(), wheelL=new T.Vector3(), wheelR=new T.Vector3();
   let serial = 0;
   let clock = 0;
   let handbrakeBtn = false;
@@ -233,13 +236,16 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
         if (o.isMesh) { if (o.geometry) geos.add(o.geometry); for (const m of [].concat(o.material)) if (m) mats.add(m); }
       });
       geos.forEach((g) => g.dispose());
-      mats.forEach((m) => { m.dispose(); });
+      // makeCar owns its label textures/materials. Dispose these too, not shared world assets.
+      const textures=new Set();
+      mats.forEach(m=>{for(const v of Object.values(m))if(v?.isTexture)textures.add(v); m.dispose();});
+      textures.forEach(t=>t.dispose());
     } catch {}
   }
   function removeCar(inst) {
     const i = cars.indexOf(inst);
     if (i >= 0) cars.splice(i, 1);
-    if (active === inst) active = null;
+    if (active === inst) exit(true);
     disposeCar(inst);
   }
   function summon(id) {
@@ -250,7 +256,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     // 최대 대수 초과 시 가장 오래된 비탑승 차량 제거 (탑승 중이면 그 차는 보존)
     let guard = 0;
     while (cars.length >= MAX_CARS && guard++ < 8) {
-      const victim = cars.find((c) => c !== active) || cars[0];
+      const victim = cars.find((c) => c !== active);
       if (!victim) break;
       removeCar(victim);
     }
@@ -274,7 +280,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       handbrake: false, lights: false, signal: 'off', onRoad: sp.onRoad, roadName: sp.roadName || '',
       ignition: !ignitionRequired, gear: manualGear ? (shifter === 'manual' ? 'N' : 'P') : 'D', sideBrake: false,
       shifter, gearCount, gearLimits, lastShiftHintGear: null,
-      bumps: 0, lastPedKill: 0,
+      bumps: 0, lastPedKill: 0, doorAmounts: new Array(model.doors?.length||4).fill(0), parkedLight: null,
     };
     cars.push(inst);
     applyPose(inst, 0, true);
@@ -294,29 +300,118 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return best;
   }
   function nearCar() { return !active && !!nearestCar(7.2); }
-  function enter(inst) {
-    if (!inst) inst = nearestCar(7.2);
-    if (!inst || active) return false;
-    active = inst;
-    inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.steerAngle = 0;
-    inst.sideBrake = false; inst.signal = 'off'; inst.handbrake = false;
-    pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; clutchBtn = false;
-    if (ignitionRequired) inst.ignition = false;
-    if (manualGear) inst.gear = inst.shifter === 'manual' ? 'N' : 'P';
-    inst.lastShiftHintGear = null;
-    controls.cam.yaw = inst.heading + Math.PI;
-    controls.cam.pitch = 0.2;
-    controls.cam.targetDist = Math.min(14, Math.max(7.5, inst.def.L * 1.75));
-    controls.cam.dist = controls.cam.targetDist;
-    camInit = false;
-    if (rig) rig.group.visible = false;
-    try { weapons?.setTrigger(false); } catch {}
-    emit('enter', { id: inst.def.id, name: inst.def.name, ignition: !!inst.ignition, gear: inst.gear, shifter: inst.shifter, gearCount: inst.gearCount });
+  const driverPoint = inst => inst.model.boardingPoints?.find(p=>p.front&&p.side<0);
+  function worldXZ(inst,x,z){
+    const c=Math.cos(inst.heading),s=Math.sin(inst.heading);
+    return {x:inst.x+c*x+s*z,z:inst.z-s*x+c*z};
+  }
+  function localXZ(inst,x,z){
+    const c=Math.cos(inst.heading),s=Math.sin(inst.heading),dx=x-inst.x,dz=z-inst.z;
+    return {x:c*dx-s*dz,z:s*dx+c*dz};
+  }
+  function clearBoardGround(inst,x,z){
+    const w=worldXZ(inst,x,z),gi=world.groundInfo(w.x,w.z);
+    if(Math.abs(w.x)>WH-2||Math.abs(w.z)>WH-2||(gi.water&&!gi.bridge)||Math.abs(gi.y-inst.y)>1.25)return false;
+    if(controls.isSolidAt?.(w.x,w.z,gi.y))return false;
+    if(world.obstacleAt?.(w.x,w.z,.32))return false;
+    for(const c of cars)if(c!==inst){
+      const p=localXZ(c,w.x,w.z);
+      if(Math.abs(p.x)<c.def.W/2+.32&&Math.abs(p.z)<c.def.L/2+.32)return false;
+    }
     return true;
+  }
+  function stopCar(inst){
+    inst.vx=inst.vz=inst.vF=inst.vR=0;inst.steer=0;inst.steerAngle=0;
+    inst.sideBrake=false;inst.signal='off';inst.handbrake=false;
+    releaseInputs(); controls.releaseInputs?.();
+    inst.doorAmounts.fill(0);
+    try{weapons?.setTrigger(false)}catch{}
+  }
+  function enter(inst) {
+    if (!inst) inst=nearestCar(7.2);
+    if(!inst||active||!rig||!cars.includes(inst))return false;
+    const p=controls.player, point=driverPoint(inst);
+    if(!point||!p.onGround||p.swim||controls.state.fly||Math.hypot(p.x-inst.x,p.z-inst.z)>9){
+      toast?.('지면에서 차량에 가까이 접근하세요.');return false;
+    }
+    const stand=standPoint(point),start=localXZ(inst,p.x,p.z);
+    if(!clearBoardGround(inst,stand.x,stand.z)){toast?.('운전석 문 앞 공간이 막혀 있습니다.');return false;}
+    const route=approachPath(start,stand,inst.def.W,inst.def.L,(x,z)=>clearBoardGround(inst,x,z));
+    if(!route){toast?.('운전석까지 안전한 통로가 없습니다. 차 옆으로 이동하세요.');return false;}
+    active=inst;inst.model.g.visible=true;stopCar(inst);
+    if(ignitionRequired)inst.ignition=false;
+    if(manualGear)inst.gear=inst.shifter==='manual'?'N':'P';
+    inst.lastShiftHintGear=null;
+    transition={kind:'enter',point,route,idx:1,x:start.x,z:start.z,time:0,stage:'approach'};
+    rig.group.visible=true;rig.weaponMount.visible=false;
+    controls.cam.targetDist=5.1;
+    toast?.('차량 탑승 중…');return true;
+  }
+  function finishEnter(inst){
+    transition=null;stopCar(inst);
+    controls.cam.yaw=inst.heading+Math.PI;controls.cam.pitch=.20;
+    controls.cam.targetDist=Math.min(14,Math.max(7.5,inst.def.L*1.75));camInit=false;
+    emit('enter',{id:inst.def.id,name:inst.def.name,ignition:!!inst.ignition,gear:inst.gear,shifter:inst.shifter,gearCount:inst.gearCount});
+  }
+  function poseBoard(inst,point,time,dt){
+    const p=controls.player,v=sampleBoard(point,time,boardingPose);
+    inst.doorAmounts[point.slot]=v.door;
+    if(transition)applyPose(inst,0,false);
+    const w=worldXZ(inst,v.x,v.z),gi=v.inside>.999?null:world.groundInfo(w.x,w.z);
+    const scale=rig.model.scale.y;
+    // The pelvis reaches the actual cushion; root elevation is derived from the pose.
+    const hip=.98+(.59-.98)*v.sit;
+    localVec.set(v.x,point.seatY+.075*scale-hip*scale,v.z);
+    inst.model.g.localToWorld(localVec);
+    const ground=gi?.y??inst.y,rootY=ground+(localVec.y-ground)*v.inside;
+    p.x=w.x;p.y=rootY;p.z=w.z;p.facingYaw=inst.heading+v.yaw;p.moving=false;p.running=false;p.speed=0;p.onGround=true;p.swim=false;p.vy=0;
+    rig.group.position.set(w.x,rootY,w.z);rig.group.rotation.y=p.facingYaw;rig.group.visible=true;
+    v.legDown=(point.seatY+.075*scale-point.floorY-.10*scale)/scale;
+    v.legForward=.41;
+    v.roofDuck=clamp(Math.acos(clamp((point.ceiling-point.seatY-.27*scale)/(.54*scale),0,1))-.08,0,.66);
+    if(inst.model.steering){
+      inst.model.steering.localToWorld(wheelL.set(-.115,0,0));inst.model.steering.localToWorld(wheelR.set(.115,0,0));
+      v.wheelL=wheelL;v.wheelR=wheelR;
+    }else{v.wheelL=v.wheelR=null}
+    rig.boardPose(dt,v);
+  }
+  function updateTransition(dt){
+    const inst=active,tr=transition,p=controls.player;
+    if(tr.stage==='approach'){
+      const target=tr.route[tr.idx];
+      const dx=target.x-tr.x,dz=target.z-tr.z,len=Math.hypot(dx,dz),step=Math.min(len,2.0*dt);
+      if(len>1e-5){tr.x+=dx/len*step;tr.z+=dz/len*step;}
+      if(!clearBoardGround(inst,tr.x,tr.z)){exit(true);toast?.('통로가 막혀 탑승을 취소했습니다.');return;}
+      const w=worldXZ(inst,tr.x,tr.z),g=world.groundInfo(w.x,w.z);
+      if(step>1e-5)p.facingYaw=lerpAngle(p.facingYaw,inst.heading+Math.atan2(dx,dz),dt*13);
+      p.x=w.x;p.y=g.y;p.z=w.z;p.moving=step>0;p.running=false;p.speed=step/Math.max(dt,.001);p.onGround=true;p.vy=0;p.swim=false;
+      p.phase=(p.phase+step*TAU/.97)%TAU;
+      rig.group.position.set(p.x,p.y,p.z);rig.group.rotation.y=p.facingYaw;rig.group.visible=true;
+      rig.update(dt,{phase:p.phase,moving:p.moving,running:false,onGround:true,speed:p.speed,facingYaw:p.facingYaw});
+      if(len<=step+.0001){
+        tr.idx++;
+        if(tr.idx>=tr.route.length){tr.stage='turn';tr.time=0;}
+      }
+    }else if(tr.stage==='turn'){
+      tr.time+=dt;const yaw=inst.heading-tr.point.side*Math.PI/2;
+      p.facingYaw=lerpAngle(p.facingYaw,yaw,dt*12);rig.group.rotation.y=p.facingYaw;
+      rig.update(dt,{moving:false,onGround:true,facingYaw:p.facingYaw});
+      if(tr.time>=.30){tr.stage='door';tr.time=0;}
+    }else{
+      tr.time=Math.min(BOARD_SECONDS,tr.time+dt);
+      const t=tr.kind==='exit'?BOARD_SECONDS-tr.time:tr.time;
+      poseBoard(inst,tr.point,t,dt);
+      if(tr.time>=BOARD_SECONDS){
+        if(tr.kind==='enter')finishEnter(inst);
+        else {const w=worldXZ(inst,standPoint(tr.point).x,standPoint(tr.point).z);finishExit(inst,w);return;}
+      }
+    }
+    controls.updateCamera?.(dt);
+    rig.group.visible=true;
   }
   function safeExitSpot(inst) {
     // 운전석(왼쪽 = +X 로컬) 밖으로 — 건물·물·장애물 피해 안전 위치 탐색 (★ busan6: 16방향·확장 반경 + 최후 밀어내기)
-    const leftX = Math.cos(inst.heading), leftZ = -Math.sin(inst.heading);
+    const leftX = -Math.cos(inst.heading), leftZ = Math.sin(inst.heading);
     const fx = Math.sin(inst.heading), fz = Math.cos(inst.heading);
     const baseOff = inst.def.W / 2 + 1.0;
     const isFree = (x, z) => {
@@ -345,23 +440,32 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const pushed = pushOutOfBuildings(inst.x + leftX * baseOff, inst.z + leftZ * baseOff, 0.35, inst.heading, inst.def);
     return { x: pushed.x, z: pushed.z };
   }
-  function exit() {
-    if (!active) return false;
-    const inst = active;
-    inst.vx = inst.vz = inst.vF = inst.vR = 0; inst.steer = 0; inst.handbrake = false; handbrakeBtn = false;
-    inst.sideBrake = false; inst.signal = 'off'; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; clutchBtn = false;
-    if (ignitionRequired) inst.ignition = false;
-    if (manualGear) inst.gear = inst.shifter === 'manual' ? 'N' : 'P';
-    inst.lastShiftHintGear = null;
-    const spot = safeExitSpot(inst);
-    active = null;
-    if (rig) rig.group.visible = true;
-    controls.placeAt(spot.x, spot.z, undefined, inst.heading);
-    // 하차 직후 차 사고 방지: 카메라를 차 뒤로
-    controls.cam.yaw = inst.heading + Math.PI;
-    controls.cam.targetDist = 5.4; controls.cam.dist = 5.4; controls.cam.pitch = 0.18;
-    emit('exit', { id: inst.def.id, name: inst.def.name, x: spot.x, z: spot.z });
-    return true;
+  function finishExit(inst,spot){
+    stopCar(inst);applyPose(inst,0,false);active=null;transition=null;inst.parkedLight=null;
+    if(ignitionRequired)inst.ignition=false;
+    if(manualGear)inst.gear=inst.shifter==='manual'?'N':'P';
+    inst.lastShiftHintGear=null;
+    rig?.endBoardPose?.();if(rig)rig.group.visible=true;
+    controls.placeAt(spot.x,spot.z,undefined,inst.heading);
+    controls.cam.yaw=inst.heading+Math.PI;controls.cam.targetDist=5.4;controls.cam.pitch=.18;
+    if(rig){const p=controls.player;rig.group.position.set(p.x,p.y,p.z);rig.group.rotation.y=p.facingYaw;}
+    emit('exit',{id:inst.def.id,name:inst.def.name,x:spot.x,z:spot.z});
+  }
+  function exit(force=false){
+    if(!active)return false;
+    const inst=active,point=driverPoint(inst);
+    if(force===true){
+      const p=controls.player;
+      const spot=transition?.kind==='enter'&&transition.stage!=='door'?{x:p.x,z:p.z}:safeExitSpot(inst);
+      finishExit(inst,spot);return true;
+    }
+    if(transition)return false;
+    if(Math.abs(inst.vF)>2.2){toast?.('차량을 정지한 뒤 하차하세요.');return false;}
+    const stand=point&&standPoint(point);
+    if(!point||!clearBoardGround(inst,stand.x,stand.z)){toast?.('운전석 문이 막혀 있어 하차할 수 없습니다.');return false;}
+    stopCar(inst);
+    transition={kind:'exit',point,time:0,stage:'door'};
+    controls.cam.targetDist=5.4;toast?.('차량 하차 중…');return true;
   }
   function toggle() {
     if (active) return exit();
@@ -665,7 +769,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     // 바퀴: 모델 자체 update로 조향·깜빡이·라이트 갱신 후 회전각을 주행 속도에 맞춰 덮어쓴다
     try {
       inst.model.update(dt || 0, {
-        rolling: false, steer: inst.steer, doorAmount: 0, doorAmounts: [0, 0, 0, 0],
+        rolling: false, steer: inst.steer, doorAmount: 0, doorAmounts: inst.doorAmounts,
         lights: inst.lights, signal: inst.signal, time: clock,
       });
     } catch {}
@@ -712,7 +816,6 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     // 차보다 살짝 앞을 내다본다
     const fx = Math.sin(inst.heading), fz = Math.cos(inst.heading);
     camera.lookAt(camTarget.x + fx * 2.2, camTarget.y + 0.1, camTarget.z + fz * 2.2);
-    if (rig) rig.group.visible = false;
   }
 
   /* ==================== 프레임 업데이트 ==================== */
@@ -722,8 +825,10 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     clock += dt;
     let moving = false;
     if (active) {
+      if(transition){updateTransition(dt);return true;}
       stepActive(active, dt);
       updateDriveCamera(dt);
+      const seat=driverPoint(active);if(seat)poseBoard(active,seat,BOARD_SECONDS,dt);
       moving = true;
       // 미니맵·NPC 스트리밍·구역 표시가 차량 위치를 따르도록 플레이어 좌표를 차량에 동기화
       const p = controls.player;
@@ -734,9 +839,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     // 비탑승 차량: 지면 높이만 정착
     for (const c of cars) {
       if (c === active) continue;
-      c.lights = world.time === 'night' || world.time === 'sunset' || world.time === 'golden';
-      c.signal = 'off';
-      applyPose(c, 0, false);
+      const lights=world.time==='night'||world.time==='sunset'||world.time==='golden';
+      if(c.parkedLight!==lights){c.lights=lights;c.signal='off';applyPose(c,0,false);c.parkedLight=lights;}
+      c.model.g.visible=Math.hypot(c.x-controls.player.x,c.z-controls.player.z)<450;
     }
     return moving;
   }
@@ -754,9 +859,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return 'D' + g;
   }
   function getState() {
-    const inst = active;
+    const inst = active, near=inst?null:nearestCar(7.2);
     return {
-      driving: !!inst, activeSerial: inst?.serial ?? null,
+      driving: !!inst && transition?.kind!=='enter', transition: transition?.kind||null, activeSerial: inst?.serial ?? null,
       carId: inst?.def.id ?? null, name: inst?.def.name ?? null,
       x: inst ? +inst.x.toFixed(2) : null, y: inst ? +inst.y.toFixed(2) : null, z: inst ? +inst.z.toFixed(2) : null,
       heading: inst ? +inst.heading.toFixed(3) : null,
@@ -769,7 +874,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       clutch: !!manualGear && !!inst && (clutchBtn || !!(controls.keys && (controls.keys.has('KeyC') || controls.keys.has('ShiftLeft')))), engineRev: inst ? +(inst.engineRev || 0).toFixed(2) : 0,
       steerAngle: inst ? +inst.steerAngle.toFixed(3) : 0, mode: manualGear ? 'classroom' : 'arcade',
       onRoad: !!inst?.onRoad, roadName: inst?.roadName || '',
-      nearCar: nearCar() ? { id: nearestCar(7.2).def.id, name: nearestCar(7.2).def.name, dist: +Math.hypot(nearestCar(7.2).x - controls.player.x, nearestCar(7.2).z - controls.player.z).toFixed(2) } : null,
+      nearCar: near ? { id:near.def.id,name:near.def.name,dist:+Math.hypot(near.x-controls.player.x,near.z-controls.player.z).toFixed(2) } : null,
       cars: cars.map((c) => ({ serial: c.serial, id: c.def.id, name: c.def.name, x: +c.x.toFixed(2), z: +c.z.toFixed(2), heading: +c.heading.toFixed(3), active: c === active })),
       count: cars.length, max: MAX_CARS,
       physics: inst ? inst.physics : null,
@@ -785,6 +890,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function setSteerInput(v, activeDrag) { uiSteer = steerCurve(clamp(Number(v) || 0, -1, 1)); if (activeDrag !== undefined) uiSteerActive = !!activeDrag; }
   function releaseInputs() { pedalAccel = false; pedalBrake = false; clutchBtn = false; uiSteer = 0; uiSteerActive = false; handbrakeBtn = false; }
   function setGear(g) {
+    if(transition)return false;
     if (!manualGear || !active) return false;
     g = String(g || '').toUpperCase();
     const inst = active;
@@ -809,6 +915,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return true;
   }
   function setIgnition(on) {
+    if(transition)return false;
     if (!active) return false;
     on = !!on;
     if (on === !!active.ignition) return true;
@@ -833,7 +940,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   return {
     summon, enter, exit, toggle, nearCar, nearestCar, update, getState, getTargets, setHandbrake, clearAll,
     setPedals, setClutch, setSteerInput, releaseInputs, setGear, setIgnition, toggleIgnition, setSideBrake, toggleSideBrake, setSignal, toggleSignal,
-    isDriving: () => !!active,
+    isDriving: () => !!active, isTransitioning:()=>!!transition,
     get active() { return active; },
     get cars() { return cars; },
     carList, formatSpecLine, missingSpecs: MISSING_SPECS, shifterTypeOf,
