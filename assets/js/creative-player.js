@@ -1,5 +1,5 @@
-import {post,HOST,friendly,studioSession} from './creative-api.js?v=3';
-import {createFitter} from './creative-fit.js?v=3';
+import {post,HOST,friendly,studioSession} from './creative-api.js?v=20270101fix1';
+import {createFitter} from './creative-fit.js?v=20270101fix1';
 import {getBankToken} from './game-api.js';
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search),id=query.get('id'),version=query.get('version'),grant=query.get('grant');
@@ -25,7 +25,7 @@ async function pulse(force=false){
  }catch(e){$('playtime').textContent='통계 연결 지연 · 게임 저장에는 영향 없음';}finally{pulseBusy=false;}
 }
 async function refreshRating(){
- if(version||grant)return;try{const d=await (await import('./creative-api.js?v=3')).studio('detail?'+new URLSearchParams({project:id}));$('rating').disabled=!d.can_rate;if(d.my_rating)$('rating-value').value=String(d.my_rating);$('rating-status').textContent=d.my_rating?'내 평점 '+d.my_rating+' / 5':d.can_rate?'평점 등록 가능':'유효 플레이 2분부터 평점 등록 가능';}catch{}
+ if(version||grant)return;try{const d=await (await import('./creative-api.js?v=20270101fix1')).studio('detail?'+new URLSearchParams({project:id}));$('rating').disabled=!d.can_rate;if(d.my_rating)$('rating-value').value=String(d.my_rating);$('rating-status').textContent=d.my_rating?'내 평점 '+d.my_rating+' / 5':d.can_rate?'평점 등록 가능':'유효 플레이 2분부터 평점 등록 가능';}catch{}
 }
 
 async function launch(){
@@ -63,7 +63,10 @@ $('rating').onclick=async()=>{try{const score=Number($('rating-value').value);aw
 document.addEventListener('visibilitychange',()=>{if(document.hidden){lastActivity=0;pulse(true);}});
 window.addEventListener('blur',()=>{lastActivity=0;pulse(true);});
 
-$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('frame-space').requestFullscreen();}catch(e){status('전체 화면을 사용할 수 없습니다.',true);}};
+const fullscreenButton=$('fullscreen'),syncFullscreenLabel=()=>{fullscreenButton.textContent=document.fullscreenElement?'전체 화면 종료':'전체 화면';};
+// Fullscreen the whole page so the header buttons (화면 맞춤·다시 실행·전체 화면 종료) stay visible and tappable.
+fullscreenButton.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){status('전체 화면을 사용할 수 없습니다.',true);}};
+document.addEventListener('fullscreenchange',syncFullscreenLabel);syncFullscreenLabel();
 window.addEventListener('storage',()=>{if(getBankToken()!==activeBank){++launchSeq;clean();status('로그인이 종료되었습니다. 홈에서 다시 로그인해 주세요.',true);}});
 window.addEventListener('pagehide',()=>{++launchSeq;clean();});
 window.addEventListener('pageshow',e=>{if(e.persisted)launch();});
