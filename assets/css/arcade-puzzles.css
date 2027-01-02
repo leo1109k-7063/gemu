@@ -24,3 +24,20 @@
 @media(max-width:390px){.ap-stats strong{font-size:1.05rem}.ap-number-board{gap:4px;padding:6px}.ap-tile{border-radius:6px}}
 
 .ap-start[hidden],.ap-toolbar [hidden] { display:none!important; }
+
+/* 코스탈 서핑 풀버전 — 모드 탭 · ⚡ 부스트 버튼 (?v=20270102surf1) */
+.surf-modes {display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 12px}
+.surf-mode {flex:1 1 auto;min-width:max-content;border:1px solid #b7c9e3;background:#eef4fc;color:#244a87;border-radius:999px;padding:8px 11px;font:750 .86rem/1.1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.surf-mode:hover {background:#e2eefc}
+.surf-mode.is-active {background:linear-gradient(180deg,#27b3c9,#1b7fb5);color:#fff;border-color:#136a97;box-shadow:0 2px 8px #1b7fb540}
+.surf-mode:focus-visible,.surf-boost:focus-visible {outline:2px solid #f4c95d;outline-offset:2px}
+.ap-controls {display:flex;justify-content:center;align-items:center;gap:16px;flex-wrap:wrap;margin:0 auto}
+.surf-boost {position:relative;width:76px;height:76px;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#fff0a6,#ffb020 58%,#e07a0a);color:#5a2b00;font:800 .72rem/1.05 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 4px 0 #b85c00,0 6px 14px #0003}
+.surf-boost b {font-size:1.5rem;line-height:1}
+.surf-boost:active {transform:translateY(3px);box-shadow:0 1px 0 #b85c00}
+.surf-boost-count {position:absolute;top:-4px;right:-4px;min-width:24px;height:24px;border-radius:12px;background:#132c49;color:#ffe27a;font:800 .8rem/24px system-ui,sans-serif;text-align:center;padding:0 5px;box-sizing:border-box;font-style:normal}
+.surf-boost[data-charges="0"] {filter:grayscale(.7);opacity:.62}
+.surf-boost.is-active {animation:surfBoostPulse .45s infinite alternate}
+@keyframes surfBoostPulse {from{box-shadow:0 4px 0 #b85c00,0 0 0 0 #ffd76acc}to{box-shadow:0 4px 0 #b85c00,0 0 0 12px #ffd76a00}}
+@media(max-width:430px){.surf-mode{font-size:.78rem;padding:8px 8px}.ap-controls{gap:12px}.surf-boost{width:68px;height:68px}}
+@media (prefers-reduced-motion:reduce){.surf-boost.is-active{animation:none}}

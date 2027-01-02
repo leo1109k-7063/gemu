@@ -5,7 +5,7 @@
  <meta name="theme-color" content="#EDF1F7"><title>코스탈 서핑 | 클래식 게임 센터</title>
  <link rel="stylesheet" href="assets/css/design.css"><link rel="stylesheet" href="assets/css/site.css">
  <link rel="stylesheet" href="assets/css/game-new.css"><link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
- <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1"><link rel="stylesheet" href="assets/css/arcade-puzzles.css?v=20261231c4">
+ <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1"><link rel="stylesheet" href="assets/css/arcade-puzzles.css?v=20270102surf1">
  <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
 <body data-arcade-game="surf">
@@ -13,13 +13,26 @@
  <header class="cg-head"><h1>🌊 코스탈 서핑</h1><div class="cg-head-actions"><a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a><a class="btn btn-line" href="index.html">← 홈</a></div></header>
  <div class="ap-layout">
  <section class="cg-card ap-play" aria-label="코스탈 서핑 게임">
- <div class="ap-stats"><div><span>거리</span><strong id="stat-primary">0</strong></div><div><span>체력</span><strong id="stat-secondary">0</strong></div><div><span>최고 기록</span><strong id="stat-best">0</strong></div></div>
+ <div class="ap-stats"><div><span id="stat-label-primary">거리</span><strong id="stat-primary">0</strong></div><div><span id="stat-label-secondary">체력</span><strong id="stat-secondary">0</strong></div><div><span id="stat-label-best">최고 거리</span><strong id="stat-best">0</strong></div></div>
+ <div class="surf-modes" id="surf-modes" role="tablist" aria-label="코스탈 서핑 모드 선택">
+ <button type="button" class="surf-mode is-active" data-surf-mode="classic" role="tab" aria-selected="true">🏁 완주 1,500m</button>
+ <button type="button" class="surf-mode" data-surf-mode="endless" role="tab" aria-selected="false">🌊 무한 모드</button>
+ <button type="button" class="surf-mode" data-surf-mode="zigzag" role="tab" aria-selected="false">🚩 지그재그</button>
+ </div>
  <div class="ap-stage" id="ap-stage"><canvas id="arcade-canvas" width="480" height="560" aria-label="코스탈 서핑 게임 화면" role="img"></canvas><div class="ap-start" id="start-cover" hidden><strong id="cover-title">준비</strong><p id="cover-detail">게임을 시작하세요.</p><button id="cover-button" class="btn btn-primary" type="button">시작</button></div></div>
  <div class="ap-toolbar"><button id="restart" class="btn btn-primary" type="button">새 게임</button><button id="pause" class="btn btn-line" type="button" >일시정지</button></div>
+ <div class="ap-controls">
  <div class="ap-direction" role="group" aria-label="방향 조작"><button type="button" data-dir="up" aria-label="위">↑</button><button type="button" data-dir="left" aria-label="왼쪽">←</button><button type="button" data-dir="down" aria-label="아래">↓</button><button type="button" data-dir="right" aria-label="오른쪽">→</button></div>
+ <button id="surf-boost" class="surf-boost" type="button" aria-label="부스트 발동" data-charges="1"><b aria-hidden="true">⚡</b><span>부스트</span><i class="surf-boost-count" aria-hidden="true">×1</i></button>
+ </div>
  <p class="ap-status" id="ap-status" role="status" aria-live="polite">게임 준비</p><p class="ap-reward" id="ap-reward" role="status" aria-live="polite"></p>
  </section>
- <aside class="ap-side"><section class="cg-card"><h2>게임 방법</h2><p>바다를 따라 1,500m를 완주하세요. 암초와 부표에 부딪히면 체력이 줄고, 조개를 모으면 기록이 올라갑니다.</p></section><section class="cg-card"><h2>조작</h2><p>좌우 방향키 또는 A/D로 이동. 위·아래 또는 W/S로 가속·감속. 모바일에서는 방향 버튼을 누르고 있거나 화면을 드래그하세요.</p></section><section class="cg-card"><h2>코인 · XP</h2><p>승리하면 10코인 · 10 XP, 패배하면 1 XP를 지급합니다. 로그인 후 이용할 수 있습니다.</p><p class="cg-note">최고 기록은 이 기기에만 저장됩니다.</p></section></aside>
+ <aside class="ap-side">
+  <section class="cg-card"><h2>게임 방법</h2><p><b>🏁 완주 1,500m</b> — 1,500m 결승 게이트를 통과하면 승리! <b>🌊 무한 모드</b> — 끝없는 바다에서 최고 거리에 도전. <b>🚩 지그재그</b> — 좌우로 번갈아 서는 깃발 게이트를 연속 통과하세요.</p><p>암초·부표·모래섬·유목·보트·NPC 서퍼에 부딪히면 체력 −1. 소용돌이는 체력을 깎지 않지만 잠시 감속합니다. 뒤에서 쫓아오는 🦑 크라켄을 부스트·가속으로 따돌기세요 — 잡히면 게임 오버!</p></section>
+  <section class="cg-card"><h2>아이템</h2><p>🐚 조개(연속 획득 콤보 보너스) · 🌊 점프대(약 1.15초 공중에서 장애물 회피) · ⚡ 부스트 번개(충전 최대 3, 발동 시 고속·장애물 면역) · ♥ 하트(체력 +1, 최대 3)</p></section>
+  <section class="cg-card"><h2>조작</h2><p>좌우 방향키/A·D 이동, 위·아래/W·S 가속·감속, <b>Space·Shift 또는 ⚡ 부스트 버튼</b>으로 부스트 발동. 모바일에서는 방향 버튼·부스트 버튼을 누르거나 화면을 드래그하세요.</p></section>
+  <section class="cg-card"><h2>코인 · XP</h2><p>완주 승리하면 10코인 · 10 XP, 패배하면 1 XP를 지급합니다. 로그인 후 이용할 수 있습니다.</p><p class="cg-note">모드별 최고 기록은 이 기기에만 저장됩니다.</p></section>
+ </aside>
  </div></main>
- <script type="module" src="assets/js/classic/arcade-puzzles.js?v=20261231c4"></script>
+ <script type="module" src="assets/js/classic/arcade-puzzles.js?v=20270102surf1"></script>
 </body></html>
