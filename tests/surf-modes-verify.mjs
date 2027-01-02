@@ -5,7 +5,7 @@ const src=await readFile(new URL('../assets/js/classic/arcade-puzzle-engine.js',
 const M=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const {CoastalRun,SURF_MODES,SURF_GOAL,SURF_KRAKEN_MAX,SURF_BOOST_MAX,SURF_JUMP_DURATION,
   SURF_WORLD_WIDTH,SURF_VIEW_SPAN,SURF_MIN_X,SURF_MAX_X,SURF_NPC_TARGET,SURF_NPC_PATTERNS,
-  SURF_NPC_BOARDS,SURF_NPC_SUITS,SURF_NPC_HAIR,SURF_NPC_SKIN}=M;
+  SURF_NPC_BOARDS,SURF_NPC_SUITS,SURF_NPC_HAIR,SURF_NPC_SKIN,SURF_HEADING_MAX,SURF_NEAR_MISS,SURF_PRESETS}=M;
 
 const W=SURF_WORLD_WIDTH,MINX=SURF_MIN_X,MAXX=SURF_MAX_X,CX=W/2;
 function seeded(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
@@ -422,4 +422,55 @@ function botInput(run){
   }
   assert.equal(failedEnd.length,0,'무한 60초 실패: '+failedEnd.join(' | '));
 }
-console.log('PASS: surf wide-open ocean(360/100, camera follow+lead+clamp) · NPC surfers(13 in world, 2.5+ avg visible, 4 patterns, varied looks, wake, fair spawn margin, collision rules) · modes(3) · obstacles+items · kraken · zigzag streak/scenery · combo · dynamic bounds · endless · fairness(gap rows + bot 20/20 classic won, 8 endless 60s).');
+
+// ── 16. 카빙 헤딩(다각도 스티어링) · 아슬아슬 회피(Near Miss) ──────────────
+{
+ assert.ok(SURF_HEADING_MAX>=55&&SURF_HEADING_MAX<=70,`헤딩 상한 ${SURF_HEADING_MAX}`);
+ assert.ok(SURF_NEAR_MISS>2.2&&SURF_NEAR_MISS<=9,`니어미스 폭 ${SURF_NEAR_MISS}`);
+ const r=new CoastalRun(seeded(61));r.state='playing';r.nextRow=1e9;r.objects=[];r.krakenGap=r.krakenMax;
+ assert.equal(r.heading,0);assert.equal(r.headingMax,SURF_HEADING_MAX);
+ const x0=r.x;
+ for(let i=0;i<16;i++){r.invincible=2;r.krakenGap=r.krakenMax;r.step(.05,{right:true});}
+ assert.ok(r.heading>50,`오른쪽 카빙 헤딩 ${r.heading}`);
+ assert.ok(r.lateral>38,`우측 횡속도 ${r.lateral}`);
+ assert.ok(r.x>x0+28,`우측 카빙 이동 ${(r.x-x0).toFixed(1)} — 0.8초 풀 카빙(최대 34)`);
+ const spCarve=r.speed;
+ // 직진(정면 0°)이 급회전(±62°)보다 빠르다
+ const st=new CoastalRun(seeded(61));st.state='playing';st.nextRow=1e9;st.objects=[];
+ for(let i=0;i<16;i++){st.invincible=2;st.krakenGap=st.krakenMax;st.step(.05,{});}
+ assert.ok(st.speed>spCarve+.4,`직진 ${st.speed.toFixed(2)} > 카빙 ${spCarve.toFixed(2)}`);
+ // 손을 떼면 헤딩이 곧게 복귀
+ for(let i=0;i<16;i++){r.invincible=2;r.krakenGap=r.krakenMax;r.step(.05,{});}
+ assert.ok(Math.abs(r.heading)<3,`헤딩 복귀 ${r.heading.toFixed(2)}`);
+ // 왼쪽 카빙
+ for(let i=0;i<16;i++){r.invincible=2;r.krakenGap=r.krakenMax;r.lives=3;r.step(.05,{left:true});}
+ assert.ok(r.heading<-50,`왼쪽 카빙 헤딩 ${r.heading}`);assert.ok(r.lateral<-38);
+ // 아날로그(터치 드래그) 조향: 절반 기울이면 중간 헤딩·중간 횡속도
+ const an=new CoastalRun(seeded(61));an.state='playing';an.nextRow=1e9;an.objects=[];const ax=an.x;
+ for(let i=0;i<16;i++){an.invincible=2;an.krakenGap=an.krakenMax;an.step(.05,{steer:.5});}
+ assert.ok(an.heading>24&&an.heading<36,`아날로그 헤딩 ${an.heading}`);
+ assert.ok(an.lateral>15&&an.lateral<28,`아날로그 횡속도 ${an.lateral}`);
+ assert.ok(an.x>ax+12,`아날로그 우측 이동 ${(an.x-ax).toFixed(1)}`);
+ // 아슬아슬 회피: 충돌 경계 밖 SURF_NEAR_MISS 안쪽을 스치면 보너스(체력 유지)
+ const nm=new CoastalRun(seeded(62));nm.state='playing';nm.nextRow=1e9;nm.objects=[];nm.krakenGap=30;nm.invincible=0;
+ const rr={x:nm.x+5+4.4,z:nm.distance+1,r:5,type:'reef',used:false};
+ nm.objects=[rr];nm.step(.05,{});
+ assert.equal(nm.lives,3,'스치기만 해서 체력 유지');assert.equal(rr.used,false);
+ assert.equal(nm.nearMisses,1);assert.equal(nm.score,1);
+ assert.ok(nm.krakenGap>31&&nm.krakenGap<32,`니어미스 크라켄 +1.5 ${nm.krakenGap}`);
+ const nev=nm.events.filter(e=>e.type==='nearmiss');assert.equal(nev.length,1);assert.equal(nev[0].side,1);
+ nm.step(.05,{});assert.equal(nm.nearMisses,1,'지나간 장애물 중복 보너스 없음');
+ // 너무 멀면(간격 8) 보너스 없음
+ const far=new CoastalRun(seeded(62));far.state='playing';far.nextRow=1e9;far.objects=[];far.invincible=0;
+ far.objects=[{x:far.x+5+8,z:far.distance+1,r:5,type:'reef',used:false}];far.step(.05,{});
+ assert.equal(far.nearMisses,0);assert.equal(far.score,0);
+ // 점프 중 스치는 장애물은 near miss가 아니다
+ const jp=new CoastalRun(seeded(62));jp.state='playing';jp.nextRow=1e9;jp.objects=[];jp.invincible=0;jp.jumpTime=1;
+ jp.objects=[{x:jp.x+5+4.4,z:jp.distance+1,r:5,type:'reef',used:false}];jp.step(.05,{});
+ assert.equal(jp.nearMisses,0);
+ // 아슬아슬 회피는 NPC 서퍼·소용돌이에도 적용된다
+ const nw=new CoastalRun(seeded(63));nw.state='playing';nw.nextRow=1e9;nw.objects=[];nw.invincible=0;
+ nw.objects=[{x:nw.x+7+4,z:nw.distance+1,r:7,type:'whirlpool',used:false,spin:0}];nw.step(.05,{});
+ assert.equal(nw.nearMisses,1,'소용돌이 스침(소용돌이 판정보다 먼저 near miss)');
+}
+console.log('PASS: surf wide-open ocean(360/100, camera follow+lead+clamp) · NPC surfers(13 in world, 2.5+ avg visible, 4 patterns, varied looks, wake, fair spawn margin, collision rules) · modes(3) · obstacles+items · kraken · zigzag streak/scenery · combo · dynamic bounds · endless · fairness(gap rows + bot 20/20 classic won, 8 endless 60s) · carving heading(±62°·analog·straight faster) · near miss(+1·kraken+1.5).');

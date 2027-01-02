@@ -76,6 +76,11 @@ export const SURF_VIEW_SPAN = 100;
 export const SURF_MIN_X = 10;
 export const SURF_MAX_X = SURF_WORLD_WIDTH - 10;
 export const SURF_CAM_LEAD = 11;
+// 카빙(다각도 스티어링): 서퍼 헤딩 각도(도). 0°=정면 아래(최고 전진), ±SURF_HEADING_MAX=급회전(빠른 횡이동·약한 감속)
+export const SURF_HEADING_MAX = 62;
+export const SURF_HEADING_RATE = 13;
+// 아슬아슬 회피(Near Miss): 충돌 판정 경계(반지름+2.2) 밖에서 이 거리 안으로 스치면 보너스
+export const SURF_NEAR_MISS = 7;
 export const SURF_NPC_TARGET = 13;
 export const SURF_NPC_SPAWN_Z = 125;
 export const SURF_NPC_PATTERNS = Object.freeze(['cross','carve','zigzag','pace']);
@@ -84,6 +89,9 @@ export const SURF_NPC_SUITS = Object.freeze(['#143b5a','#3a2f52','#0f5d6c','#6a2
 export const SURF_NPC_HAIR = Object.freeze(['#2a2320','#3a2a1a','#6b4222','#d9b25f','#232733','#b3472f']);
 export const SURF_NPC_SKIN = Object.freeze(['#f3c09a','#e8a877','#c98b5e','#f9d3b4','#8d5a3c']);
 const SURF_STEER = 43;
+const SURF_HEAD_RAD = Math.PI/180;
+const SURF_SIN_MAX = Math.sin(SURF_HEADING_MAX*SURF_HEAD_RAD);
+const SURF_HAZARD = Object.freeze(['reef','buoy','island','log','boat','whirlpool','surfer']);
 const clamp=(v,lo,hi)=>v<lo?lo:v>hi?hi:v;
 // 월드 좌우 경계에서 부드럽게 되튀는 왕복 궤적 (동적 장애물·NPC 공용)
 function surfWrapX(x,vx,t){const lo=SURF_MIN_X,hi=SURF_MAX_X,span=hi-lo;let p=((x-lo)+vx*t)%(2*span);if(p<0)p+=2*span;return p<=span?lo+p:lo+2*span-p;}
@@ -96,6 +104,9 @@ export class CoastalRun {
     this.rng=rng;
     this.mode=SURF_MODES.includes(options?.mode)?options.mode:'classic';
     this.x=SURF_WORLD_WIDTH/2;this.speed=28;this.distance=0;this.lives=3;this.score=0;
+    // 카빙 헤딩(도): 입력 방향으로 부드럽게 꺾이고, 각도에 따라 횡속도·전진속도·물보라가 달라진다
+    this.heading=0;this.headingTarget=0;this.headingMax=SURF_HEADING_MAX;
+    this.lateral=0;this.carve=0;this.nearMisses=0;this.nearMissT=0;
     this.goal=this.mode==='classic'?SURF_GOAL:Infinity;
     this.state='ready';this.objects=[];this.nextRow=45;this.invincible=0;this.t=0;
     // 카메라(월드 좌표 기준 화면 왼쪽 끝) — 플레이어를 부드럽게 추적하고 진행 방향으로 살짝 앞서 본다
@@ -373,7 +384,7 @@ export class CoastalRun {
     }
     this.nextSceneryZ=z+26+r()*18;
   }
-  step(dt,{left=false,right=false,up=false,down=false,boost=false}={}){
+  step(dt,{left=false,right=false,up=false,down=false,boost=false,steer:analog=null}={}){
     if(this.state!=='playing'||!Number.isFinite(dt)||dt<=0)return;
     dt=Math.min(dt,.05);this.t+=dt;
     if(boost&&!this._boostHeld)this.activateBoost();
@@ -384,8 +395,20 @@ export class CoastalRun {
     if(this.comboTimer>0){this.comboTimer-=dt;if(this.comboTimer<=0)this.combo=0;}
     const boosting=this.boostTime>0,airborne=this.jumpTime>0;
     const steer=airborne?26:this.whirlTime>0?28:SURF_STEER;
-    const dirIn=(right?1:0)-(left?1:0);
-    this.x=clamp(this.x+dirIn*steer*dt,SURF_MIN_X,SURF_MAX_X);
+    // 아날로그(터치 드래그) 조향이 있으면 우선, 없으면 좌우 입력
+    const raw=Number.isFinite(analog)?clamp(analog,-1,1):(right?1:0)-(left?1:0);
+    const dirIn=Math.abs(raw)<.04?0:raw;
+    // 다각도 카빙: 헤딩 목표(±SURF_HEADING_MAX)로 부드럽게 꺾는다
+    this.headingTarget=dirIn*this.headingMax;
+    const hr=airborne?6:this.whirlTime>0?6:SURF_HEADING_RATE;
+    this.heading+=(this.headingTarget-this.heading)*Math.min(1,dt*hr);
+    if(Math.abs(this.heading)<.05)this.heading=0;
+    const hf=Math.abs(this.heading)/this.headingMax;
+    // 정면(0°) 100%, 대각선 ~65%, 급회전(±62°) 100%의 steer — 43 m/s 상한은 그대로 유지
+    const lateral=steer*Math.sin(this.heading*SURF_HEAD_RAD)/SURF_SIN_MAX;
+    this.lateral=lateral;this.carve=hf;
+    this.x=clamp(this.x+lateral*dt,SURF_MIN_X,SURF_MAX_X);
+    if(this.nearMissT>0)this.nearMissT=Math.max(0,this.nearMissT-dt);
     // 카메라 추적: 플레이어를 부드럽게 따라가고, 이동 방향 쪽을 살짝 더 보여 준다(look-ahead)
     this.camLook+=(dirIn-this.camLook)*Math.min(1,dt*3.2);
     const camTarget=clamp(this.x-SURF_VIEW_SPAN/2+this.camLook*SURF_CAM_LEAD,0,SURF_WORLD_WIDTH-SURF_VIEW_SPAN);
@@ -396,6 +419,8 @@ export class CoastalRun {
     else if(this.whirlTime>0)target=Math.max(10,base*.34);
     else if(this.mode==='classic')target=up?43:down?17:base;
     else target=up?base*1.5:down?base*.62:base;
+    // 급회전(카빙)은 약간의 감속을 만든다 — 정면일수록 최고 전진 속도
+    if(!boosting)target*=1-.13*hf*hf;
     this.speed+=(target-this.speed)*Math.min(1,dt*(boosting?5:3));
     const last=this.distance;
     this.distance=Math.min(this.goal,this.distance+this.speed*dt);
@@ -434,7 +459,18 @@ export class CoastalRun {
         }
         continue;
       }
-      if(o.used||o.z<last-2||o.z>this.distance+2||Math.abs(o.x-this.x)>o.r+2.2)continue;
+      if(o.used||o.z<last-2||o.z>this.distance+2||Math.abs(o.x-this.x)>o.r+2.2){
+        // 아슬아슬 회피: 장애물이 플레이어 옆을 스쳐 지나간 순간(충돌 경계 밖 SURF_NEAR_MISS 안쪽)
+        if(o.z>=last&&o.z<=this.distance&&!o.nearMissed&&!airborne&&!boosting&&SURF_HAZARD.includes(o.type)){
+          const gapN=Math.abs(o.x-this.x)-o.r;
+          if(gapN>2.2&&gapN<SURF_NEAR_MISS){
+            o.nearMissed=true;this.nearMisses++;this.nearMissT=.8;this.score+=1;
+            this.krakenGap=clamp(this.krakenGap+1.5,0,this.krakenMax);
+            this.events.push({type:'nearmiss',kind:o.type,x:o.x,z:o.z,side:o.x>=this.x?1:-1});
+          }
+        }
+        continue;
+      }
       const kind=o.type;
       if(kind==='shell'){
         o.used=true;this.combo++;this.comboTimer=5;if(this.combo>this.bestCombo)this.bestCombo=this.combo;

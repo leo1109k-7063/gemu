@@ -2,37 +2,76 @@
 <html lang="ko">
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
- <meta name="theme-color" content="#EDF1F7"><title>코스탈 서핑 | 클래식 게임 센터</title>
+ <meta name="theme-color" content="#0b6fb5"><title>코스탈 서핑 | 클래식 게임 센터</title>
  <link rel="stylesheet" href="assets/css/design.css"><link rel="stylesheet" href="assets/css/site.css">
  <link rel="stylesheet" href="assets/css/game-new.css"><link rel="stylesheet" href="assets/css/classic-games.css?v=20261201c">
- <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1"><link rel="stylesheet" href="assets/css/arcade-puzzles.css?v=20270102surf2">
+ <link rel="stylesheet" href="assets/css/responsive.css?v=20261222pcwidth1"><link rel="stylesheet" href="assets/css/arcade-puzzles.css?v=20270102surf3">
  <script src="assets/js/device-profile.js?v=20261221resp2"></script>
 </head>
-<body data-arcade-game="surf">
- <main class="cg-shell ap-shell">
+<body data-arcade-game="surf" class="surf-page">
+ <main class="cg-shell ap-shell surf-shell">
  <header class="cg-head"><h1>🌊 코스탈 서핑</h1><div class="cg-head-actions"><a class="btn btn-line" href="classic-game-center.html">← 클래식 게임 센터</a><a class="btn btn-line" href="index.html">← 홈</a></div></header>
- <div class="ap-layout">
- <section class="cg-card ap-play" aria-label="코스탈 서핑 게임">
- <div class="ap-stats"><div><span id="stat-label-primary">거리</span><strong id="stat-primary">0</strong></div><div><span id="stat-label-secondary">체력</span><strong id="stat-secondary">0</strong></div><div><span id="stat-label-best">최고 거리</span><strong id="stat-best">0</strong></div></div>
- <div class="surf-modes" id="surf-modes" role="tablist" aria-label="코스탈 서핑 모드 선택">
- <button type="button" class="surf-mode is-active" data-surf-mode="classic" role="tab" aria-selected="true">🏁 완주 1,500m</button>
- <button type="button" class="surf-mode" data-surf-mode="endless" role="tab" aria-selected="false">🌊 무한 모드</button>
- <button type="button" class="surf-mode" data-surf-mode="zigzag" role="tab" aria-selected="false">🚩 지그재그</button>
- </div>
- <div class="ap-stage" id="ap-stage"><canvas id="arcade-canvas" width="480" height="560" aria-label="코스탈 서핑 게임 화면" role="img"></canvas><div class="ap-start" id="start-cover" hidden><strong id="cover-title">준비</strong><p id="cover-detail">게임을 시작하세요.</p><button id="cover-button" class="btn btn-primary" type="button">시작</button></div></div>
- <div class="ap-toolbar"><button id="restart" class="btn btn-primary" type="button">새 게임</button><button id="pause" class="btn btn-line" type="button" >일시정지</button></div>
- <div class="ap-controls">
- <div class="ap-direction" role="group" aria-label="방향 조작"><button type="button" data-dir="up" aria-label="위">↑</button><button type="button" data-dir="left" aria-label="왼쪽">←</button><button type="button" data-dir="down" aria-label="아래">↓</button><button type="button" data-dir="right" aria-label="오른쪽">→</button></div>
- <button id="surf-boost" class="surf-boost" type="button" aria-label="부스트 발동" data-charges="1"><b aria-hidden="true">⚡</b><span>부스트</span><i class="surf-boost-count" aria-hidden="true">×1</i></button>
- </div>
- <p class="ap-status" id="ap-status" role="status" aria-live="polite">게임 준비</p><p class="ap-reward" id="ap-reward" role="status" aria-live="polite"></p>
- </section>
- <aside class="ap-side">
-  <section class="cg-card"><h2>게임 방법</h2><p><b>🌊 넓은 오픈 오션</b> — 화면에 다 들어오지 않을 만큼 넓은 바다를 카메라가 따라가며 좌우로 자유롭게 서핑! <b>🏁 완주 1,500m</b> — 화면을 가로지르는 결승 라인을 어느 수역으로 통과해도 승리! <b>🌊 무한 모드</b> — 끝없는 바다에서 최고 거리에 도전. <b>🚩 지그재그</b> — 좌우로 번갈아 서는 깃발 게이트를 연속 통과하세요.</p><p>암초·부표·모래섬·유목·보트·물보라를 그리며 달리는 NPC 서퍼에 부딪히면 체력 −1. 소용돌이는 체력을 깎지 않지만 잠시 감속합니다. 뒤에서 쫓아오는 🦑 크라켄을 부스트·가속으로 따돌기세요 — 잡히면 게임 오버!</p></section>
-  <section class="cg-card"><h2>아이템</h2><p>🐚 조개(연속 획득 콤보 보너스) · 🌊 점프대(약 1.15초 공중에서 장애물 회피) · ⚡ 부스트 번개(충전 최대 3, 발동 시 고속·장애물 면역) · ♥ 하트(체력 +1, 최대 3)</p></section>
-  <section class="cg-card"><h2>조작</h2><p>좌우 방향키/A·D 이동, 위·아래/W·S 가속·감속, <b>Space·Shift 또는 ⚡ 부스트 버튼</b>으로 부스트 발동. 모바일에서는 방향 버튼·부스트 버튼을 누르거나 화면을 드래그하세요.</p></section>
-  <section class="cg-card"><h2>코인 · XP</h2><p>완주 승리하면 10코인 · 10 XP, 패배하면 1 XP를 지급합니다. 로그인 후 이용할 수 있습니다.</p><p class="cg-note">모드별 최고 기록은 이 기기에만 저장됩니다.</p></section>
- </aside>
+ <div class="ap-layout surf-layout">
+  <section class="cg-card ap-play surf-play" aria-label="코스탈 서핑 게임">
+   <div class="ap-stage surf-stage" id="ap-stage">
+    <canvas id="arcade-canvas" width="1280" height="680" aria-label="코스탈 서핑 게임 화면" role="img"></canvas>
+    <!-- 미니멀 투명 HUD (바다를 가리지 않는 반투명 유리 배지) -->
+    <div class="surf-hud" id="surf-hud" aria-hidden="false">
+     <div class="sh-left">
+      <div class="sh-pill sh-dist"><span id="stat-label-primary">거리</span><strong id="stat-primary">0m</strong></div>
+      <div class="sh-best-wrap"><span id="stat-label-best">최고 거리</span><b id="stat-best">0m</b></div>
+     </div>
+     <div class="sh-center">
+      <div class="sh-progress" id="surf-progress-wrap" aria-hidden="true"><i id="surf-progress"></i><span class="sh-flag">🏁</span></div>
+      <div class="sh-alert" id="surf-alert" hidden>🦑 크라켄이 따라붙고 있어! <em>⚡ 부스트로 따돌리세요</em></div>
+     </div>
+     <div class="sh-right">
+      <div class="sh-pill sh-hearts" id="stat-secondary" aria-label="체력">♥♥♥</div>
+      <div class="sh-charges" id="surf-charges" aria-label="부스트 충전"></div>
+      <button type="button" class="sh-btn" id="surf-mute" aria-label="사운드 끄기" aria-pressed="true">🔊</button>
+      <button type="button" class="sh-btn" id="pause" aria-label="일시정지">⏸</button>
+     </div>
+    </div>
+    <!-- 시작 · 일시정지 · 결과 오버레이 -->
+    <div class="ap-start surf-cover" id="start-cover" data-kind="ready" hidden>
+     <div class="surf-cover-card">
+      <strong id="cover-title">서핑 준비</strong>
+      <p id="cover-detail">조개를 모으고 1,500m를 완주하세요.</p>
+      <div class="surf-cover-setup" id="surf-cover-setup">
+       <div class="surf-modes" id="surf-modes" role="tablist" aria-label="코스탈 서핑 모드 선택">
+        <button type="button" class="surf-mode is-active" data-surf-mode="classic" role="tab" aria-selected="true"><b>🏁</b><span>완주 1,500m</span></button>
+        <button type="button" class="surf-mode" data-surf-mode="endless" role="tab" aria-selected="false"><b>🌊</b><span>무한 모드</span></button>
+        <button type="button" class="surf-mode" data-surf-mode="zigzag" role="tab" aria-selected="false"><b>🚩</b><span>지그재그</span></button>
+       </div>
+       <div class="surf-picker" role="group" aria-label="서퍼 캐릭터 선택">
+        <button type="button" class="surf-arrow" id="surf-prev" aria-label="이전 서퍼">‹</button>
+        <div class="surf-picker-mid">
+         <canvas class="surf-avatar" id="surf-avatar" width="96" height="96" aria-hidden="true"></canvas>
+         <div class="surf-picker-txt"><b id="surf-surfer-name">클래식 블루</b><span id="surf-surfer-sub">← → 화살표로 캐릭터 변경</span></div>
+        </div>
+        <button type="button" class="surf-arrow" id="surf-next" aria-label="다음 서퍼">›</button>
+       </div>
+       <div class="surf-chips" id="surf-chips" role="radiogroup" aria-label="서퍼 프리셋"></div>
+      </div>
+      <button id="cover-button" class="btn btn-primary surf-start-btn" type="button">서핑 시작</button>
+     </div>
+    </div>
+   </div>
+   <div class="surf-under">
+    <div class="surf-toolbar"><button id="restart" class="btn btn-line" type="button">↺ 새 게임</button><span class="surf-tip">방향키/WASD · <b>Space</b> 부스트 · <b>P</b> 일시정지 · <b>M</b> 사운드</span></div>
+    <div class="ap-controls surf-controls">
+     <div class="ap-direction" role="group" aria-label="방향 조작"><button type="button" data-dir="up" aria-label="위(가속)">↑</button><button type="button" data-dir="left" aria-label="왼쪽">←</button><button type="button" data-dir="down" aria-label="아래(감속)">↓</button><button type="button" data-dir="right" aria-label="오른쪽">→</button></div>
+     <button id="surf-boost" class="surf-boost" type="button" aria-label="부스트 발동" data-charges="1"><b aria-hidden="true">⚡</b><span>부스트</span><i class="surf-boost-count" aria-hidden="true">×1</i></button>
+    </div>
+   </div>
+   <p class="ap-status" id="ap-status" role="status" aria-live="polite">게임 준비</p><p class="ap-reward" id="ap-reward" role="status" aria-live="polite"></p>
+  </section>
+  <aside class="ap-side surf-side">
+   <section class="cg-card"><h2>게임 방법</h2><p><b>🌊 넓은 오픈 오션</b> — 모래사장 부두에서 출발해 끝없이 펼쳐진 바다를 카메라가 따라가며 좌우로 자유롭게 카빙! <b>🏁 완주 1,500m</b> — 화면을 가로지르는 결승 라인을 어느 수역으로 통과해도 승리! <b>🌊 무한 모드</b> — 끝없는 바다에서 최고 거리에 도전. <b>🚩 지그재그</b> — 좌우로 번갈아 서는 깃발 게이트를 연속 통과하세요.</p><p>암초·부표·모래섬·유목·요트·물보라를 그리며 달리는 NPC 서퍼에 부딪히면 체력 −1. 아슬아슬하게 스치면 <b>Near Miss +1</b>! 소용돌이는 체력을 깎지 않지만 잠시 감속합니다. 뒤에서 쫓아오는 🦑 크라켄을 부스트·가속으로 따돌기세요 — 잡히면 게임 오버!</p></section>
+   <section class="cg-card"><h2>아이템</h2><p>🐚 조개(연속 획득 콤보 보너스) · 🌊 점프대(약 1.15초 공중에서 장애물 회피) · ⚡ 부스트 번개(충전 최대 3, 발동 시 고속·장애물 면역) · ♥ 하트(체력 +1, 최대 3)</p></section>
+   <section class="cg-card"><h2>조작</h2><p>좌우 방향키/A·D로 부드럽게 카빙(각도에 따라 횡속도·물보라가 달라짐), 위·아래/W·S 가속·감속, <b>Space·Shift 또는 ⚡ 부스트 버튼</b>. 모바일에서는 화면을 좌우로 <b>드래그</b>해 손가락 위치만큼 각도를 꺾거나 방향 버튼·부스트 버튼을 누르세요. <b>P</b> 일시정지 · <b>M</b> 사운드.</p></section>
+   <section class="cg-card"><h2>코인 · XP</h2><p>완주 승리하면 10코인 · 10 XP, 패배하면 1 XP를 지급합니다. 로그인 후 이용할 수 있습니다.</p><p class="cg-note">모드별 최고 기록과 선택한 서퍼·사운드 설정은 이 기기에만 저장됩니다.</p></section>
+  </aside>
  </div></main>
- <script type="module" src="assets/js/classic/arcade-puzzles.js?v=20270102surf2"></script>
+ <script type="module" src="assets/js/classic/arcade-puzzles.js?v=20270102surf3"></script>
 </body></html>
