@@ -8,6 +8,7 @@ import { getPhysics, formatSpecLine, MISSING_SPECS } from './vehicle-physics.js?
 import { WORLD_HALF, clamp } from './map.js?v=20261224npc1';
 
 import { BOARD_SECONDS, standPoint, approachPath, sampleBoard } from './character-motion.js?v=20270101motion1';
+import {bodyOf,obbContact,resolveContact} from './openworld-physics.js?v=20270101traffic2';
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 // ★ busan6: 차량 충돌 캡슐 — 4개 원(앞·앞안쪽·뒤안쪽·뒤)으로 차체 전장을 빈틈없이 덮는다.
@@ -49,7 +50,14 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   const MAX_CARS = 3;
   const cars = []; // { serial, def, physics, model, x, y, z, heading, vx, vz, steer, wheelAngle, ... }
   let active = null, transition = null;
-  controls.setVehicleProvider?.(()=>cars);
+  const traffic=world.roads?.traffic, fleeing=[];
+  let collisionCars=[];
+  const ownedBodies=()=>cars.map(c=>({...bodyOf(c.x,c.z,c.y,c.heading,c.def.W,c.def.L,c.def.H,c.physics.massKg,c.vx,c.vz),def:c.def}));
+  const refreshCollisionCars=()=>{collisionCars=[...cars,...(traffic?.getBodies?.()||[])];};
+  controls.setVehicleProvider?.(()=>collisionCars);
+  traffic?.setObstacleProvider?.(ownedBodies);
+  traffic?.setPlayerProvider?.(()=>({...controls.player,inCar:!!active&&!transition}));
+  refreshCollisionCars();
   const boardingPose={}, localVec=new T.Vector3(), wheelL=new T.Vector3(), wheelR=new T.Vector3();
   let serial = 0;
   let clock = 0;
@@ -246,7 +254,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const i = cars.indexOf(inst);
     if (i >= 0) cars.splice(i, 1);
     if (active === inst) exit(true);
-    disposeCar(inst);
+    disposeCar(inst);refreshCollisionCars();
   }
   function summon(id) {
     const def = VEHICLE_MAP[id];
@@ -269,23 +277,59 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const spP = pushOutOfBuildings(sp0.x, sp0.z, Rsp, sp0.heading, def);
     const sp = { ...sp0, x: spP.x, z: spP.z };
     const gi = world.groundInfo(sp.x, sp.z);
+    const inst=makeInst(def,model,physics,{...sp,y:gi.y});
+    emit('summon', { id, name: def.name, count: cars.length, max: MAX_CARS, onRoad: sp.onRoad, roadName: sp.roadName || '', physics, shifter:inst.shifter });
+    return inst;
+  }
+
+  function makeInst(def,model,physics,sp,taken=false){
+    const id=def.id;
     const shifter = shifterTypeOf(id);
     const gearCount = shifter === 'manual' ? manualGearCountOf(id, physics) : 1;
     const gearLimits = {};
     for (let g = 1; g <= gearCount; g++) gearLimits[g] = physics.vmaxMs * Math.pow(g / gearCount, 0.9); // 단수별 상한 속도(m/s)
     const inst = {
       serial: ++serial, def, physics, model,
-      x: sp.x, y: gi.y, z: sp.z, heading: sp.heading,
+      x: sp.x, y: sp.y, z: sp.z, heading: sp.heading,
       vx: 0, vz: 0, vF: 0, vR: 0, steer: 0, steerAngle: 0, wheelAngle: 0,
       handbrake: false, lights: false, signal: 'off', onRoad: sp.onRoad, roadName: sp.roadName || '',
       ignition: !ignitionRequired, gear: manualGear ? (shifter === 'manual' ? 'N' : 'P') : 'D', sideBrake: false,
       shifter, gearCount, gearLimits, lastShiftHintGear: null,
-      bumps: 0, lastPedKill: 0, doorAmounts: new Array(model.doors?.length||4).fill(0), parkedLight: null,
+      taken, bumps: 0, lastPedKill: 0, doorAmounts: new Array(model.doors?.length||4).fill(0), parkedLight: null,
     };
     cars.push(inst);
-    applyPose(inst, 0, true);
-    emit('summon', { id, name: def.name, count: cars.length, max: MAX_CARS, onRoad: sp.onRoad, roadName: sp.roadName || '', physics, shifter });
+    applyPose(inst, 0, !taken);refreshCollisionCars();
     return inst;
+  }
+  function claimTraffic(candidate){
+    const t=traffic?.take?.(candidate.trafficId);if(!t)return null;
+    while(cars.length>=MAX_CARS){const victim=cars.find(c=>c!==active);if(!victim)break;removeCar(victim);}
+    scene.add(t.model.g,t.driverRig.group);
+    const inst=makeInst({...t.def,color:'#'+t.color.toString(16).padStart(6,'0')},t.model,t.physics,{...t,onRoad:true,roadName:t.road},true);
+    inst.driverRig=t.driverRig;inst.trafficId=t.trafficId;inst.ignition=true;inst.gear=inst.shifter==='manual'?'1':'D';
+    refreshCollisionCars();return inst;
+  }
+  function releaseDriver(inst,point){
+    const actor=inst.driverRig;if(!actor)return;inst.driverRig=null;
+    actor.endBoardPose?.();
+    const stand=standPoint(point),w=worldXZ(inst,stand.x,stand.z);
+    actor.group.position.set(w.x,world.groundInfo(w.x,w.z).y,w.z);
+    fleeing.push({actor,x:w.x,z:w.z,y:actor.group.position.y,yaw:inst.heading+point.side*Math.PI/2,life:10,phase:0});
+    while(fleeing.length>3){const old=fleeing.shift();old.actor.releaseOutfit?.();old.actor.group.removeFromParent();}
+  }
+  function updateFlee(dt){
+    for(let i=fleeing.length-1;i>=0;i--){
+      const f=fleeing[i];f.life-=dt;
+      if(f.life<=0||Math.hypot(f.x-controls.player.x,f.z-controls.player.z)>80){f.actor.releaseOutfit?.();f.actor.group.removeFromParent();fleeing.splice(i,1);continue;}
+      let moved=false;
+      for(const turn of [0,.65,-.65,1.35,-1.35]){
+        const yaw=f.yaw+turn,x=f.x+Math.sin(yaw)*3.4*dt,z=f.z+Math.cos(yaw)*3.4*dt,gi=world.groundInfo(x,z);
+        if((gi.water&&!gi.bridge)||Math.abs(gi.y-f.y)>1||controls.isSolidAt?.(x,z,gi.y))continue;
+        f.x=x;f.z=z;f.y=gi.y;f.yaw=yaw;moved=true;break;
+      }
+      f.phase+=dt*14;f.actor.group.position.set(f.x,f.y,f.z);f.actor.group.rotation.y=f.yaw;
+      f.actor.update(dt,{phase:f.phase,moving:moved,running:moved,onGround:true,speed:moved?3.4:0,facingYaw:f.yaw});
+    }
   }
 
   /* ==================== 탑승 / 하차 ==================== */
@@ -293,11 +337,13 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const p = controls.player;
     let best = null, bd = maxDist;
     for (const c of cars) {
+      if(Math.abs(c.y-p.y)>1.7)continue;
       const dx = c.x - p.x, dz = c.z - p.z;
       const d = Math.hypot(dx, dz) - Math.min(1.2, c.def.L * 0.18);
       if (d < bd) { bd = d; best = c; }
     }
-    return best;
+    const npc=traffic?.nearest?.(p.x,p.y,p.z,bd);
+    return npc||best;
   }
   function nearCar() { return !active && !!nearestCar(7.2); }
   const driverPoint = inst => inst.model.boardingPoints?.find(p=>p.front&&p.side<0);
@@ -321,7 +367,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return true;
   }
   function stopCar(inst){
-    inst.vx=inst.vz=inst.vF=inst.vR=0;inst.steer=0;inst.steerAngle=0;
+    inst.vx=inst.vz=inst.vF=inst.vR=0;inst.steer=0;inst.steerAngle=0;inst.longAccel=0;
     inst.sideBrake=false;inst.signal='off';inst.handbrake=false;
     releaseInputs(); controls.releaseInputs?.();
     inst.doorAmounts.fill(0);
@@ -329,7 +375,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   }
   function enter(inst) {
     if (!inst) inst=nearestCar(7.2);
-    if(!inst||active||!rig||!cars.includes(inst))return false;
+    const taking=inst?.source==='traffic';
+    if(!inst||active||!rig||(!taking&&!cars.includes(inst)))return false;
+    if(taking){inst=traffic?.prepare?.(inst.trafficId);if(!inst)return false;}
     const p=controls.player, point=driverPoint(inst);
     if(!point||!p.onGround||p.swim||controls.state.fly||Math.hypot(p.x-inst.x,p.z-inst.z)>9){
       toast?.('지면에서 차량에 가까이 접근하세요.');return false;
@@ -338,34 +386,36 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     if(!clearBoardGround(inst,stand.x,stand.z)){toast?.('운전석 문 앞 공간이 막혀 있습니다.');return false;}
     const route=approachPath(start,stand,inst.def.W,inst.def.L,(x,z)=>clearBoardGround(inst,x,z));
     if(!route){toast?.('운전석까지 안전한 통로가 없습니다. 차 옆으로 이동하세요.');return false;}
+    if(taking){inst=claimTraffic(inst);if(!inst)return false;}
     active=inst;inst.model.g.visible=true;stopCar(inst);
-    if(ignitionRequired)inst.ignition=false;
-    if(manualGear)inst.gear=inst.shifter==='manual'?'N':'P';
+    if(!taking&&ignitionRequired)inst.ignition=false;
+    if(!taking&&manualGear)inst.gear=inst.shifter==='manual'?'N':'P';
     inst.lastShiftHintGear=null;
-    transition={kind:'enter',point,route,idx:1,x:start.x,z:start.z,time:0,stage:'approach'};
+    transition={kind:'enter',point,route,idx:1,x:start.x,z:start.z,time:0,stage:taking?'driverExit':'approach',taking};
     rig.group.visible=true;rig.weaponMount.visible=false;
     controls.cam.targetDist=5.1;
-    toast?.('차량 탑승 중…');return true;
+    toast?.(taking?'운전자 하차 및 차량 탈취 중…':'차량 탑승 중…');return true;
   }
   function finishEnter(inst){
-    transition=null;stopCar(inst);
+    const taken=!!transition?.taking;transition=null;stopCar(inst);
     controls.cam.yaw=inst.heading+Math.PI;controls.cam.pitch=.20;
     controls.cam.targetDist=Math.min(14,Math.max(7.5,inst.def.L*1.75));camInit=false;
-    emit('enter',{id:inst.def.id,name:inst.def.name,ignition:!!inst.ignition,gear:inst.gear,shifter:inst.shifter,gearCount:inst.gearCount});
+    emit('enter',{id:inst.def.id,name:inst.def.name,ignition:!!inst.ignition,gear:inst.gear,shifter:inst.shifter,gearCount:inst.gearCount,taken});
   }
-  function poseBoard(inst,point,time,dt){
+  function poseBoard(inst,point,time,dt,actor=rig){
     const p=controls.player,v=sampleBoard(point,time,boardingPose);
     inst.doorAmounts[point.slot]=v.door;
     if(transition)applyPose(inst,0,false);
     const w=worldXZ(inst,v.x,v.z),gi=v.inside>.999?null:world.groundInfo(w.x,w.z);
-    const scale=rig.model.scale.y;
+    const scale=actor.model.scale.y;
     // The pelvis reaches the actual cushion; root elevation is derived from the pose.
     const hip=.98+(.59-.98)*v.sit;
     localVec.set(v.x,point.seatY+.075*scale-hip*scale,v.z);
     inst.model.g.localToWorld(localVec);
     const ground=gi?.y??inst.y,rootY=ground+(localVec.y-ground)*v.inside;
-    p.x=w.x;p.y=rootY;p.z=w.z;p.facingYaw=inst.heading+v.yaw;p.moving=false;p.running=false;p.speed=0;p.onGround=true;p.swim=false;p.vy=0;
-    rig.group.position.set(w.x,rootY,w.z);rig.group.rotation.y=p.facingYaw;rig.group.visible=true;
+    const yaw=inst.heading+v.yaw;
+    if(actor===rig){p.x=w.x;p.y=rootY;p.z=w.z;p.facingYaw=yaw;p.moving=false;p.running=false;p.speed=0;p.onGround=true;p.swim=false;p.vy=0;}
+    actor.group.position.set(w.x,rootY,w.z);actor.group.rotation.y=yaw;actor.group.visible=true;
     v.legDown=(point.seatY+.075*scale-point.floorY-.10*scale)/scale;
     v.legForward=.41;
     v.roofDuck=clamp(Math.acos(clamp((point.ceiling-point.seatY-.27*scale)/(.54*scale),0,1))-.08,0,.66);
@@ -373,11 +423,19 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       inst.model.steering.localToWorld(wheelL.set(-.115,0,0));inst.model.steering.localToWorld(wheelR.set(.115,0,0));
       v.wheelL=wheelL;v.wheelR=wheelR;
     }else{v.wheelL=v.wheelR=null}
-    rig.boardPose(dt,v);
+    actor.boardPose(dt,v);
   }
   function updateTransition(dt){
     const inst=active,tr=transition,p=controls.player;
-    if(tr.stage==='approach'){
+    if(tr.stage==='driverExit'){
+      rig.update(dt,{moving:false,onGround:true,facingYaw:p.facingYaw});
+      tr.time=Math.min(BOARD_SECONDS,tr.time+dt);
+      if(inst.driverRig)poseBoard(inst,tr.point,BOARD_SECONDS-tr.time,dt,inst.driverRig);
+      if(tr.time>=BOARD_SECONDS){releaseDriver(inst,tr.point);tr.stage='driverClear';tr.time=0;}
+    }else if(tr.stage==='driverClear'){
+      rig.update(dt,{moving:false,onGround:true,facingYaw:p.facingYaw});
+      tr.time+=dt;if(tr.time>=.65){tr.stage='approach';tr.time=0;}
+    }else if(tr.stage==='approach'){
       const target=tr.route[tr.idx];
       const dx=target.x-tr.x,dz=target.z-tr.z,len=Math.hypot(dx,dz),step=Math.min(len,2.0*dt);
       if(len>1e-5){tr.x+=dx/len*step;tr.z+=dz/len*step;}
@@ -441,6 +499,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     return { x: pushed.x, z: pushed.z };
   }
   function finishExit(inst,spot){
+    if(inst.driverRig)releaseDriver(inst,driverPoint(inst));
     stopCar(inst);applyPose(inst,0,false);active=null;transition=null;inst.parkedLight=null;
     if(ignitionRequired)inst.ignition=false;
     if(manualGear)inst.gear=inst.shifter==='manual'?'N':'P';
@@ -579,6 +638,11 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
         else { vF -= Math.min(P.aGrip * 0.62, (P.powerW * P.eff * 0.75) / (P.massKg * Math.max(3.5, Math.abs(vF)))) * (-thr) * dt; reversing = vF < -0.1; }
       }
     }
+    // Longitudinal gravity along the road slope (SI units); service/parking brake holds.
+    const gh=def.WB*.5;
+    const rise=world.groundInfo(inst.x+fx*gh,inst.z+fz*gh).y-world.groundInfo(inst.x-fx*gh,inst.z-fz*gh).y;
+    if(!hand&&!(braking&&Math.abs(vF)<.3))vF-=9.81*Math.sin(Math.atan2(rise,def.WB))*dt;
+    inst.longAccel=(inst.longAccel||0)+((vF-vF0)/dt-(inst.longAccel||0))*Math.min(1,dt*5);
     // 공기저항 + 구름저항
     vF -= P.dragK * vF * Math.abs(vF) * dt;
     {
@@ -636,6 +700,10 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     const moveDist = Math.hypot(inst.vx, inst.vz) * dt;
     const nSub = Math.max(1, Math.min(32, Math.ceil(moveDist / 0.35)));
     const subDt = dt / nSub;
+    const trafficBodies=traffic?.getBodies?.()||[];
+    const otherBodies=cars.filter(c=>c!==inst).map(c=>bodyOf(c.x,c.z,c.y,c.heading,c.def.W,c.def.L,c.def.H,c.physics.massKg,c.vx,c.vz));
+    const contacts=trafficBodies.concat(otherBodies),hitIds=new Set();
+    const a=bodyOf(px,pz,inst.y,inst.heading,def.W,def.L,def.H,P.massKg,inst.vx,inst.vz);
     for (let s = 0; s < nSub; s++) {
       const sx0 = px, sz0 = pz;
       px += inst.vx * subDt; pz += inst.vz * subDt;
@@ -661,6 +729,18 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
         }
         if (!anyHit) break;
       }
+      // Vehicle OBB contact at every substep; AI keeps its lane and brakes on impact.
+      for(const b of contacts){
+        if(Math.abs(px-b.x)>8||Math.abs(pz-b.z)>8)continue;
+        Object.assign(a,{x:px,z:pz,y:world.groundInfo(px,pz).y,vx:inst.vx,vz:inst.vz});
+        const hit=obbContact(a,b);if(!hit)continue;
+        const bb={...b},npc=b.id!==undefined,r=resolveContact(a,bb,hit,{staticB:!npc});
+        if(npc){a.x-=hit.nx*(hit.depth+.02)*a.mass/(a.mass+b.mass);a.z-=hit.nz*(hit.depth+.02)*a.mass/(a.mass+b.mass);}
+        if(world.obstacleAt?.(a.x,a.z,R)){px=sx0;pz=sz0;inst.vx=inst.vz=0;}
+        else {px=a.x;pz=a.z;inst.vx=a.vx;inst.vz=a.vz;}
+        if(r.relativeSpeed>1.2){bump('traffic',r.relativeSpeed);if(npc&&!hitIds.has(b.id)){hitIds.add(b.id);traffic.impact?.(b.id,r.relativeSpeed);}}
+        inst.bumps++;
+      }
       // 물 진입 차단 — 이미 물 안이면 빠져나올 수 있게 허용
       const giS = world.groundInfo(px, pz);
       if (giS.water && !giS.bridge && !inWaterNow) { px = sx0; pz = sz0; inst.vx *= 0.1; inst.vz *= 0.1; collided = true; }
@@ -670,28 +750,6 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     }
     const giN = world.groundInfo(px, pz);
 
-    // NPC 교통 차량 충돌
-    const traffic = world.roads?.traffic?.getPositions ? world.roads.traffic.getPositions() : null;
-    if (traffic) {
-      const speedNow = Math.hypot(inst.vx, inst.vz);
-      for (let i = 0; i < traffic.length; i++) {
-        const c = traffic[i];
-        if (Math.abs(c.x - px) > 12 || Math.abs(c.z - pz) > 12) continue;
-        for (const off of capOffs) {
-          const cx = px + fxn * off, cz = pz + fzn * off;
-          const rad = R + Math.min(2.0, c.len * 0.24 + 0.8);
-          const dx = cx - c.x, dz = cz - c.z;
-          const d = Math.hypot(dx, dz);
-          if (d < rad && d > 1e-4) {
-            const nx = dx / d, nz = dz / d, pen = rad - d;
-            px += nx * pen; pz += nz * pen;
-            const vn = inst.vx * nx + inst.vz * nz;
-            if (vn < 0) { inst.vx -= nx * vn * 1.3; inst.vz -= nz * vn * 1.3; if (speedNow > 1.5) bump('traffic', speedNow); }
-            inst.vx *= 0.94; inst.vz *= 0.94;
-          }
-        }
-      }
-    }
     // 보행자 충돌
     if (npcs?.npcs) {
       const speedNow = Math.hypot(inst.vx, inst.vz);
@@ -764,8 +822,9 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
     g.position.set(inst.x, inst.y, inst.z);
     g.rotation.order = 'YXZ';
     // 미세 서스펜션: 가속/제동 피치
-    const accelPitch = clamp((inst.braking ? 0.012 : 0) + (Math.abs(inst.vF) > 0.1 ? -Math.sign(inst.vF) * 0 : 0), -0.02, 0.02);
-    g.rotation.set(pitch + accelPitch, h, roll);
+    const accelPitch=clamp(-(inst.longAccel||0)*.003,-.035,.035);
+    const lateralRoll=clamp(inst.steerAngle*Math.abs(inst.vF)*.007,-.045,.045);
+    g.rotation.set(pitch+accelPitch,h,roll+lateralRoll);
     // 바퀴: 모델 자체 update로 조향·깜빡이·라이트 갱신 후 회전각을 주행 속도에 맞춰 덮어쓴다
     try {
       inst.model.update(dt || 0, {
@@ -822,7 +881,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function update(dt) {
     if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
     dt = Math.min(dt, 0.05);
-    clock += dt;
+    clock += dt;refreshCollisionCars();updateFlee(dt);
     let moving = false;
     if (active) {
       if(transition){updateTransition(dt);return true;}
@@ -861,7 +920,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function getState() {
     const inst = active, near=inst?null:nearestCar(7.2);
     return {
-      driving: !!inst && transition?.kind!=='enter', transition: transition?.kind||null, activeSerial: inst?.serial ?? null,
+      driving: !!inst && transition?.kind!=='enter', transition: transition?.kind||null, taking:!!transition?.taking, activeSerial: inst?.serial ?? null,
       carId: inst?.def.id ?? null, name: inst?.def.name ?? null,
       x: inst ? +inst.x.toFixed(2) : null, y: inst ? +inst.y.toFixed(2) : null, z: inst ? +inst.z.toFixed(2) : null,
       heading: inst ? +inst.heading.toFixed(3) : null,
@@ -874,7 +933,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
       clutch: !!manualGear && !!inst && (clutchBtn || !!(controls.keys && (controls.keys.has('KeyC') || controls.keys.has('ShiftLeft')))), engineRev: inst ? +(inst.engineRev || 0).toFixed(2) : 0,
       steerAngle: inst ? +inst.steerAngle.toFixed(3) : 0, mode: manualGear ? 'classroom' : 'arcade',
       onRoad: !!inst?.onRoad, roadName: inst?.roadName || '',
-      nearCar: near ? { id:near.def.id,name:near.def.name,dist:+Math.hypot(near.x-controls.player.x,near.z-controls.player.z).toFixed(2) } : null,
+      nearCar: near ? { id:near.def.id,name:near.def.name,occupied:!!near.occupied,dist:+Math.hypot(near.x-controls.player.x,near.z-controls.player.z).toFixed(2) } : null,
       cars: cars.map((c) => ({ serial: c.serial, id: c.def.id, name: c.def.name, x: +c.x.toFixed(2), z: +c.z.toFixed(2), heading: +c.heading.toFixed(3), active: c === active })),
       count: cars.length, max: MAX_CARS,
       physics: inst ? inst.physics : null,
@@ -934,7 +993,7 @@ export function createDriveSystem({ scene, camera, world, controls, rig, weapons
   function toggleSideBrake() { return active ? setSideBrake(!active.sideBrake) : false; }
   function setSignal(mode) { if (!active) return 'off'; const m = signalModes.includes(mode) ? mode : 'off'; active.signal = m; emit('signal', { signal: m }); return m; }
   function toggleSignal(mode) { if (!active) return 'off'; const cur = active.signal; return setSignal(cur === mode && mode !== 'off' ? 'off' : mode); }
-  function clearAll() { for (const c of [...cars]) removeCar(c); active = null; handbrakeBtn = false; clutchBtn = false; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; }
+  function clearAll() { for (const c of [...cars]) removeCar(c);for(const f of fleeing){f.actor.releaseOutfit?.();f.actor.group.removeFromParent();}fleeing.length=0; active = null; handbrakeBtn = false; clutchBtn = false; pedalAccel = pedalBrake = false; uiSteer = 0; uiSteerActive = false; }
   const carList = () => CARS.map((d) => { const p = getPhysics(d.id); return { id: d.id, name: d.name, en: d.en, cat: d.cat, era: d.era, color: d.color, vmaxKmh: p ? p.vmaxKmh : 0, t100: p ? (p.t100Target !== null ? p.t100Target : p.t50Target !== null ? p.t50Target : p.t100) : 0, t100Target: p ? p.t100Target : null, t50Target: p ? p.t50Target : null, powerText: p?.powerText || '', driveText: p?.driveText || '', gearText: p?.gearText || '', shifter: shifterTypeOf(d.id), gearCount: shifterTypeOf(d.id) === 'manual' ? manualGearCountOf(d.id, p) : 1 }; });
 
   return {

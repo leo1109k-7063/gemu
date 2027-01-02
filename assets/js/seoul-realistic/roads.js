@@ -4,10 +4,11 @@ import {
   roads as ROAD_DEFS, junctions, LANE_W, terrainHeight, riverRel, roadSampleLift,
   DECK_Y, WATER_Y, WORLD_HALF, clamp, hash2,
 } from './map.js?v=20261224npc1';
-import { buildTraffic } from './vehicles.js?v=20261224npc1';
+import { buildTraffic } from './vehicles.js?v=20270101traffic2';
+import {buildSignalHeads} from './signal-heads.js?v=20270101traffic2';
+import {configureSignalGroup,movementPhase,signalState} from '../busan-realistic/signal-controller.js?v=20270101traffic2';
 import {
   asphaltTextures, sidewalkTextures, arrowTexture, speedSignTexture, roadNumberTexture,
-  trafficLightTexture,
 } from './textures.js?v=20261224npc1';
 
 const UP = [0, 1, 0];
@@ -197,8 +198,6 @@ export function buildRoads(scene, opts = {}) {
     yellow: new T.MeshLambertMaterial({ color: 0xf3c520, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     blue: new T.MeshLambertMaterial({ color: 0x2d7fe3, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     lamp: new T.MeshStandardMaterial({ color: 0xfff1c8, emissive: 0xffd98a, emissiveIntensity: 0.15, roughness: 0.4 }),
-    signalGreen: new T.MeshBasicMaterial({ map: trafficLightTexture('green'), side: T.DoubleSide, toneMapped: false }),
-    signalRed: new T.MeshBasicMaterial({ map: trafficLightTexture('red'), side: T.DoubleSide, toneMapped: false }),
     fountain: new T.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false }),
     // 반포대교 무지개분수 — 낮엔 물보라, 밤엔 8색 무지개 조명
     fn: [0xdff2ff, 0xe6f6ff, 0xd4efff, 0xeaf8ff, 0xd9f3ff, 0xe2f5ff, 0xcdeaff, 0xe8f7ff].map((c) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false })),
@@ -209,7 +208,7 @@ export function buildRoads(scene, opts = {}) {
     asphalt: new MeshBuilder(), sidewalk: new MeshBuilder(), curb: new MeshBuilder(), median: new MeshBuilder(),
     concrete: new MeshBuilder(), concreteLight: new MeshBuilder(), steel: new MeshBuilder(), redSteel: new MeshBuilder(),
     archSteel: new MeshBuilder(), white: new MeshBuilder(), yellow: new MeshBuilder(), blue: new MeshBuilder(),
-    signalGreen: new MeshBuilder(), signalRed: new MeshBuilder(), fountain: new MeshBuilder(), flame: new MeshBuilder(),
+    fountain: new MeshBuilder(), flame: new MeshBuilder(),
     fn: Array.from({ length: 8 }, () => new MeshBuilder()), lamp: new MeshBuilder(),
     signs: { 50: new MeshBuilder(), 60: new MeshBuilder(), 70: new MeshBuilder(), 80: new MeshBuilder() },
     numbers: { 50: new MeshBuilder(), 60: new MeshBuilder(), 70: new MeshBuilder(), 80: new MeshBuilder() },
@@ -223,7 +222,7 @@ export function buildRoads(scene, opts = {}) {
 
   for (const def of ROAD_DEFS) {
     const info = sampleRoad(def);
-    roadInfos.push(info);
+    roadInfos.push(info);info.signals=[];info.cuts=[];
     if (def.kind === 'bridge') bridgeInfos.push(info);
     const s = info.samples, hw = info.hw, sw = info.sw, mw = info.medianW / 2;
     const yBase = 0;
@@ -321,7 +320,9 @@ export function buildRoads(scene, opts = {}) {
     return { sJ: p.dist + proj, d: best };
   }
 
+  const signalSpots=[],signalGroups=[];
   for (const j of junctions) {
+    const g={...j,id:signalGroups.length,approaches:[]};signalGroups.push(g);
     const passing = [];
     for (const info of roadInfos) {
       if (info.def.kind === 'expressway' || info.def.kind === 'bridge') continue;
@@ -331,6 +332,8 @@ export function buildRoads(scene, opts = {}) {
     for (const { info, sJ } of passing) {
       const def = info.def, s = info.samples, hw = info.hw, mw = info.medianW / 2;
       const innerEdge = def.median ? mw : 0;
+      const center=sampleAtDist(s,sJ),axis=Math.abs(center.tx)>=Math.abs(center.tz)?0:1;
+      if(def.lanes<4&&passing.length<2)continue;
       const CW_OFF = 21, CW_LEN = 4.8;
       for (const dir of [-1, 1]) {
         const sc = sJ + dir * CW_OFF;
@@ -338,14 +341,18 @@ export function buildRoads(scene, opts = {}) {
         crosswalkAt(B.white, info, sc, CW_LEN);
         // 정지선 (교차로 들어가는 방향 차로 절반)
         const stopD = sc + dir * (CW_LEN / 2 + 2.4);
-        if (stopD > 3 && stopD < info.length - 3) stopLineAt(B.white, info, stopD, dir, innerEdge);
+        if (stopD > 3 && stopD < info.length - 3){
+          stopLineAt(B.white,info,stopD,-dir,innerEdge);
+          const a={group:g,info,axis,dir:-dir,d:stopD,shape:def.lanes>=4?'four':'three'};
+          if(addTrafficLight(B,info,stopD,-dir,a)){info.signals.push(a);g.approaches.push(a);}
+        }
         // 직진/좌회전/우회전 화살표
         const arrowD = sc + dir * (CW_LEN / 2 + 14);
         if (arrowD > 4 && arrowD < info.length - 4) {
           const lanes = def.lanes / 2;
           for (let l = 0; l < lanes; l++) {
             // dir=+1 진행 차량의 오른쪽은 +n 쪽
-            const sideRight = dir === 1 ? 1 : -1;
+            const sideRight = dir === 1 ? -1 : 1;
             const laneOff = sideRight * (innerEdge + l * LANE_W + LANE_W / 2);
             let type = 'straight';
             if (!def.median && lanes >= 3) {
@@ -356,14 +363,13 @@ export function buildRoads(scene, opts = {}) {
               else if (l === lanes - 1 && !def.busLane) type = 'right';
             }
             const sd = sampleAtDist(s, arrowD);
-            addRoadDecal(B.arrows[type], sd, laneOff, 2.0, 5.2, sd.y + 0.065, dir);
+            addRoadDecal(B.arrows[type], sd, laneOff, 2.0, 5.2, sd.y + 0.065, -dir);
           }
         }
       }
-      // 신호등 (교차로 모서리 2곳)
-      addTrafficLight(B, info, sJ - CW_OFF - 5, 1);
-      addTrafficLight(B, info, sJ + CW_OFF + 5, -1);
+      info.cuts.push([Math.max(0,sJ-CW_OFF),Math.min(info.length,sJ+CW_OFF)]);
     }
+    if(g.approaches.length)configureSignalGroup(g);
   }
 
   function crosswalkAt(builder, info, sc, len) {
@@ -392,7 +398,7 @@ export function buildRoads(scene, opts = {}) {
       [b.x + b.nx * hi, y, b.z + b.nz * hi], [b.x + b.nx * lo, y, b.z + b.nz * lo],
     );
   }
-  function addTrafficLight(B, info, d, dir) {
+  function addTrafficLight(B, info, d, dir, approach) {
     if (d < 4 || d > info.length - 4) return;
     const sd = sampleAtDist(info.samples, d);
     const hw = info.hw, sw = Math.max(1.5, info.sw);
@@ -404,22 +410,8 @@ export function buildRoads(scene, opts = {}) {
     const armLen = Math.min(hw * 0.7, 9);
     const armEndX = bx - sd.nx * side * armLen, armEndZ = bz - sd.nz * side * armLen;
     addStrut(B.steel, [bx, by + 6.1, bz], [armEndX, by + 6.1, armEndZ], 0.09);
-    // 신호등 헤드 사각 박스
-    const hx = bx - sd.nx * side * (armLen * 0.82), hz = bz - sd.nz * side * (armLen * 0.82);
-    B.steel.box(hx, by + 5.9, hz, 1.55, 0.55, 0.3, Math.atan2(sd.tx, sd.tz));
-    // 3구 신호면 (양방향)
-    const sign = B.signalGreen;
-    const w = 1.4, h = 0.42, yy = by + 5.9;
-    for (const face of [1, -1]) {
-      const fx = hx + sd.tx * 0.17 * face, fz = hz + sd.tz * 0.17 * face;
-      // 법선 = ±tangent. quadN으로 CCW
-      const rx = sd.nx * w / 2, rz = sd.nz * w / 2;
-      const p0 = [fx - rx, yy - h / 2, fz - rz], p1 = [fx + rx, yy - h / 2, fz + rz];
-      const p2 = [fx + rx, yy + h / 2, fz + rz], p3 = [fx - rx, yy + h / 2, fz - rz];
-      const nn = [sd.tx * face, 0, sd.tz * face];
-      if (face === 1) sign.quadN(p0, p1, p2, p3, nn, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-      else sign.quadN(p1, p0, p3, p2, nn, [[1, 0], [0, 0], [0, 1], [1, 1]]);
-    }
+    const hx=bx-sd.nx*side*(armLen*.82),hz=bz-sd.nz*side*(armLen*.82);
+    signalSpots.push({hx,hz,centerY:by+5.9,y:by,tx:sd.tx,tz:sd.tz,dir,approach});return true;
   }
 
   // 노면 데칼(평면 쿼드에 UV 0..1)
@@ -492,8 +484,6 @@ export function buildRoads(scene, opts = {}) {
   add(B.white, mats.white, 'white');
   add(B.yellow, mats.yellow, 'yellow');
   add(B.blue, mats.blue, 'blue');
-  add(B.signalGreen, mats.signalGreen, 'signalGreen');
-  add(B.signalRed, mats.signalRed, 'signalRed');
   add(B.fountain, mats.fountain, 'fountain');
   for (let i = 0; i < 8; i++) add(B.fn[i], mats.fn[i], 'fountain-rainbow' + i);
   add(B.lamp, mats.lamp, 'bridgeLamps');
@@ -509,7 +499,8 @@ export function buildRoads(scene, opts = {}) {
   }
 
   // ---------- 차량 트래픽 (간선도로 위 GTA식 흐름) ----------
-  const traffic = buildTraffic(group, roadInfos, { low, mobile: !!opts.mobile, count: opts.vehicleCount });
+  let clock=0;const updateHeads=buildSignalHeads(group,signalSpots);
+  const traffic = buildTraffic(group, roadInfos, { low, mobile: !!opts.mobile, count: opts.vehicleCount,signalPhase:(a,t,intent)=>movementPhase(a,clock,intent) });
 
   // ---------- 브리지 높이 조회 ----------
   function bridgeHeightAt(x, z) {
@@ -538,7 +529,7 @@ export function buildRoads(scene, opts = {}) {
   }
 
   function update(dt, focusPos) {
-    traffic.update(dt, focusPos);
+    clock+=dt;updateHeads(clock);traffic.update(dt, focusPos);
   }
   function setNight(k) {
     // k: 0(낮) ~ 1(밤)
@@ -557,7 +548,7 @@ export function buildRoads(scene, opts = {}) {
 
   return {
     group, roadInfos, bridgeInfos, mats, lampCount: lampSpots.length, signCount: signPosts.length,
-    traffic, bridgeHeightAt, update, setNight,
+    traffic, bridgeHeightAt, update, setNight,signalHeads:signalSpots,junctionIndex:{groups:signalGroups,phase:movementPhase,signalState},
   };
 }
 

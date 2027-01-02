@@ -89,7 +89,7 @@ export function createControls({ camera, dom, map, world, rig, isTouch }) {
     }
     // Parked cars use their own oriented body bounds; boarding temporarily owns the motion.
     for(const car of vehicleProvider()){
-      if(y>car.y+car.def.H-.08||y+PLAYER_H<car.y)continue;
+      if(Math.abs(x-car.x)>car.def.L/2+car.def.W/2+PLAYER_R||Math.abs(z-car.z)>car.def.L/2+car.def.W/2+PLAYER_R||y>car.y+car.def.H-.08||y+PLAYER_H<car.y)continue;
       const c=Math.cos(car.heading),s=Math.sin(car.heading),dx=x-car.x,dz=z-car.z;
       const lx=c*dx-s*dz,lz=s*dx+c*dz,hx=car.def.W/2,hz=car.def.L/2;
       const qx=clamp(lx,-hx,hx),qz=clamp(lz,-hz,hz),ox=lx-qx,oz=lz-qz;

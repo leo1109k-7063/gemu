@@ -9,7 +9,7 @@ import {
   facadeTextures, waterTextures, cloudTexture, glowTexture, grassTexture, roofTexture,
   sidewalkTextures,
 } from './textures.js?v=20261224npc1';
-import { buildRoads } from './roads.js?v=20261224npc1';
+import { buildRoads } from './roads.js?v=20270101traffic2';
 import { buildLandmarks } from './landmarks.js?v=20261228human4fix3';
 
 export const TIME_PRESETS = {

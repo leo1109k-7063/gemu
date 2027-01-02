@@ -5,10 +5,11 @@ import {
   DECK_Y, DECK_Y_LOWER, WATER_Y, WORLD_HALF, clamp, hash2,
 } from './map.js?v=20261231busan8';
 import { sampleRoadRibbon, makeFootprintTester, landmarkZones } from './layout.js?v=20261231busan8';
-import { buildTraffic } from './vehicles.js?v=20261231busan8';
+import { buildTraffic } from './vehicles.js?v=20270101traffic2';
+import {buildSignalHeads} from '../seoul-realistic/signal-heads.js?v=20270101traffic2';
+import {configureSignalGroup,signalState,movementPhase} from './signal-controller.js?v=20270101traffic2';
 import {
   asphaltTextures, sidewalkTextures, arrowTexture, speedSignTexture, roadNumberTexture,
-  trafficLightTexture,
 } from '../seoul-realistic/textures.js?v=20261224npc1';
 import { SURFACE_INDEX, loadSurfaceTile } from './realdata.js?v=20261231busan8';
 
@@ -117,9 +118,6 @@ export function buildRoads(scene, opts = {}) {
     concrete: new T.MeshStandardMaterial({ color: 0x8f928f, roughness: .93, side: T.DoubleSide }),
     steel: new T.MeshStandardMaterial({ color: 0x545a60, roughness: .55, metalness: .35, side: T.DoubleSide }),
     lamp: new T.MeshStandardMaterial({ color: 0xfff3ce, emissive: 0xffdfad, emissiveIntensity: .1 }),
-    red: new T.MeshBasicMaterial({ map: trafficLightTexture('red'), toneMapped: false }),
-    yellowSignal: new T.MeshBasicMaterial({ map: trafficLightTexture('yellow'), toneMapped: false }),
-    green: new T.MeshBasicMaterial({ map: trafficLightTexture('green'), toneMapped: false }),
   };
   const infos = ROAD_DEFS.map(def => sampleRoadRibbon(def));
   // Elevation shared at exact OSM segment endpoints. Ground roads follow DEM; grade-separated
@@ -164,12 +162,12 @@ export function buildRoads(scene, opts = {}) {
     } return [...hits.values()];
   }
   const cut = (i, d, pad = 0) => i.cuts.some(([a, b]) => d >= a - pad && d <= b + pad);
-  const phase = (a, t) => { const v = ((t + a.group.id * 5.13) % 70 + 70) % 70, q = (v - (a.axis ? 35 : 0) + 70) % 70; return q < 27 ? 'green' : q < 31 ? 'yellow' : 'red'; };
+  const phase = movementPhase;
   const groups = junctions.map((j, id) => ({ ...j, id, active: j.signal, approaches: [] }));
   for (const i of infos) for (const r of i.def.signals || []) {
-    const [d, dir, axis, id] = r, g = groups[id]; if (!g?.active) continue; const a = { group: g, dir, d, axis, info: i }; i.signals.push(a); g.approaches.push(a);
+    const [d, dir, axis, id] = r, g = groups[id]; if (!g?.active) continue; const a = { group: g, dir, d, axis, info: i,shape:(i.def.oneway?i.def.lanes:Math.floor(i.def.lanes/2))>=2?'four':'three' }; i.signals.push(a); g.approaches.push(a);
   }
-  const junctionIndex = { groups, near, cut, phase };
+  const junctionIndex = { groups, near, cut, phase, signalState };
   const occupiedBuilding = makeFootprintTester(buildings.map(b => ({ ...b, yaw: -b.yaw })));
 
   /* ================= 표면 타일 (SURFACE_TILES) — on-demand fetch + DEM 30m 삼각형 클리핑 ================= */
@@ -253,7 +251,7 @@ export function buildRoads(scene, opts = {}) {
   const signalMarksByChunk = new Map();
   const signalSpots = [];
   for (const info of infos) for (const a of info.signals) {
-    const d = info.def; if (d.walkOnly || d.kind === 'alley') continue; const s = info.samples, p = sampleAtDist(s, a.d), hw = info.hw, dir = a.dir;
+    const d = info.def; if (d.walkOnly || d.kind === 'alley'){a.noHead=true;continue;} const s = info.samples, p = sampleAtDist(s, a.d), hw = info.hw, dir = a.dir;
     let p0 = null, side = dir;
     for (const dd of [0, -dir * 2, -dir * 4, dir * 2, -dir * 7]) for (const off2 of [.45, 1.0, 1.6]) {
       if (p0) continue; const q = sampleAtDist(s, clamp(a.d + dd, 0, info.length)), off = side * (hw + off2), x = q.x + q.nx * off, z = q.z + q.nz * off;
@@ -266,6 +264,7 @@ export function buildRoads(scene, opts = {}) {
     const key = chunkKey(p.x, p.z); let arr = signalMarksByChunk.get(key); if (!arr) signalMarksByChunk.set(key, arr = []); arr.push({ info, a });
   }
   for (const i of infos) i.signals = i.signals.filter(a => !a.noHead);
+  for(const g of groups)if(g.active)configureSignalGroup(g);
 
   // 가로등 위치 (전역 InstancedMesh 2드로우콜)
   const lampSpots = [];
@@ -382,31 +381,10 @@ export function buildRoads(scene, opts = {}) {
     poleI.instanceMatrix.needsUpdate = true; armI.instanceMatrix.needsUpdate = true;
     group.add(poleI, armI);
   }
-  const states = ['red', 'yellow', 'green'], headGeo = new T.PlaneGeometry(1.45, .43), headBatches = {};
-  for (const state of states) {
-    const m = new T.InstancedMesh(headGeo, state === 'yellow' ? mat.yellowSignal : mat[state], Math.max(1, nSig));
-    m.count = 0; m.frustumCulled = false; group.add(m); headBatches[state] = m;
-  }
-  // 표시등 매트릭스 미리 계산 (x,y,z,rotY)
-  {
-    const dm = new T.Object3D();
-    for (const h of signalSpots) {
-      dm.position.set(h.hx - h.tx * h.dir * .16, h.y + 5.96, h.hz - h.tz * h.dir * .16);
-      dm.rotation.set(0, Math.atan2(-h.tx * h.dir, -h.tz * h.dir), 0); dm.updateMatrix();
-      h.matrix = dm.matrix.clone();
-    }
-  }
-  let lastPhaseSlot = -1;
-  function updateHeads(clock) {
-    const slot = Math.floor(clock * 8); if (slot === lastPhaseSlot) return; lastPhaseSlot = slot;
-    const n = { red: 0, yellow: 0, green: 0 };
-    for (const h of signalSpots) { const p = phase(h.approach, clock); headBatches[p].setMatrixAt(n[p]++, h.matrix); }
-    for (const state of states) { const m = headBatches[state]; m.count = n[state]; m.instanceMatrix.needsUpdate = true; }
-  }
-  updateHeads(0);
+  const updateHeads=buildSignalHeads(group,signalSpots);
 
-  const traffic = buildTraffic(group, infos, { ...opts, signalPhase: phase, count: opts.vehicleCount });
   let clock = 0;
+  const traffic = buildTraffic(group, infos, { ...opts, signalPhase: (a,t,intent)=>phase(a,clock,intent), count: opts.vehicleCount });
   // Actual terrain under bridge or tunnel must not teleport the player between levels.
   function bridgeHeightAt(x, z, refY) {
     const a = near(x, z, .4, null, deckGrid); if (!a.length) return null;

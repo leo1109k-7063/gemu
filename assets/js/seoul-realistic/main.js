@@ -5,15 +5,15 @@ import {
   landmarks, landmarkById, districts, riverSamples, riverHalfWidth, saetSamples, SAET_HALF, parks,
   WORLD_HALF, riverRel, parkAt, clamp, EYE_HEIGHT,
 } from './map.js?v=20261224npc1';
-import { createWorld, TIME_PRESETS } from './world.js?v=20261228human4fix3';
+import { createWorld, TIME_PRESETS } from './world.js?v=20270101traffic2';
 import { createAvatar, AVATAR_PRESETS } from './avatar.js?v=20270101motion1';
-import { createControls } from './controls.js?v=20270101motion1';
+import { createControls } from './controls.js?v=20270101traffic2';
 import { createNPCs } from './npcs.js?v=20270101motion1';
 import { randomOutfit, outfitSummary, catalogStats, presetOutfit } from './wardrobe.js?v=20261224npc1';
 import { WEAPONS, WEAPON_BY_ID, WEAPON_CATEGORIES, CATEGORY_BY_ID, weaponsByCategory, weaponCategoryStats, FIRE_MODE_LABEL, RELOAD_MODE_LABEL } from './weapons-catalog.js?v=20261228human4fix3';
 import { createWeaponEffects, createWeaponSystem, WeaponSfx } from './weapons-motion.js?v=20261230gta1';
 import { createCombat } from './combat.js?v=20261230gta1';
-import { createDriveSystem } from './drive.js?v=20270101motion1';
+import { createDriveSystem } from './drive.js?v=20270101traffic2';
 import { createScopeSystem } from './scope.js?v=20261230gta1';
 import { getPhysics, formatSpecLine, specCard, MISSING_SPECS, PHYSICS_TABLE, R7_MATCH } from './vehicle-physics.js?v=20261230gta1';
 import { CATS as VEH_CATS } from '../vehicles/data.js?v=20261229cars6';
@@ -251,7 +251,7 @@ async function start() {
         $('btnHandM')?.classList.remove('hidden');
         $('garagePanel')?.classList.add('hidden');
         $('weaponPanel')?.classList.add('hidden');
-        toast(`🚗 ${data.name} 탑승 — W/A/S/D 운전 · Space 핸드브레이크 · F 하차`, 2400);
+        toast(`🚗 ${data.name} ${data.taken?'탈취 완료':'탑승'} — W/A/S/D 운전 · Space 핸드브레이크 · F 하차`, 2400);
       } else if (type === 'exit') {
         document.body.classList.remove('driving');
         $('driveHud')?.classList.add('hidden');
@@ -593,15 +593,15 @@ async function start() {
       const ctx = $('ctxAction');
       if (ctx) {
         let cText = '', cShow = false, cDrive = false;
-        if(st.transition){cShow=true;cText=st.transition==='enter'?'탑승 중…':'하차 중…';}
+        if(st.transition){cShow=true;cText=st.transition==='enter'?(st.taking?'탈취 중…':'탑승 중…'):'하차 중…';}
         else if (st.driving) { cShow = true; cDrive = true; cText = '🚪 하차 (F)'; }
-        else if (st.nearCar) { cShow = true; cText = `🚗 ${st.nearCar.name} 탑승 (F)`; }
+        else if (st.nearCar) { cShow = true; cText = `🚗 ${st.nearCar.name} ${st.nearCar.occupied?'탈취':'탑승'} (F)`; }
         if (driveHudCache.ctx !== cText) { driveHudCache.ctx = cText; ctx.textContent = cText; }
         if (driveHudCache.ctxShow !== cShow) { driveHudCache.ctxShow = cShow; ctx.classList.toggle('hidden', !cShow); }
         if (driveHudCache.ctxDrive !== cDrive) { driveHudCache.ctxDrive = cDrive; ctx.classList.toggle('driving', cDrive); }
       }
       const dm = $('btnDriveM');
-      if (dm) { const show = st.driving || !!st.nearCar || !!st.transition; dm.classList.toggle('hidden', !show); dm.disabled=!!st.transition; const label=st.transition?(st.transition==='enter'?'탑승 중':'하차 중'):(st.driving?'하차':'탑승'); if(dm.textContent!==label)dm.textContent=label; }
+      if (dm) { const show = st.driving || !!st.nearCar || !!st.transition; dm.classList.toggle('hidden', !show); dm.disabled=!!st.transition; const label=st.transition?(st.transition==='enter'?(st.taking?'탈취 중':'탑승 중'):'하차 중'):(st.driving?'하차':st.nearCar?.occupied?'탈취':'탑승'); if(dm.textContent!==label)dm.textContent=label; }
     }
 
     let baseMap = null, bigMapBase = null;
