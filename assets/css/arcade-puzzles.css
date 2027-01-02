@@ -40,4 +40,6 @@
 .surf-boost.is-active {animation:surfBoostPulse .45s infinite alternate}
 @keyframes surfBoostPulse {from{box-shadow:0 4px 0 #b85c00,0 0 0 0 #ffd76acc}to{box-shadow:0 4px 0 #b85c00,0 0 0 12px #ffd76a00}}
 @media(max-width:430px){.surf-mode{font-size:.78rem;padding:8px 8px}.ap-controls{gap:12px}.surf-boost{width:68px;height:68px}}
+/* 넓은 오픈 오션: 모바일에서도 캔버스가 화면 폭을 거의 꽉 채워 양옆 여백을 최소화 (?v=20270102surf2) */
+@media(max-width:480px){body[data-arcade-game="surf"] .cg-shell{padding-left:6px;padding-right:6px}body[data-arcade-game="surf"] .ap-play{padding:8px 6px 10px}body[data-arcade-game="surf"] .ap-stage{border-radius:12px}}
 @media (prefers-reduced-motion:reduce){.surf-boost.is-active{animation:none}}
